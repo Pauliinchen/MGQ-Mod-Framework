@@ -2,6 +2,7 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Counted a lambda's optional values in what a mod's block takes
 #      Paulinchen  2026-11-09: Let go of the kept pictures but a few as memory runs low
 #                            - Kept at most 32 picture files and 32 sized copies, letting go of the least used first
 #                            - Let a component's padding give way at its largest size, as C#'s tree tells
@@ -1251,7 +1252,22 @@ module Mod_Framework
     # @param values [Array] The values the framework hands over.
     # @return [Object] What the block answered.
     def self.call_with(block, *values)
-      block.arity < 0 ? block.call(*values) : block.call(*values.first(block.arity))
+      taken = takes(block)
+      taken ? block.call(*values.first(taken)) : block.call(*values)
+    end
+
+    # Tells how many values a block, a lambda or a method takes, its optional ones counted.
+    #
+    # Ruby 1.9.2's Proc#arity leaves a lambda's optional values out, so ->(why = nil) reads 0 there
+    # and would never be told why.
+    #
+    # @param callable [Proc, Method] The block, the lambda or the method.
+    # @return [Integer, nil] How many it takes, nil for any number.
+    def self.takes(callable)
+      return (callable.arity < 0 ? nil : callable.arity) unless callable.respond_to?(:parameters)
+
+      kinds = callable.parameters.map { |kind, _name| kind }
+      kinds.include?(:rest) ? nil : kinds.count { |kind| kind == :req || kind == :opt }
     end
 
     # Tells whether a viewport, a sprite or a picture was freed.

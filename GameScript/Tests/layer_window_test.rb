@@ -2,7 +2,8 @@
 #  layer_window_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-14: Checked a right click on a context menu without choices and the why told to on_cancel
+#      Paulinchen  2026-11-14: Checked that an on_cancel with an optional value is told why
+#                            - Checked a right click on a context menu without choices and the why told to on_cancel
 #      Paulinchen  2026-11-07: Checked that a part laid out past the window's content draws only inside it
 #                            - Checked the hint for a misspelled key of a context menu choice
 #      Paulinchen  2026-11-06: Took the context menu's choice in its menu of the UI layer
@@ -80,6 +81,18 @@ CAMP_NOTES = <<-RUBY
       def render
         window "Notes", on_cancel: -> { $asked += 1 } do
           text "A plain handler"
+        end
+      end
+    end
+
+    class OptionalWindow < UI::Component
+      def render
+        asked = ->(why = nil) { $whys << why; false }
+        def asked.arity
+          0
+        end
+        window "Mods", on_cancel: asked do
+          text "An optional reason"
         end
       end
     end
@@ -191,6 +204,14 @@ in_game_folder do
     frame
     tell(tree, [[nodes_of(tree, "window").last, "cancel"]])
     check("an on_cancel without a value is asked as before", $asked, 1)
+
+    # Ruby 1.9.2 reads the arity of a lambda with an optional value as 0, as the stub does; such an
+    # on_cancel is still told why.
+    $whys = []
+    ui.open(Camp_Notes::OptionalWindow)
+    frame
+    tell(tree, [[nodes_of(tree, "window").last, "cancel"]])
+    check("an on_cancel with an optional value is told why", $whys, [:cancel])
 
     # A name laid out past the bottom of the window's content draws only inside it, never over the
     # frame: its line, which starts below, is left out.

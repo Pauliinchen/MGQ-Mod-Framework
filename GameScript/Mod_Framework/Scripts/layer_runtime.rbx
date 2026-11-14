@@ -2,7 +2,8 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-14: Took a right click on a part whose context menu has no choices as cancel, one step
+#      Paulinchen  2026-11-14: Told a handler with an optional value what its event tells on Ruby 1.9.2 too
+#                            - Took a right click on a part whose context menu has no choices as cancel, one step
 #      Paulinchen  2026-11-09: Took a root that leaves off at once when told to hide at once
 #                            - Placed the open huds of a column again once UI.column defines it
 #                            - Let go of the answers of memo the render did not ask for again
@@ -516,9 +517,9 @@ module Mod_Framework
         def self.invoke(owner, handler, values)
           return nil if handler.nil?
           return close(owner, nil, :button) if handler == :close && owner.is_a?(UI::Component)
-          return owner.__send__(handler, *cut(owner.method(handler).arity, values)) if handler.is_a?(Symbol)
+          return owner.__send__(handler, *cut(owner.method(handler), values)) if handler.is_a?(Symbol)
 
-          handler.call(*cut(handler.arity, values))
+          handler.call(*cut(handler, values))
         end
 
         # Matches the parts a patch adds to an old screen with those it added before, and puts their
@@ -831,7 +832,7 @@ module Mod_Framework
           return unless top.kind == :open && top.block
 
           begin
-            top.block.call(*cut(top.block.arity, [top.value, why]))
+            top.block.call(*cut(top.block, [top.value, why]))
           rescue => e
             Errors.report(e, "the block of UI.open for #{top.mount.component.class.name}")
           end
@@ -1690,14 +1691,15 @@ module Mod_Framework
 
         # Cuts what an event tells to what a lambda or a method takes.
         #
-        # @param arity [Integer] Its arity.
+        # @param callable [Proc, Method] The lambda or the method.
         # @param values [Array] What the event tells.
         # @return [Array] The values it takes, nil for those the event did not tell.
-        def self.cut(arity, values)
-          return values if arity < 0
+        def self.cut(callable, values)
+          count = UI.takes(callable)
+          return values unless count
 
-          taken = values[0, arity]
-          taken.fill(nil, taken.size...arity)
+          taken = values[0, count]
+          taken.fill(nil, taken.size...count)
         end
         private_class_method :cut
 
