@@ -55,6 +55,28 @@ end
   of a name is refused.
 - `log:` names where a failing block is logged, such as your mod's module.
 
+### A key in each layout
+
+The player picks Classic or WASD in *Controls*, and every hotkey has a key in each. `key:` is the
+Classic key, and `wasd_key:` the WASD key, `key:` again without it. WASD takes no key it uses
+itself (W, A, S, D, E, R, Q and the framework's own keys) and none of the number row's 1, 2 and
+3, which are the game's extra buttons there: a hotkey whose WASD key is one of them has no key in
+WASD, its row shows *None* until the player binds one, and the log says why once.
+
+```ruby
+# E confirms in WASD, so the Emote Wheel moves to G there.
+Mod_Framework::Hotkeys.define(:mgq_online_emotes, key: "E", wasd_key: "G", name: "[MGQ Online Hotkeys] Emote Wheel",
+                              help: "Opens the wheel of emotes.") { open_emotes }
+```
+
+- Each layout keeps its own binding: a key bound in Classic never counts in WASD, and the other
+  way round. The store keeps the WASD key under the setting with `_wasd` added, such as
+  `key_mgq_online_emotes_wasd`.
+- `code`, `label`, `pressed?`, the key rows and the key help answer the layout in use;
+  `Hotkeys.code(name, :classic)` or `:wasd` asks one layout.
+- `Hotkeys.held?(name)` tells whether the hotkey's key is held now, quiet whenever `pressed?` is,
+  for a mod that mirrors a held hotkey.
+
 ### A hotkey that opens a window
 
 `hotkey :name` in a component class, after the definition, opens that component with the hotkey
@@ -98,8 +120,9 @@ end
 - **A hotkey of a mod that is not loaded is remembered,** so the Mod Configuration lists it while
   the mod is on, and a key the player binds there reaches it once the mod defines it again. Once
   the mod loads without defining it, it is forgotten.
-- `Hotkeys.pressed?(name)`, `code(name)`, `label(name)` and `bind(name, code)` read and change a
-  hotkey from your code.
+- `Hotkeys.pressed?(name)`, `held?(name)`, `code(name)`, `label(name)` and `bind(name, code)` read
+  and change a hotkey from your code, in the layout in use. A key bound to the hotkey's own default
+  forgets the binding, so the hotkey follows its default again.
 
 ## The game's extra buttons
 
@@ -115,9 +138,13 @@ the key help, "D: Filter".
   as through GetAsyncKeyState, skips them while `UI.typing?` is true.
 - `UI.cancel?` tells whether the player cancelled in this frame by the keys every window takes, for
   a sprite of your own.
-- Hints name the keys as the player bound them: `UI.close_hint` gives "X or Numpad 0: close" and
-  `UI.cancel_keys` "X or Numpad 0" ("Esc or Numpad 0" while a field types). Never write "Esc" into
-  a hint yourself.
+- Hints name the keys as the player bound them, in the layout the player picked in *Controls*:
+  `UI.close_hint` gives "X or Numpad 0: close" in Classic and "Esc or Numpad 0: close" in WASD, and
+  `UI.cancel_keys` "X or Numpad 0" ("Esc or Numpad 0" in WASD and while a field types). Never write
+  "Esc" into a hint yourself, and name the game's buttons through `UI::Game.key_name` or a
+  `key_help` entry, never as a letter of your own.
+- Read the game's buttons through the game's `Input` (or `UI.cancel?`); they follow the layout, so
+  in WASD `Input.press?(:X)` answers the number row's 1, not A.
 - `UI.pad?` tells whether the player used a gamepad last, so a hint of your own names the pad's
   buttons.
 - `UI.pad_trigger?(:L)` tells whether one of the game's buttons went down on a gamepad in this

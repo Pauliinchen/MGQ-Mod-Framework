@@ -2,6 +2,7 @@
 #  bridge_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Answered GetAsyncKeyState of user32 from the keys a test holds
 #      Paulinchen  2026-11-07: Removed the reader of the contract fixtures
 #                            - Answered the exports by their mf_ names
 #      Paulinchen  2026-10-30: Answered the calls of kernel32 that find the platform
@@ -344,7 +345,7 @@ end
 # Stands in for the game's Win32API: the DLL's exports reach $dll through the arguments their
 # signatures name, and loading one fails while $exports_missing, as with an older DLL. Each DLL
 # path loaded is kept in $dll_paths. A call into kernel32 answers from $kernel32 by its last
-# argument, 0 for one it lacks.
+# argument, 0 for one it lacks; user32's GetAsyncKeyState answers a key in $held_keys as held.
 class Win32API
   # The method of $dll each export reaches.
   METHODS = { "mf_start" => :start, "mf_bridge_open" => :open, "mf_call" => :call, "mf_reply" => :reply, "mf_drain" => :drain }
@@ -361,7 +362,7 @@ class Win32API
   def initialize(path, name, arguments, _result)
     raise "GetProcAddress failed for #{name}" if $exports_missing
 
-    ($dll_paths ||= []) << path unless path == "kernel32"
+    ($dll_paths ||= []) << path unless path == "kernel32" || path == "user32"
     @path = path
     @name = name
     @arguments = arguments == "v" ? "" : arguments
@@ -375,6 +376,7 @@ class Win32API
     kinds = args.map { |arg| arg.is_a?(Integer) ? "l" : arg.is_a?(String) ? "p" : "?" }.join
     raise "#{@name} takes #{@arguments}, got #{kinds}" if kinds != @arguments
     return ($kernel32 || WINDOWS_KERNEL32).fetch(args.last, 0) if @path == "kernel32"
+    return ($held_keys || []).include?(args[0]) ? 0x8000 : 0 if @path == "user32" && @name == "GetAsyncKeyState"
 
     $dll.public_send(METHODS.fetch(@name), *args)
   end

@@ -2,6 +2,7 @@
 //  KeyNames.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Judged a key by the layout in use, whose keys of the directions are the framework's too, and freed F7 and F9
 //      Paulinchen  2026-11-07: Kept the one set of the framework's own keys, which binding and pressing a hotkey both ask
 //                            - Decided which cancel keys leave a text field, for the tree and the scripts
 //      Paulinchen  2026-11-05: Refused every key F1 binds, the keys the game and the framework read, and kept the cancel keys
@@ -78,12 +79,13 @@ internal static partial class KeyNames
     ];
 
     /// <summary>
-    /// The keys the game reads whatever F1 binds: Page Up and Down, the arrows and the numpad's 2, 4,
-    /// 6 and 8, Shift and Ctrl, which skips messages, F1, F2 and F12 of RGSS, and F5 to F9.
+    /// The keys the game reads in both layouts: Page Up and Down, the arrows and the numpad's 2, 4,
+    /// 6 and 8, Shift and Ctrl, F1, F2 and F12 of RGSS, F5 and F6 of the fullscreen script and F8,
+    /// which hides the message window.
     /// </summary>
     public static readonly IReadOnlySet<int> FixedGameKeys = new HashSet<int>
     {
-        0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x62, 0x64, 0x66, 0x68, 0xA0, 0xA1, 0xA2, 0xA3, 0x70, 0x71, 0x7B, 0x74, 0x75, 0x76, 0x77, 0x78,
+        0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x62, 0x64, 0x66, 0x68, 0xA0, 0xA1, 0xA2, 0xA3, 0x70, 0x71, 0x7B, 0x74, 0x75, 0x77,
     };
 
     /// <summary>
@@ -97,9 +99,10 @@ internal static partial class KeyNames
     };
 
     /// <summary>
-    /// The game's buttons whose keys, as F1 binds them, are the framework's too: confirm, cancel, L and R.
+    /// The game's buttons whose keys in the layout in use are the framework's too: confirm, cancel, L
+    /// and R, and the directions, which only the WASD layout puts on keys.
     /// </summary>
-    private static readonly string[] FrameworkButtons = ["C", "B", "L", "R"];
+    private static readonly string[] FrameworkButtons = ["C", "B", "L", "R", .. ButtonAssignment.Directions];
 
     /// <summary>
     /// Windows' code of Shift without a side, which F1 binds, and the sided codes a key row reads.
@@ -153,7 +156,7 @@ internal static partial class KeyNames
     /// keep the old key, and every key a game button, the game or the framework reads is refused.
     /// </summary>
     /// <param name="code">Windows' code of the key.</param>
-    /// <param name="assignment">The keys F1 binds to the game's buttons.</param>
+    /// <param name="assignment">The keys of the game's buttons in the layout in use.</param>
     /// <returns>What it does.</returns>
     public static Verdict Judge(int code, ButtonAssignment assignment)
     {
@@ -181,8 +184,8 @@ internal static partial class KeyNames
     /// binding of a hotkey and its press both ask.
     /// </summary>
     /// <param name="code">Windows' code of the key.</param>
-    /// <param name="assignment">The keys F1 binds to the game's buttons.</param>
-    /// <returns>Whether it is: a key the framework reads itself, or one F1 binds to confirm, cancel, L or R.</returns>
+    /// <param name="assignment">The keys of the game's buttons in the layout in use.</param>
+    /// <returns>Whether it is: a key the framework reads itself, or one the layout puts on confirm, cancel, L, R or a direction.</returns>
     public static bool IsFrameworkKey(int code, ButtonAssignment assignment) =>
         FrameworkKeys.Contains(code) || FrameworkButtons.Any(button => Bound(assignment, button, code));
 

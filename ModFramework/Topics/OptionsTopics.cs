@@ -2,6 +2,7 @@
 //  OptionsTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Judged a key by the layout a request names, Classic or WASD, else by the layout in use
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //                            - Told the scripts which cancel keys leave a text field
 //                            - Judged a key by the keys F1 binds now, as the press of a hotkey does
@@ -42,9 +43,10 @@ internal static class OptionsTopics
     public const string BindableTopic = "keys.bindable";
 
     /// <summary>
-    /// The topic that judges a key pressed for a waiting key row or kept for a hotkey, by the keys
-    /// F1 binds now: code answers "ignored", "keep", "game", "framework" or "bind", see
-    /// <see cref="KeyNames.Judge"/>.
+    /// The topic that judges a key pressed for a waiting key row or kept for a hotkey: code, judged
+    /// by the layout in use, or [code, layout], judged by the layout named <see cref="ClassicName"/>
+    /// or <see cref="InputModel.WasdName"/>, answers "ignored", "keep", "game", "framework" or
+    /// "bind", see <see cref="KeyNames.Judge"/>.
     /// </summary>
     public const string JudgeTopic = "keys.judge";
 
@@ -56,17 +58,42 @@ internal static class OptionsTopics
     public const string LeaveFieldTopic = "keys.leave_field";
 
     /// <summary>
+    /// What <see cref="JudgeTopic"/> names the Classic layout by.
+    /// </summary>
+    public const string ClassicName = "classic";
+
+    /// <summary>
     /// Registers the topics on a context.
     /// </summary>
     /// <param name="context">The context the handshake opened.</param>
-    /// <param name="assignment">Reads the keys F1 binds now, the same the tree's key handling reads.</param>
-    public static void Register(BridgeContext context, Func<ButtonAssignment> assignment)
+    /// <param name="assignment">Reads the keys of the game's buttons in the layout in use, the same the tree's key handling reads.</param>
+    /// <param name="classic">Reads the keys of the game's buttons in Classic, as F1 binds them.</param>
+    public static void Register(BridgeContext context, Func<ButtonAssignment> assignment, Func<ButtonAssignment> classic)
     {
         context.Register(GroupsTopic, (_, request) => Groups(request.AsArray()));
         context.Register(NamesTopic, (_, request) => Names(request.AsArray()));
         context.Register(BindableTopic, (_, _) => Bindable());
-        context.Register(JudgeTopic, (_, request) => KeyNames.Judge(request.AsInt(), assignment()).ToString().ToLowerInvariant());
+        context.Register(JudgeTopic, (_, request) => Judge(request, assignment, classic));
         context.Register(LeaveFieldTopic, (_, request) => LeavingKeys(request.AsArray()));
+    }
+
+    /// <summary>
+    /// Judges a key by the layout a request names, else by the layout in use.
+    /// </summary>
+    /// <param name="request">The key's code, or [code, layout].</param>
+    /// <param name="assignment">Reads the keys of the layout in use.</param>
+    /// <param name="classic">Reads the keys of Classic.</param>
+    /// <returns>The verdict in lower case.</returns>
+    internal static RubyValue Judge(RubyValue request, Func<ButtonAssignment> assignment, Func<ButtonAssignment> classic)
+    {
+        if (request is not RubyArray asked)
+        {
+            return KeyNames.Judge(request.AsInt(), assignment()).ToString().ToLowerInvariant();
+        }
+
+        string layout = asked[1].AsText();
+        ButtonAssignment keys = layout == InputModel.WasdName ? ButtonAssignment.Wasd : layout == ClassicName ? classic() : assignment();
+        return KeyNames.Judge(asked[0].AsInt(), keys).ToString().ToLowerInvariant();
     }
 
     /// <summary>

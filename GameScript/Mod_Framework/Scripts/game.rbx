@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Named the game's buttons by their WASD keys while WASD is in use
 #      Paulinchen  2026-11-10: Asked the game whether a character can wear an item of the bag only once until the character changes
 #      Paulinchen  2026-11-09: Removed the equip writer, Optimize, Clear and the favorite toggle, which the Equipment Window does itself
 #      Paulinchen  2026-11-08: Found the scene's top viewport for a root that follows a character on the scene's map
@@ -795,12 +796,13 @@ module Mod_Framework
 
       # Tells the name the game shows for one of its buttons in its key help (Vocab.key_y and the
       # others): its key on the keyboard, or its number on a gamepad, by the player's setting; the
-      # key the player bound in F1 once that is not the game's own.
+      # key the player bound in F1 once that is not the game's own; its WASD key while WASD is in
+      # use, whatever the setting says.
       #
       # @param button [Symbol] The button, such as :Y.
       # @return [String] Its name, such as "S"; KEY_NAMES where the game names none.
       def self.key_name(button)
-        bound = Engine::Pad.key_name(button.to_sym)
+        bound = Engine::Controls.button_name(button) || (Engine::Controls.wasd? ? nil : Engine::Pad.key_name(button.to_sym))
         return bound if bound
 
         fallback = KEY_NAMES[button.to_sym] || button.to_s

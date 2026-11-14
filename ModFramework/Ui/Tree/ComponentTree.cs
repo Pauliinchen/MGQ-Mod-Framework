@@ -2,7 +2,8 @@
 //  ComponentTree.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-14: Took the scripts' cancel of a right click on a part whose context menu has no choices
+//      Paulinchen  2026-11-14: Told a text field the focus reaches by W, A, S or D that it waits for typing
+//                            - Took the scripts' cancel of a right click on a part whose context menu has no choices
 //                            - Told the context event whether a right click opened it
 //      Paulinchen  2026-11-09: Told the scripts how much of a part's padding gave way at its place
 //                            - Kept the view of a scrolled box inside what is left of its padding
@@ -1535,7 +1536,15 @@ internal sealed partial class ComponentTree : IUiModel
         {
             step.LastInner = node;
         }
-        Event(node.Id, "focus");
+        if (RestByLetter(node))
+        {
+            Event(node.Id, "focus", "rest");
+        }
+        else
+        {
+            Event(node.Id, "focus");
+        }
+
         foreach (int code in node.Keys)
         {
             _input.Watch(code & ~Node.AltFlag);

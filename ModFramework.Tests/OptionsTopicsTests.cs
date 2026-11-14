@@ -2,6 +2,8 @@
 //  OptionsTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Judged the keys of a key row by the WASD layout and by Classic
+//                            - Judged a key by the layout a hotkey names
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //                            - Judged confirm's Enter as one of the framework's own keys
 //                            - Covered the cancel keys that leave a field of digits and one of letters
@@ -46,7 +48,7 @@ public sealed class OptionsTopicsTests
     {
         var ui = new UiContext();
         ButtonAssignment assignment = ButtonAssignment.Default;
-        OptionsTopics.Register(ui.Context, () => assignment);
+        OptionsTopics.Register(ui.Context, () => assignment, () => assignment);
         var names = new RubyArray { "[EXP Overlord] Settings", "     -> Base EXP", "Battle Speed", "[Level Cap] Level Cap", "[EXP Overlord] Gold" };
 
         Assert.Equal(
@@ -76,5 +78,28 @@ public sealed class OptionsTopicsTests
         Assert.Equal(
             (new RubyArray { KeyNames.Escape, 0x58 }, new RubyArray { KeyNames.Escape, KeyNames.NumpadZero }),
             (ui.Value(OptionsTopics.LeaveFieldTopic, new RubyArray { "0", cancels }), ui.Value(OptionsTopics.LeaveFieldTopic, new RubyArray { RubyNil.Value, cancels })));
+    }
+
+    /// <summary>
+    /// Asserts that a key row judges a key by the layout in use: in WASD W, A, E and R are the
+    /// framework's, 1 and Shift the game's, Z and X bind and Esc keeps the old key; in Classic W is
+    /// the framework's, A the game's, X keeps the old key and E, R and 1 bind; F7 and F9 bind in both
+    /// while F5 stays the game's. A hotkey that asks for one layout by name gets that layout's
+    /// verdict whichever is in use: E binds in Classic while WASD is in use.
+    /// </summary>
+    [Fact]
+    public void KeyRows_JudgeTheKeysOfTheLayoutInUse()
+    {
+        var ui = new UiContext();
+        ButtonAssignment layout = ButtonAssignment.Wasd;
+        OptionsTopics.Register(ui.Context, () => layout, () => ButtonAssignment.Default);
+        int[] codes = [0x57, 0x41, 0x45, 0x52, 0x31, 0xA0, 0x5A, 0x58, KeyNames.Escape, 0x76, 0x78, 0x74];
+        RubyArray Judged() => new(codes.Select(code => ui.Value(OptionsTopics.JudgeTopic, code)));
+
+        Assert.Equal(new RubyArray { "framework", "framework", "framework", "framework", "game", "game", "bind", "bind", "keep", "bind", "bind", "game" }, Judged());
+        Assert.Equal(((RubyValue)"bind", (RubyValue)"framework"),
+            (ui.Value(OptionsTopics.JudgeTopic, new RubyArray { 0x45, OptionsTopics.ClassicName }), ui.Value(OptionsTopics.JudgeTopic, new RubyArray { 0x45, InputModel.WasdName })));
+        layout = ButtonAssignment.Default;
+        Assert.Equal(new RubyArray { "framework", "game", "bind", "bind", "bind", "game", "framework", "keep", "keep", "bind", "bind", "game" }, Judged());
     }
 }

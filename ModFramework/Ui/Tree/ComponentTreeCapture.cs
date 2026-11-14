@@ -2,6 +2,7 @@
 //  ComponentTreeCapture.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Judged a key by the layout in use
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-05: Created
 //
@@ -138,7 +139,7 @@ internal sealed partial class ComponentTree
     private bool TakeCapturedKey(Node part, int code)
     {
         _captureChord |= _captureKey != 0 && code != _captureKey;
-        switch (KeyNames.Judge(code, _input.Assignment))
+        switch (KeyNames.Judge(code, _input.Layout))
         {
             case KeyNames.Verdict.Keep:
                 KeepKey(part, code, "key");

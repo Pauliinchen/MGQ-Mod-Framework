@@ -2,6 +2,7 @@
 #  value_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Told C#'s tree that a toggle group with :number_keys reads the number row's digits itself
 #      Paulinchen  2026-11-07: Let the digits turn the items of a toggle group on and off with :number_keys
 #                            - Named the colors of the color picker's swatches :swatch_colors, apart from the look's palette
 #                            - Left the number rules of the slider and the rating to C#'s tree, which tells each new number
@@ -667,6 +668,23 @@ module Mod_Framework
         end
 
         options :items, :multi, :color, :number_keys
+
+        # Tells which properties of C#'s tree each option sets: :number_keys whether it reads the
+        # number row's digits itself, so in WASD 1, 2 and 3 press no game button inside it.
+        #
+        # @return [Hash{Symbol => Array<String>}] The properties by option.
+        def self.node_keys
+          super.merge(:number_keys => ["digits"])
+        end
+
+        # Tells the properties C#'s tree routes input by: whether it reads the number row's digits.
+        #
+        # @return [Hash{String => Object}] The properties.
+        def node_props
+          props = super
+          props["digits"] = @options[:number_keys] ? true : false
+          props
+        end
 
         # Makes the group with a button for each item.
         #

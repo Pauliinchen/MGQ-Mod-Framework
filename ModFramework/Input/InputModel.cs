@@ -2,6 +2,7 @@
 //  InputModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Took the layout the player picks in Controls and told the keyboard's keys of each button by it
 //      Paulinchen  2026-11-11: Counted the numpad's digits as the keyboard's keys of the four directions and told whether one types now
 //                            - Told a button the keyboard's while one of its keys is held or sent a key message since the tick before
 //                            - Counted a key as gone down once its key message came, also where the poll missed it
@@ -51,8 +52,17 @@ internal sealed class InputModel : IUiModel
     public const string EventTopic = "ui.input";
 
     /// <summary>
-    /// The most ticks between the two presses of a double click.
+    /// The topic the scripts tell the layout of the keyboard by: "classic" or "wasd".
     /// </summary>
+    public const string ControlsTopic = "input.controls";
+
+    /// <summary>
+    /// What <see cref="ControlsTopic"/> names the WASD layout by.
+    /// </summary>
+    public const string WasdName = "wasd";
+
+    /// <summary>
+    /// The most ticks between the two presses of a double click.
     public const int DoubleClickFrames = 24;
 
     /// <summary>
@@ -114,13 +124,13 @@ internal sealed class InputModel : IUiModel
     public const int KeyWentDown = 1 << 1;
 
     /// <summary>
-    /// Each of the game's buttons with the keyboard's keys it has besides those F1 binds: the arrow
-    /// key and the numpad's digit of each of the four directions.
+    /// Each of the game's buttons with its name in the layout and the keyboard's keys it has besides
+    /// the layout's: the arrow key and the numpad's digit of each of the four directions.
     /// </summary>
-    private static readonly (UiButton Button, string? Bound, int[] Keys)[] ButtonKeys =
+    private static readonly (UiButton Button, string Bound, int[] Keys)[] ButtonKeys =
     [
-        (UiButton.Confirm, "C", []), (UiButton.Cancel, "B", []), (UiButton.Up, null, [0x26, 0x68]), (UiButton.Down, null, [0x28, 0x62]),
-        (UiButton.Left, null, [0x25, 0x64]), (UiButton.Right, null, [0x27, 0x66]), (UiButton.L, "L", []), (UiButton.R, "R", []),
+        (UiButton.Confirm, "C", []), (UiButton.Cancel, "B", []), (UiButton.Up, "UP", [0x26, 0x68]), (UiButton.Down, "DOWN", [0x28, 0x62]),
+        (UiButton.Left, "LEFT", [0x25, 0x64]), (UiButton.Right, "RIGHT", [0x27, 0x66]), (UiButton.L, "L", []), (UiButton.R, "R", []),
     ];
 
     /// <summary>
@@ -268,6 +278,19 @@ internal sealed class InputModel : IUiModel
         ArgumentNullException.ThrowIfNull(source);
         _host = host;
         _source = source;
+        host.Context.Register(ControlsTopic, (_, request) =>
+        {
+            Wasd = request.AsText() == WasdName;
+            foreach (string button in ButtonAssignment.Buttons.Values.Concat(ButtonAssignment.Directions))
+            {
+                foreach (int code in Layout.KeysOf(button))
+                {
+                    Watch(code);
+                }
+            }
+
+            return null;
+        });
     }
 
     /// <inheritdoc />
@@ -328,10 +351,22 @@ internal sealed class InputModel : IUiModel
     public ButtonAssignment Assignment { get; private set; } = ButtonAssignment.Default;
 
     /// <summary>
-    /// Gets the keyboard's keys the game reads as its cancel button, without the numpad's 0, which
-    /// cancels on every root whatever F1 binds it to.
+    /// Gets whether the player picked the WASD layout in Controls, where F1's keyboard keys count for
+    /// nothing.
     /// </summary>
-    public IReadOnlyList<int> CancelKeys => Assignment.KeysOf("B");
+    public bool Wasd { get; private set; }
+
+    /// <summary>
+    /// Gets the keyboard's keys of each of the game's buttons in the layout in use: F1's in Classic,
+    /// the fixed WASD keys in WASD. A new object each time the layout or F1's keys change.
+    /// </summary>
+    public ButtonAssignment Layout => Wasd ? ButtonAssignment.Wasd : Assignment;
+
+    /// <summary>
+    /// Gets the keyboard's keys of the game's cancel button in the layout in use, without the
+    /// numpad's 0, which cancels on every root in both layouts.
+    /// </summary>
+    public IReadOnlyList<int> CancelKeys => Layout.KeysOf("B");
 
     /// <summary>
     /// Gets the game's screen size the pointer is scaled to.
@@ -369,18 +404,37 @@ internal sealed class InputModel : IUiModel
 
     /// <summary>
     /// Tells whether one of the game's buttons comes from the keyboard at the last tick: one of its
-    /// keys, those F1 binds to it or a direction's arrow key and numpad digit, is held now or sent a
+    /// keys in the layout in use or a direction's arrow key and numpad digit is held now or sent a
     /// key message since the tick before.
     /// </summary>
     /// <param name="button">The button.</param>
     /// <returns>Whether it does.</returns>
     public bool FromKeyboard(UiButton button)
     {
-        foreach ((UiButton each, string? bound, int[] own) in ButtonKeys)
+        foreach ((UiButton each, string bound, int[] own) in ButtonKeys)
         {
             if (each == button)
             {
-                return AnyFromKeyboard(own) || (bound is not null && AnyFromKeyboard(Assignment.KeysOf(bound)));
+                return AnyFromKeyboard(own) || AnyFromKeyboard(Layout.KeysOf(bound));
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Tells whether one of the four directions comes from a letter of the WASD layout at the last
+    /// tick, so a text field the focus reaches by it waits for typing.
+    /// </summary>
+    /// <param name="direction">The direction: UP, DOWN, LEFT or RIGHT.</param>
+    /// <returns>Whether it does; false in Classic.</returns>
+    public bool FromLetter(UiButton direction)
+    {
+        foreach ((UiButton each, string bound, _) in ButtonKeys)
+        {
+            if (each == direction && Wasd && ButtonAssignment.Directions.Contains(bound))
+            {
+                return AnyFromKeyboard(Layout.KeysOf(bound));
             }
         }
 
@@ -421,7 +475,7 @@ internal sealed class InputModel : IUiModel
     /// </summary>
     /// <param name="button">The button.</param>
     /// <returns>Whether it does.</returns>
-    public bool FromKeyboard(UiExtraButton button) => AnyFromKeyboard(Assignment.KeysOf(button.ToString()));
+    public bool FromKeyboard(UiExtraButton button) => AnyFromKeyboard(Layout.KeysOf(button.ToString()));
 
     /// <summary>
     /// Tells whether one of the game's buttons went down on a gamepad at the last tick.

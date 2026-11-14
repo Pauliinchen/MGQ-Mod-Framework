@@ -2,6 +2,7 @@
 #  style_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Loaded the layout of the keyboard, which the input reads through
 #      Paulinchen  2026-11-07: Typed through the framework's text box in place of a flag of another mod
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #      Paulinchen  2026-11-05: Loaded the text script the plate measures with
@@ -24,7 +25,7 @@
 require_relative "bridge_support"
 require_relative "game_support"
 
-load_scripts "logging", "hooks", "run", "bridge", "settings", "engine", "input", "text", "style", "theme"
+load_scripts "logging", "hooks", "run", "bridge", "settings", "engine", "input", "controls", "text", "style", "theme"
 ui = Mod_Framework::UI
 style = ui::Engine::Style
 theme = ui::Engine::Theme

@@ -2,6 +2,7 @@
 #  options.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Judged a key by the layout a hotkey asks for
 #      Paulinchen  2026-11-07: Told the rows the title's Mod Configuration shows
 #                            - Named Options > Mods in the log texts
 #                            - Kept a row a UI.patch greyed from changes
@@ -493,10 +494,13 @@ module Mod_Framework
       # Judges a key pressed for a waiting key row.
       #
       # @param code [Integer] Windows' code of the key.
+      # @param layout [String, nil] The layout to judge it by, "classic" or "wasd"; the layout in use
+      #   without.
       # @return [Symbol] :keep (Esc or the numpad's 0), :game (a key the game reads itself),
       #   :framework (a key the framework reads itself), :bind or :ignored.
-      def self.judge(code)
-        answer = Mod_Framework.available? ? Mod_Framework.bridge.call(JUDGE_TOPIC, code.to_i) : nil
+      def self.judge(code, layout = nil)
+        request = layout ? [code.to_i, layout.to_s] : code.to_i
+        answer = Mod_Framework.available? ? Mod_Framework.bridge.call(JUDGE_TOPIC, request) : nil
         answer ? answer.to_sym : :ignored
       end
 

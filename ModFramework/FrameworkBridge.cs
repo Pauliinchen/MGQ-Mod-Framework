@@ -2,6 +2,8 @@
 //  FrameworkBridge.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Judged the keys of the key rows by the layout in use
+//                            - Judged a key by Classic or WASD where a hotkey asks for one layout
 //      Paulinchen  2026-11-11: Handed the text box being typed into the input model
 //      Paulinchen  2026-11-09: Noted an error while installing the bridge before building its log line
 //                            - Registered the topic that lets the game's program use up to 4 GB
@@ -110,7 +112,7 @@ internal static class FrameworkBridge
         var scripted = Platforms.Current == GamePlatform.JoiPlay ? new ScriptInput() : null;
         var input = new InputModel(host, scripted ?? (IInputSource)new WindowsInput());
         host.Add(input);
-        OptionsTopics.Register(context, () => input.Assignment);
+        OptionsTopics.Register(context, () => input.Layout, () => input.Assignment);
         var layout = new LayoutModel(host, input);
         var text = new UiText(host);
         host.Add(layout);

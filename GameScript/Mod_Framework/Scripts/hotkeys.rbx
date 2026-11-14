@@ -2,6 +2,9 @@
 #  hotkeys.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Logged the hotkeys with the layout in use, and judged a clash with the game's extra buttons by its keys
+#                            - Kept a key per layout for every hotkey, with a WASD default of its own, and told whether a
+#                              hotkey's key is held
 #      Paulinchen  2026-11-08: Forgot the remembered hotkeys a mod that loaded no longer defines
 #      Paulinchen  2026-11-07: Listed the rows of Options > Mods with the remembered hotkeys of the mods that are on
 #                            - Read typing from UI.typing?
@@ -43,6 +46,11 @@ module Mod_Framework
   # focus. On a key F1 binds to one of the game's extra buttons (Shift, A, S and D) it works wherever
   # no screen uses that button; where one does, the button wins and the clash is logged once. Without the DLL no key is read, so no hotkey fires and none gets a row.
   #
+  # Each hotkey has a key per layout of the row Controls: Classic reads the key bound in Classic,
+  # else :key; WASD reads the key bound in WASD, else :wasd_key or :key, unless WASD takes that key
+  # for itself, where the hotkey has no key in WASD until the player binds one. A binding made in one
+  # layout never counts in the other.
+  #
   # The hotkeys of the mods in Patch are remembered in the framework's settings as they are defined,
   # so the title, where a Regular mod is not loaded, lists them and binds their keys; a key bound
   # that way applies when the mod defines the hotkey again. Once a mod loaded, those it no longer
@@ -55,8 +63,19 @@ module Mod_Framework
     REMEMBERED = "hotkey."
 
     # What the settings that keep a key bound while its hotkey was not defined start with, the
-    # hotkey's action after it.
+    # hotkey's action after it: in Classic, and in WASD.
     BOUND_LATER = "hotkey_bound."
+    BOUND_LATER_WASD = "hotkey_bound_wasd."
+
+    # What a hotkey's setting in WASD adds to its setting in Classic.
+    WASD_SUFFIX = "_wasd"
+
+    # What the log says WASD does with a key of one of the game's buttons, by the button.
+    WASD_USES = { :UP => "moves up", :DOWN => "moves down", :LEFT => "moves left", :RIGHT => "moves right", :C => "confirms", :B => "cancels",
+                  :L => "pages left", :R => "pages right", :X => "is the game's X button", :Y => "is the game's Y button", :Z => "is the game's Z button" }
+
+    # The buttons WASD puts on the number row's 1, 2 and 3, whose keys no WASD default takes.
+    WASD_EXTRA_BUTTONS = [:X, :Y, :Z]
 
     # The characters a remembered text writes as an escape, so it stays on one line of the settings.
     ESCAPES = { "\\" => "\\\\", "\t" => "\\t", "\r" => "\\r", "\n" => "\\n" }
@@ -96,17 +115,19 @@ module Mod_Framework
     # A hotkey a mod defined.
     #
     # @!attribute action [Symbol] What it does, its name in the calls.
-    # @!attribute default [Integer] Windows' code of its key until the player binds another.
+    # @!attribute default [Integer] Windows' code of its key in Classic until the player binds another.
     # @!attribute name [String] Its row's name in Options > Mods, its group first.
     # @!attribute help [String] Its row's help.
     # @!attribute scenes [Array<Class>, nil] The scenes it fires on, nil for every scene.
     # @!attribute store [#setting, #store] Where its key is kept.
-    # @!attribute setting [String] Its key's name in the store.
+    # @!attribute setting [String] Its key's name in the store in Classic; WASD adds WASD_SUFFIX.
     # @!attribute block [Proc, nil] What it does when its key goes down.
     # @!attribute logger [#log, nil] Where its failures are logged, nil for the framework's log.
     # @!attribute mod [String] The file of the mod that defined it.
     # @!attribute row [Symbol, nil] The key of its row in Options > Mods, nil while it has none.
-    Hotkey = Struct.new(:action, :default, :name, :help, :scenes, :store, :setting, :block, :logger, :mod, :row)
+    # @!attribute wasd_default [Integer] Windows' code of its key in WASD until the player binds
+    #   another, UNBOUND for none.
+    Hotkey = Struct.new(:action, :default, :name, :help, :scenes, :store, :setting, :block, :logger, :mod, :row, :wasd_default)
 
     # The hotkeys by action, in the order they were defined.
     @hotkeys = {}
@@ -148,17 +169,19 @@ module Mod_Framework
     #
     # @param action [Symbol] What it does, unique among every mod's hotkeys, so it starts with the
     #   mod's name, such as :sample_windows_open.
-    # @param options [Hash] :key (its key until the player binds another: a name such as "G" or
-    #   "F5", or Windows' code of the key), :name
+    # @param options [Hash] :key (its key in Classic until the player binds another: a name such as
+    #   "G" or "F5", or Windows' code of the key), :wasd_key (its key in WASD, the same way; :key
+    #   without), :name
     #   (its row's name, its group first, such as "[Sample] Open the Sample Windows"), :help (its
     #   row's help), :scenes (the scene classes it fires on, every scene without), :store (an object
     #   with setting and store that keeps its key instead of the framework's settings), :setting (its
-    #   key's name in the store, "key_<action>" without), :log (where its failures are logged, such as
-    #   the mod's module).
+    #   key's name in the store, "key_<action>" without; WASD keeps it under the name with "_wasd"
+    #   added), :log (where its failures are logged, such as the mod's module).
     # @yield Runs when its key goes down on one of its scenes and it is not quiet.
     # @return [Boolean] Whether it was defined; a second definition of an action is refused, and so
-    #   are a :key that is one of the framework's own keys and a :setting another hotkey keeps in the
-    #   same store.
+    #   are a :key that is one of the framework's own keys in Classic and a :setting another hotkey
+    #   keeps in the same store. A WASD key that WASD takes for itself leaves the hotkey without a
+    #   key in WASD, logged, and the definition stands.
     def self.define(action, options = {}, &block)
       mod = UI::Engine::Root.mod_file(caller)
       return refuse(mod, "#{action.inspect} is no Symbol") unless action.is_a?(Symbol)
@@ -166,7 +189,7 @@ module Mod_Framework
 
       key = key_code(options[:key])
       return refuse(mod, "#{action} has no key: #{options[:key].inspect}") unless code?(key)
-      if framework_key?(key, action)
+      if framework_key?(key, action, UI::Engine::Controls::CLASSIC)
         return refuse(mod, "#{action} (#{options[:name] || action}) has #{Options::Keys.name(key)}, one of the framework's own keys, and stays unbound")
       end
 
@@ -176,12 +199,13 @@ module Mod_Framework
       return refuse(mod, "#{setting} is kept already by #{taken.action} of #{taken.mod}") if taken
 
       hotkey = Hotkey.new(action, key, (options[:name] || action).to_s, options[:help].to_s,
-                          options[:scenes] ? Array(options[:scenes]) : nil, store, setting, block, options[:log], mod, nil)
+                          options[:scenes] ? Array(options[:scenes]) : nil, store, setting, block, options[:log], mod, nil, UNBOUND)
+      hotkey.wasd_default = wasd_default(hotkey, options[:wasd_key])
       @hotkeys[action] = hotkey
       @for_tree = nil
       bind_waiting(hotkey)
       remember(hotkey)
-      UI::Engine::Key.watch(Run.started? ? code(action) : hotkey.default)
+      watch(hotkey)
       add_row(hotkey) if Run.started? && Mod_Framework.available?
       true
     rescue => e
@@ -189,62 +213,89 @@ module Mod_Framework
       false
     end
 
-    # Reads the key of a hotkey: the one the player bound, else its default, also in place of a kept
-    # key that is no key or one of the framework's own keys. A hotkey never shares its key with
-    # another, by the rule of holder.
+    # Reads the key of a hotkey: the one the player bound in a layout, else its default there, also
+    # in place of a kept key that is no key or one of the framework's own keys. A hotkey never shares
+    # its key with another, by the rule of holder.
     #
     # @param action [Symbol] The hotkey.
-    # @return [Integer, nil] Windows' code of its key, UNBOUND while another hotkey holds it, nil for
-    #   a hotkey nobody defined.
-    def self.code(action)
+    # @param which [String, Symbol, nil] The layout, :classic or :wasd; the layout in use without.
+    # @return [Integer, nil] Windows' code of its key, UNBOUND while another hotkey holds it or it has
+    #   no key in that layout, nil for a hotkey nobody defined.
+    def self.code(action, which = nil)
       hotkey = @hotkeys[action]
       return nil unless hotkey
 
-      saved = saved(hotkey)
-      key = saved.is_a?(Integer) ? saved : hotkey.default
-      holder = holder(hotkey, key, rank(saved))
+      layout = layout_of(which)
+      saved = saved(hotkey, layout)
+      key = saved.is_a?(Integer) ? saved : default_of(hotkey, layout)
+      return UNBOUND if key == UNBOUND
+
+      holder = holder(hotkey, key, rank(saved), layout)
       return key unless holder || saved.is_a?(String)
 
-      log_once([:key, action, saved, holder && holder.action], key_note(hotkey, saved, key, holder))
+      log_once([:key, action, layout, saved, holder && holder.action], key_note(hotkey, saved, key, holder, layout))
       holder ? UNBOUND : key
     rescue => e
       log_once([:code, action, e.class], "reading the key of #{action} FAILED, it keeps its default: #{Logging.failure(e)}")
-      hotkey.default
+      default_of(hotkey, layout_of(which))
     end
 
-    # Binds a key to a hotkey, kept in its store.
+    # Binds a key to a hotkey in a layout, kept in its store; the hotkey's own default there forgets
+    # the binding instead, so the hotkey reads its default again.
     #
     # @param action [Symbol] The hotkey.
     # @param code [Integer] Windows' code of the key.
+    # @param which [String, Symbol, nil] The layout, :classic or :wasd; the layout in use without.
     # @return [Boolean] Whether the key is kept.
-    def self.bind(action, code)
+    def self.bind(action, code, which = nil)
       hotkey = @hotkeys[action]
       return false unless hotkey && code?(code)
 
-      kept = hotkey.store.store(hotkey.setting, code) ? true : false
+      layout = layout_of(which)
+      back = code == default_of(hotkey, layout)
+      kept = hotkey.store.store(setting_of(hotkey, layout), back ? "" : code) ? true : false
       @for_tree = nil
       remember(hotkey)
       UI::Engine::Key.watch(code)
       UI::Engine::Serials.bump(:keys)
-      log("bound #{hotkey.name} to #{label(action)} (key code #{code})#{kept ? '' : ', which its store did not keep'}")
+      named = UI::Engine::Controls.name(layout)
+      unkept = kept ? "" : ", which its store did not keep"
+      log(back ? "put #{hotkey.name} back on its default (#{label(action, layout)}) in #{named}#{unkept}" :
+                 "bound #{hotkey.name} to #{label(action, layout)} in #{named} (key code #{code})#{unkept}")
       kept
     rescue => e
       log("binding #{action} to #{code} FAILED: #{Logging.failure(e)}")
       false
     end
 
+    # Tells whether the key of a hotkey is held now in the layout in use, for a mod that mirrors a
+    # held hotkey; quiet whenever pressed? is.
+    #
+    # @param action [Symbol] The hotkey.
+    # @return [Boolean] Whether it is held.
+    def self.held?(action)
+      hotkey = @hotkeys[action]
+      return false unless hotkey && Mod_Framework.available?
+
+      code = code(action)
+      return false unless code?(code) && UI::Engine::Key.down?(code)
+
+      quiet_reason(hotkey, code).nil?
+    end
+
     # Lists the hotkeys of the mods remembered as they were last defined, also of mods not loaded
     # now.
     #
-    # @return [Array<Hash>] Each {:action, :mod (the mod's name), :code (the key bound last,
-    #   or bound since while it was not defined), :default, :name, :help}, in the order of the
-    #   settings.
+    # @return [Array<Hash>] Each {:action, :mod (the mod's name), :code and :default (the key bound
+    #   last, or bound since while it was not defined, and the default, in the layout in use),
+    #   :classic_code, :classic_default, :wasd_code, :wasd_default (the same per layout), :name,
+    #   :help}, in the order of the settings.
     def self.remembered
       Settings.keys_under(REMEMBERED).map { |action| remembered_entry(action) }.compact
     end
 
-    # Binds a key to a remembered hotkey: at once while it is defined, else when its mod defines it
-    # again.
+    # Binds a key to a remembered hotkey in the layout in use: at once while it is defined, else
+    # when its mod defines it again.
     #
     # @param action [Symbol, String] The hotkey.
     # @param code [Integer] Windows' code of the key.
@@ -256,9 +307,12 @@ module Mod_Framework
       entry = remembered_entry(action)
       return false unless entry && code?(code)
 
-      kept = Settings.change(REMEMBERED + action.to_s => remembered_text(entry[:mod], code, entry[:default], entry[:name], entry[:help]),
-                             BOUND_LATER + action.to_s => code.to_s)
-      log("bound #{entry[:name]} to key code #{code} for when #{entry[:mod]} loads#{kept ? '' : ', which the settings did not keep'}")
+      layout = UI::Engine::Controls.layout
+      wasd = layout == UI::Engine::Controls::WASD
+      text = remembered_text(entry[:mod], wasd ? entry[:classic_code] : code, entry[:classic_default], entry[:name], entry[:help],
+                             wasd ? code : entry[:wasd_code], entry[:wasd_default])
+      kept = Settings.change(REMEMBERED + action.to_s => text, bound_later_key(action, layout) => code.to_s)
+      log("bound #{entry[:name]} to key code #{code} in #{UI::Engine::Controls.name(layout)} for when #{entry[:mod]} loads#{kept ? '' : ', which the settings did not keep'}")
       kept
     end
 
@@ -273,7 +327,7 @@ module Mod_Framework
       remembered.each do |entry|
         next if @hotkeys.key?(entry[:action]) || !names.include?(entry[:mod].downcase)
 
-        Settings.change(REMEMBERED + entry[:action].to_s => nil, BOUND_LATER + entry[:action].to_s => nil)
+        Settings.change(REMEMBERED + entry[:action].to_s => nil, BOUND_LATER + entry[:action].to_s => nil, BOUND_LATER_WASD + entry[:action].to_s => nil)
         log("forgot #{entry[:name]} (#{entry[:action]}) of #{entry[:mod]}, which the mod no longer defines")
       end
     rescue => e
@@ -304,7 +358,8 @@ module Mod_Framework
       Options.rows + remembered_rows { |mod| on.include?(mod.to_s.downcase) }
     end
 
-    # Reads a remembered hotkey.
+    # Reads a remembered hotkey. A line of five fields, written before the layouts, has no key
+    # bound in WASD and the WASD default its default gives, as define gives it.
     #
     # @param action [Symbol, String] The hotkey.
     # @return [Hash, nil] See remembered; nil for one not remembered or unreadable.
@@ -312,10 +367,20 @@ module Mod_Framework
       text = Settings.setting(REMEMBERED + action.to_s)
       return nil unless text
 
-      mod, code, default, name, help = text.split("\t", 5)
+      mod, code, default, name, help, wasd_code, wasd_default = text.split("\t", 7)
       return nil unless code.to_s =~ /\A\d+\z/ && default.to_s =~ /\A\d+\z/ && name
 
-      { :action => action.to_sym, :mod => unescaped(mod), :code => code.to_i, :default => default.to_i, :name => unescaped(name), :help => unescaped(help.to_s) }
+      if wasd_code.to_s =~ /\A\d+\z/ && wasd_default.to_s =~ /\A\d+\z/
+        wasd_default = wasd_default.to_i
+        wasd_code = wasd_code.to_i
+      else
+        wasd_default = wasd_takes?(default.to_i, action.to_sym) ? default.to_i : UNBOUND
+        wasd_code = wasd_default
+      end
+      wasd = UI::Engine::Controls.wasd?
+      { :action => action.to_sym, :mod => unescaped(mod), :code => wasd ? wasd_code : code.to_i, :default => wasd ? wasd_default : default.to_i,
+        :classic_code => code.to_i, :classic_default => default.to_i, :wasd_code => wasd_code, :wasd_default => wasd_default,
+        :name => unescaped(name), :help => unescaped(help.to_s) }
     end
 
     # Tells whether the key of a hotkey went down since the last ask, for a mod that asks every frame
@@ -325,10 +390,10 @@ module Mod_Framework
     # @return [Boolean] Whether it went down.
     def self.pressed?(action)
       hotkey = @hotkeys[action]
-      return false unless hotkey && Mod_Framework.available? && UI::Engine::Key.down?(wanted(hotkey))
+      return false unless hotkey && Mod_Framework.available? && down?(wanted(hotkey, UI::Engine::Controls.layout))
 
       code = code(action)
-      return false unless UI::Engine::Key.pressed?(code)
+      return false unless code?(code) && UI::Engine::Key.pressed?(code)
 
       quiet = quiet_reason(hotkey, code)
       return refused(hotkey, quiet) if quiet
@@ -368,10 +433,12 @@ module Mod_Framework
     # Names the key of a hotkey, for the texts that tell the player which key to press.
     #
     # @param action [Symbol] The hotkey.
-    # @return [String] The key's name, such as "Y"; "" for a hotkey nobody defined.
-    def self.label(action)
+    # @param which [String, Symbol, nil] The layout, :classic or :wasd; the layout in use without.
+    # @return [String] The key's name, such as "Y", "None" for no key; "" for a hotkey nobody
+    #   defined.
+    def self.label(action, which = nil)
       UI::Engine::Serials.read(:keys)
-      key = code(action)
+      key = code(action, which)
       return "" unless key
 
       Options::Keys.name(key)
@@ -468,9 +535,9 @@ module Mod_Framework
       @fired = UI::Engine::Key.frame
       pressed = nil
       @hotkeys.each_value do |hotkey|
-        next unless (hotkey.block || @roots[hotkey.action]) && UI::Engine::Key.triggered?(wanted(hotkey))
+        next unless (hotkey.block || @roots[hotkey.action]) && triggered?(wanted(hotkey, UI::Engine::Controls.layout))
 
-        (pressed ||= []) << hotkey if UI::Engine::Key.triggered?(code(hotkey.action))
+        (pressed ||= []) << hotkey if triggered?(code(hotkey.action))
       end
       return unless pressed
 
@@ -506,11 +573,15 @@ module Mod_Framework
     # runs with the DLL.
     def self.start
       Hooks.outermost(::Input.singleton_class, :update, :after, "Mod Framework hotkeys") { Mod_Framework::Hotkeys.fire }
-      @hotkeys.each_value do |hotkey|
-        UI::Engine::Key.watch(code(hotkey.action))
-        add_row(hotkey)
-      end
-      log("the hotkeys and their keys: #{summary}") unless @hotkeys.empty?
+      @hotkeys.each_value { |hotkey| add_row(hotkey) }
+      log_keys
+    end
+
+    # Logs every hotkey with its key in the layout in use, at the start and at each change of the
+    # layout, and watches their keys there, so the first press after a change counts.
+    def self.log_keys
+      @hotkeys.each_value { |hotkey| watch(hotkey) }
+      log("the hotkeys and their keys (#{UI::Engine::Controls.name}): #{summary}") unless @hotkeys.empty?
     end
 
     # Lists every hotkey with the key bound to it, for the log.
@@ -528,34 +599,42 @@ module Mod_Framework
       return unless mod && Mod_Framework.available?
 
       key = REMEMBERED + hotkey.action.to_s
-      text = remembered_text(mod, code(hotkey.action), hotkey.default, hotkey.name, hotkey.help)
+      text = remembered_text(mod, code(hotkey.action, UI::Engine::Controls::CLASSIC), hotkey.default, hotkey.name, hotkey.help,
+                             code(hotkey.action, UI::Engine::Controls::WASD), hotkey.wasd_default)
       Settings.store(key, text) unless Settings.setting(key) == text
     end
     private_class_method :remember
 
-    # Binds the key bound to a hotkey while it was not defined, once its mod defines it again.
+    # Binds the keys bound to a hotkey while it was not defined, each in its layout, once its mod
+    # defines it again.
     #
     # @param hotkey [Hotkey] The hotkey.
     def self.bind_waiting(hotkey)
-      key = BOUND_LATER + hotkey.action.to_s
-      bound = Mod_Framework.available? ? Settings.setting(key) : nil
-      return unless bound
+      return unless Mod_Framework.available?
 
-      Settings.forget(key)
-      bind(hotkey.action, bound.to_i) if bound =~ /\A\d+\z/
+      [UI::Engine::Controls::CLASSIC, UI::Engine::Controls::WASD].each do |layout|
+        key = bound_later_key(hotkey.action, layout)
+        bound = Settings.setting(key)
+        next unless bound
+
+        Settings.forget(key)
+        bind(hotkey.action, bound.to_i, layout) if bound =~ /\A\d+\z/
+      end
     end
     private_class_method :bind_waiting
 
     # Writes a remembered hotkey as one line of the settings.
     #
     # @param mod [String] The mod's folder name.
-    # @param code [Integer] Its key.
-    # @param default [Integer] Its key until the player binds another.
+    # @param code [Integer] Its key in Classic.
+    # @param default [Integer] Its key in Classic until the player binds another.
     # @param name [String] Its row's name.
     # @param help [String] Its row's help.
+    # @param wasd_code [Integer] Its key in WASD.
+    # @param wasd_default [Integer] Its key in WASD until the player binds another, UNBOUND for none.
     # @return [String] The line.
-    def self.remembered_text(mod, code, default, name, help)
-      [escaped(mod), code.to_i, default.to_i, escaped(name), escaped(help)].join("\t")
+    def self.remembered_text(mod, code, default, name, help, wasd_code, wasd_default)
+      [escaped(mod), code.to_i, default.to_i, escaped(name), escaped(help), wasd_code.to_i, wasd_default.to_i].join("\t")
     end
     private_class_method :remembered_text
 
@@ -617,7 +696,7 @@ module Mod_Framework
     # @return [Symbol, nil] :clash, nil while no screen uses the button.
     def self.clash(hotkey, code)
       why = UI::Engine::Tree.clash(hotkey.action)
-      button = why ? nil : UI::Engine::Tick::EXTRA_BUTTONS.find { |each| UI::Engine::Buttons.asked?(each) && UI::Engine::Pad.keys(each).include?(code) }
+      button = why ? nil : UI::Engine::Tick::EXTRA_BUTTONS.find { |each| UI::Engine::Buttons.asked?(each) && UI::Engine::Controls.keys(each).include?(code) }
       why ||= format(GAME_SCREEN_CLASH, button) if button
       return nil unless why
 
@@ -685,31 +764,33 @@ module Mod_Framework
     end
     private_class_method :run
 
-    # Reads the key a hotkey's store keeps for it.
+    # Reads the key a hotkey's store keeps for it in a layout.
     #
     # @param hotkey [Hotkey] The hotkey.
+    # @param layout [String] The layout, Controls::CLASSIC or Controls::WASD.
     # @return [Integer, String, nil] The key's code; nil while the store keeps none; the text kept
-    #   when it is no key or one of the framework's own keys.
-    def self.saved(hotkey)
-      stored = hotkey.store.setting(hotkey.setting)
+    #   when it is no key or one of the framework's own keys there.
+    def self.saved(hotkey, layout)
+      stored = hotkey.store.setting(setting_of(hotkey, layout))
       return nil if stored.nil?
 
       stored = stored.to_s
       return nil if stored.empty?
       return stored unless stored.count(DIGITS) == stored.size && code?(stored.to_i)
 
-      framework_key?(stored.to_i, hotkey.action) ? stored : stored.to_i
+      framework_key?(stored.to_i, hotkey.action, layout) ? stored : stored.to_i
     end
     private_class_method :saved
 
-    # Tells the key a hotkey wants before any other hotkey is asked: the one its store keeps, else
-    # its default.
+    # Tells the key a hotkey wants in a layout before any other hotkey is asked: the one its store
+    # keeps, else its default there.
     #
     # @param hotkey [Hotkey] The hotkey.
-    # @return [Integer] Windows' code of the key.
-    def self.wanted(hotkey)
-      saved = saved(hotkey)
-      saved.is_a?(Integer) ? saved : hotkey.default
+    # @param layout [String] The layout.
+    # @return [Integer] Windows' code of the key, UNBOUND for none.
+    def self.wanted(hotkey, layout)
+      saved = saved(hotkey, layout)
+      saved.is_a?(Integer) ? saved : default_of(hotkey, layout)
     end
     private_class_method :wanted
 
@@ -724,8 +805,8 @@ module Mod_Framework
     end
     private_class_method :rank
 
-    # Finds another hotkey that holds the key a hotkey wants, as a key row refuses a key another
-    # hotkey has: one that holds it more strongly, or as strongly and was defined earlier.
+    # Finds another hotkey that holds the key a hotkey wants in a layout, as a key row refuses a key
+    # another hotkey has: one that holds it more strongly, or as strongly and was defined earlier.
     #
     # Two defaults share a key, as their mods chose them for screens of their own, such as Move Down
     # and a hotkey of the map.
@@ -733,14 +814,15 @@ module Mod_Framework
     # @param hotkey [Hotkey] The hotkey.
     # @param key [Integer] The key it wants.
     # @param rank [Integer] How strongly it wants the key, see rank.
+    # @param layout [String] The layout.
     # @return [Hotkey, nil] The hotkey that holds the key, nil for none.
-    def self.holder(hotkey, key, rank)
+    def self.holder(hotkey, key, rank, layout)
       earlier = true
       @hotkeys.each_value do |other|
         next earlier = false if other.equal?(hotkey)
 
-        saved = saved(other)
-        next unless (saved.is_a?(Integer) ? saved : other.default) == key
+        saved = saved(other, layout)
+        next unless (saved.is_a?(Integer) ? saved : default_of(other, layout)) == key
 
         held = rank(saved)
         return other if held < rank || (held == rank && earlier && rank != DEFAULT)
@@ -755,9 +837,10 @@ module Mod_Framework
     # @param saved [Integer, String, nil] What saved read for it.
     # @param key [Integer] The key it wanted.
     # @param holder [Hotkey, nil] The hotkey that holds that key.
+    # @param layout [String] The layout.
     # @return [String] The line.
-    def self.key_note(hotkey, saved, key, holder)
-      kept = "#{hotkey.setting}=#{saved}"
+    def self.key_note(hotkey, saved, key, holder, layout)
+      kept = "#{setting_of(hotkey, layout)}=#{saved}"
       if saved.is_a?(String)
         kept += saved =~ /\A\d+\z/ && code?(saved.to_i) ? " is one of the framework's own keys" : " is no key"
         return "#{kept}, #{hotkey.action} keeps #{plain_name(key)}" unless holder
@@ -769,24 +852,140 @@ module Mod_Framework
     end
     private_class_method :key_note
 
-    # Tells whether a key is one of the framework's own, which no hotkey sits on: a key it reads
-    # itself, a cancel key or the key of its jump hotkey, by the keys F1 binds now, so the answers
-    # are asked anew once the keys' serial changed.
+    # Tells whether a key is one of the framework's own in a layout, which no hotkey sits on: a key
+    # it reads itself, a cancel key or the key of its jump hotkey, by the layout's keys, so the
+    # answers are asked anew once the keys' serial changed.
     #
     # @param code [Integer] Windows' code of the key.
     # @param action [Symbol] The hotkey that would have it.
+    # @param layout [String] The layout.
     # @return [Boolean] Whether it is; false without the DLL, which judges the keys.
-    def self.framework_key?(code, action)
+    def self.framework_key?(code, action, layout)
       return false unless Mod_Framework.available?
-      return true if action != :list_jump && @hotkeys.key?(:list_jump) && code == wanted(@hotkeys[:list_jump])
+      return true if action != :list_jump && @hotkeys.key?(:list_jump) && code == wanted(@hotkeys[:list_jump], layout)
 
       serial = UI::Engine::Serials.serial(:keys)
       @framework_keys = {} unless @framework_serial == serial
       @framework_serial = serial
-      @framework_keys[code] = FRAMEWORK_VERDICTS.include?(Options::Keys.judge(code)) unless @framework_keys.key?(code)
-      @framework_keys[code]
+      known = [code, layout]
+      @framework_keys[known] = FRAMEWORK_VERDICTS.include?(Options::Keys.judge(code, layout)) unless @framework_keys.key?(known)
+      @framework_keys[known]
     end
     private_class_method :framework_key?
+
+    # Tells whether WASD takes a key as a hotkey's default there: no framework key of WASD and none
+    # of the number row's 1, 2 and 3, which press the game's extra buttons there.
+    #
+    # @param code [Integer] Windows' code of the key.
+    # @param action [Symbol] The hotkey.
+    # @return [Boolean] Whether it does.
+    def self.wasd_takes?(code, action)
+      return false unless code?(code)
+
+      extra = WASD_EXTRA_BUTTONS.any? { |button| UI::Engine::Controls::WASD_KEYS[button].include?(code) }
+      !extra && !framework_key?(code, action, UI::Engine::Controls::WASD)
+    end
+    private_class_method :wasd_takes?
+
+    # Works out a hotkey's default in WASD: its :wasd_key, else its Classic default, unless WASD
+    # takes that key for itself, which leaves it no key in WASD, logged once.
+    #
+    # @param hotkey [Hotkey] The hotkey, its Classic default set.
+    # @param given [String, Integer, nil] Its :wasd_key.
+    # @return [Integer] Windows' code of the key, UNBOUND for none.
+    def self.wasd_default(hotkey, given)
+      key = given.nil? ? hotkey.default : key_code(given)
+      return key if !Mod_Framework.available? || wasd_takes?(key, hotkey.action)
+
+      mod = Mods.name_of(hotkey.mod) || hotkey.mod
+      name = code?(key) ? Options::Keys.name(key) : given.inspect
+      if given.nil?
+        log_once([:no_wasd, hotkey.action], "#{hotkey.name} of #{mod} has no key in WASD: #{name} #{wasd_use(key)} there and it gives no :wasd_key")
+      else
+        log_once([:wasd_key, hotkey.action], ":wasd_key #{name} of #{hotkey.action} (#{mod}) is one of the WASD keys; it has no key in WASD until one is bound")
+      end
+      UNBOUND
+    end
+    private_class_method :wasd_default
+
+    # Tells what WASD does with a key, for the log.
+    #
+    # @param code [Integer] Windows' code of the key.
+    # @return [String] Such as "confirms".
+    def self.wasd_use(code)
+      button = UI::Engine::Controls::WASD_KEYS.keys.find { |each| UI::Engine::Controls::WASD_KEYS[each].include?(code) }
+      WASD_USES[button] || "is one of the framework's own keys"
+    end
+    private_class_method :wasd_use
+
+    # Reads a layout as asked for.
+    #
+    # @param which [String, Symbol, nil] :classic or :wasd, nil for the layout in use.
+    # @return [String] Controls::CLASSIC or Controls::WASD.
+    def self.layout_of(which)
+      return UI::Engine::Controls.layout if which.nil?
+
+      which.to_s == UI::Engine::Controls::WASD ? UI::Engine::Controls::WASD : UI::Engine::Controls::CLASSIC
+    end
+    private_class_method :layout_of
+
+    # Tells the name a hotkey's store keeps its key under in a layout.
+    #
+    # @param hotkey [Hotkey] The hotkey.
+    # @param layout [String] The layout.
+    # @return [String] Its :setting, with WASD_SUFFIX in WASD.
+    def self.setting_of(hotkey, layout)
+      layout == UI::Engine::Controls::WASD ? hotkey.setting + WASD_SUFFIX : hotkey.setting
+    end
+    private_class_method :setting_of
+
+    # Tells a hotkey's default in a layout.
+    #
+    # @param hotkey [Hotkey] The hotkey.
+    # @param layout [String] The layout.
+    # @return [Integer] Windows' code of the key, UNBOUND for none.
+    def self.default_of(hotkey, layout)
+      layout == UI::Engine::Controls::WASD ? hotkey.wasd_default : hotkey.default
+    end
+    private_class_method :default_of
+
+    # Tells the setting that keeps a key bound to a hotkey in a layout while it is not defined.
+    #
+    # @param action [Symbol] The hotkey.
+    # @param layout [String] The layout.
+    # @return [String] The setting.
+    def self.bound_later_key(action, layout)
+      (layout == UI::Engine::Controls::WASD ? BOUND_LATER_WASD : BOUND_LATER) + action.to_s
+    end
+    private_class_method :bound_later_key
+
+    # Has the DLL read a hotkey's keys of both layouts, so each counts from the next tick.
+    #
+    # @param hotkey [Hotkey] The hotkey.
+    def self.watch(hotkey)
+      codes = [hotkey.default, hotkey.wasd_default]
+      codes << code(hotkey.action) if Run.started?
+      codes.each { |code| UI::Engine::Key.watch(code) if code?(code) }
+    end
+    private_class_method :watch
+
+    # Tells whether a key went down at this frame's tick, no key never.
+    #
+    # @param code [Integer] Windows' code of the key, UNBOUND for none.
+    # @return [Boolean] Whether it did.
+    def self.triggered?(code)
+      code?(code) && UI::Engine::Key.triggered?(code)
+    end
+    private_class_method :triggered?
+
+    # Tells whether a key is held now, no key never.
+    #
+    # @param code [Integer] Windows' code of the key, UNBOUND for none.
+    # @return [Boolean] Whether it is.
+    def self.down?(code)
+      code?(code) && UI::Engine::Key.down?(code)
+    end
+    private_class_method :down?
 
     # Tells whether a value is a key code Windows has.
     #

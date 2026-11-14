@@ -2,6 +2,7 @@
 //  ButtonAssignment.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Added the WASD layout, which also puts keys on the four directions
 //      Paulinchen  2026-10-31: Created
 //
 //----------------------------------------------------------------
@@ -13,8 +14,9 @@ using System.Linq;
 namespace MGQParadox.ModFramework.Input;
 
 /// <summary>
-/// The keyboard's keys the game reads as each of its buttons, as the player bound them in the
-/// game's F1 settings, which RGSS3 keeps as ButtonAssign under HKCU\Software\Enterbrain\RGSS3.
+/// The keyboard's keys the game reads as each of its buttons: as the player bound them in the
+/// game's F1 settings, which RGSS3 keeps as ButtonAssign under HKCU\Software\Enterbrain\RGSS3, or
+/// the fixed WASD layout the player picks in Controls instead.
 /// </summary>
 internal sealed class ButtonAssignment
 {
@@ -52,9 +54,24 @@ internal sealed class ButtonAssignment
     public static readonly byte[] DefaultBytes = [11, 12, 13, 14, 15, 16, 17, 18, 0, 0, 13, 13, 12, 12, 11, 13, 12, 0, 0, 0, 14, 15, 16, 17, 18];
 
     /// <summary>
+    /// The four directions by the names <see cref="KeysOf"/> takes them, which F1 binds no key to.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Directions = ["UP", "DOWN", "LEFT", "RIGHT"];
+
+    /// <summary>
     /// The keys no setting changes: Page Up is always the game's L and Page Down its R.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, int[]> FixedKeys = new Dictionary<string, int[]> { ["L"] = [0x21], ["R"] = [0x22] };
+
+    /// <summary>
+    /// The keys of each button in WASD: W A S D move, E, Space and Enter confirm, Esc and the numpad's
+    /// 0 cancel, Shift is A, Q and R page, and the number row's 1, 2 and 3 are X, Y and Z.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, int[]> WasdKeys = new Dictionary<string, int[]>
+    {
+        ["UP"] = [0x57], ["DOWN"] = [0x53], ["LEFT"] = [0x41], ["RIGHT"] = [0x44], ["C"] = [0x45, 0x20, 0x0D], ["B"] = [0x1B, 0x60, 0x2D],
+        ["A"] = [0x10], ["X"] = [0x31], ["Y"] = [0x32], ["Z"] = [0x33], ["L"] = [0x51, 0x21], ["R"] = [0x52, 0x22],
+    };
 
     /// <summary>
     /// The keys of each button.
@@ -73,9 +90,23 @@ internal sealed class ButtonAssignment
     }
 
     /// <summary>
+    /// Builds an assignment of fixed keys.
+    /// </summary>
+    /// <param name="keys">The keys of each button.</param>
+    private ButtonAssignment(IReadOnlyDictionary<string, int[]> keys)
+    {
+        _keys = keys.ToDictionary(pair => pair.Key, pair => pair.Value);
+    }
+
+    /// <summary>
     /// Gets the game's own assignment, which the game keeps until the player changes one in F1.
     /// </summary>
     public static ButtonAssignment Default { get; } = new(DefaultBytes);
+
+    /// <summary>
+    /// Gets the WASD layout, the same however F1 binds the keys.
+    /// </summary>
+    public static ButtonAssignment Wasd { get; } = new(WasdKeys);
 
     /// <summary>
     /// Reads ButtonAssign's bytes.
@@ -92,8 +123,9 @@ internal sealed class ButtonAssignment
     /// <summary>
     /// Tells the keyboard's keys the game reads as one of its buttons.
     /// </summary>
-    /// <param name="button">The button's name, such as "B".</param>
-    /// <returns>Windows' codes of the keys, none for a button no key is bound to.</returns>
+    /// <param name="button">The button's name, such as "B", or a direction of <see cref="Directions"/>.</param>
+    /// <returns>Windows' codes of the keys, none for a button no key is bound to and for a direction
+    /// in F1's settings, whose arrow keys no setting changes.</returns>
     public IReadOnlyList<int> KeysOf(string button) => _keys.TryGetValue(button, out var keys) ? keys : [];
 
     /// <summary>

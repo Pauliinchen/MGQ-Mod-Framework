@@ -2,6 +2,7 @@
 #  hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Expected the remembered line with the keys of both layouts
 #      Paulinchen  2026-11-08: Covered the remembered hotkeys forgotten once their mod loads without them
 #      Paulinchen  2026-11-07: Typed through the framework's text box in place of a flag of another mod
 #                            - Covered a kept key ignored once F1 binds cancel to it
@@ -119,7 +120,8 @@ end
 in_game_folder do
   tree = FakeTree.new
   fake = tree_dll(tree)
-  fake.answer("keys.judge") do |code|
+  fake.answer("keys.judge") do |request|
+    code = request.is_a?(Array) ? request.first : request
     next "framework" if code == KEY_TAB
 
     Mod_Framework::UI::Engine::Pad.keys(:B).include?(code) ? "keep" : "bind"
@@ -232,7 +234,7 @@ in_game_folder do
     eval(CAP_MOD, TOPLEVEL_BINDING, "Patch/Level_Cap.rb")
     frame
     check("a hotkey of a mod in Patch is remembered with its mod, key, default, name and help",
-          $files[INI]["hotkey.level_cap_open"], "Level_Cap\t75\t75\t[Level Cap] Open\tOpens the cap.\\nTwo lines.")
+          $files[INI]["hotkey.level_cap_open"], "Level_Cap\t75\t75\t[Level Cap] Open\tOpens the cap.\\nTwo lines.\t75\t75")
     rows = hotkeys.remembered_rows { |mod| mod != "Other" }
     rows.first[:on_change].call(KEY_P)
     frame

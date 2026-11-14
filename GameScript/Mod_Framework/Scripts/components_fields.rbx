@@ -2,6 +2,7 @@
 #  components_fields.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Let a text field the focus reaches by W, A, S or D wait for typing, and start with the key that woke it
 #      Paulinchen  2026-11-11: Removed the filter a steered list took from a text field's text, which nothing used
 #      Paulinchen  2026-11-09: Titled the letter pages of a text field by the caption of the nearest field it sits in
 #                            - Kept a text field's room at its sides in its padding, which its padding replaces
@@ -353,8 +354,10 @@ module Mod_Framework
           [[(root? ? ROOT_WIDTH : MIN_WIDTH) - 2 * INSET, placeholder].max, line_count * row_height]
         end
 
-        # Takes an event of C#'s tree: the focus starts and ends typing, rest ends it with the focus
-        # kept until a click starts it again, a key it claims steers its list or goes to the key
+        # Takes an event of C#'s tree: the focus starts and ends typing, but a focus that came by W,
+        # A, S or D in WASD rests until confirm, a click or a key it types wakes it (wake: the key's
+        # code and whether Shift is held, whose character it types first); rest ends typing with the
+        # focus kept until a click starts it again, a key it claims steers its list or goes to the key
         # blocks, and a gamepad's confirm or a key bound to confirm that it does not type gives the text.
         #
         # @param name [String] The event.
@@ -362,7 +365,8 @@ module Mod_Framework
         def receive(name, *values)
           case name
           when "focus"
-            start_typing unless @options[:confirm_to_type]
+            @resting = true if values[0] == "rest"
+            start_typing unless @options[:confirm_to_type] || @resting
             @steered.redraw if @steered
           when "blur"
             @resting = false
@@ -380,6 +384,8 @@ module Mod_Framework
             @resting = true
             stop_typing
             return tell_root(:typing_cancelled, self)
+          when "wake"
+            return wake(values[0].to_i, values[1] == true)
           when "revert"
             revert_typing
             return tell_root(:typing_cancelled, self)
@@ -593,6 +599,19 @@ module Mod_Framework
           return refuse_typing unless @editor
 
           emit(:type)
+        end
+
+        # Starts typing by a key that woke the field while it rested, typing the key's character.
+        #
+        # @param code [Integer] Windows' code of the key.
+        # @param shift [Boolean] Whether Shift was held, for a capital.
+        def wake(code, shift)
+          begin_typing
+          character = KEY_CHARACTERS[code]
+          return unless @editor && character
+
+          @editor.type_now(shift ? character.upcase : character)
+          edited
         end
 
         # Refuses to start typing with the buzzer, and tells refuse.

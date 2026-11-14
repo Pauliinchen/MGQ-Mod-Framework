@@ -2,6 +2,8 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Read the game's buttons through the layout the player picked in Controls, and answered them to the game in WASD
+#                            - Named and took the cancel keys of the layout in use
 #      Paulinchen  2026-11-11: Took whether a button went down on a gamepad from the DLL instead of a key rule of its own
 #      Paulinchen  2026-11-09: Checked the memory at the end of a frame
 #      Paulinchen  2026-11-07: Asked C# which cancel keys leave the text field typing now
@@ -823,14 +825,39 @@ module Mod_Framework
           end
 
           reader = Buttons.device_reader
+          Controls.start_read
           @watched.each do |button|
-            if reader.call(button)
+            if Controls.held?(button, reader)
               count = @held[button]
               @held[button] = count ? count + 1 : 0
             else
               @held.delete(button)
             end
           end
+        end
+
+        # Lists the buttons held at the frame's read.
+        #
+        # @return [Array<Symbol>] The buttons.
+        def self.held_buttons
+          @held.keys
+        end
+
+        # Tells the reads since a button went down, 0 in the frame it did.
+        #
+        # @param button [Symbol] The game's button.
+        # @return [Integer, nil] The reads, nil while it is up.
+        def self.held_frames(button)
+          @held[button]
+        end
+
+        # Answers a button the layout answers to the game itself, as the frame's read found it.
+        #
+        # @param method [Symbol] :press?, :trigger? or :repeat?.
+        # @param button [Symbol] The game's button.
+        # @return [Boolean] Whether it is held, went down or repeats.
+        def self.layout_answer(method, button)
+          Tick.in_front? && @read_in ? held_as?(method, button) : false
         end
 
         # Uses up the presses of the frame, as the game's Input does when the game reads it again
@@ -1091,12 +1118,13 @@ module Mod_Framework
     private_class_method :typing_takes
 
     # Asks C# which cancel keys leave a text field that types some characters: Escape, the numpad's
-    # 0 in either Num Lock state and the keys F1 binds to cancel, once per field and binding.
+    # 0 in either Num Lock state and the keys of cancel in the layout in use, once per field and
+    # binding.
     #
     # @param takes [String, nil] What the field types, see typing_takes.
     # @return [Array<Integer>] Windows' codes of the keys; every one asked without the DLL.
     def self.leaving_keys(takes)
-      codes = ([ESCAPE_KEY] + NUMPAD_ZERO + Engine::Pad.keys(:B)).uniq
+      codes = ([ESCAPE_KEY] + NUMPAD_ZERO + Engine::Controls.keys(:B)).uniq
       return codes unless Mod_Framework.available?
 
       @leaving[[takes, codes]] ||= Array(Mod_Framework.bridge.call(LEAVE_FIELD_TOPIC, [takes, codes]))
@@ -1290,21 +1318,43 @@ module Mod_Framework
         # @param args [Array] Its arguments.
         # @param original [Proc] Runs the method.
         # @return [Boolean, Integer] Its answer, idle while the buttons do not pass, and with the marks;
-        #   a button asked about while they pass is noted as one the game uses.
+        #   a button asked about while they pass is noted as one the game uses. The layout answers its
+        #   buttons in WASD, and a button held through a change of the layout reads up.
         def self.answer(method, args, original)
           return original.call if @raw
           return IDLE[method] unless passes?
 
-          @asked[args[0]] = true if IDLE[method] == false && !Capture.reading?
-          return IDLE[method] if IDLE[method] == false && @swallowed[args[0]]
+          button = args[0]
+          @asked[button] = true if IDLE[method] == false && !Capture.reading?
+          return IDLE[method] if IDLE[method] == false && (@swallowed[button] || Controls.stale?(button))
 
-          value = original.call
-          return value || marked?(args[0]) if IDLE[method] == false
+          value = layout_value(method, button, original)
+          return value || marked?(button) if IDLE[method] == false
           return value unless value == 0
 
           marked = DIRECTIONS.keys.find { |button| marked?(button) }
           marked ? DIRECTIONS[marked] : value
         end
+
+        # Reads an Input method through the layout: in WASD the layout answers its buttons and the
+        # directions, else the method as the device reports it, the directions idle while one held
+        # through a change of the layout still reads up.
+        #
+        # @param method [Symbol] The method.
+        # @param button [Symbol, nil] The button asked about, nil for dir4 and dir8.
+        # @param original [Proc] Runs the method.
+        # @return [Boolean, Integer] Its answer.
+        def self.layout_value(method, button, original)
+          if IDLE[method] != false
+            return Controls.direction(method) if Controls.wasd?
+
+            return Controls.any_stale? && DIRECTIONS.keys.any? { |each| Controls.stale?(each) } ? 0 : original.call
+          end
+          return Capture.layout_answer(method, button) if Controls.answers?(button)
+
+          original.call
+        end
+        private_class_method :layout_value
 
         # Wraps the Input methods of IDLE in answer, once the game runs.
         def self.install

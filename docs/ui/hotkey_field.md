@@ -19,6 +19,10 @@ No hotkey sits on one of the framework's own keys: `Mod_Framework::Hotkeys.defin
 default, and a key kept there from an older binding gives way to the hotkey's default. Where that
 default, or any kept key, is another hotkey's, the hotkey stays unbound until the player binds it.
 
+The field shows and binds the key of the layout the player picked in *Controls*, Classic or WASD;
+the other layout's key stays as it was. Pressing the hotkey's own default key there puts it back on
+its default.
+
 ## Examples
 
 ### A hotkey to bind

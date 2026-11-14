@@ -2,6 +2,9 @@
 //  ComponentTreeKeys.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Judged and watched the keys by the layout in use, and let a text field the focus reaches by W, A, S or D
+//                              wait for typing until confirm, a click or a key it types
+//                            - Let a part that reads the number row's digits take 1, 2 and 3 without pressing X, Y or Z
 //      Paulinchen  2026-11-11: Kept a numpad digit typed into a text field from stepping, scrolling or leaving it as a direction
 //                            - Asked the input model whether cancel, confirm, the shoulders and the jump button came from a gamepad
 //      Paulinchen  2026-11-09: Let cancel on the part a window opened on close it instead of walking a way back or sliding back
@@ -88,6 +91,22 @@ internal sealed partial class ComponentTree
     /// The game's extra buttons in the order a frame's presses of them are told.
     /// </summary>
     private static readonly UiExtraButton[] ExtraButtonOrder = [UiExtraButton.A, UiExtraButton.X, UiExtraButton.Y, UiExtraButton.Z];
+
+    /// <summary>
+    /// Windows' codes of the number row's 0 and 9, and of A and Z.
+    /// </summary>
+    private const int RowZero = 0x30, RowNine = 0x39, LetterA = 0x41, LetterZ = 0x5A;
+
+    /// <summary>
+    /// Whether a step of the arrows in this tick comes from a letter of the WASD layout.
+    /// </summary>
+    private bool _byLetter;
+
+    /// <summary>
+    /// The text field the focus reached by a letter of the WASD layout, which waits for typing, null
+    /// for none.
+    /// </summary>
+    private Node? _restedByLetter;
 
     /// <summary>
     /// The hotkeys the scripts defined: each hotkey's name with its key and why it is off its scenes,
@@ -344,7 +363,7 @@ internal sealed partial class ComponentTree
 
         foreach (UiExtraButton button in ExtraButtonOrder)
         {
-            if (!extra.Triggered(button) || ExtraButtonTaker(button) is not { } part || (Focus.RootOf(part).HeldExtraAtOpen & (1 << (int)button)) != 0)
+            if (!extra.Triggered(button) || KeptForTyping(button) || ExtraButtonTaker(button) is not { } part || (Focus.RootOf(part).HeldExtraAtOpen & (1 << (int)button)) != 0)
             {
                 continue;
             }
@@ -355,6 +374,113 @@ internal sealed partial class ComponentTree
                 _taken.Add(code);
             }
         }
+    }
+
+    /// <summary>
+    /// Tells whether an extra button that went down belongs to what the focus types: the number
+    /// row's digit of X, Y or Z on a part that reads digits itself, or Shift on a text field that
+    /// waits for typing, held for a capital.
+    /// </summary>
+    /// <param name="button">The button.</param>
+    /// <returns>Whether it does, so it presses nothing.</returns>
+    private bool KeptForTyping(UiExtraButton button)
+    {
+        if (_focus is not { } focus)
+        {
+            return false;
+        }
+
+        if (button == UiExtraButton.A)
+        {
+            return focus == _restedByLetter && focus.Resting;
+        }
+
+        return ReadsDigits(focus) && Keys().Binding.KeysOf(button.ToString()).Any(code => code is >= RowZero and <= RowNine && _input.KeyDown(code));
+    }
+
+    /// <summary>
+    /// Tells whether the focused part reads the number row's digits itself: a numeric field, or a
+    /// part inside one that takes them, such as a toggle group with number keys.
+    /// </summary>
+    /// <param name="focus">The focused part.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool ReadsDigits(Node focus)
+    {
+        for (Node? part = focus; part is not null; part = part.Parent)
+        {
+            if (part.TypesNumber || part.ReadsDigits)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Starts the typing of a text field that waits since the focus reached it by a letter of the
+    /// WASD layout, once a key it types that is no key of the layout went down: the field gets that
+    /// key and whether Shift is held, so it types the key's character.
+    /// </summary>
+    /// <returns>Whether a key woke it.</returns>
+    private bool WakeByKey()
+    {
+        if (_focus is not { Resting: true } field || field != _restedByLetter)
+        {
+            return false;
+        }
+
+        var layout = _input.Layout;
+        for (int code = RowZero; code <= LetterZ; code++)
+        {
+            bool letter = code >= LetterA;
+            if ((code > RowNine && !letter) || !_input.WentDown(code) || (letter && KeyNames.LeavesField(field.Takes, code)) || OfLayout(layout, code))
+            {
+                continue;
+            }
+
+            _restedByLetter = null;
+            Event(field.Id, "wake", new RubyArray { code, _input.KeyDown(ShiftKey) });
+            _taken.Add(code);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Tells whether a key is one of a layout's keys of a game button or a direction.
+    /// </summary>
+    /// <param name="layout">The layout.</param>
+    /// <param name="code">Windows' code of the key.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool OfLayout(ButtonAssignment layout, int code) =>
+        ButtonAssignment.Buttons.Values.Concat(ButtonAssignment.Directions).Any(button => layout.KeysOf(button).Contains(code));
+
+    /// <summary>
+    /// Has a text field the focus reaches by a letter of the WASD layout wait for typing, and watches
+    /// the keys that wake it.
+    /// </summary>
+    /// <param name="node">The part the focus moves to.</param>
+    /// <returns>Whether it waits.</returns>
+    private bool RestByLetter(Node node)
+    {
+        if (!_byLetter || node.Kind != NodeKind.TextField || node.ConfirmToType)
+        {
+            return false;
+        }
+
+        node.Rest();
+        _restedByLetter = node;
+        for (int code = RowZero; code <= LetterZ; code++)
+        {
+            if (code <= RowNine || code >= LetterA)
+            {
+                _input.Watch(code);
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -816,7 +942,7 @@ internal sealed partial class ComponentTree
             return SilentlyQuiet;
         }
 
-        if (KeyNames.IsFrameworkKey(code, _input.Assignment))
+        if (KeyNames.IsFrameworkKey(code, _input.Layout))
         {
             return "its key is one of the framework's own keys";
         }
@@ -888,7 +1014,12 @@ internal sealed partial class ComponentTree
 
         var mine = new UiButtons(buttons.Bits & ~late & ~HeldSinceOpen(buttons));
         bool tookCancelKey;
-        if (_focus is { TypesNow: true } field)
+        if (WakeByKey())
+        {
+            tookCancelKey = false;
+            _confirmKeyFirst = false;
+        }
+        else if (_focus is { TypesNow: true } field)
         {
             FieldKeys(field, mine);
             tookCancelKey = cancelKey;
@@ -1041,14 +1172,14 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Reads the keys of the game's buttons as the player bound them in F1, once per reading of the
-    /// settings, and watches them: confirm's, cancel's with the numpad's 0 either way, the shoulder
-    /// buttons', and cancel's alone.
+    /// Reads the keys of the game's buttons in the layout in use, once per reading of F1's settings
+    /// and per change of the layout, and watches them: confirm's, cancel's with the numpad's 0 either
+    /// way, the shoulder buttons', cancel's alone, and the directions' that WASD puts on letters.
     /// </summary>
     /// <returns>The keys.</returns>
     private (ButtonAssignment Binding, int[] Confirm, int[] Cancel, int[] Shoulder, int[] CancelBound) Keys()
     {
-        ButtonAssignment binding = _input.Assignment;
+        ButtonAssignment binding = _input.Layout;
         if (_keys is { } kept && ReferenceEquals(kept.Binding, binding))
         {
             return kept;
@@ -1058,7 +1189,7 @@ internal sealed partial class ComponentTree
         int[] cancel = [.. bound.Concat([NumpadZero, InsertKey]).Distinct()];
         int[] shoulder = [.. binding.KeysOf("L").Concat(binding.KeysOf("R")).Distinct()];
         int[] confirm = [.. binding.KeysOf("C")];
-        foreach (int code in confirm.Concat(cancel).Concat(shoulder))
+        foreach (int code in confirm.Concat(cancel).Concat(shoulder).Concat(ButtonAssignment.Directions.SelectMany(binding.KeysOf)))
         {
             _input.Watch(code);
         }
@@ -1196,7 +1327,9 @@ internal sealed partial class ComponentTree
             return false;
         }
 
+        _byLetter = _input.FromLetter(UiButton.Up) || _input.FromLetter(UiButton.Down) || _input.FromLetter(UiButton.Left) || _input.FromLetter(UiButton.Right);
         ArrowKeys(focus, buttons, split, shoulders, carrying);
+        _byLetter = false;
         return false;
     }
 

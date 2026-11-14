@@ -2,6 +2,7 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Added whether a part reads the number row's digits itself
 //      Paulinchen  2026-11-09: Added whether a part keeps the sides it measured in proportion, its height following its width
 //                            - Added the part of a part's padding that gives way at its largest size, and what gave way of it
 //                            - Added the named column a root stacks in, and whether a root that hides there keeps its place
@@ -1014,6 +1015,12 @@ internal sealed class Node
     public string? Takes { get; private set; }
 
     /// <summary>
+    /// Gets whether a part reads the number row's digits itself, as a toggle group with number keys,
+    /// so they press no game button inside it.
+    /// </summary>
+    public bool ReadsDigits { get; private set; }
+
+    /// <summary>
     /// Gets or sets the tree's tick a root opened or showed again in, whose keys and presses are
     /// older than it.
     /// </summary>
@@ -1298,6 +1305,7 @@ internal sealed class Node
             case "keep_ends": KeepEnds = value.AsBool(); break;
             case "leave_sides": LeaveSides = value.AsBool(); break;
             case "takes": Takes = value.IsNil ? null : value.AsText(); break;
+            case "digits": ReadsDigits = value.AsBool(); break;
             case "up_to": UpTo = value.IsNil ? null : value.AsInt(); break;
             case "caret_ends": CaretEnds = value.IsNil ? (false, false) : (value.AsArray()[0].AsBool(), value.AsArray()[1].AsBool()); break;
             case "quiet": Quiet = value.AsBool(); break;

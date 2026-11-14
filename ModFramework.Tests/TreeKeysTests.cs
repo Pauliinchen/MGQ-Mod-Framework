@@ -2,6 +2,7 @@
 //  TreeKeysTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Checked that in WASD a text field reached by S waits for typing and that 1 stays with a part that reads digits
 //      Paulinchen  2026-11-11: Checked that the numpad's digits type into a text field without moving the caret, a number or the focus
 //                            - Checked that a typing text field takes a key tap the poll missed as the keyboard's
 //      Paulinchen  2026-11-09: Checked that a gamepad's shoulder passes tabs that show a single tab on to the window's page
@@ -16,6 +17,7 @@
 
 using System.Collections.Generic;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui;
 using MGQParadox.ModFramework.Ui.Text;
 using MGQParadox.ModFramework.Ui.Tree;
@@ -431,6 +433,45 @@ public sealed class TreeKeysTests
         var today = new TreeHarness();
         today.Frame(Adds(Node(1, null, "window", ("extra_buttons", new RubyArray { "X" })), Node(2, 1, "button", Measured(40, 20))));
         Assert.Empty(Events(Extra(today, UiExtraButton.X)));
+    }
+
+    /// <summary>
+    /// Asserts that in WASD a text field the focus reaches by S waits for typing, S moving on past
+    /// it, while one reached by the Down arrow types at once; that H wakes a waiting field with its
+    /// key and Shift's state; and that 1, the game's X, presses no X inside a part that reads the
+    /// number row's digits but does on a button outside it.
+    /// </summary>
+    [Fact]
+    public void Wasd_AFieldReachedByALetterWaitsAndDigitsStayWithTheirPart()
+    {
+        const int WKey = 0x57, HKey = 0x48, OneKey = 0x31;
+        int down = Triggered(UiButton.Down) | Repeated(UiButton.Down), up = Triggered(UiButton.Up) | Repeated(UiButton.Up);
+        _tree.Ui.Value(InputModel.ControlsTopic, "wasd");
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("extra_buttons", new RubyArray { "X" })),
+            Node(2, 1, "button", Measured(40, 20)),
+            Node(3, 1, "text_field", Measured(100, 24)),
+            Node(4, 1, "box", ("digits", true)),
+            Node(5, 4, "button", Measured(40, 20))));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+
+        Assert.Contains("3 focus rest", Events(_tree.Key(SKey, down)));
+        Assert.Contains("5 focus", Events(_tree.Key(SKey, down)));
+        Assert.Contains("3 focus rest", Events(_tree.Key(WKey, up)));
+        Assert.Contains(Events(_tree.Key(HKey)), text => text.StartsWith("3 wake", System.StringComparison.Ordinal));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        Assert.Contains("3 focus", Events(_tree.Key(ComponentTree.DownKey, down)));
+
+        int x = (1 << (int)UiExtraButton.X) | (1 << ((2 * UiExtraButtons.Count) + (int)UiExtraButton.X));
+        _tree.Frame(new RubyHash { { "focus", 5 } });
+        _tree.Input.Down.Add(OneKey);
+        List<string> inside = Events(_tree.Frame(extra: x));
+        _tree.Input.Down.Clear();
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        _tree.Input.Down.Add(OneKey);
+        List<string> outside = Events(_tree.Frame(extra: x));
+        _tree.Input.Down.Clear();
+        Assert.Equal((false, true), (inside.Contains("1 button X"), outside.Contains("1 button X")));
     }
 
     /// <summary>

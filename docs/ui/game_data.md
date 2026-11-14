@@ -118,7 +118,7 @@ lines info[:lines], size: :tiny
 | `map_id`, `map_name` | the map the player is on |
 | `map_free?`, `map_free_reason` | whether the player stands free on the map, and why not |
 | `cutscene?`, `top_message?` | whether the game shows a CG, and its message at the top of the screen |
-| `term(name)`, `key_name(button)` | a term of the game, such as `:optimize`, and the key a button is bound to, such as `"S"` |
+| `term(name)`, `key_name(button)` | a term of the game, such as `:optimize`, and the key a button is bound to, such as `"S"`; in WASD its WASD key, such as `"2"` |
 
 <!-- nav -->
 ---

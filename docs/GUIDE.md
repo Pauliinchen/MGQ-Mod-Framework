@@ -3,6 +3,7 @@
 Everything the MGQ Paradox Mod Framework does, for players. To install it, see the [README](../README.md).
 
 - [Hotkeys](#hotkeys)
+- [Controls](#controls)
 - [The title's Mods box](#the-titles-mods-box)
 - [The Mod List](#the-mod-list)
 - [The Mod Configuration](#the-mod-configuration)
@@ -27,13 +28,38 @@ Everything the MGQ Paradox Mod Framework does, for players. To install it, see t
 
 This guide names the default hotkeys. To bind others, open *Options → Mods → Mod Framework Hotkeys* in a game, or *Configuration* at the title, confirm the hotkey's row (*Accept Notification*, *Decline Notification*, *Move Up*, *Move Down* or *Jump Out of a List*) and press the new key; **Esc** keeps the old one.
 
-- Keys the framework's windows use themselves can't be bound: the arrows, Enter, Space, Esc, Tab, Page Up, Page Down, Home, End, the Menu key, the left Alt, numpad 0, and the keys F1 binds to confirm, cancel, L and R (Z, X, Q and W unless you changed them). Neither can a key another hotkey already uses.
+- Keys the framework's windows use themselves can't be bound: the arrows, Enter, Space, Esc, Tab, Page Up, Page Down, Home, End, the Menu key, the left Alt, numpad 0, and the keys of confirm, cancel, L and R in your [controls](#controls) (in Classic the keys F1 binds, Z, X, Q and W unless you changed them; in WASD also W, A, S, D, E and R). Neither can a key another hotkey already uses.
 - The hotkeys of your mods are bound the same way, under each mod's name.
 - Your hotkeys are kept in the framework's settings, so they hold in every save.
+- Each hotkey has a key in Classic and a key in WASD, and binding one changes only the [controls](#controls) in use: a hotkey you moved in Classic is back on its own WASD key in WASD. A hotkey whose key WASD uses itself, such as one on **E**, shows *None* in WASD until you bind it there. On a row, pressing the hotkey's own default key puts it back on that key.
 
-**Closing.** Every window of the framework and of the mods built on it closes with the game's cancel key as you bound it in *F1* (**X** and **Esc** unless you changed them), with numpad **0** and with a gamepad's cancel. A question that has no cancel in the game closes too, and the mod asks again later. While you type into a text field, **Esc** and numpad **0** leave the field.
+**Closing.** Every window of the framework and of the mods built on it closes with the game's cancel key of your [controls](#controls) (in Classic as you bound it in *F1*, **X** and **Esc** unless you changed them; in WASD **Esc**), with numpad **0** and with a gamepad's cancel. A question that has no cancel in the game closes too, and the mod asks again later. While you type into a text field, **Esc** and numpad **0** leave the field.
 
-**The keys in a window.** The arrows move between the parts, confirm presses or goes into a box, and cancel steps back the way you came; on the part a window opened on, cancel closes it. **Tab** steps the tabs, **Q** and **W** turn a window's pages, such as the characters of an equipment window, and **Page Up** and **Page Down** page a list. A list wraps from its last row to its first like the game's own.
+**The keys in a window.** The arrows move between the parts, confirm presses or goes into a box, and cancel steps back the way you came; on the part a window opened on, cancel closes it. **Tab** steps the tabs, **Q** and **W** (**Q** and **R** in WASD) turn a window's pages, such as the characters of an equipment window, and **Page Up** and **Page Down** page a list. A list wraps from its last row to its first like the game's own.
+
+## Controls
+
+*Controls* in *Options → Mods → Mod Framework*, and in the title's *Configuration*, picks which keys play the game:
+
+- **Classic** (the default): the game's own keys, as you bound them in **F1**.
+- **WASD**: the keys of an online game, the same in the game, its menus, battles and every mod's windows.
+
+| What | Classic (F1's defaults) | WASD |
+|---|---|---|
+| Move | the arrows | **W A S D**, and the arrows |
+| Confirm, talk | **Z**, Space, Enter | **E**, Space, Enter |
+| Cancel, the game's menu | **X**, Esc, numpad 0 | **Esc**, numpad 0 |
+| Dash, fast text | **Shift** | **Shift** |
+| Page left / right | **Q** / **W** | **Q** / **R** |
+| The game's extra buttons (skip messages while held, status, favorites, filters) | **A**, **S**, **D** | **1**, **2**, **3** |
+
+- The change counts at once, in every screen; a key you hold while you switch counts once you let it go.
+- In WASD, F1's keyboard keys count for nothing; a gamepad works as before in both.
+- In WASD, hold **1** to skip messages; walking left with **A** never skips one.
+- The game's help texts and the framework's hints name the keys of your controls, such as "Esc or Numpad 0: close" in WASD, whatever the game's *Button Explanation* says.
+- Typing into a text field, W, A, S, D, E, R, Q, 1, 2 and 3 type their letters and digits. A field you walk onto with **W**, **A**, **S** or **D** waits: **E**, Enter, Space or a click starts typing, and so does a key it types, such as **H**; **W A S D** walk on past it. A field you reach with the arrows, Tab or a click types at once.
+- Where a part reads digits itself, such as the gem colors of the Equipment Window, **1**, **2** and **3** pick there.
+- Without the framework's DLL, and on JoiPlay, the game keeps Classic and the row does not show.
 
 ## The title's Mods box
 
@@ -121,6 +147,7 @@ Under *Mod Framework*:
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
 - **Notice Corner:** the corner the notices of every mod show in.
 - **Mouse on Game Windows:** whether the mouse works the game's own lists and menus.
+- **Controls:** Classic, the game's keys as F1 binds them, or WASD, see [Controls](#controls).
 - **Quick Gear Previews**, **Picture Cache**, **Long Item Lists** and **Quick Party List:** the fixes of the lag in the game's own menus, each On until you turn it off.
 - **Show UI Errors:** Off unless you turn it on; while On, a mistake in a mod's windows also shows "UI error in <mod>. See the log."
 - **Upvotes:** whether the mod browser can upvote mods.
