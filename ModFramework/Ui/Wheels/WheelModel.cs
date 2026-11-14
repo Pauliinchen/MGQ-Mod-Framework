@@ -2,6 +2,7 @@
 //  WheelModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Closed on a right click, as on cancel
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-10-31: Pointed by the boxes of a wheel of boxes and fell back to the middle as the count of choices changed
 //      Paulinchen  2026-10-29: Moved into the Mod Framework
@@ -23,7 +24,7 @@ namespace MGQParadox.ModFramework.Ui.Wheels;
 /// <summary>
 /// A wheel of choices around a middle, a mod's Mod_Framework::UI::Wheel: its key opens and closes it, the arrows held point at a choice
 /// like a joystick, which stays picked once they are let go, the pointer moving over it points too,
-/// and confirm or a click takes it. Its owner reads the key and whether the scene leaves the wheel
+/// confirm or a click takes it, and cancel or a right click closes it. Its owner reads the key and whether the scene leaves the wheel
 /// free, the wheel decides the rest and posts what changed.
 /// </summary>
 internal sealed class WheelModel : IUiModel
@@ -67,7 +68,7 @@ internal sealed class WheelModel : IUiModel
     private readonly UiHost _host;
 
     /// <summary>
-    /// The input model of the same host, which reads the pointer, the left button and the numpad's 0.
+    /// The input model of the same host, which reads the pointer, the mouse buttons and the numpad's 0.
     /// </summary>
     private readonly InputModel _input;
 
@@ -233,7 +234,8 @@ internal sealed class WheelModel : IUiModel
 
         bool clicked = pointer is not null && _input.LeftWentDown;
         bool clickedOutside = clicked && !ring!.Value.Holds(pointer!.Value);
-        if (key || values[2].AsBool() || _input.WentDown(NumpadZero) || _input.WentDown(InsertKey) || clickedOutside)
+        bool rightClicked = ring is not null && _input.RightWentDown;
+        if (key || values[2].AsBool() || _input.WentDown(NumpadZero) || _input.WentDown(InsertKey) || rightClicked || clickedOutside)
         {
             CloseWith(key ? "its key" : clickedOutside ? "a click outside it" : "cancel", UiCue.Cancel);
             return;

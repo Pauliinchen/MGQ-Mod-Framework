@@ -82,7 +82,7 @@ Opened by `UI.open`.
 | `on_close` | why it closed: :cancel, :button, :hotkey, :script, :scene, :outside or the gate's answer |
 | `on_page` | Q or W, or a gamepad's shoulder without tabs in view, reached it from the focus upward: -1 for the page before, 1 for the next |
 | `on_submit` | a list inside it without on_submit: picked an item, nearest first: the item |
-| `on_cancel` | cancel reached it, or a click outside with close_outside:; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs |
+| `on_cancel` | cancel reached it, told why: :cancel for the cancel key, Numpad 0, a gamepad's B or a right click, :outside for a click outside with close_outside:; a handler that takes no value works too; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs |
 
 **Keys:** as window
 

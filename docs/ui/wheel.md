@@ -7,8 +7,8 @@
 `wheel` spreads up to eight choices evenly over the eight directions around the player, clockwise
 from the top, with a middle. The arrows point at a choice like a joystick: two arrows held point
 at the direction between them, and letting go keeps the pick. Confirm takes the pick, and the wheel
-closes and tells `on_submit`. The game's cancel key, Numpad 0 and a click outside close it without
-a choice. The pointer picks the choice under it and a click takes it. Open the component whose
+closes and tells `on_submit`. The game's cancel key, Numpad 0, a right click and a click outside
+close it without a choice. The pointer picks the choice under it and a click takes it. Open the component whose
 `render` describes it with `UI.open`; its block gets the choice taken, or nil.
 
 A wheel opens only on a free map, where no event, message or transfer runs (`if:`), and closes as
@@ -107,7 +107,7 @@ Opened by `UI.open`.
 
 **Pad:** the d-pad and the stick point; A takes; B closes
 
-**Mouse:** pointing at a choice picks it, a click takes it, a click outside closes it
+**Mouse:** pointing at a choice picks it, a click takes it, a right click or a click outside closes it
 <!-- /generated -->
 
 <!-- nav -->

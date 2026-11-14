@@ -2,6 +2,8 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Told a window's and a dialog's on_cancel why: :cancel, or :outside for a click outside
+#                            - Told the context menu whether a right click opened it
 #      Paulinchen  2026-11-11: Gave an alert its close mark by on_close: alone, without closeable:
 #                            - Counted a list's lines of cards by most_rows: or rows_shown:, without lines_shown:
 #                            - Sized the labels' column of a list with filter: by the labels of all items, so the filter never moves it
@@ -271,7 +273,7 @@ module Mod_Framework
         SUBMIT_EVENT = { :submit => "a list inside it without on_submit: picked an item, nearest first: the item" }
 
         # The events of a window and a dialog.
-        WINDOW_EVENTS = ROOT_EVENTS.merge(PAGE_EVENT).merge(SUBMIT_EVENT).merge(:cancel => "cancel reached it, or a click outside with close_outside:; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs")
+        WINDOW_EVENTS = ROOT_EVENTS.merge(PAGE_EVENT).merge(SUBMIT_EVENT).merge(:cancel => "cancel reached it, told why: :cancel for the cancel key, Numpad 0, a gamepad's B or a right click, :outside for a click outside with close_outside:; a handler that takes no value works too; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs")
 
         # Tells the engine's color of a color param: a color name stays a name, which the part finds
         # in the palette of its theme as it draws, and a game text color stays its number.
@@ -705,7 +707,7 @@ module Mod_Framework
         #
         # @param part [Object] The layer's part.
         def self.wire_context(part)
-          part.engine.on(:context) { |x, y| Layer.open_context(part, x, y) }
+          part.engine.on(:context) { |x, y, right| Layer.open_context(part, x, y, right == true) }
           part.engine.on(:focus) { Layer.dispatch(part, :on_focus, []) }
           part.engine.on(:blur) { Layer.dispatch(part, :on_blur, []) }
         end
@@ -734,16 +736,16 @@ module Mod_Framework
           part.engine.on(:click) { Layer.dispatch(part, :on_click, []) } if part.node.params[:on_click]
         end
 
-        # Has cancel ask a window's on_cancel before it closes the window, while it has one, so the
-        # engine closes a window without one at once; a joined window does what cancel does in its
-        # game window instead and stays.
+        # Has cancel ask a window's on_cancel before it closes the window, while it has one, telling
+        # it why, so the engine closes a window without one at once; a joined window does what cancel
+        # does in its game window instead and stays.
         #
         # @param part [Object] The layer's part of the window.
         def self.follow_cancel(part)
           wanted = !part.node.params[:on_cancel].nil? || part.node.params[:join] == true
           return if wanted == part.engine.listens?(:cancel)
 
-          wanted ? part.engine.on(:cancel) { part.node.params[:join] ? Layer.join_cancel(part) : Layer.ask(part, :on_cancel) } : part.engine.off(:cancel)
+          wanted ? part.engine.on(:cancel) { |why| part.node.params[:join] ? Layer.join_cancel(part) : Layer.ask(part, :on_cancel, [why || :cancel]) } : part.engine.off(:cancel)
         end
 
         Declarations.define(:window,
@@ -755,7 +757,7 @@ module Mod_Framework
                                      "nearest the focus, or goes into its first text field and back; its hotkey: closes it; " \
                                      "Shift, A, S and D (the game's buttons :a, :x, :y and :z) reach the nearest on_button: from the focus upward",
                             :pad => "B as cancel; the shoulders step the tabs in view that show two or more, else reach on_page, else page the focused list",
-                            :mouse => "as mouse: says; Alt-drag moves it; Alt double-click puts it back",
+                            :mouse => "as mouse: says; a right click steps back as cancel does, but on a part whose context menu has choices; Alt-drag moves it; Alt double-click puts it back",
                             :make => lambda { |options| Window.new(options) }, :options => lambda { |params| window(params) },
                             :wire => lambda { |part| wire_root(part) }, :follow => lambda { |part| follow_cancel(part); Layer.follow_join(part) })
 

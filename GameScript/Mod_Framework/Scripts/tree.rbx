@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Asked C# for one step of cancel after a right click on a context menu without choices
 #      Paulinchen  2026-11-09: Took how much of a component's padding gave way at its place
 #                            - Ended a root's fade out at once when told, its pictures freed and its column's place given up
 #                            - Kept a closed root in C#'s tree while it fades out where its column keeps its place
@@ -184,12 +185,13 @@ module Mod_Framework
         @holders = nil
 
         # The changes queued for C#: the nodes to add, the properties to set by node, the nodes to
-        # remove, and the node to focus or to blur.
+        # remove, the node to focus or to blur, and whether a right click takes one step of cancel.
         @adds = []
         @sets = {}
         @removes = []
         @focus = nil
         @blur = nil
+        @right_cancel = false
 
         # The blocks that run before a frame is drawn, each with its tag for the log.
         @before_draw = []
@@ -464,11 +466,17 @@ module Mod_Framework
           @focus = nil if @focus == component.node
         end
 
+        # Has the next layout take a right click as one step of cancel, as on a part whose context
+        # menu has no choices at the click.
+        def self.right_cancel
+          @right_cancel = true
+        end
+
         # Tells whether changes wait for C#.
         #
         # @return [Boolean] Whether some do.
         def self.queued?
-          !(@adds.empty? && @sets.empty? && @later.empty? && @removes.empty? && @focus.nil? && @blur.nil? && @focus_in.nil?)
+          !(@adds.empty? && @sets.empty? && @later.empty? && @removes.empty? && @focus.nil? && @blur.nil? && @focus_in.nil? && !@right_cancel)
         end
 
         # Takes the changes waiting for C#, as the tree's input names them, with whether another mod
@@ -495,12 +503,14 @@ module Mod_Framework
           changes["focus"] = @focus if @focus
           changes["blur"] = @blur if @blur
           changes["focus_in"] = @focus_in if @focus_in
+          changes["right_cancel"] = true if @right_cancel
           @focus_sent, @focus_in_sent = @focus, nil if @focus
           @focus_sent, @focus_in_sent = nil, @focus_in if @focus_in
           @asked_sent = true if @asked && @focus && @asked.node == @focus
           hotkeys = Hotkeys.for_tree
           changes["hotkeys"] = @hotkeys_sent = hotkeys unless hotkeys.equal?(@hotkeys_sent) || hotkeys == @hotkeys_sent
           @focus = @blur = @focus_in = nil
+          @right_cancel = false
           changes
         end
 
@@ -542,6 +552,7 @@ module Mod_Framework
           @later = {}
           @removes = []
           @focus = @blur = @focus_in = nil
+          @right_cancel = false
           @unlinked = []
           @held.each { |root| forget(root) }
           @held = []
@@ -710,6 +721,7 @@ module Mod_Framework
           @later = {}
           @removes = []
           @focus = @blur = nil
+          @right_cancel = false
           @over = nil
           @focused = nil
           @asked = nil

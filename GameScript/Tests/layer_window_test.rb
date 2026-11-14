@@ -2,6 +2,7 @@
 #  layer_window_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Checked a right click on a context menu without choices and the why told to on_cancel
 #      Paulinchen  2026-11-07: Checked that a part laid out past the window's content draws only inside it
 #                            - Checked the hint for a misspelled key of a context menu choice
 #      Paulinchen  2026-11-06: Took the context menu's choice in its menu of the UI layer
@@ -13,8 +14,8 @@
 
 # Covers a window of the UI layer written as markup in a booted game against FakeTree: the Camp
 # Notes sample of the design (section 3.2) with its list bound both ways, every way a window closes
-# with its reason (design v2 section 9.3), and a part's context menu (sections 9.7 and 9.8). C#
-# checks the cancel chain and the pointer in its own tests.
+# with its reason (design v2 section 9.3), a part's context menu (sections 9.7 and 9.8), one without
+# choices, and the why on_cancel is told. C# checks the cancel chain and the pointer in its own tests.
 
 require_relative "layer_support"
 
@@ -63,6 +64,22 @@ CAMP_NOTES = <<-RUBY
                context_menu: -> { [{ text: "Take", on_click: -> { self.taken = taken + [:take] } },
                                    { text: "Drop", disabled: true, on_click: -> {} }, "Look"] }
           button "Go", on_click: -> {}, context_menu: [{ text: "Go", on_clik: -> {} }] if $typo
+        end
+      end
+    end
+
+    class RemoveWindow < UI::Component
+      def render
+        window "Mods", close_outside: true, on_cancel: ->(why) { $whys << why; false } do
+          list ["Bandit", "Healer"], context_menu: -> { [] }
+        end
+      end
+    end
+
+    class PlainWindow < UI::Component
+      def render
+        window "Notes", on_cancel: -> { $asked += 1 } do
+          text "A plain handler"
         end
       end
     end
@@ -153,6 +170,27 @@ in_game_folder do
           layer_lines.last.to_s.include?("context_menu: a choice takes no on_clik:; did you mean on_click:?"), true)
     chest.close(:done)
     frame
+
+    # A right click on a list whose context menu has no choices is cancel; the Menu key there only
+    # logs. The window's on_cancel is told why, and a handler without a value is asked as before.
+    $whys = []
+    ui.open(Camp_Notes::RemoveWindow)
+    frame
+    mods_list = nodes_of(tree, "list").last
+    mods_window = nodes_of(tree, "window").last
+    tell(tree, [[mods_list, "context", 100, 120]])
+    check("the Menu key on a context menu without choices logs it and cancels nothing",
+          [layer_lines.last.to_s.include?("has no choices"), tree.changes.any? { |changes| changes["right_cancel"] }], [true, false])
+    tell(tree, [[mods_list, "context", 100, 120, true]])
+    check("a right click on it has C# take one step of cancel", tree.changes.any? { |changes| changes["right_cancel"] }, true)
+    tell(tree, [[mods_window, "cancel"]])
+    tell(tree, [[mods_window, "cancel", "outside"]])
+    check("on_cancel is told :cancel for cancel and :outside for a click outside", $whys, [:cancel, :outside])
+    $asked = 0
+    ui.open(Camp_Notes::PlainWindow)
+    frame
+    tell(tree, [[nodes_of(tree, "window").last, "cancel"]])
+    check("an on_cancel without a value is asked as before", $asked, 1)
 
     # A name laid out past the bottom of the window's content draws only inside it, never over the
     # frame: its line, which starts below, is left out.

@@ -2,6 +2,8 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Took the scripts' cancel of a right click on a part whose context menu has no choices
+//                            - Told the context event whether a right click opened it
 //      Paulinchen  2026-11-09: Told the scripts how much of a part's padding gave way at its place
 //                            - Kept the view of a scrolled box inside what is left of its padding
 //                            - Stacked the roots of each named column, a hidden one too while it keeps its place there
@@ -176,7 +178,8 @@ internal sealed partial class ComponentTree : IUiModel
     /// nil, props]], "set" => [[id, props]], "remove" => [ids], "screen" => [width, height],
     /// "focus" => id, "focus_in" => id (the part inside it that held the focus last, else its first,
     /// takes the focus; a list without a row is passed over, and a part that holds no others takes
-    /// it itself), "blur" => id, "hotkeys" => {name => [key code, why it is off its scenes or nil]}},
+    /// it itself), "blur" => id, "right_cancel" => true (a right click on a part whose context menu
+    /// has no choices takes one step of cancel), "hotkeys" => {name => [key code, why it is off its scenes or nil]}},
     /// each optional. The props are the layout and input properties: layout gap padding justify wrap
     /// columns span corner align grow size width height min max at column column_hold center visible enabled mouse z modal closable
     /// movable resizable focusable acts repeats aside autofocus scroll rows row_height text font escapes measured layout_id keys
@@ -204,7 +207,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// for a click outside a root that closes on one, "hotkey" for its declared hotkey, else none), focus,
     /// blur, hover (inside), toggle (row and toggle: confirm on a toggle of a list's row),
     /// context (x and y: where its context menu opens, by a right click, the Menu key or a gamepad's
-    /// confirm held), toggle_cursor (row and toggle, -1 for the row's text: the cursor moved onto a toggle or off it),
+    /// confirm held; true after them for a right click), toggle_cursor (row and toggle, -1 for the row's text: the cursor moved onto a toggle or off it),
     /// refuse (row: a pick of a list's row that takes none), wheel (notches, to a component that takes the wheel itself), number (a number field's number changed), pick (a number field's digit picked, 0 the leftmost), type (digit: a digit of the number row that starts typing a number field),
     /// cancelled (a cancel key left a text field that types and asks for it, before the focus moves on),
     /// row_click (row and whether it held the cursor: a click on a row that has toggles), hover_row (the row under the pointer of a list whose cursor does not
@@ -817,8 +820,8 @@ internal sealed partial class ComponentTree : IUiModel
     /// <summary>
     /// Takes the scripts' changes: the screen, new components, changed properties, removed
     /// components, then the focus of roots that opened or showed and the focus the scripts asked
-    /// for. A component or a property that is refused is told in the report, and the rest is
-    /// still taken.
+    /// for, then the cancel of a right click on a context menu without choices. A component or a
+    /// property that is refused is told in the report, and the rest is still taken.
     /// </summary>
     /// <param name="changes">The changes, see <see cref="ModelName"/>.</param>
     /// <exception cref="RubyValueException">The changes are not shaped as <see cref="ModelName"/> says.</exception>
@@ -842,6 +845,7 @@ internal sealed partial class ComponentTree : IUiModel
         int? focus = changes["focus"].IsNil ? null : changes["focus"].AsInt();
         int? blur = changes["blur"].IsNil ? null : changes["blur"].AsInt();
         int? focusIn = changes["focus_in"].IsNil ? null : changes["focus_in"].AsInt();
+        bool rightCancel = !changes["right_cancel"].IsNil && changes["right_cancel"].AsBool();
         TakeHotkeys(changes["hotkeys"]);
 
         _screen = screen ?? _screen;
@@ -908,6 +912,11 @@ internal sealed partial class ComponentTree : IUiModel
             Focus.Into(holder) is { } inside)
         {
             TryFocus(inside);
+        }
+
+        if (rightCancel)
+        {
+            RightCancel();
         }
     }
 

@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Took a right click on a part whose context menu has no choices as cancel, one step
 #      Paulinchen  2026-11-09: Took a root that leaves off at once when told to hide at once
 #                            - Placed the open huds of a column again once UI.column defines it
 #                            - Let go of the answers of memo the render did not ask for again
@@ -723,16 +724,19 @@ module Mod_Framework
         # (:context_choices, such as Remove on a closeable chip), then its context_menu: choices, read
         # anew from a lambda, in a menu of UI.menu, and a pick runs the choice's on_click; a right
         # click cancels it, as in the window below. A button keeps its look while its menu is open.
+        # Without choices a right click is cancel, one step, as on a part without a context menu.
         #
         # @param part [Part] The part.
         # @param x [Integer] The menu's left on the screen.
         # @param y [Integer] Where its bottom goes, at the pointer or under the focused part.
-        def self.open_context(part, x, y)
+        # @param right [Boolean] Whether a right click opens it, rather than the Menu key or confirm held.
+        def self.open_context(part, x, y, right = false)
           return if part.gone
 
           given = part.node.params[:context_menu]
           own = part.node.declaration.spec[:context_choices]
           choices = (own ? own.call(part) : []) + Array(given.is_a?(Proc) ? read_live(part, :context_menu, given) : given)
+          return Tree.right_cancel if choices.empty? && right
           return log("the context menu of #{part.node.type} has no choices") if choices.empty?
 
           rows = choices.map do |choice|

@@ -368,7 +368,9 @@ end
   Cancel on the part the window opened on closes it at once, whichever way the player came back.
 - A window ignores a press that began before it opened, so a held message skip never answers it.
 - Inside a window the pointer lights only the row of a list under it. `context_menu:` on any part
-  opens a menu on a right click, the Menu key or a gamepad's confirm held half a second.
+  opens a menu on a right click, the Menu key or a gamepad's confirm held half a second. A right
+  click anywhere else, or on a part whose menu has no choices at that moment, is cancel, one step;
+  while a text field types, it only stops the typing.
 
 [Hotkeys](hotkeys.md) lists the keys every window knows.
 

@@ -2,6 +2,7 @@
 //  WheelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Checked that a right click closes a wheel as cancel does
 //      Paulinchen  2026-11-07: Wrote the cases of pointing and placing in the tests instead of reading a fixture
 //                            - Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-05: Dropped the replay of the wheels' key script, which the in-game suite replaces
@@ -32,6 +33,16 @@ namespace MGQParadox.ModFramework.Tests;
 /// </summary>
 public sealed class WheelTests
 {
+    /// <summary>
+    /// Windows' code of the left mouse button.
+    /// </summary>
+    private const int LeftButton = 0x01;
+
+    /// <summary>
+    /// Windows' code of the right mouse button.
+    /// </summary>
+    private const int RightButton = 0x02;
+
     /// <summary>
     /// The bridge the wheels post on.
     /// </summary>
@@ -156,7 +167,8 @@ public sealed class WheelTests
     /// <summary>
     /// Asserts that on a ring the pointer reaches, the pointer moving over a choice's direction
     /// points at it and over the middle at the middle, a pointer at rest leaves the arrows' pick, a
-    /// click takes the pick and a click outside the ring closes the wheel; and that on a wheel of
+    /// click takes the pick, a click outside the ring closes the wheel and a right click closes it as
+    /// cancel does; and that on a wheel of
     /// boxes the pointer points at the box it lies in, the middle of a wheel without one leaving the
     /// pick, and a click outside the boxes closes it.
     /// </summary>
@@ -181,6 +193,10 @@ public sealed class WheelTests
         Assert.Null(resting);
         Assert.Equal(4, taken["take"].AsInt());
         Assert.Equal(("a click outside it", false), (outside["reason"].AsText(), outside["open"].AsBool()));
+        Tick("wheel", key: true, count: 4, ring: ring);
+        Point(330, 250);
+        RubyHash rightClicked = Click("wheel", 4, ring, button: RightButton)!;
+        Assert.Equal(("cancel", false, new RubyArray { UiCue.Cancel }), (rightClicked["reason"].AsText(), rightClicked["open"].AsBool(), rightClicked[UiCue.Key]));
 
         RubyArray hub = [320, 240, 10, 100];
         RubyArray boxes = [new RubyArray { 0, 220, 100, 200, 28 }, new RubyArray { 6, 80, 226, 200, 28 }, new RubyArray { WheelModel.Center, 302, 222, 36, 36 }];
@@ -238,16 +254,17 @@ public sealed class WheelTests
     private void Point(int x, int y) => _input.Pointer = new ClientPointer(x, y, 640, 480);
 
     /// <summary>
-    /// Presses the left button in a wheel's frame and lets it go in the next.
+    /// Presses a mouse button in a wheel's frame and lets it go in the next.
     /// </summary>
     /// <param name="wheel">The wheel's name.</param>
     /// <param name="count">How many choices it has.</param>
     /// <param name="ring">Where it shows for the pointer.</param>
     /// <param name="boxes">The boxes of a wheel of boxes, null for a ring.</param>
+    /// <param name="button">Windows' code of the button, the left one unless given.</param>
     /// <returns>The wheel's event of the frame the button went down in, null for none.</returns>
-    private RubyHash? Click(string wheel, int count, RubyArray ring, RubyArray? boxes = null)
+    private RubyHash? Click(string wheel, int count, RubyArray ring, RubyArray? boxes = null, int button = LeftButton)
     {
-        _input.Down.Add(0x01);
+        _input.Down.Add(button);
         RubyHash? told = Event(Tick(wheel, count: count, ring: ring, boxes: boxes));
         _input.Down.Clear();
         Tick(wheel, count: count, ring: ring, boxes: boxes);

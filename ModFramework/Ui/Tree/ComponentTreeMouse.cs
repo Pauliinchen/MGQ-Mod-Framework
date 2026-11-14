@@ -2,6 +2,8 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Took a right click as cancel, one step of the cancel key's chain, also on a part whose context
+//                              menu has no choices, and only stopped the typing of a text field on it
 //      Paulinchen  2026-11-11: Asked the input model whether confirm held for the context menu came from a gamepad
 //      Paulinchen  2026-11-09: Kept the rows of a list inside what is left of its padding
 //      Paulinchen  2026-11-07: Dragged an item of a drop zone by the pointer into a zone
@@ -95,16 +97,23 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Takes a right press: on a part with a context menu its root comes to the top, the key stop
-    /// there takes the focus, a list's row the cursor, and the menu opens at the pointer; on a
-    /// disabled component or row there it buzzes; anywhere else it is cancel, one step, for a root
-    /// of the UI layer.
+    /// Takes a right press: while a text field of the UI layer types it only stops the typing; on a
+    /// part with a context menu its root comes to the top, the key stop there takes the focus, a
+    /// list's row the cursor, and the scripts are told to open the menu at the pointer, or to cancel
+    /// when it has no choices; on a disabled component or row there it buzzes; anywhere else it is
+    /// cancel, one step, for a root of the UI layer.
     /// </summary>
     /// <param name="target">What lies under the pointer and takes input, null for none.</param>
     /// <param name="point">Where the pointer is.</param>
     private void RightPress(Hit? target, (int X, int Y) point)
     {
         HideTip();
+        if (_focus is { TypesNow: true } typing && Focus.RootOf(typing).Layer)
+        {
+            RightCancel();
+            return;
+        }
+
         int? row = target is { Node.Kind: NodeKind.List } onList ? Scroll.RowAt(onList.Node, LocalX(onList.Node, point.X), LocalY(onList.Node, point.Y)) : null;
         if (target is { } refused && !Fresh(refused.Root) && InContextPart(refused.Node)
             && (!Focus.Enabled(refused.Node) || (row is int at && refused.Node.DisabledRows.Contains(at))))
@@ -131,14 +140,14 @@ internal sealed partial class ComponentTree
             MoveCursor(on.Node, picked, false);
         }
 
-        _events.Add(new RubyArray { part.Id, "context", point.X, point.Y });
+        _events.Add(new RubyArray { part.Id, "context", point.X, point.Y, true });
     }
 
     /// <summary>
-    /// Takes a right click without a context menu as one step of cancel in the root that takes the
-    /// keys, when it is a root of the UI layer, the context menu among them: a typing field stops
-    /// typing and keeps the focus, a carried row goes back, the focus walks back, else the root closes
-    /// when cancel closes it. Today's other roots and the title take no right click.
+    /// Takes a right click without a context menu, or on one without choices, as one step of the
+    /// cancel key's chain in the root that takes the keys, when it is a root of the UI layer, the
+    /// context menu among them: a typing field stops typing and keeps the focus, else cancel steps
+    /// on as the cancel key does. Today's other roots and the title take no right click.
     /// </summary>
     private void RightCancel()
     {
@@ -150,22 +159,16 @@ internal sealed partial class ComponentTree
 
         if (_focus is { TypesNow: true } field)
         {
+            if (field.TellsCancelled)
+            {
+                Event(field.Id, "cancelled");
+            }
+
             StopTyping(field);
+            return;
         }
-        else if (_focus is { Moving: true } carrying)
-        {
-            carrying.Moving = false;
-            Event(carrying.Id, "uncarry");
-            Cue(UiCue.Cancel);
-        }
-        else if (_focus is { } focus && CancelStep(focus))
-        {
-            Cue(UiCue.Cancel);
-        }
-        else if (root.Closable)
-        {
-            Close(root);
-        }
+
+        Cancel();
     }
 
     /// <summary>

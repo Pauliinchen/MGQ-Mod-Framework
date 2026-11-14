@@ -145,7 +145,10 @@ end
 ![A window that asks before it closes](images/window-ask.png)
 
 `on_cancel` answering false keeps the window open without the cancel sound; the handler may open
-a question first, or buzz while something runs that cancel waits for.
+a question first, or buzz while something runs that cancel waits for. It is told why: `:cancel` for
+the cancel key, Numpad 0, a gamepad's B or a right click, `:outside` for a click outside with
+`close_outside:`, so `on_cancel: ->(why) { ... }` may step back on one and close on the other. A
+handler that takes no value works as well.
 
 ### In a menu scene of its own
 
@@ -243,13 +246,13 @@ Opened by `UI.open`.
 | `on_close` | why it closed: :cancel, :button, :hotkey, :script, :scene, :outside or the gate's answer |
 | `on_page` | Q or W, or a gamepad's shoulder without tabs in view, reached it from the focus upward: -1 for the page before, 1 for the next |
 | `on_submit` | a list inside it without on_submit: picked an item, nearest first: the item |
-| `on_cancel` | cancel reached it, or a click outside with close_outside:; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs |
+| `on_cancel` | cancel reached it, told why: :cancel for the cancel key, Numpad 0, a gamepad's B or a right click, :outside for a click outside with close_outside:; a handler that takes no value works too; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs |
 
 **Keys:** the game's cancel key and Numpad 0 step back: out of a paper the keys entered, then on_cancel is asked, then it closes; Q and W reach the nearest on_page from the focus upward; Page Up and Page Down page the focused list; Tab steps the tabs nearest the focus, or goes into its first text field and back; its hotkey: closes it; Shift, A, S and D (the game's buttons :a, :x, :y and :z) reach the nearest on_button: from the focus upward
 
 **Pad:** B as cancel; the shoulders step the tabs in view that show two or more, else reach on_page, else page the focused list
 
-**Mouse:** as mouse: says; Alt-drag moves it; Alt double-click puts it back
+**Mouse:** as mouse: says; a right click steps back as cancel does, but on a part whose context menu has choices; Alt-drag moves it; Alt double-click puts it back
 <!-- /generated -->
 
 <!-- nav -->

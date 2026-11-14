@@ -2,6 +2,8 @@
 //  TreePointerTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Covered a right click as cancel on a context menu without choices, in a typing field and under
+//                              a popover
 //      Paulinchen  2026-11-07: Checked a slider moved by its step within its bounds and a rating filled by a click
 //                            - Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-06: Opened the context menu as a root of the UI layer
@@ -228,7 +230,7 @@ public sealed class TreePointerTests
         _tree.Point(label[0] + 5, label[1] + 5);
         List<string> beside = RightClick(_tree);
 
-        Assert.Equal(["3 focus", $"3 context {button[0] + 5} {button[1] + 5}"], onButton.FindAll(line => line.StartsWith("3 focus") || line.Contains("context") || line.Contains("close")));
+        Assert.Equal(["3 focus", $"3 context {button[0] + 5} {button[1] + 5} true"], onButton.FindAll(line => line.StartsWith("3 focus") || line.Contains("context") || line.Contains("close")));
         Assert.Contains("1 close", beside);
 
         var disabled = new TreeHarness();
@@ -282,6 +284,47 @@ public sealed class TreePointerTests
         today.Frame();
         today.Point(Rect(todayOpened, 2)[0] + 5, Rect(todayOpened, 2)[1] + 5);
         Assert.DoesNotContain(RightClick(today), line => line.Contains("close") || line.Contains("context"));
+    }
+
+    /// <summary>
+    /// Asserts that a right click takes one step of the cancel key's chain: while a field types it
+    /// only stops the typing, also on a part with a context menu; on such a part the scripts, finding
+    /// no choices, have the window asked as cancel asks it; and a popover of text above the window
+    /// closes first.
+    /// </summary>
+    [Fact]
+    public void RightClick_TakesOneStepOfCancel()
+    {
+        RubyHash opened = _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("closable", true), ("cancel_guard", true), ("at", Pair(0, 0))),
+            Node(2, 1, "button", Measured(40, 20), ("context_menu", true)),
+            Node(3, 1, "text_field", Measured(100, 24))));
+        int[] button = Rect(opened, 2);
+        int[] field = Rect(opened, 3);
+        _tree.Frame(new RubyHash { { "focus", 3 } });
+        _tree.Frame(Set(3, "typing", true));
+        _tree.Point(field[0] + 5, field[1] + 5);
+        _tree.Frame();
+        Assert.Equal(["3 rest"], RightClick(_tree));
+        _tree.Frame(Set(3, "typing", true));
+        _tree.Point(button[0] + 5, button[1] + 5);
+        _tree.Frame();
+        Assert.Equal(["3 rest"], RightClick(_tree));
+
+        Assert.Contains($"2 context {button[0] + 5} {button[1] + 5} true", RightClick(_tree));
+        Assert.Equal(["1 cancel"], Events(_tree.Frame(new RubyHash { { "right_cancel", true } })));
+
+        var popover = new TreeHarness();
+        RubyHash shown = popover.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("at", Pair(100, 100))),
+            Node(2, 1, "button", Measured(40, 20)),
+            Node(3, null, "box", ("layer", true), ("captures", true), ("closable", true), ("beside", 2), ("side", "bottom"), ("line_up", "start")),
+            Node(4, 3, "label", Measured(80, 20))));
+        popover.Frame(new RubyHash { { "focus", 2 } });
+        popover.Point(Rect(shown, 2)[0] + 5, Rect(shown, 2)[1] + 5);
+        popover.Frame();
+        Assert.Equal(["3 close"], RightClick(popover));
+        Assert.Equal(["1 close"], RightClick(popover));
     }
 
     /// <summary>

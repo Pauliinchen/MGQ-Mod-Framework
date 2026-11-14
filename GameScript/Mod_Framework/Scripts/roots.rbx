@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Told the cancel blocks why: :cancel, or :outside for a click outside
 #      Paulinchen  2026-11-09: Stacked a root in a named column, kept its place there while it fades out and slid it from the column's side
 #                            - Faded a root out or in where a slide left it, and slid on from there
 #                            - Turned a root back from a coming or going of another motion where it shows the same
@@ -432,8 +433,9 @@ module Mod_Framework
           super
         end
 
-        # Runs a block on an event; a :cancel block has cancel ask the root before it closes it, and
-        # a :leave block has C#'s tree tell the root an arrow that found nothing.
+        # Runs a block on an event; a :cancel block has cancel ask the root before it closes it,
+        # telling it why (:cancel, or :outside for a click outside it), and a :leave block has C#'s
+        # tree tell the root an arrow that found nothing.
         #
         # @param name [Symbol] The event.
         # @yield [*values] Runs on the event.
@@ -1419,7 +1421,7 @@ module Mod_Framework
           return unless @options[:captures] == :typing && open?
 
           field.blur
-          close(:cancel) if ask(:cancel) && @options[:closable]
+          close(:cancel) if ask(:cancel, :cancel) && @options[:closable]
         end
 
         # Tells whether it is the whole screen of its scene (:hosts_scene).
@@ -1465,11 +1467,11 @@ module Mod_Framework
 
         private
 
-        # Closes it on cancel unless a cancel block answers false, with the cancel sound; a root of
-        # the UI layer plays it only as it closes, leaving the sound of a refusal to its cancel block,
-        # such as the buzzer while something runs or the question it asks. A root joined to a game
-        # window plays none, since cancel does there what it does in that window, whose own cancel
-        # plays it.
+        # Closes it on cancel unless a cancel block, told why, answers false, with the cancel sound; a
+        # root of the UI layer plays it only as it closes, leaving the sound of a refusal to its cancel
+        # block, such as the buzzer while something runs or the question it asks. A root joined to a
+        # game window plays none, since cancel does there what it does in that window, whose own
+        # cancel plays it.
         #
         # @param why [Symbol] :cancel, or :outside for a click outside it.
         def cancelled(why = :cancel)
@@ -1477,7 +1479,7 @@ module Mod_Framework
 
           sound = !@options[:joined]
           Sound.play_cancel if sound && !@options[:layer]
-          return unless ask(:cancel)
+          return unless ask(:cancel, why)
 
           Sound.play_cancel if sound && @options[:layer]
           close(why)
