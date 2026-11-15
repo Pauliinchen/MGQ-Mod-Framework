@@ -2,7 +2,8 @@
 //  TreeCaptureTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-14: Covered a hotkey's own key taken back and a key WASD takes refused
+//      Paulinchen  2026-11-14: Covered the chord Alt+Enter taken on the row it puts back
+//                            - Covered a hotkey's own key taken back and a key WASD takes refused
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //                            - Refused confirm's Enter as one of the framework's own keys
 //      Paulinchen  2026-11-05: Created
@@ -11,6 +12,7 @@
 
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Input;
+using MGQParadox.ModFramework.Options;
 using MGQParadox.ModFramework.Ui;
 using static MGQParadox.ModFramework.Tests.TreeHarness;
 
@@ -153,6 +155,27 @@ public sealed class TreeCaptureTests
 
         Wait();
         Assert.Equal([$"2 refused {QKey} framework nil"], Events(_tree.Key(QKey)));
+    }
+
+    /// <summary>
+    /// Asserts a player putting Engine Fullscreen back on Alt+Enter: on its row the left Alt waits
+    /// for Enter instead of being refused, and Enter with Alt held binds as the chord once let go.
+    /// </summary>
+    [Fact]
+    public void Wait_TakesAltEnterOnTheRowItPutsBack()
+    {
+        RubyHash tree = Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "button", Measured(200, 24), ("acts", true)));
+        _tree.Frame(tree);
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        _tree.Frame(Set(2, ("capture", new RubyHash()), ("capture_own", new RubyArray { KeyNames.AltEnter })));
+        _tree.Frame();
+
+        _tree.Input.Down.Add(LeftAltKey);
+        Assert.Empty(Events(_tree.Frame()));
+        _tree.Input.Down.Add(EnterKey);
+        Assert.Empty(Events(_tree.Frame()));
+        _tree.Input.Down.Clear();
+        Assert.Equal([$"2 captured {KeyNames.AltEnter}", "2 released"], Events(_tree.Frame()));
     }
 
     /// <summary>

@@ -2,6 +2,11 @@
 //  GameWindow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Hooked the game's message queue again for a moved F1, which the engine's message loop reads there
+//                            - Handed the engine the command of a moved engine key and held back the old key's, in place of the queue hook
+//                            - Hooked the game's message queue for the moved engine keys, as the engine reads F2 in its message loop
+//      Paulinchen  2026-11-14: Held back the key messages of a moved engine key and handed the engine its new key's as the old key's
+//                            - Told the engine's DLL, the module of the window procedure it replaced
 //      Paulinchen  2026-11-11: Noted every key that went down, typing or not, for the input model
 //      Paulinchen  2026-11-09: Noted a failure of the window procedure without making objects
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -32,7 +37,9 @@ namespace MGQParadox.ModFramework.Windows;
 
 /// <summary>
 /// The game's window, whose one hook the framework owns: it feeds the keyboard, the keys that went
-/// down, the mouse wheel and the Alt guard, and keeps the game running while another application is active when asked to.
+/// down, the mouse wheel and the Alt guard, keeps the game running while another application is active when asked to,
+/// and hands the engine the commands of its moved keys; a hook of the game's message queue carries a
+/// moved F1 (<see cref="EngineKeys"/>).
 /// </summary>
 internal static unsafe partial class GameWindow
 {
@@ -82,9 +89,29 @@ internal static unsafe partial class GameWindow
     private static readonly AltMenuGuard altMenu = new();
 
     /// <summary>
+    /// WH_GETMESSAGE, a hook that sees each message the thread takes from its queue.
+    /// </summary>
+    private const int GetMessageHook = 3;
+
+    /// <summary>
+    /// PM_REMOVE, what a queue hook is told while the message leaves the queue.
+    /// </summary>
+    private const nint RemovedFromQueue = 1;
+
+    /// <summary>
+    /// WM_NULL, a message that does nothing.
+    /// </summary>
+    private const uint NoMessage = 0;
+
+    /// <summary>
     /// The game's window once hooked, 0 before.
     /// </summary>
     private static nint hooked;
+
+    /// <summary>
+    /// The hook of the game's message queue once put on, 0 before.
+    /// </summary>
+    private static nint queueHook;
 
     /// <summary>
     /// The window procedure that was in place before, which gets every message on.
@@ -95,6 +122,12 @@ internal static unsafe partial class GameWindow
     /// Whether the game keeps running while another application is active.
     /// </summary>
     private static bool keepRunning;
+
+    /// <summary>
+    /// Gets the engine's DLL, the module of the window procedure the framework replaced while that
+    /// is an RGSS DLL; 0 before the window is hooked or when another hook lay in between.
+    /// </summary>
+    public static nint EngineModule { get; private set; }
 
     /// <summary>
     /// The mouse wheel's turns over the window, which the game script takes.
@@ -133,7 +166,13 @@ internal static unsafe partial class GameWindow
         }
 
         hooked = window;
-        Log.Write($"game window: hooked, the procedure before is in {ModuleOf(previousProcedure)}");
+        string module = ModuleOf(previousProcedure);
+        if (module.StartsWith("RGSS", StringComparison.OrdinalIgnoreCase) && NativeMethods.ModuleContaining(previousProcedure) is var engine and not 0)
+        {
+            EngineModule = engine;
+        }
+
+        Log.Write($"game window: hooked, the procedure before is in {module}");
         return true;
     }
 
@@ -172,8 +211,9 @@ internal static unsafe partial class GameWindow
     /// <summary>
     /// Hands every message on, telling the game its application is active whenever Windows says
     /// either while it keeps running, passing what is typed to <see cref="Keyboard"/> while it wants
-    /// it, noting each key that went down in <see cref="KeyPresses"/> and gathering the mouse wheel's
-    /// turns in <see cref="Wheel"/>.
+    /// it, noting each key that went down in <see cref="KeyPresses"/>, gathering the mouse wheel's
+    /// turns in <see cref="Wheel"/>, and routing the commands and keys of a moved engine key as
+    /// <see cref="EngineKeys.Translate"/> says.
     /// </summary>
     /// <remarks>
     /// Nothing may throw out of it, since an exception crossing into the game ends it.
@@ -186,6 +226,8 @@ internal static unsafe partial class GameWindow
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static nint Procedure(nint window, uint message, nint wParam, nint lParam)
     {
+        var route = EngineKeys.Route.Pass;
+        nint command = 0;
         try
         {
             var typing = Keyboard.Active;
@@ -231,13 +273,91 @@ internal static unsafe partial class GameWindow
                     Keyboard.TakeKey((uint)wParam, (uint)(lParam >> 16) & 0xFF);
                 }
             }
+
+            route = EngineKeys.Translate(message, wParam, lParam, typing, out command);
         }
         catch (Exception ex)
         {
             ExportFaults.Note("the game window's procedure", ex);
         }
 
+        if (route == EngineKeys.Route.HoldBack)
+        {
+            return 0;
+        }
+
+        // Handed below this procedure, the command never comes back here to be held back as the old key's.
+        if (route == EngineKeys.Route.Command)
+        {
+            CallWindowProcW(previousProcedure, window, EngineKeys.WindowCommand, command, 0);
+        }
+
         return CallWindowProcW(previousProcedure, window, message, wParam, lParam);
+    }
+
+    /// <summary>
+    /// Hooks the message queue of the game window's thread, once, so a moved F1 reaches the engine's
+    /// message loop, which reads F1 from the queue; logs how it went.
+    /// </summary>
+    /// <returns><see langword="true"/> when the queue is hooked.</returns>
+    public static bool HookQueue()
+    {
+        if (queueHook != 0)
+        {
+            return true;
+        }
+
+        uint thread = hooked == 0 ? 0 : GetWindowThreadProcessId(hooked, 0);
+        if (thread == 0)
+        {
+            Log.Write("engine keys: the game's message queue is left alone, since the game's window is not hooked, so F1 stays on F1 for the engine");
+            return false;
+        }
+
+        queueHook = SetWindowsHookExW(GetMessageHook, (nint)(delegate* unmanaged[Stdcall]<int, nint, nint, nint>)&QueueProcedure, 0, thread);
+        Log.Write(queueHook != 0
+            ? "engine keys: the game's message queue hooked, where the engine reads F1"
+            : $"engine keys: hooking the game's message queue FAILED, Windows error {Marshal.GetLastPInvokeError()}, so F1 stays on F1 for the engine");
+        return queueHook != 0;
+    }
+
+    /// <summary>
+    /// Routes a key message of the game's window as the game's thread takes it from its queue, as
+    /// <see cref="EngineKeys.Queued"/> says: a held back one turns into no message, and after one
+    /// that adds F1 the framework posts F1 going down.
+    /// </summary>
+    /// <remarks>
+    /// Nothing may throw out of it, since an exception crossing into the game ends it.
+    /// </remarks>
+    /// <param name="code">Whether the hook may act on the message: 0 or more.</param>
+    /// <param name="removal">PM_REMOVE while the message leaves the queue.</param>
+    /// <param name="queued">The MSG, which the hook may change.</param>
+    /// <returns>What the next hook returned.</returns>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint QueueProcedure(int code, nint removal, nint queued)
+    {
+        try
+        {
+            var message = (QueuedMessage*)queued;
+            if (code >= 0 && message != null && message->Window == hooked)
+            {
+                var route = EngineKeys.Queued(message->Message, message->WParam, Keyboard.Active, removal == RemovedFromQueue);
+                if (route == EngineKeys.Route.HoldBack)
+                {
+                    message->Message = NoMessage;
+                }
+                else if (route == EngineKeys.Route.AddF1 && PostMessageW(hooked, EngineKeys.KeyDown, EngineKeys.F1Key, EngineKeys.F1Down))
+                {
+                    EngineKeys.NoteAddedF1();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ExportFaults.Note("the game's message queue hook", ex);
+        }
+
+        return CallNextHookEx(0, code, removal, queued);
     }
 
     /// <summary>
@@ -291,4 +411,55 @@ internal static unsafe partial class GameWindow
     /// <returns>The window, or 0 when none is active.</returns>
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
+
+    /// <summary>
+    /// Finds the thread that made a window.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="process">Where the process's id would go, 0 for nowhere.</param>
+    /// <returns>The thread's id, 0 when the window is gone.</returns>
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint window, nint process);
+
+    /// <summary>
+    /// Puts a hook on a thread.
+    /// </summary>
+    /// <param name="kind">The hook's kind, such as <see cref="GetMessageHook"/>.</param>
+    /// <param name="procedure">The hook's procedure.</param>
+    /// <param name="module">The module the procedure lies in, 0 for one of this process.</param>
+    /// <param name="thread">The thread.</param>
+    /// <returns>The hook, 0 when it failed.</returns>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static partial nint SetWindowsHookExW(int kind, nint procedure, nint module, uint thread);
+
+    /// <summary>
+    /// Hands a hook's call on to the next hook.
+    /// </summary>
+    /// <param name="hook">Ignored.</param>
+    /// <param name="code">The hook's code.</param>
+    /// <param name="wParam">The call's first value.</param>
+    /// <param name="lParam">The call's second value.</param>
+    /// <returns>What the next hook returned.</returns>
+    [LibraryImport("user32.dll")]
+    private static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+
+    /// <summary>
+    /// A message as the queue hands it out, MSG, of which the hook reads and changes the first four
+    /// values.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct QueuedMessage
+    {
+        /// <summary>The window it goes to.</summary>
+        public nint Window;
+
+        /// <summary>The message.</summary>
+        public uint Message;
+
+        /// <summary>The message's first value.</summary>
+        public nint WParam;
+
+        /// <summary>The message's second value.</summary>
+        public nint LParam;
+    }
 }

@@ -2,7 +2,8 @@
 //  ComponentTreeCapture.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-14: Judged a key by the layout in use
+//      Paulinchen  2026-11-14: Took the chord Alt+Enter on a row it puts back on its default
+//                            - Judged a key by the layout in use
 //                            - Took a key that puts the hotkey back on its default though another has it, and refused a
 //                              key WASD takes with its own owner
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -96,7 +97,7 @@ internal sealed partial class ComponentTree
         Node part = _capture!;
         if (_captureHeld != 0 || _captureCancelHeld)
         {
-            bool held = _captureCancelHeld ? buttons.Pressed(UiButton.Cancel) : _captureHeld == CaptureMouse ? _input.LeftDown : _input.KeyDown(_captureHeld);
+            bool held = _captureCancelHeld ? buttons.Pressed(UiButton.Cancel) : _captureHeld == CaptureMouse ? _input.LeftDown : CaptureKeyDown(_captureHeld);
             if (!held)
             {
                 EndCapture(part);
@@ -134,14 +135,25 @@ internal sealed partial class ComponentTree
     /// Takes a key that went down for the part that waits: a key that puts the hotkey back on its
     /// default waits to be let go as a free key does, a cancel key keeps the old one, a key another
     /// has is refused, and a free key waits to be let go; any key going down while a free one is held
-    /// makes a chord of them.
+    /// makes a chord of them. On a row that Alt+Enter puts back, Alt waits for Enter, and Enter with
+    /// Alt held waits to be let go as that chord.
     /// </summary>
     /// <param name="part">The part that waits.</param>
     /// <param name="code">Windows' code of the key.</param>
     /// <returns>Whether the key ended the wait.</returns>
     private bool TakeCapturedKey(Node part, int code)
     {
-        _captureChord |= _captureKey != 0 && code != _captureKey;
+        _captureChord |= _captureKey != 0 && code != _captureKey && !(_captureKey == KeyNames.AltEnter && code is KeyNames.LeftAlt or KeyNames.RightAlt);
+        if (part.CaptureOwn?.Contains(KeyNames.AltEnter) == true && (code is KeyNames.LeftAlt or KeyNames.RightAlt || (code == EnterKey && AltDown())))
+        {
+            if (code == EnterKey && _captureKey == 0)
+            {
+                _captureKey = KeyNames.AltEnter;
+            }
+
+            return false;
+        }
+
         if (part.CaptureOwn?.Contains(code) == true)
         {
             HoldFreeKey(code);
@@ -198,7 +210,7 @@ internal sealed partial class ComponentTree
     private void FollowHeldKey(Node part)
     {
         int code = _captureKey;
-        if (_input.KeyDown(code))
+        if (CaptureKeyDown(code))
         {
             return;
         }
@@ -216,6 +228,19 @@ internal sealed partial class ComponentTree
         _captureHeld = code;
         EndCapture(part);
     }
+
+    /// <summary>
+    /// Tells whether a key the wait follows is held: Enter for the chord Alt+Enter.
+    /// </summary>
+    /// <param name="code">Windows' code of the key, or <see cref="KeyNames.AltEnter"/>.</param>
+    /// <returns>Whether it is.</returns>
+    private bool CaptureKeyDown(int code) => _input.KeyDown(code == KeyNames.AltEnter ? EnterKey : code);
+
+    /// <summary>
+    /// Tells whether either Alt is held.
+    /// </summary>
+    /// <returns>Whether one is.</returns>
+    private bool AltDown() => _input.KeyDown(KeyNames.LeftAlt) || _input.KeyDown(KeyNames.RightAlt);
 
     /// <summary>
     /// Tells the part that waits that the player kept the old key, with the cancel sound.

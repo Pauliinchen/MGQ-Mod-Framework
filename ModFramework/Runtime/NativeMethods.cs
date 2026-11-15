@@ -2,6 +2,7 @@
 //  NativeMethods.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Added ModuleContaining
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
 //      Paulinchen  2026-10-08: Added WineVersion
@@ -53,6 +54,14 @@ public static unsafe partial class NativeMethods
             return length == 0 ? null : new string(start, 0, (int)length);
         }
     }
+
+    /// <summary>
+    /// Finds the module that contains an address.
+    /// </summary>
+    /// <param name="address">An address inside the module, such as one of its functions.</param>
+    /// <returns>The module, 0 when Windows cannot tell.</returns>
+    public static nint ModuleContaining(nint address) =>
+        GetModuleHandleExW(FromAddress | UnchangedRefCount, address, out var module) ? module : 0;
 
     /// <summary>
     /// Reads the Wine version the game runs under, as Proton on Linux and the Steam Deck runs it.

@@ -2,7 +2,8 @@
 //  KeyNames.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-14: Judged a key by the layout in use, whose keys of the directions are the framework's too, and freed F7 and F9
+//      Paulinchen  2026-11-14: Named the chord Alt+Enter, which the row of the engine's fullscreen takes
+//                            - Judged a key by the layout in use, whose keys of the directions are the framework's too, and freed F7 and F9
 //                            - Told a key WASD gives a game button that Classic does not apart, in WASD
 //      Paulinchen  2026-11-07: Kept the one set of the framework's own keys, which binding and pressing a hotkey both ask
 //                            - Decided which cancel keys leave a text field, for the tree and the scripts
@@ -46,6 +47,22 @@ internal static partial class KeyNames
     /// What a key row says for no key.
     /// </summary>
     public const string None = "None";
+
+    /// <summary>
+    /// The code a key row takes for the chord Alt+Enter, the engine's own fullscreen: Enter's code
+    /// with 0x100 for Alt, past every key's code, so no hotkey is ever bound to it.
+    /// </summary>
+    public const int AltEnter = 0x100 | EnterKey;
+
+    /// <summary>
+    /// Windows' code of the left Alt.
+    /// </summary>
+    public const int LeftAlt = 0xA4;
+
+    /// <summary>
+    /// Windows' code of the right Alt.
+    /// </summary>
+    public const int RightAlt = 0xA5;
 
     /// <summary>
     /// Windows' code of Enter, which submits a text field.
@@ -256,7 +273,7 @@ internal static partial class KeyNames
             [0x2C] = "Print Screen", [0x2D] = "Insert", [0x2E] = "Delete", [0x5D] = "Menu", [0x6A] = "Num *", [0x6B] = "Num +",
             [0x6C] = "Num Separator", [0x6D] = "Num -", [0x6E] = "Num .", [0x6F] = "Num /", [0x90] = "Num Lock",
             [0x91] = "Scroll Lock", [0xA0] = "Left Shift", [0xA1] = "Right Shift", [0xA2] = "Left Ctrl", [0xA3] = "Right Ctrl",
-            [0xA4] = "Left Alt", [0xA5] = "Right Alt",
+            [0xA4] = "Left Alt", [0xA5] = "Right Alt", [AltEnter] = "Alt+Enter",
         };
         for (int code = 0x30; code <= 0x39; code++)
         {

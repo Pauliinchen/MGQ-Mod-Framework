@@ -7,7 +7,9 @@
 #                            - Read a game hotkey a framework part names in place of its button by its key while it is bound
 #                            - Named a game hotkey that follows its buttons in a key help as the game's own key help names them
 #                            - Left the game's own key uses on their buttons on JoiPlay
-#      Paulinchen  2026-11-14: Created
+#      Paulinchen  2026-11-14: Took the engine's F1, F2, F12 and Alt+Enter as game hotkeys of Game Window, which the framework's DLL
+#                              moves for the engine
+#                            - Created
 #
 #----------------------------------------------------------------
 
@@ -20,7 +22,8 @@ module Mod_Framework
   # of the game's scripts, each of a class and optionally of a scene), its button answers from that
   # key or a gamepad's press of the button, never from the button's keyboard keys, and the button
   # stays as it was everywhere else. Inside its help places the game's key name of that button
-  # names the key. An F-key use answers every read of its F key from the bound key. Of the places
+  # names the key. An F-key use answers every read of its F key from the bound key, and an engine
+  # key (F1, F2, F12, Alt+Enter) is moved for the engine itself by EngineKeys. Of the places
   # running, the innermost that covers the button asked about decides; of places on one call, the
   # narrower class, then the one with a scene. Game hotkeys of two different menu screens may share
   # a key, since two menu screens never show at once.
@@ -43,6 +46,18 @@ module Mod_Framework
 
     # Windows' codes of the F keys of the F-key uses.
     GAME_KEYS = { :F5 => 0x74, :F6 => 0x75, :F8 => 0x77 }
+
+    # The code a key row takes for the chord Alt+Enter, KeyNames.AltEnter in C#: Enter's code with
+    # 0x100 for Alt, which no key has.
+    ALT_ENTER = 0x10D
+
+    # The engine's own keys with the codes that put each back on its row, and their names.
+    ENGINE_KEYS = { :F1 => 0x70, :F2 => 0x71, :F12 => 0x7B, :alt_enter => ALT_ENTER }
+    ENGINE_NAMES = { :F1 => "F1", :F2 => "F2", :F12 => "F12", :alt_enter => "Alt+Enter" }
+
+    # Windows' codes of Enter and the Alt keys, which an unmoved Alt+Enter is read from.
+    ENTER_KEY = 0x0D
+    ALT_KEYS = [0xA4, 0xA5]
 
     # The F keys that answer also while a framework root holds the game's buttons: fullscreen and
     # the window's size.
@@ -74,8 +89,9 @@ module Mod_Framework
     LACKING_HELP = "This game has no %s to move."
 
     # A use of the game's: its action, screen group, name, buttons (or nil), F key (or nil), places,
-    # help places, its row's help, and whether this game lacks every place of it.
-    Use = Struct.new(:action, :screen, :name, :buttons, :game_key, :places, :help_places, :help, :lacking)
+    # help places, its row's help, whether this game lacks every place of it, and its engine key (or
+    # nil).
+    Use = Struct.new(:action, :screen, :name, :buttons, :game_key, :places, :help_places, :help, :lacking, :engine)
 
     # A place found in the game: its class or module, method, scene (nil for every scene), use and
     # whether the method is the module's own rather than an instance method.
@@ -99,6 +115,10 @@ module Mod_Framework
       ["Messages", "Novel Auto Mode", [:L, :R], [["Window_NovelMessage", :update_flip_auto]], [], "Turns the novel scenes' auto mode on or off."],
       ["Game Window", "Fullscreen", :F5, [], [], "Switches between the window and fullscreen."],
       ["Game Window", "Window Size", :F6, [], [], "Changes the size of the window."],
+      ["Game Window", "Key Settings", :F1, [], [], "Opens the game's key settings."],
+      ["Game Window", "Frame Rate", :F2, [], [], "Shows the frame rate in the window's title."],
+      ["Game Window", "Back to Title", :F12, [], [], "Returns to the title screen."],
+      ["Game Window", "Engine Fullscreen", :alt_enter, [], [], "The engine's own switch to fullscreen, apart from Fullscreen above."],
       ["Every Screen", "Previous Page", [:L], [["Window_Selectable", :process_cursor_move], ["Scene_File", :update_cursor], ["Window_BackLog", :process_cursor_move],
                                                ["Window_States_Select", :process_cursor_move]], [["ShowKey_Help", :lr_scroll]], "Pages a list back."],
       ["Every Screen", "Next Page", [:R], [["Window_Selectable", :process_cursor_move], ["Scene_File", :update_cursor], ["Window_BackLog", :process_cursor_move],
@@ -287,7 +307,7 @@ module Mod_Framework
       USES.each do |screen, name, input, places, help_places, help|
         action = action_of(screen, name)
         buttons = input.is_a?(Array) ? input : nil
-        use = Use.new(action, screen, name, buttons, buttons ? nil : input, places, help_places, help, false)
+        use = Use.new(action, screen, name, buttons, GAME_KEYS.key?(input) ? input : nil, places, help_places, help, false, ENGINE_KEYS.key?(input) ? input : nil)
         @uses << use
         @by_action[action] = use
         @game_keys[use.game_key] = use if use.game_key
@@ -452,9 +472,10 @@ module Mod_Framework
     #
     # @param use [Use] The use.
     # @param layout [String] The layout.
-    # @return [String] Such as "S or D", "Ctrl" or "F5".
+    # @return [String] Such as "S or D", "Ctrl", "F5" or "Alt+Enter".
     def self.input_name(use, layout)
       return use.game_key.to_s if use.game_key
+      return ENGINE_NAMES[use.engine] if use.engine
 
       use.buttons.map { |button| button_name(button, layout) }.uniq.join(" or ")
     end
@@ -503,9 +524,11 @@ module Mod_Framework
     #
     # @param use [Use] The use.
     # @param layout [String] The layout.
-    # @return [Array<Integer>] Windows' codes, sided Shift and Ctrl among them.
+    # @return [Array<Integer>] Windows' codes, sided Shift and Ctrl among them; ALT_ENTER for
+    #   Alt+Enter.
     def self.input_keys(use, layout)
       return [GAME_KEYS[use.game_key]] if use.game_key
+      return [ENGINE_KEYS[use.engine]] if use.engine
 
       codes = use.buttons.map do |button|
         next CTRL_KEYS if button == :CTRL
@@ -619,8 +642,26 @@ module Mod_Framework
 
         return key_says?(method, code) || (use.buttons ? use.buttons.any? { |button| pad_says?(method, button) } : false)
       end
+      return engine_key_says?(use.engine, method) if use.engine
+
       (use.game_key ? [use.game_key] : use.buttons).any? { |button| ::Input.send(method, button) }
     end
+
+    # Reads an engine key on its own key, which the game's Input does not know: F1, F2 or F12, or
+    # Enter with an Alt held.
+    #
+    # @param engine [Symbol] :F1, :F2, :F12 or :alt_enter.
+    # @param method [Symbol] :press? or :trigger?.
+    # @return [Boolean] Whether it is held, or went down in this frame.
+    def self.engine_key_says?(engine, method)
+      key = UI::Engine::Key
+      code = engine == :alt_enter ? ENTER_KEY : ENGINE_KEYS[engine]
+      key.watch(code, *ALT_KEYS)
+      return false if engine == :alt_enter && !ALT_KEYS.any? { |alt| key.down?(alt) }
+
+      method == :press? ? key.down?(code) : key.triggered?(code)
+    end
+    private_class_method :engine_key_says?
 
     # Finds the places, wraps them and the help places, logs what this game lacks, and rewrites the
     # texts that name a key by hand. Called once the game runs with the DLL; where the player picks

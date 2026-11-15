@@ -5,7 +5,8 @@
 #      Paulinchen  2026-11-15: Let a tab hotkey's opener decide what its press does
 #                            - Named a hotkey's key for a key help, a game hotkey that follows its buttons as the game's key help does
 #                            - Kept the game hotkeys on their buttons and without rows where the player picks no layout, as on JoiPlay
-#      Paulinchen  2026-11-14: Logged the hotkeys with the layout in use, and judged a clash with the game's extra buttons by its keys
+#      Paulinchen  2026-11-14: Took a hotkey's own chord, Alt+Enter of the engine's fullscreen, to put it back on its default
+#                            - Logged the hotkeys with the layout in use, and judged a clash with the game's extra buttons by its keys
 #                            - Kept a key per layout for every hotkey, with a WASD default of its own, and told whether a
 #                              hotkey's key is held
 #                            - Took the game's own uses as hotkeys that follow their input until bound, which game hotkeys of
@@ -266,19 +267,20 @@ module Mod_Framework
     # the binding instead, so the hotkey reads its default again.
     #
     # @param action [Symbol] The hotkey.
-    # @param code [Integer] Windows' code of the key.
+    # @param code [Integer] Windows' code of the key, or one of the hotkey's own keys, such as the
+    #   chord Alt+Enter of the engine's fullscreen.
     # @param which [String, Symbol, nil] The layout, :classic or :wasd; the layout in use without.
     # @return [Boolean] Whether the key is kept.
     def self.bind(action, code, which = nil)
       hotkey = @hotkeys[action]
-      return false unless hotkey && code?(code)
-
       layout = layout_of(which)
-      back = own_keys(action, layout).include?(code)
+      back = hotkey ? own_keys(action, layout).include?(code) : false
+      return false unless hotkey && (back || code?(code))
+
       kept = hotkey.store.store(setting_of(hotkey, layout), back ? "" : code) ? true : false
       @for_tree = nil
       remember(hotkey)
-      UI::Engine::Key.watch(code)
+      UI::Engine::Key.watch(code) if code?(code)
       UI::Engine::Serials.bump(:keys)
       named = UI::Engine::Controls.name(layout)
       unkept = kept ? "" : ", which its store did not keep"

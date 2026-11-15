@@ -143,6 +143,13 @@ counts.
   once; against every other hotkey the rules below hold.
 - *Reset Hotkeys* under *Controls* forgets every key bound in the layout in use, the game
   hotkeys' and the mods' alike, and keeps the other layout's.
+- The engine's own keys are game hotkeys of *Game Window* too: Key Settings (F1), Frame Rate (F2),
+  Back to Title (F12) and Engine Fullscreen (Alt+Enter). The engine reads them past the game's
+  scripts, so once the player moves one, the framework's DLL answers the engine for it: the old key
+  does nothing and the new key does what the old one did. The DLL takes over the engine's checks of
+  the keyboard only then, and the log says how. A moved engine key stays quiet while a field types
+  or a key row waits, and the game's buttons stay idle while it is held. Engine Fullscreen goes back
+  on its row by Alt+Enter, the one chord a key row takes.
 
 ## The game's extra buttons
 
