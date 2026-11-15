@@ -2,6 +2,7 @@
 #  mods_needed.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Said that a changed copy gives way to the version needed instead of naming its version "?"
 #      Paulinchen  2026-11-08: Told the player to install a mod by hand from its page instead of installing it
 #      Paulinchen  2026-11-06: Said that a mod left out which runs already stays on
 #                            - Installed each mod at the version the place needs
@@ -92,6 +93,7 @@ module Mod_Framework
         :install => "install %s",
         :update => "update %s to %s",
         :change => "change %s to %s",
+        :replace_copy => "replace changed copy with %s",
         :off => "turn on",
         :author => "from its author only",
         :author_tip => "Get it from its author and put it into the Patch folder.",
@@ -111,6 +113,9 @@ module Mod_Framework
         :installing => "Installing %s . . .",
         :writing => "Installing . . ."
       }
+
+      # The version the DLL gives a changed copy, whose own version is unknown.
+      CHANGED_COPY = "?"
 
       # The kinds of rows that install a mod.
       INSTALLS = ["install", "update", "change"]
@@ -197,6 +202,17 @@ module Mod_Framework
 
       private
 
+      # Tells what an update or a change does to a mod: from its version to the one needed, or for a
+      # changed copy, that the version needed replaces it.
+      #
+      # @param row [Hash] The mod's row.
+      # @return [String] Such as "update 1.5.1 to 1.5.2".
+      def version_change(row)
+        return format(TEXTS[:replace_copy], row["want"]) if row["have"] == CHANGED_COPY
+
+        format(TEXTS[row["kind"].to_sym], row["have"], row["want"])
+      end
+
       # Makes a row of the list: the mod and what happens to it.
       #
       # @param row [Hash] A mod that differs.
@@ -205,8 +221,7 @@ module Mod_Framework
         title = row["title"].to_s
         case row["kind"]
         when "install" then { text: title, right: format(TEXTS[:install], row["want"]), right_color: :warning }
-        when "update" then { text: title, right: format(TEXTS[:update], row["have"], row["want"]), right_color: :warning }
-        when "change" then { text: title, right: format(TEXTS[:change], row["have"], row["want"]), right_color: :warning }
+        when "update", "change" then { text: title, right: version_change(row), right_color: :warning }
         when "off" then { text: title, right: TEXTS[:off], right_color: :warning }
         when "by_hand" then { text: title, right: TEXTS[:by_hand], right_color: :error, tooltip: TEXTS[:by_hand_tip] }
         else { text: title, right: TEXTS[:author], right_color: :error, tooltip: TEXTS[:author_tip] }

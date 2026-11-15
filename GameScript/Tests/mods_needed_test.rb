@@ -2,6 +2,7 @@
 #  mods_needed_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Checked the row of a changed copy that the version needed replaces
 #      Paulinchen  2026-11-07: Expected the mods in use named to the install
 #      Paulinchen  2026-11-06: Checked that a mod left out which runs already stays on
 #                            - Checked that the install asks for the versions the place needs
@@ -24,11 +25,12 @@ require_relative "layer_support"
 NEEDED_PLAN = { "load" => [["Wide_Text", "Framework", "Patch", "1.0"], ["Now_Playing", "Regular", "Patch", "1.0"]], "warnings" => [] }
 
 # Galda's World as the DLL compares it: Level Cap to install, Party Sheet to update, Invasions to
-# turn on.
+# turn on, Map Display, a changed copy, to replace.
 NEEDED_ROWS = [
   { "kind" => "install", "name" => "Level Cap", "title" => "Level Cap", "have" => "", "want" => "1.5.2", "target" => "site:level-cap", "installed" => "" },
   { "kind" => "update", "name" => "Party Sheet", "title" => "Party Sheet", "have" => "1.5.1", "want" => "1.5.2", "target" => "site:party-sheet", "installed" => "Party_Sheet" },
-  { "kind" => "off", "name" => "Invasions", "title" => "Invasions", "have" => "1.0", "want" => "", "target" => "Invasions", "installed" => "Invasions" }
+  { "kind" => "off", "name" => "Invasions", "title" => "Invasions", "have" => "1.0", "want" => "", "target" => "Invasions", "installed" => "Invasions" },
+  { "kind" => "update", "name" => "Map Display", "title" => "Map Display", "have" => "?", "want" => "2.0", "target" => "site:map-display", "installed" => "Map_Display" }
 ]
 
 # A mod of the world that only its author has.
@@ -74,7 +76,7 @@ in_game_folder do
     root = dialog.call
     list = root.find(:mods_needed_rows)
     check("the rows [text, what happens]", list.rows.map { |row| row.values_at(:text, :right) },
-          [["Level Cap", "install 1.5.2"], ["Party Sheet", "update 1.5.1 to 1.5.2"], ["Invasions", "turn on"]])
+          [["Level Cap", "install 1.5.2"], ["Party Sheet", "update 1.5.1 to 1.5.2"], ["Invasions", "turn on"], ["Map Display", "replace changed copy with 2.0"]])
     check("the lines [title, intro, left out, framework]", [root.title, texts.call(root)],
           ["Mods for Galda's World", ["Galda's World needs these mods.", "Galda's World turns off your other mods while you play in it: Now_Playing. They stay on in your saves.",
                                       "Wide_Text is part of the framework and stays on."]])
@@ -82,8 +84,9 @@ in_game_folder do
     check("the first button", [first.text, first.visible], ["Install, turn on and enter", true])
     tell(tree, [[first.node, "click"]])
     check("the install asked for the mods to install and update at the versions the world needs", $requests.last,
-          ["mods.install", { "ids" => ["site:level-cap", "site:party-sheet"], "running" => [], "versions" => { "site:level-cap" => "1.5.2", "site:party-sheet" => "1.5.2" } }])
-    $dll.post("mods.installed", "installed" => ["Level_Cap", "Party_Sheet"], "mod" => nil, "error" => nil)
+          ["mods.install", { "ids" => ["site:level-cap", "site:party-sheet", "site:map-display"], "running" => [],
+                             "versions" => { "site:level-cap" => "1.5.2", "site:party-sheet" => "1.5.2", "site:map-display" => "2.0" } }])
+    $dll.post("mods.installed", "installed" => ["Level_Cap", "Party_Sheet", "Map_Display"], "mod" => nil, "error" => nil)
     3.times { frame; Graphics.update }
     check("after the install [turned on, the dialog, heard]", [$requests.find { |request| request[0] == "mods.set" }, dialog.call, heard],
           [["mods.set", { "on" => { "Invasions" => true } }], nil, [:ready]])

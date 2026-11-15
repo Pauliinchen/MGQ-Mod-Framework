@@ -31,6 +31,7 @@ version the place needs; leave the version out where any will do. A row says wha
 | `install 1.5.2` | it is missing, and the website has that version |
 | `update 1.5.1 to 1.5.2` | an older version is installed, and the lists have the one needed |
 | `change 1.6.0 to 1.5.2` | a newer version is installed, and the lists have the one needed |
+| `replace changed copy with 1.5.2` | the installed copy was changed, so its version is unknown, and the lists have the one needed |
 | `install by hand` | it is a Data mod that is missing or in another version, which the player installs by hand from its page on the website; the line under the list says so |
 | `turn on` | it is installed but off |
 | `from its author only` | the lists do not offer that version, or `differs: true` said this game's copy is not the place's; its tooltip and the line under the list say to put it into the Patch folder |
