@@ -2,7 +2,8 @@
 //  OptionsTopics.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Named the rows that hold a key a row wants, and took it from them as the warning is confirmed
+//      Paulinchen  2026-11-15: Judged a key by WASD with the keys the player bound to its directions, confirm and cancel
+//                            - Named the rows that hold a key a row wants, and took it from them as the warning is confirmed
 //                            - Told the held keys whether each holds a bound key, its default or none, and each row whether its key is bound
 //                            - Held the keys the player gave rows of the Hotkeys page until they are saved, each judged against the rows
 //      Paulinchen  2026-11-14: Judged a key by the layout a request names, Classic or WASD, else by the layout in use
@@ -105,12 +106,13 @@ internal static class OptionsTopics
     /// <param name="context">The context the handshake opened.</param>
     /// <param name="assignment">Reads the keys of the game's buttons in the layout in use, the same the tree's key handling reads.</param>
     /// <param name="classic">Reads the keys of the game's buttons in Classic, as F1 binds them.</param>
-    public static void Register(BridgeContext context, Func<ButtonAssignment> assignment, Func<ButtonAssignment> classic)
+    /// <param name="wasd">Reads the keys of the game's buttons in WASD, as the player bound its directions, confirm and cancel.</param>
+    public static void Register(BridgeContext context, Func<ButtonAssignment> assignment, Func<ButtonAssignment> classic, Func<ButtonAssignment> wasd)
     {
         context.Register(GroupsTopic, (_, request) => Groups(request.AsArray()));
         context.Register(NamesTopic, (_, request) => Names(request.AsArray()));
         context.Register(BindableTopic, (_, _) => Bindable());
-        context.Register(JudgeTopic, (_, request) => Judge(request, assignment, classic));
+        context.Register(JudgeTopic, (_, request) => Judge(request, assignment, classic, wasd));
         context.Register(LeaveFieldTopic, (_, request) => LeavingKeys(request.AsArray()));
         var held = new HeldHotkeys();
         context.Register(HoldTopic, (_, request) => Hold(held, request.AsArray()));
@@ -191,8 +193,9 @@ internal static class OptionsTopics
     /// <param name="request">The key's code, or [code, layout].</param>
     /// <param name="assignment">Reads the keys of the layout in use.</param>
     /// <param name="classic">Reads the keys of Classic.</param>
+    /// <param name="wasd">Reads the keys of WASD.</param>
     /// <returns>The verdict in lower case.</returns>
-    internal static RubyValue Judge(RubyValue request, Func<ButtonAssignment> assignment, Func<ButtonAssignment> classic)
+    internal static RubyValue Judge(RubyValue request, Func<ButtonAssignment> assignment, Func<ButtonAssignment> classic, Func<ButtonAssignment> wasd)
     {
         if (request is not RubyArray asked)
         {
@@ -200,7 +203,7 @@ internal static class OptionsTopics
         }
 
         string layout = asked[1].AsText();
-        ButtonAssignment keys = layout == InputModel.WasdName ? ButtonAssignment.Wasd : layout == ClassicName ? classic() : assignment();
+        ButtonAssignment keys = layout == InputModel.WasdName ? wasd() : layout == ClassicName ? classic() : assignment();
         return KeyNames.Judge(asked[0].AsInt(), keys).ToString().ToLowerInvariant();
     }
 

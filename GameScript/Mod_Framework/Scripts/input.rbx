@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Left a button a game hotkey answers in its place out of the buttons the game uses
 #      Paulinchen  2026-11-14: Read the game's buttons through the layout the player picked in Controls, and answered them to the game in WASD
 #                            - Named and took the cancel keys of the layout in use
 #                            - Answered a button inside the places of a game hotkey bound to a key from that key, and F5 and F6
@@ -1332,26 +1333,26 @@ module Mod_Framework
         # @param args [Array] Its arguments.
         # @param original [Proc] Runs the method.
         # @return [Boolean, Integer] Its answer, idle while the buttons do not pass, and with the marks;
-        #   a button asked about while they pass is noted as one the game uses. The layout answers its
-        #   buttons in WASD, a button held through a change of the layout reads up, and a game hotkey
-        #   bound to a key answers its button inside its places. Fullscreen's and the window size's F
-        #   keys answer also while a root holds the buttons.
+        #   a button asked about while they pass is noted as one the game uses, unless a game hotkey
+        #   answers it there. The layout answers its buttons in WASD, a button held through a change of
+        #   the layout reads up, and a game hotkey bound to a key, or idle on a button in WASD, answers
+        #   its button inside its places. Fullscreen's and the window size's F keys answer also while a
+        #   root holds the buttons.
         def self.answer(method, args, original)
           return original.call if @raw
 
           button = NUMBERED[args[0]] || args[0]
           return passed_over(method, button, original) unless passes?
 
-          @asked[button] = true if IDLE[method] == false && !Capture.reading?
-          return IDLE[method] if IDLE[method] == false && (@swallowed[button] || Controls.stale?(button))
-
-          if IDLE[method] == false && GameHotkeys.active?
-            moved = GameHotkeys.answer(method, button)
-            return moved || marked?(button) unless moved.nil?
-          end
+          read = IDLE[method] == false
+          held_back = read && (@swallowed[button] || Controls.stale?(button))
+          moved = read && !held_back && GameHotkeys.active? ? GameHotkeys.answer(method, button) : nil
+          @asked[button] = true if read && moved.nil? && !Capture.reading?
+          return IDLE[method] if held_back
+          return moved || marked?(button) unless moved.nil?
 
           value = layout_value(method, button, original)
-          return value || marked?(button) if IDLE[method] == false
+          return value || marked?(button) if read
           return value unless value == 0
 
           marked = DIRECTIONS.keys.find { |button| marked?(button) }

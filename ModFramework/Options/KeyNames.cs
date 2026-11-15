@@ -2,6 +2,7 @@
 //  KeyNames.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Refused in WASD the keys the player bound to its directions, confirm and cancel as the WASD keys
 //      Paulinchen  2026-11-14: Named the chord Alt+Enter, which the row of the engine's fullscreen takes
 //                            - Judged a key by the layout in use, whose keys of the directions are the framework's too, and freed F7 and F9
 //                            - Told a key WASD gives a game button that Classic does not apart, in WASD
@@ -123,12 +124,6 @@ internal static partial class KeyNames
     private static readonly string[] FrameworkButtons = ["C", "B", "L", "R", .. ButtonAssignment.Directions];
 
     /// <summary>
-    /// The keys WASD gives a game button that Classic does not: W, A, S and D, E, R and the number
-    /// row's 1, 2 and 3.
-    /// </summary>
-    private static readonly IReadOnlySet<int> WasdOnlyKeys = new HashSet<int> { 0x57, 0x41, 0x53, 0x44, 0x45, 0x52, 0x31, 0x32, 0x33 };
-
-    /// <summary>
     /// Windows' code of Shift without a side, which F1 binds, and the sided codes a key row reads.
     /// </summary>
     private static readonly (int Code, int[] Sided) Shift = (ShiftKey, [0xA0, 0xA1]);
@@ -155,7 +150,7 @@ internal static partial class KeyNames
         /// <summary>A key the framework reads itself: refused, the row waits on.</summary>
         Framework,
 
-        /// <summary>In WASD, a key WASD gives a game button that Classic does not: refused, the row waits on.</summary>
+        /// <summary>In WASD, a key the player bound to WASD's directions, confirm or cancel (W, S, A, D and E by default): refused, the row waits on.</summary>
         Wasd,
 
         /// <summary>A key the row takes.</summary>
@@ -198,7 +193,7 @@ internal static partial class KeyNames
             return Verdict.Keep;
         }
 
-        if (ReferenceEquals(assignment, ButtonAssignment.Wasd) && WasdOnlyKeys.Contains(code))
+        if (assignment.IsWasd && assignment.RowKeys.Contains(code))
         {
             return Verdict.Wasd;
         }

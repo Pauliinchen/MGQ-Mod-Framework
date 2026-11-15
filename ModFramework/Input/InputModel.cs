@@ -2,7 +2,8 @@
 //  InputModel.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Told a button the gamepad's only while a plugged gamepad holds a button bound to it
+//      Paulinchen  2026-11-15: Took the keys the player bound to the directions, confirm and cancel of WASD with the layout
+//                            - Told a button the gamepad's only while a plugged gamepad holds a button bound to it
 //                            - Told a button the keyboard's while one of its keys sent a key message in the last two ticks
 //                            - Told whether a direction comes from a key that types a character, its numpad digit or its WASD letter
 //      Paulinchen  2026-11-14: Took the layout the player picks in Controls and told the keyboard's keys of each button by it
@@ -55,7 +56,9 @@ internal sealed class InputModel : IUiModel
     public const string EventTopic = "ui.input";
 
     /// <summary>
-    /// The topic the scripts tell the layout of the keyboard by: "classic" or "wasd".
+    /// The topic the scripts tell the layout of the keyboard by: "classic" or "wasd", or [layout,
+    /// [the keys of WASD's up, down, left, right, confirm and cancel]], see
+    /// <see cref="ButtonAssignment.RowButtons"/>.
     /// </summary>
     public const string ControlsTopic = "input.controls";
 
@@ -309,7 +312,16 @@ internal sealed class InputModel : IUiModel
         _source = source;
         host.Context.Register(ControlsTopic, (_, request) =>
         {
-            Wasd = request.AsText() == WasdName;
+            if (request is RubyArray told)
+            {
+                Wasd = told[0].AsText() == WasdName;
+                WasdLayout = ButtonAssignment.WasdWith([.. told[1].AsArray().Select(code => code.AsInt())]);
+            }
+            else
+            {
+                Wasd = request.AsText() == WasdName;
+            }
+
             foreach (string button in ButtonAssignment.Buttons.Values.Concat(ButtonAssignment.Directions))
             {
                 foreach (int code in Layout.KeysOf(button))
@@ -380,16 +392,22 @@ internal sealed class InputModel : IUiModel
     public ButtonAssignment Assignment { get; private set; } = ButtonAssignment.Default;
 
     /// <summary>
-    /// Gets whether the player picked the WASD layout in Controls, where F1's keyboard keys count for
+    /// Gets whether the player picked the WASD layout in Layout, where F1's keyboard keys count for
     /// nothing.
     /// </summary>
     public bool Wasd { get; private set; }
 
     /// <summary>
-    /// Gets the keyboard's keys of each of the game's buttons in the layout in use: F1's in Classic,
-    /// the fixed WASD keys in WASD. A new object each time the layout or F1's keys change.
+    /// Gets the keyboard's keys of each of the game's buttons in WASD, its directions, confirm and
+    /// cancel on the keys the player bound. A new object each time those keys change.
     /// </summary>
-    public ButtonAssignment Layout => Wasd ? ButtonAssignment.Wasd : Assignment;
+    public ButtonAssignment WasdLayout { get; private set; } = ButtonAssignment.Wasd;
+
+    /// <summary>
+    /// Gets the keyboard's keys of each of the game's buttons in the layout in use: F1's in Classic,
+    /// <see cref="WasdLayout"/> in WASD. A new object each time the layout or its keys change.
+    /// </summary>
+    public ButtonAssignment Layout => Wasd ? WasdLayout : Assignment;
 
     /// <summary>
     /// Gets the keyboard's keys of the game's cancel button in the layout in use, without the

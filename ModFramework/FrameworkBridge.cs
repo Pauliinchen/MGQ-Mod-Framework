@@ -2,6 +2,7 @@
 //  FrameworkBridge.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Judged a key by WASD as the player bound its directions, confirm and cancel
 //      Paulinchen  2026-11-14: Registered the topic that finds the map character a click hits
 //                            - Judged the keys of the key rows by the layout in use
 //                            - Judged a key by Classic or WASD where a hotkey asks for one layout
@@ -114,7 +115,7 @@ internal static class FrameworkBridge
         var scripted = Platforms.Current == GamePlatform.JoiPlay ? new ScriptInput() : null;
         var input = new InputModel(host, scripted ?? (IInputSource)new WindowsInput());
         host.Add(input);
-        OptionsTopics.Register(context, () => input.Layout, () => input.Assignment);
+        OptionsTopics.Register(context, () => input.Layout, () => input.Assignment, () => input.WasdLayout);
         var layout = new LayoutModel(host, input);
         var text = new UiText(host);
         host.Add(layout);

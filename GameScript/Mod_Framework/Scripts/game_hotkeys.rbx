@@ -2,7 +2,11 @@
 #  game_hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Gave each game job one row with a fixed action under the sections Game Window, Movement, Menu and
+#      Paulinchen  2026-11-16: Watched the keyboard keys of every gamepad button before one is held, so a number key held the
+#                              first time in WASD no longer counts as a gamepad's press
+#      Paulinchen  2026-11-15: Added the WASD rows Up, Down, Left, Right, Confirm and Cancel, which bind the keys of WASD's
+#                              directions, confirm and cancel and never lose their key
+#                            - Gave each game job one row with a fixed action under the sections Game Window, Movement, Menu and
 #                              Dialogue or its screen's heading, which only the screens' own rows share a key across, gave Skip,
 #                              Shortcut and Novel Window keys of their own in WASD and left Auto Mode on L alone there
 #                            - Called a use that cannot move a keybind in its help
@@ -35,7 +39,9 @@ module Mod_Framework
   # a key, since two screens never show at once; a section's rows share none.
   #
   # In WASD Skip, Shortcut and Novel Window have keys of their own, which they hold as defaults, and
-  # a use that follows fewer buttons there leaves the others idle in its places.
+  # a use that follows fewer buttons there leaves the others idle in its places. WASD alone shows the
+  # rows Up, Down, Left, Right, Confirm and Cancel, whose keys Controls reads for those buttons; they
+  # have a key in WASD only and never lose it.
   #
   # A few texts of the game that name a key by hand are rewritten while WASD is in use or the use
   # they name is moved. A use whose places this game lacks keeps its button, and its row only
@@ -51,6 +57,9 @@ module Mod_Framework
 
     # The headings that no single screen owns, whose rows share a key with no other.
     SECTIONS = ["Game Window", "Movement", "Menu", "Dialogue"]
+
+    # The buttons whose keys a WASD row binds.
+    ROW_BUTTONS = [:UP, :DOWN, :LEFT, :RIGHT, :C, :B]
 
     # What the help of a row that follows two buttons adds in Classic.
     EITHER_KEY = "Either key works."
@@ -101,8 +110,9 @@ module Mod_Framework
 
     # A use of the game's: its action, heading, name, buttons (or nil), F key (or nil), places, help
     # places, its row's help (or its Classic and WASD helps), whether this game lacks every place of
-    # it, its engine key (or nil) and the buttons it follows in WASD (nil for its buttons).
-    Use = Struct.new(:action, :heading, :name, :buttons, :game_key, :places, :help_places, :help, :lacking, :engine, :wasd_buttons)
+    # it, its engine key (or nil), the buttons it follows in WASD (nil for its buttons) and the button
+    # whose key it binds in WASD (nil for none but a WASD row).
+    Use = Struct.new(:action, :heading, :name, :buttons, :game_key, :places, :help_places, :help, :lacking, :engine, :wasd_buttons, :row_button)
 
     # A place found in the game: its class or module, method, scene (nil for every scene), use and
     # whether the method is the module's own rather than an instance method.
@@ -126,7 +136,8 @@ module Mod_Framework
                         ["ShowKey_Help", :lr_keep], ["Help", :config_tone], ["Help", :config_sound]]
 
     # Every row of the game's uses in the page's order: heading, name, action, input (buttons, an F
-    # key or an engine key), places, help places, help (or its Classic and its WASD help) and
+    # key, an engine key or the button a WASD row binds), places, help places, help (or its Classic
+    # and its WASD help) and
     # options: :wasd_key (its own key in WASD) and :wasd_buttons (the buttons it follows in WASD, the
     # others idle in its places there). A place is [class, method, scene, :inherited], the last two
     # optional; :inherited takes a method the class gets from a parent, which a place otherwise must
@@ -139,10 +150,16 @@ module Mod_Framework
       ["Game Window", "Frame Rate", :game_frame_rate, :F2, [], [], "Shows the frame rate in the window's title."],
       ["Game Window", "Back to Title", :game_back_to_title, :F12, [], [], "Returns to the title screen."],
       ["Game Window", "Engine Fullscreen", :game_engine_fullscreen, :alt_enter, [], [], "The engine's own switch to fullscreen, apart from Fullscreen above."],
+      ["Movement", "Up", :game_up, :UP, [], [], "Moves up, and the cursor in lists. The arrows work too.", { :wasd_key => 0x57 }],
+      ["Movement", "Down", :game_down, :DOWN, [], [], "Moves down, and the cursor in lists. The arrows work too.", { :wasd_key => 0x53 }],
+      ["Movement", "Left", :game_left, :LEFT, [], [], "Moves left, and the cursor in lists. The arrows work too.", { :wasd_key => 0x41 }],
+      ["Movement", "Right", :game_right, :RIGHT, [], [], "Moves right, and the cursor in lists. The arrows work too.", { :wasd_key => 0x44 }],
       ["Movement", "Dash", :game_dash, [:A], [["Game_Player", :dash?]], [], "Held while walking, the hero runs."],
       ["Movement", "World Map", :game_world_map, [:L], [["Scene_Map", :update_draw_map]], [], "Shows the world map and where you are, on a field."],
       ["Movement", "Shortcut", :game_shortcut, [:Y, :Z], [["Scene_Map", :update_call_castle], ["Scene_Map", :update_change_party]], [],
        "On a field, calls the Pocket Castle; where the game splits the party, switches to the other party.", { :wasd_key => "F", :wasd_buttons => [:Y] }],
+      ["Menu", "Confirm", :game_confirm, :C, [], [], "Talks and checks on the map, picks in menus, passes messages. Enter and Space work too.", { :wasd_key => 0x45 }],
+      ["Menu", "Cancel", :game_cancel, :B, [], [], "Opens the menu on the map, goes back in menus, passes messages. Numpad 0 works too.", { :wasd_key => 0x1B }],
       ["Menu", "Previous Page", :game_previous_page, [:L], PAGE_PLACES, PAGE_HELP_PLACES,
        "Pages back in lists, saves, the backlog and item details; shows the character before in the menu's screens."],
       ["Menu", "Next Page", :game_next_page, [:R], PAGE_PLACES, PAGE_HELP_PLACES,
@@ -302,7 +319,7 @@ module Mod_Framework
         options ||= {}
         buttons = input.is_a?(Array) ? input : nil
         use = Use.new(action, heading, name, buttons, GAME_KEYS.key?(input) ? input : nil, places, help_places, help, false,
-                      ENGINE_KEYS.key?(input) ? input : nil, options[:wasd_buttons])
+                      ENGINE_KEYS.key?(input) ? input : nil, options[:wasd_buttons], ROW_BUTTONS.include?(input) ? input : nil)
         @uses << use
         @by_action[action] = use
         @game_keys[use.game_key] = use if use.game_key
@@ -352,7 +369,6 @@ module Mod_Framework
       code = use ? bound_code(use) : 0
       return UI::Engine::Capture.send(method, button || name) unless code > 0
 
-      UI::Engine::Key.watch(*keyboard_keys(button))
       by_key = key_says?(method, code)
       note_press(use, code) if by_key
       by_key || pad_says?(method, button)
@@ -411,21 +427,24 @@ module Mod_Framework
 
     # Tells the buttons a use follows in a layout.
     #
-    # @param use [Use] The use, one of buttons.
+    # @param use [Use] The use.
     # @param layout [String] The layout.
-    # @return [Array<Symbol>] Its buttons, in WASD its :wasd_buttons where it has them.
+    # @return [Array<Symbol>] Its buttons, in WASD its :wasd_buttons where it has them; none for a
+    #   use of a key or a WASD row.
     def self.buttons_in(use, layout)
-      layout == UI::Engine::Controls::WASD && use.wasd_buttons ? use.wasd_buttons : use.buttons
+      layout == UI::Engine::Controls::WASD && use.wasd_buttons ? use.wasd_buttons : use.buttons.to_a
     end
 
     # Names a use's input in a layout, as its row shows it while it follows its input.
     #
     # @param use [Use] The use.
     # @param layout [String] The layout.
-    # @return [String] Such as "S or D", "Ctrl", "F5" or "Alt+Enter".
+    # @return [String] Such as "S or D", "Ctrl", "F5" or "Alt+Enter"; "None" for a WASD row, which
+    #   follows no input.
     def self.input_name(use, layout)
       return use.game_key.to_s if use.game_key
       return ENGINE_NAMES[use.engine] if use.engine
+      return Options::Keys.name(Hotkeys::UNBOUND) if use.row_button
 
       buttons_in(use, layout).map { |button| button_name(button, layout) }.uniq.join(" or ")
     end
@@ -465,7 +484,7 @@ module Mod_Framework
     # @return [String] Such as "2" in WASD and "S" in Classic for Y.
     def self.button_name(button, layout)
       return CLASSIC_NAMES[:CTRL] if button == :CTRL
-      return UI::Engine::Controls::WASD_NAMES[button] if layout == UI::Engine::Controls::WASD
+      return UI::Engine::Controls.wasd_name(button) if layout == UI::Engine::Controls::WASD
 
       UI::Engine::Pad.key_name(button) || CLASSIC_NAMES[button] || button.to_s
     end
@@ -483,7 +502,7 @@ module Mod_Framework
       codes = buttons_in(use, layout).map do |button|
         next CTRL_KEYS if button == :CTRL
 
-        layout == UI::Engine::Controls::WASD ? UI::Engine::Controls::WASD_KEYS[button].to_a : UI::Engine::Pad.keys(button)
+        layout == UI::Engine::Controls::WASD ? UI::Engine::Controls.wasd_keys[button].to_a : UI::Engine::Pad.keys(button)
       end.flatten
       with_sides(codes)
     end
@@ -506,10 +525,21 @@ module Mod_Framework
       return @active if serial == @serial
 
       @serial = serial
+      watch_keyboard_keys
       @codes = {}
       @uses.each { |each| @codes[each.action] = Hotkeys.code(each.action).to_i }
       @active = @codes.values.any? { |code| code > 0 } || (UI::Engine::Controls.wasd? && @uses.any? { |each| each.wasd_buttons })
     end
+
+    # Has the DLL read the keyboard keys of every button a gamepad presses, of either layout, before
+    # one is held.
+    #
+    # A key reads up until the tick after it is first watched, so a key held unwatched would count as
+    # the gamepad's press of its button.
+    def self.watch_keyboard_keys
+      PAD_BUTTONS.each { |button| UI::Engine::Key.watch(*keyboard_keys(button)) }
+    end
+    private_class_method :watch_keyboard_keys
 
     # Tells the key bound to a use in the layout in use.
     #
@@ -854,7 +884,7 @@ module Mod_Framework
     # @param button [Symbol] The button.
     # @return [Array<Integer>] Windows' codes.
     def self.keyboard_keys(button)
-      UI::Engine::Pad.keys(button) + UI::Engine::Controls::WASD_KEYS[button].to_a + PAGE_KEYS[button].to_a
+      UI::Engine::Pad.keys(button) + UI::Engine::Controls.wasd_keys[button].to_a + PAGE_KEYS[button].to_a
     end
     private_class_method :keyboard_keys
 

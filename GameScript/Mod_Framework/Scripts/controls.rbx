@@ -2,7 +2,9 @@
 #  controls.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Left the pick of the layout to the Layout row of the Keybinds page
+#      Paulinchen  2026-11-15: Took the keys of WASD's directions, confirm and cancel from the rows the player binds them on, told C#
+#                              and named in the help of Layout
+#                            - Left the pick of the layout to the Layout row of the Keybinds page
 #                            - Left Reset Hotkeys to the Hotkeys page
 #      Paulinchen  2026-11-14: Named the key bound to a game hotkey inside its help places, and added Reset Hotkeys under Controls
 #                            - Created
@@ -14,8 +16,9 @@ module Mod_Framework
     module Engine
       # The layout of the keyboard on the game's buttons, which the player picks in the row Layout
       # of the Keybinds page: Classic, the game's own keys as its key settings (F1) bind them, or WASD,
-      # the fixed table of WASD_KEYS, where F1's keyboard keys count for nothing and its gamepad
-      # buttons still do. Every reader of the game's Input follows through Buttons and Capture.
+      # the table of WASD_KEYS with the directions, confirm and cancel on the keys of their rows on the
+      # Keybinds page, where F1's keyboard keys count for nothing and its gamepad buttons still do.
+      # Every reader of the game's Input follows through Buttons and Capture.
       #
       # A button held while the layout changes counts only once it was let go, so the press that
       # switched never acts again under the new layout. Without the DLL and on JoiPlay the layout is
@@ -31,18 +34,27 @@ module Mod_Framework
         # The layouts' names in the row Layout and the log.
         NAMES = { CLASSIC => "Classic", WASD => "WASD" }
 
-        # The help of the row Layout.
-        HELP = "Classic: the game's keys, as its key settings set them. WASD: W A S D move, E confirms, " \
-               "Esc cancels, 1 2 3 are the extra buttons. The arrows work in both."
+        # The help of the row Layout, the keys of WASD's up, left, down, right, confirm and cancel going
+        # in.
+        HELP = "Classic: the game's keys, as its key settings set them. WASD: %s %s %s %s move, %s confirms, " \
+               "%s cancels, 1 2 3 are the extra buttons. The arrows work in both."
 
         # The topic that tells C#'s input model the layout, InputModel.ControlsTopic in C#.
         TOPIC = "input.controls"
 
-        # Windows' codes of the keys of each game button in WASD, besides the arrows and the numpad's
-        # directions, which the game reads itself in both layouts.
+        # Windows' codes of the keys of each game button in WASD until the player binds the rows, besides
+        # the arrows and the numpad's directions, which the game reads itself in both layouts.
         WASD_KEYS = { :UP => [0x57], :DOWN => [0x53], :LEFT => [0x41], :RIGHT => [0x44], :C => [0x45, 0x20, 0x0D],
                       :B => [0x1B, 0x60, 0x2D], :A => [0x10], :X => [0x31], :Y => [0x32], :Z => [0x33],
                       :L => [0x51, 0x21], :R => [0x52, 0x22] }
+
+        # The game hotkeys whose rows bind the keys of WASD's directions, confirm and cancel, by
+        # button, in the order C# takes them (ButtonAssignment.RowButtons).
+        ROW_ACTIONS = [[:UP, :game_up], [:DOWN, :game_down], [:LEFT, :game_left], [:RIGHT, :game_right], [:C, :game_confirm], [:B, :game_cancel]]
+
+        # The keys of a button that always work in WASD, whatever its row binds: Space and Enter
+        # confirm, the numpad's 0 cancels by either of its codes.
+        FIXED_KEYS = { :C => [0x20, 0x0D], :B => [0x60, 0x2D] }
 
         # The names of the game's buttons in WASD, in key help and the game's own help texts.
         WASD_NAMES = { :C => "E", :B => "Esc", :A => "Shift", :X => "1", :Y => "2", :Z => "3", :L => "Q", :R => "R" }
@@ -72,6 +84,10 @@ module Mod_Framework
 
         # The keys read in this read of the buttons, each code with whether it is held.
         @down = {}
+
+        # The keys of each game button in WASD and the keys' serial they were read at, nil until read.
+        @wasd_keys = nil
+        @wasd_serial = nil
 
         extend Logging
 
@@ -136,12 +152,36 @@ module Mod_Framework
         end
 
         # Tells the keyboard's keys of one of the game's buttons in the layout in use: F1's in
-        # Classic, WASD_KEYS in WASD.
+        # Classic, wasd_keys in WASD.
         #
         # @param button [Symbol] The game's button, such as :B.
         # @return [Array<Integer>] Windows' codes of the keys.
         def self.keys(button)
-          wasd? ? WASD_KEYS[button] || [] : Pad.keys(button)
+          wasd? ? wasd_keys[button] || [] : Pad.keys(button)
+        end
+
+        # Tells the keys of each game button in WASD: WASD_KEYS, with the directions, confirm and
+        # cancel on the keys their rows hold, read anew once the keys' serial changed.
+        #
+        # @return [Hash{Symbol => Array<Integer>}] Windows' codes of the keys by button.
+        def self.wasd_keys
+          serial = Serials.serial(:keys)
+          return @wasd_keys if @wasd_keys && @wasd_serial == serial
+
+          keys = WASD_KEYS.dup
+          row_keys.each { |button, code| keys[button] = ([code] + FIXED_KEYS[button].to_a).uniq }
+          @wasd_serial = serial
+          @wasd_keys = keys
+        end
+
+        # Tells the key each row of WASD's directions, confirm and cancel holds.
+        #
+        # @return [Array<Array>] Each button with Windows' code of its key, in the order of ROW_ACTIONS.
+        def self.row_keys
+          ROW_ACTIONS.map do |button, action|
+            code = defined?(Mod_Framework::Hotkeys) ? Mod_Framework::Hotkeys.code(action, WASD).to_i : 0
+            [button, code > 0 ? code : WASD_KEYS[button].first]
+          end
         end
 
         # Names one of the game's buttons in WASD.
@@ -149,7 +189,36 @@ module Mod_Framework
         # @param button [Symbol] The game's button, such as :C.
         # @return [String, nil] Its name, such as "E"; nil in Classic and for a direction.
         def self.button_name(button)
-          wasd? ? WASD_NAMES[button.to_sym] : nil
+          wasd? ? wasd_name(button) : nil
+        end
+
+        # Names one of the game's buttons by its key in WASD: confirm and cancel by the keys their rows
+        # hold, the others by WASD_NAMES.
+        #
+        # @param button [Symbol] The game's button, such as :C.
+        # @return [String, nil] Its name, such as "E"; nil for a direction.
+        def self.wasd_name(button)
+          button = button.to_sym
+          return Options::Keys.name(wasd_keys[button].first) if FIXED_KEYS.key?(button)
+
+          WASD_NAMES[button]
+        end
+
+        # Tells the help of the row Layout, naming the keys WASD's rows hold.
+        #
+        # @return [String] The help.
+        def self.help
+          keys = Hash[row_keys]
+          format(HELP, *[:UP, :LEFT, :DOWN, :RIGHT, :C, :B].map { |button| Options::Keys.name(keys[button]) })
+        end
+
+        # Takes a change of the keys WASD's rows hold: reads them anew, tells C# and logs them.
+        def self.rows_moved
+          @wasd_keys = nil
+          return unless supported?
+
+          tell
+          log("the WASD keys: #{row_keys.map { |button, code| "#{button} #{Options::Keys.name(code)}" }.join(', ')}")
         end
 
         # Tells whether a game button the layout covers is held now, for Capture's read of the
@@ -244,9 +313,9 @@ module Mod_Framework
         end
         private_class_method :read_setting
 
-        # Tells C#'s input model the layout in use.
+        # Tells C#'s input model the layout in use and the keys WASD's rows hold.
         def self.tell
-          Mod_Framework.bridge.call(TOPIC, layout)
+          Mod_Framework.bridge.call(TOPIC, [layout, row_keys.map { |_button, code| code }])
         rescue => e
           log_once([:tell, e.class], "telling the DLL the layout FAILED: #{Logging.failure(e)}")
         end
@@ -260,7 +329,7 @@ module Mod_Framework
         # @param reader [#call] Reads a button as the device reports it.
         # @return [Boolean] Whether it is held.
         def self.wasd_held?(button, reader)
-          own = any_down?(WASD_KEYS[button])
+          own = any_down?(wasd_keys[button])
           return own || (reader.call(button) ? true : false) if DIRECTIONS.key?(button)
 
           typed = any_down?(Pad.keys(button))
@@ -323,13 +392,6 @@ module Mod_Framework
           end
         end
         private_class_method :wrap_vocab
-
-        # Tells the help of the row Layout.
-        #
-        # @return [String] The help.
-        def self.help
-          HELP
-        end
 
         Run.on_start("controls") { Mod_Framework::UI::Engine::Controls.start }
       end

@@ -2,7 +2,9 @@
 #  options_list.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Drew a key row's key dim while its :dim says so, and held a game hotkey's own WASD key as a default
+#      Paulinchen  2026-11-15: Refused a key a WASD row holds unsaved on the other rows, and named the key that ends a row's wait and
+#                              the row as the list shows it in its help
+#                            - Drew a key row's key dim while its :dim says so, and held a game hotkey's own WASD key as a default
 #                            - Showed the rows anew at once once the keys changed, such as after a switch of the layout
 #                            - Drew a note row as a dim line the cursor passes over
 #                            - Logged the held keys as the keybinds page
@@ -267,7 +269,9 @@ module Mod_Framework
       # takes no cursor, and rows that hold a heading or a note show in their order, each by its
       # :list_name or else its name without its mod's, without the headings of the mods; a key row's
       # :dim, a block, draws its key in the dim text color while it answers true, unless the row is
-      # held or warned),
+      # held or warned; a key row with :wasd_key_row keeps its key, held too, from the other rows,
+      # which refuse it as one of the WASD keys; a key row's :keep_key names the key that ends its
+      # wait in its help where Esc puts it back on its default),
       # :hold_keys (true holds the keys, see above), :untitled (the place a warning names for a row
       # under no heading, such as "Base Game"), :mod (the name of the mod whose rows alone show, see Options.rows_of),
       # :headings (false leaves out the heading of each mod), :only (a block of a row: only the rows it answers true
@@ -302,11 +306,15 @@ module Mod_Framework
         # What a key row's value reads while it waits for its key.
         WAITING_TEXT = "Press a key . . ."
 
-        # The help while a key row waits: its name, the layout in use and its key.
-        WAIT_HELP = "Press the new key for %s in %s.\r\nEsc keeps %s."
+        # The help while a key row waits: its name, the layout in use, the key that ends the wait and
+        # the row's key.
+        WAIT_HELP = "Press the new key for %s in %s.\r\n%s keeps %s."
 
-        # The help after a key was refused: why, and the row's key.
-        REFUSED_HELP = "%s\r\nPress another key, or Esc to keep %s."
+        # The help after a key was refused: why, the key that ends the wait and the row's key.
+        REFUSED_HELP = "%s\r\nPress another key, or %s to keep %s."
+
+        # The key that ends a key row's wait unless the row names another.
+        KEEP_KEY = "Esc"
 
         # Why a key another key row has is refused: the key and that row's name.
         TAKEN = "%s is already the key of %s."
@@ -696,14 +704,17 @@ module Mod_Framework
           heading ? Options.text(heading[:place] || heading[:heading]) : @options[:untitled].to_s
         end
 
-        # Writes what the waiting key row asks for, after a refusal why the key was refused.
+        # Writes what the waiting key row asks for, naming it as the list shows it, after a refusal why
+        # the key was refused.
         #
         # @return [String] The help.
         def wait_help
           key = shown_value(@waiting_row)
-          return format(REFUSED_HELP, @refusal, key) if @refusal
+          keep = @waiting_row[:keep_key] || KEEP_KEY
+          return format(REFUSED_HELP, @refusal, keep, key) if @refusal
 
-          format(WAIT_HELP, short_name(@waiting_row), Controls.name, key)
+          named = @waiting_row[:list_name] ? Options.text(@waiting_row[:list_name]) : short_name(@waiting_row)
+          format(WAIT_HELP, named, Controls.name, keep, key)
         end
 
         # Names a row without its mod, for the help.
@@ -763,8 +774,24 @@ module Mod_Framework
           UI.confirm_sound
           @waiting_row = row
           @refusal = nil
-          KeyCapture.start(@list, @options[:hold_keys] ? {} : taken_keys(row), row[:action] || row[:key], own_keys(row))
+          @kept_keys = @options[:hold_keys] ? held_wasd_keys(row) : {}
+          KeyCapture.start(@list, @options[:hold_keys] ? @kept_keys : taken_keys(row), row[:action] || row[:key], own_keys(row))
           refresh
+        end
+
+        # Tells the keys the other WASD rows hold unsaved, which the waiting row may not take.
+        #
+        # @param row [Hash] The waiting key row.
+        # @return [Hash{Integer => String}] Each key with the name of the row that holds it.
+        def held_wasd_keys(row)
+          kept = {}
+          (@held || []).each do |change|
+            other = source_row(change[:key])
+            next unless other && other[:wasd_key_row] && change[:key] != row[:key] && change[:code] > 0
+
+            kept[change[:code]] = Options.text(other[:name]).strip
+          end
+          kept
         end
 
         # Lists the keys that put a row back on its default, which it takes though another has them.
@@ -897,7 +924,7 @@ module Mod_Framework
           KeyCapture.refused(code, owner, taker)
           key = Options::Keys.name(code)
           @refusal = case owner
-                     when "hotkey" then format(TAKEN, key, taker)
+                     when "hotkey" then (@kept_keys || {}).key?(code) ? format(WASD_KEY, key) : format(TAKEN, key, taker)
                      when "framework" then format(FRAMEWORK_KEY, key)
                      when "chord" then CHORD
                      when "wasd" then format(WASD_KEY, key)

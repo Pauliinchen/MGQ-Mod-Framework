@@ -2,6 +2,8 @@
 #  game_hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Expected 2 and 3 left to mods' keybinds on a free map in WASD
+#                            - Expected the number keys of WASD's extra buttons watched before one is held
 #      Paulinchen  2026-11-15: Moved the game's jobs by their one row each: Remove in two of its places, two screens' rows sharing
 #                              a key a section's row may not, and Skip and Shortcut on their own WASD keys Ctrl and F
 #                            - Picked WASD in the row Layout of the Keybinds page
@@ -13,13 +15,14 @@
 
 # Covers game_hotkeys.rbx in a booted game against FakeTree, as a player moves the game's own jobs:
 # each row follows its buttons and shows its keys by the layout; World Map bound to 7 opens the map
-# from 7 and a pad's L but not from Q, while Q still pages a list; Hide Skill Type bound to 8 answers
-# 8 in the skills screen and the game's help names 8, a row of another screen shares 8 and a row of
-# Menu may not; Remove bound to 9 takes off equipment and gems with 9, not Shift; Fullscreen moved to
-# F7 answers over a framework window and F5 does nothing; Q on World Map's row puts it back; in WASD
-# Skip holds Ctrl, which skips messages while 1 does not, Shortcut answers F while 2 does nothing, a
-# story tip names the WASD key, and Reset Keybinds puts both back on Ctrl and F and keeps the Classic
-# keys; a row whose places the game lacks keeps its button, logged, and its row only buzzes.
+# from 7 and a pad's L but not from Q, while Q still pages a list; Hide Skill Type bound to 8
+# answers 8 in the skills screen and the game's help names 8, a row of another screen shares 8 and a
+# row of Menu may not; Remove bound to 9 takes off equipment and gems with 9, not Shift; Fullscreen
+# moved to F7 answers over a framework window and F5 does nothing; Q on World Map's row puts it
+# back; 1, 2 and 3 are watched before one is held; in WASD Skip holds Ctrl, which skips messages
+# while 1 does not, Shortcut answers F while 2 does nothing and leaves 2 and 3 to mods' keybinds, a
+# story tip names the WASD key, and Reset Keybinds puts both back on Ctrl and F and keeps the
+# Classic keys; a row whose places the game lacks keeps its button, logged, and its row only buzzes.
 
 require_relative "game_lists_support"
 
@@ -29,6 +32,7 @@ KEY_Z = 0x5A
 KEY_F = 0x46
 KEY_ONE = 0x31
 KEY_TWO = 0x32
+KEY_THREE = 0x33
 KEY_SEVEN = 0x37
 KEY_EIGHT = 0x38
 KEY_NINE = 0x39
@@ -181,6 +185,8 @@ in_game_folder do
     # and 2 does nothing; the guard's tip names Q.
     Mod_Framework::HotkeysPage.rows(false).first[:on_change].call("WASD")
     frame
+    watched = $ticks.map { |tick| (tick["input"] || {})["watch"] }.compact.flatten
+    check("the number keys of WASD's extra buttons are watched before one is held", [KEY_ONE, KEY_TWO, KEY_THREE] - watched, [])
     message = Window_Message.new
     $done = []
     keys_frame([KEY_CTRL])
@@ -193,11 +199,13 @@ in_game_folder do
     skipped = $done
     by_f = with_keys([KEY_F]) { map.update_change_party }
     by_two = with_keys([KEY_TWO], [:Y]) { map.update_change_party }
+    buttons = Mod_Framework::UI::Engine::Buttons
+    left_to_mods = [buttons.asked?(:Y), buttons.asked?(:Z)]
     tips = Game_Message.new
     tips.add(GUARD_TIP)
-    check("in WASD Skip reads Ctrl, which skips while 1 does not, held? follows it, Shortcut answers F and 2 does nothing, and the guard's tip names Q",
-          [hotkeys.label(:game_skip_messages), skipped, by_ctrl, by_one, by_f, by_two, tips.texts],
-          ["Ctrl", [:skipped], true, false, [:next_party], [], ["\\n<Guard>Try pressing Q when you're outside. It should display the world map and your current location."]])
+    check("in WASD Skip reads Ctrl, which skips while 1 does not, held? follows it, Shortcut answers F and 2 does nothing, leaving 2 and 3 to mods' keybinds, and the guard's tip names Q",
+          [hotkeys.label(:game_skip_messages), skipped, by_ctrl, by_one, by_f, by_two, left_to_mods, tips.texts],
+          ["Ctrl", [:skipped], true, false, [:next_party], [], [false, false], ["\\n<Guard>Try pressing Q when you're outside. It should display the world map and your current location."]])
 
     # Reset Keybinds in WASD puts Skip and Shortcut back on Ctrl and F and keeps Classic's keys.
     hotkeys.bind(:game_skip_messages, KEY_Z)

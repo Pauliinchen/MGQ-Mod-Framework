@@ -2,7 +2,8 @@
 //  ButtonAssignment.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Kept the game buttons F1 binds the gamepad's ten buttons to
+//      Paulinchen  2026-11-15: Built the WASD layout from the keys the player bound to its directions, confirm and cancel
+//                            - Kept the game buttons F1 binds the gamepad's ten buttons to
 //      Paulinchen  2026-11-14: Added the WASD layout, which also puts keys on the four directions
 //      Paulinchen  2026-10-31: Created
 //
@@ -17,7 +18,8 @@ namespace MGQParadox.ModFramework.Input;
 /// <summary>
 /// The keyboard's keys the game reads as each of its buttons: as the player bound them in the
 /// game's F1 settings, which RGSS3 keeps as ButtonAssign under HKCU\Software\Enterbrain\RGSS3, or
-/// the fixed WASD layout the player picks in Controls instead.
+/// the WASD layout the player picks in Layout on the Keybinds page instead, whose directions,
+/// confirm and cancel are on the keys the player binds there.
 /// </summary>
 internal sealed class ButtonAssignment
 {
@@ -65,12 +67,23 @@ internal sealed class ButtonAssignment
     private static readonly IReadOnlyDictionary<string, int[]> FixedKeys = new Dictionary<string, int[]> { ["L"] = [0x21], ["R"] = [0x22] };
 
     /// <summary>
-    /// The keys of each button in WASD: W A S D move, E, Space and Enter confirm, Esc and the numpad's
-    /// 0 cancel, Shift is A, Q and R page, and the number row's 1, 2 and 3 are X, Y and Z.
+    /// The buttons whose keys the player binds in WASD, in the order the scripts tell them: the four
+    /// directions, confirm and cancel.
+    /// </summary>
+    public static readonly IReadOnlyList<string> RowButtons = ["UP", "DOWN", "LEFT", "RIGHT", "C", "B"];
+
+    /// <summary>
+    /// The keys of <see cref="RowButtons"/> in WASD until the player binds others: W, S, A, D, E and Esc.
+    /// </summary>
+    public static readonly IReadOnlyList<int> DefaultRowKeys = [0x57, 0x53, 0x41, 0x44, 0x45, 0x1B];
+
+    /// <summary>
+    /// The keys of each button in WASD besides those the player binds: Space and Enter confirm, the
+    /// numpad's 0 cancels, Shift is A, Q and R page, and the number row's 1, 2 and 3 are X, Y and Z.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, int[]> WasdKeys = new Dictionary<string, int[]>
     {
-        ["UP"] = [0x57], ["DOWN"] = [0x53], ["LEFT"] = [0x41], ["RIGHT"] = [0x44], ["C"] = [0x45, 0x20, 0x0D], ["B"] = [0x1B, 0x60, 0x2D],
+        ["UP"] = [], ["DOWN"] = [], ["LEFT"] = [], ["RIGHT"] = [], ["C"] = [0x20, 0x0D], ["B"] = [0x60, 0x2D],
         ["A"] = [0x10], ["X"] = [0x31], ["Y"] = [0x32], ["Z"] = [0x33], ["L"] = [0x51, 0x21], ["R"] = [0x52, 0x22],
     };
 
@@ -100,12 +113,20 @@ internal sealed class ButtonAssignment
     }
 
     /// <summary>
-    /// Builds an assignment of fixed keys.
+    /// Builds the WASD layout.
     /// </summary>
-    /// <param name="keys">The keys of each button.</param>
-    private ButtonAssignment(IReadOnlyDictionary<string, int[]> keys)
+    /// <param name="rowKeys">The keys of <see cref="RowButtons"/>, one each.</param>
+    private ButtonAssignment(IReadOnlyList<int> rowKeys)
     {
-        _keys = keys.ToDictionary(pair => pair.Key, pair => pair.Value);
+        _keys = WasdKeys.ToDictionary(pair => pair.Key, pair => pair.Value);
+        for (int place = 0; place < RowButtons.Count; place++)
+        {
+            string button = RowButtons[place];
+            _keys[button] = [rowKeys[place], .. _keys[button].Where(code => code != rowKeys[place])];
+        }
+
+        RowKeys = [.. rowKeys];
+        IsWasd = true;
     }
 
     /// <summary>
@@ -114,9 +135,31 @@ internal sealed class ButtonAssignment
     public static ButtonAssignment Default { get; } = new(DefaultBytes);
 
     /// <summary>
-    /// Gets the WASD layout, the same however F1 binds the keys.
+    /// Gets the WASD layout on its default keys, the same however F1 binds the keys.
     /// </summary>
-    public static ButtonAssignment Wasd { get; } = new(WasdKeys);
+    public static ButtonAssignment Wasd { get; } = new(DefaultRowKeys);
+
+    /// <summary>
+    /// Gets whether this is a WASD layout.
+    /// </summary>
+    public bool IsWasd { get; }
+
+    /// <summary>
+    /// Gets the keys the player binds in WASD, in the order of <see cref="RowButtons"/>; none in
+    /// Classic.
+    /// </summary>
+    public IReadOnlyList<int> RowKeys { get; } = [];
+
+    /// <summary>
+    /// Builds the WASD layout with the keys the player bound to its directions, confirm and cancel.
+    /// </summary>
+    /// <param name="rowKeys">The keys of <see cref="RowButtons"/>, one each; another count gives <see cref="Wasd"/>.</param>
+    /// <returns>The layout.</returns>
+    public static ButtonAssignment WasdWith(IReadOnlyList<int> rowKeys)
+    {
+        ArgumentNullException.ThrowIfNull(rowKeys);
+        return rowKeys.Count == RowButtons.Count && !rowKeys.SequenceEqual(DefaultRowKeys) ? new ButtonAssignment(rowKeys) : Wasd;
+    }
 
     /// <summary>
     /// Reads ButtonAssign's bytes.

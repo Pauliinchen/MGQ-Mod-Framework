@@ -2,14 +2,16 @@
 #  hotkeys_layout_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Picked the layout in the row Layout of the Keybinds page
+#      Paulinchen  2026-11-15: Kept Second on 1 in WASD, where it fires on a free map and gives way to a screen that reads X
+#                            - Picked the layout in the row Layout of the Keybinds page
 #      Paulinchen  2026-11-14: Created
 #
 #----------------------------------------------------------------
 
 # Covers the key per layout of every hotkey in a booted game against FakeTree, as a player and a
 # mod meet it: a mod's hotkeys with and without a WASD key fire on their Classic keys, then on their
-# WASD keys after the switch, where one whose key WASD takes has no key and is logged once; a key
+# WASD keys after the switch, one on 1 keeping it and giving way to a screen that reads X, logged
+# once; a key
 # bound in one layout never counts in the other, its own default puts it back, and held? follows the
 # key of the layout in use; a hotkey remembered by an older framework, with five fields, reads its
 # WASD key from its default.
@@ -88,16 +90,21 @@ in_game_folder do
     press(KEY_ONE)
     check("in Classic each hotkey fires on its key", $fired, [:first, :second])
 
-    # In WASD R pages and fires nothing, F fires First, and Second, whose 1 WASD takes, has none.
+    # In WASD R pages and fires nothing, F fires First, and Second keeps 1, which fires it on a free
+    # map and gives way to a screen that reads X, the game's button there.
     pick_layout("WASD")
     $fired.clear
     press(KEY_R)
     press(KEY_F)
     press(KEY_ONE)
-    check("in WASD First fires on its WASD key and Second has no key, logged once",
+    2.times do
+      Input.trigger?(:X)
+      press(KEY_ONE)
+    end
+    check("in WASD First fires on its WASD key and Second keeps 1, which gives way to a screen that reads X, logged once",
           [$fired, hotkeys.label(:wasd_test_second),
-           $logged.grep(/hotkeys: \[WASD Test Hotkeys\] Second of WASD_Test has no key in WASD: 1 is the game's X button there and it gives no :wasd_key/).size],
-          [[:first], "None", 1])
+           $logged.grep(/hotkeys: hotkey 1 \(\[WASD Test Hotkeys\] Second\) ignored: the game's screen uses the game's X button/).size],
+          [[:first, :second], "1", 1])
 
     # A key bound in WASD leaves the Classic key alone; First's own WASD default puts it back.
     hotkeys.bind(:wasd_test_first, KEY_EIGHT)
@@ -116,13 +123,13 @@ in_game_folder do
     frame
     check("held? tells First held by its WASD key", [held, hotkeys.held?(:wasd_test_first)], [true, false])
 
-    # Second bound to C in Classic does not reach WASD, where it stays without a key (answer A6).
+    # Second bound to C in Classic does not reach WASD, where it keeps 1 (answer A6).
     pick_layout("Classic")
     hotkeys.bind(:wasd_test_second, KEY_C)
     pick_layout("WASD")
     in_wasd = hotkeys.label(:wasd_test_second)
     pick_layout("Classic")
-    check("a key bound in Classic counts in Classic only", [in_wasd, hotkeys.label(:wasd_test_second)], ["None", "C"])
+    check("a key bound in Classic counts in Classic only", [in_wasd, hotkeys.label(:wasd_test_second)], ["1", "C"])
 
     # A hotkey remembered by an older framework, five fields, gets its WASD key from its default:
     # E, which WASD takes for confirm, leaves it none there.

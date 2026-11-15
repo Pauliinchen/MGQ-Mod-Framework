@@ -2,7 +2,8 @@
 #  controls_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Picked the layout in the row Layout of the Keybinds page, which Options > Mods no longer holds
+#      Paulinchen  2026-11-15: Walked up with I once the WASD row Up holds it, W walking no more
+#                            - Picked the layout in the row Layout of the Keybinds page, which Options > Mods no longer holds
 #                            - Read the page as the Keybinds page
 #                            - Checked that on JoiPlay the Hotkeys page shows the framework's hotkeys alone
 #                            - Checked that a key help names the page pair Q/W in Classic and Q/R in WASD
@@ -14,8 +15,8 @@
 # Covers controls.rbx in a booted game against FakeTree, as a player uses it: the row Layout first on
 # the Keybinds page and no Controls row in Options > Mods, Classic as the game's own input, the
 # switch to WASD through the row with a held button that waits until it is let go, W A S D walking
-# without A pressing the game's X, the number row's 1 as X, the names of the keys in WASD and the
-# switch back; then a bad stored value, a game without the DLL, where no Layout row shows and the
+# without A pressing the game's X, the number row's 1 as X, the names of the keys in WASD, Up moved
+# to I walking up where W no longer does, and the switch back; then a bad stored value, a game without the DLL, where no Layout row shows and the
 # layout stays Classic, and JoiPlay, where the game's own key uses keep their buttons and show no
 # rows.
 
@@ -23,7 +24,12 @@ require_relative "game_lists_support"
 
 # Windows' codes of the keys the player holds.
 KEY_A = 0x41
+KEY_W = 0x57
+KEY_I = 0x49
 KEY_ONE = 0x31
+
+# The keys of WASD's rows on their defaults: W, S, A, D, E and Esc.
+WASD_ROWS = [0x57, 0x53, 0x41, 0x44, 0x45, 0x1B]
 
 # The game's windows, and its options with Options > Mods holding no rows.
 CONTROLS_GAME = lambda do
@@ -46,6 +52,7 @@ in_game_folder do
   dll = tree_dll(tree)
   told = []
   dll.answer("input.controls") { |layout| told << layout; nil }
+  dll.answer("keys.names") { |codes| codes.map { |code| { 0x1B => "Esc" }[code] || code.chr } }
   boot_tree(dll, :game => CONTROLS_GAME) do
     ui = Mod_Framework::UI
     controls = ui::Engine::Controls
@@ -55,7 +62,7 @@ in_game_folder do
     row = page.first
     check("Layout is the Keybinds page's first row, on Classic, Options > Mods holds no Controls row, and C# is told so",
           [page.first(2).map { |each| each[:name] }, Mod_Framework::Options.value_text(row), Mod_Framework::Options.rows.map { |each| each[:name] }.include?("[Mod Framework] Controls"), told],
-          [["Layout", "Reset Keybinds"], "Classic", false, ["classic"]])
+          [["Layout", "Reset Keybinds"], "Classic", false, [["classic", WASD_ROWS]]])
 
     # Classic is the game's own input: the engine's X for A is the game's X, and Z and X name confirm
     # and cancel.
@@ -74,7 +81,7 @@ in_game_folder do
     check("a confirm held through the switch counts only once let go and pressed again", [held_through, Input.trigger?(:C)], [[false, false], true])
     check("the switch is kept, told to C# and logged with where it was made",
           [$files.values.map { |values| values["ui_controls"] }.compact, told.last, $logged.grep(/controls: Classic -> WASD \(Options > Keybinds\), saved to Mod_Framework.ini/).size],
-          [["wasd"], "wasd", 1])
+          [["wasd"], ["wasd", WASD_ROWS], 1])
 
     # In WASD the player walks left with A, which F1 binds to X: the hero walks and nothing presses X;
     # the number row's 1 is X.
@@ -85,10 +92,19 @@ in_game_folder do
     check("A walks left without pressing X, and 1 presses X", [walked, Input.trigger?(:X)], [[true, 4, false], true])
     check("the keys are named by the WASD layout", [ui::Game.key_name(:C), ui::Game.key_name(:Y), ui.cancel_keys, pair.line], ["E", "2", "Esc or Numpad 0", "Q/R: Character"])
 
+    # Up moved to I, as Save binds it: I walks up, W no longer does, and C# is told the new keys.
+    Mod_Framework::Hotkeys.bind(:game_up, KEY_I)
+    keys_frame([KEY_I])
+    by_i = [Input.press?(:UP), Input.dir4]
+    keys_frame([KEY_W])
+    by_w = Input.press?(:UP)
+    check("Up moved to I walks up by I, W walks no more, and C# is told the WASD keys, logged",
+          [by_i, by_w, told.last, $logged.grep(/controls: the WASD keys: UP I, DOWN S/).size], [[true, 8], false, ["wasd", [KEY_I] + WASD_ROWS.drop(1)], 1])
+
     keys_frame([])
     row[:on_change].call("Classic")
     keys_frame([KEY_A], [:X])
-    check("back in Classic the engine's X counts again and Classic is kept", [Input.press?(:X), controls.layout, told.last], [true, "classic", "classic"])
+    check("back in Classic the engine's X counts again and Classic is kept", [Input.press?(:X), controls.layout, told.last.first], [true, "classic", "classic"])
   end
 end
 

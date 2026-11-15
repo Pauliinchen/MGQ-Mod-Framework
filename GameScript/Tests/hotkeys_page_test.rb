@@ -2,7 +2,8 @@
 #  hotkeys_page_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Read the game's jobs under the sections and the screens' own headings, Shortcut taking World Map's
+#      Paulinchen  2026-11-15: Read the WASD rows in WASD alone, a key Up holds unsaved refused on Down and Cancel kept by Numpad 0
+#                            - Read the game's jobs under the sections and the screens' own headings, Shortcut taking World Map's
 #                              key, and a key that follows its buttons drawn dim
 #                            - Switched the layout on the row Layout, the save question first while a key is held
 #                            - Walked the page from Keybinds in the Mods box, its note last, and closed the window by cancel
@@ -26,8 +27,9 @@
 # refused, and cancel asks the save question: Cancel drops the keys, Save writes them and binds a
 # remembered hotkey for later, and either closes the window; a hotkey put back on its default whose
 # key a bound hotkey has gets the warning too, and once confirmed Save takes it; Layout switches
-# after the save question while a key is held and at once without, a key that follows its buttons
-# drawn dim and a bound one not; without held keys cancel closes the window at once.
+# after the save question while a key is held and at once without, WASD adding its rows Up, Down,
+# Left, Right, Confirm and Cancel, whose key held unsaved another WASD row refuses, a key that
+# follows its buttons drawn dim and a bound one not; without held keys cancel closes the window at once.
 
 require_relative "mods_support"
 require_relative "layer_support"
@@ -41,6 +43,9 @@ KEY_B = 0x42
 KEY_J = 0x4A
 KEY_P = 0x50
 KEY_TAB = 0x09
+KEY_U = 0x55
+KEY_W = 0x57
+KEY_ESC = 0x1B
 
 # A Title mod with an option and a hotkey of a group its Mod List title does not name, and a Title
 # mod with only a hotkey.
@@ -134,7 +139,7 @@ in_game_folder do
   $mods = [mod_state("Online_Arena", "Title", "title" => "Online Arena"), mod_state("Discord", "Title"),
            mod_state("Level_Cap", "Regular"), mod_state("Map_Display", "Regular", "on" => false)]
   fake = with_held_topics(with_mods_topics(tree_dll(tree)))
-  fake.answer("keys.names") { |codes| codes.map { |code| { KEY_TAB => "Tab" }[code] || code.chr } }
+  fake.answer("keys.names") { |codes| codes.map { |code| { KEY_TAB => "Tab", KEY_ESC => "Esc" }[code] || code.chr } }
   fake.answer("options.groups") do |names|
     names.each_with_index.map { |name, place| [name[/\A\[([^\]]+)\]/, 1] || "Global", [[place, name.sub(/\A\[[^\]]+\]\s*/, "")]]] }
          .group_by { |group, _rows| group }.map { |group, entries| [group, entries.map { |_group, rows| rows }.flatten(1)] }
@@ -271,12 +276,35 @@ in_game_folder do
            $logged.grep(/keybinds page: asked to save 1 change in Classic, answered Save, then switched to WASD/).size,
            $logged.grep(/controls: Classic -> WASD \(title Keybinds\)/).size],
           [Mod_Framework::HotkeysPage::TEXTS[:question], "WASD", KEY_EIGHT, 0, "WASD", 1, 1])
+
+    # In WASD Up, Down, Left and Right lead Movement and Confirm and Cancel lead Menu; Up held on U
+    # keeps U from Down as a WASD key, and Cancel's wait keeps its key on Numpad 0.
+    shown = list.rows.map { |row| row[:heading] ? [:heading, row[:heading]] : row[:text] }
+    led = [shown[shown.index([:heading, "Movement"]) + 1, 5], shown[shown.index([:heading, "Menu"]) + 1, 3]]
+    press_on(tree, list, "Up", KEY_U)
+    down = list.rows.index { |row| row[:text] == "Down" }
+    list.index = down
+    tell(tree, [[list.node, "submit", down]])
+    capture = tree.nodes[list.node][:props]["capture"] || {}
+    tell(tree, [[list.node, "refused", KEY_U, "hotkey", "[Game Hotkeys] Movement: Up"]])
+    refused = list.parent.help.text.lines.first.strip
+    tell(tree, [[list.node, "kept", nil, "pad"], [list.node, "released"]])
+    cancel = list.rows.index { |row| row[:text] == "Cancel" }
+    list.index = cancel
+    tell(tree, [[list.node, "submit", cancel]])
+    waiting = list.parent.help.text
+    tell(tree, [[list.node, "kept", nil, "pad"], [list.node, "released"]])
+    press_on(tree, list, "Up", KEY_W)
+    check("WASD adds Up, Down, Left and Right to Movement and Confirm and Cancel to Menu; U held on Up is refused on Down, and Cancel waits with Numpad 0 keeping Esc",
+          [led, capture.keys.map { |code| code.to_i }.include?(KEY_U), refused, waiting, Mod_Framework::UI::Engine::HeldKeys.held?],
+          [[["Up", "Down", "Left", "Right", "Dash"], ["Confirm", "Cancel", "Previous Page"]], true, "U is one of the WASD keys.",
+           "Press the new key for Cancel in WASD.\r\nNumpad 0 keeps Esc.", false])
     tell(tree, [[list.node, "side", 0, -1]])
     frame
-    check("Left on Layout with nothing held switches back to Classic at once, where the bound World Map draws plain and Dash, following its button, dim",
+    check("Left on Layout with nothing held switches back to Classic at once, without the WASD rows, where the bound World Map draws plain and Dash, following its button, dim",
           [question_text, Mod_Framework::UI::Engine::Controls.name, dims,
-           ["World Map", "Dash"].map { |name| list.rows.find { |row| row[:text] == name }[:right_color] }],
-          [nil, "Classic", [:dim, :dim, nil], [nil, :dim]])
+           ["World Map", "Dash"].map { |name| list.rows.find { |row| row[:text] == name }[:right_color] }, (list.rows.map { |row| row[:text] } & ["Up", "Cancel"])],
+          [nil, "Classic", [:dim, :dim, nil], [nil, :dim], []])
     tell(tree, [[window.node, "cancel"]])
 
     window, list = open.call

@@ -2,7 +2,8 @@
 //  InputModelTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Checked that a game button is the gamepad's only while the plugged pad holds a button bound to it
+//      Paulinchen  2026-11-15: Checked that the WASD layout moves up to the key bound to its row, which a key row then refuses while the freed W binds
+//                            - Checked that a game button is the gamepad's only while the plugged pad holds a button bound to it
 //      Paulinchen  2026-11-11: Checked keys whose key message comes while the poll misses them, and late messages of held keys
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-05: Checked that a tick the same as the last one posted posts nothing, and read such a tick as
@@ -22,6 +23,7 @@ using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Input;
+using MGQParadox.ModFramework.Options;
 using MGQParadox.ModFramework.Ui;
 
 namespace MGQParadox.ModFramework.Tests;
@@ -44,6 +46,11 @@ public sealed class InputModelTests
     private const int LeftButton = 0x01;
 
     /// <summary>
+    /// Windows' code of I, the key the tests move WASD's up to.
+    /// </summary>
+    private const int KeyI = 0x49;
+
+    /// <summary>
     /// What the model reads.
     /// </summary>
     private readonly FakeInput _input = new();
@@ -52,6 +59,11 @@ public sealed class InputModelTests
     /// The bridge the model posts on.
     /// </summary>
     private readonly UiContext _ui = new();
+
+    /// <summary>
+    /// The model the tests drive.
+    /// </summary>
+    private readonly InputModel _model;
 
     /// <summary>
     /// The last event a tick posted, which the scripts hold while a tick posts none.
@@ -64,7 +76,8 @@ public sealed class InputModelTests
     public InputModelTests()
     {
         var host = new UiHost(_ui.Context);
-        host.Add(new InputModel(host, _input));
+        _model = new InputModel(host, _input);
+        host.Add(_model);
     }
 
     /// <summary>
@@ -174,6 +187,25 @@ public sealed class InputModelTests
         Assert.Equal(new RubyHash(), unwatched["keys"]);
         Assert.Equal([-2, 0], [first["wheel"].AsInt(), unwatched["wheel"].AsInt()]);
         Assert.Equal(BridgeEnvelope.BadRequest, refused!["error"].AsText());
+    }
+
+    /// <summary>
+    /// Asserts that WASD told with its up moved to I reads I as up, and a key row refuses I as one of
+    /// the WASD keys while W, given up, binds; back in Classic the moved keys stay WASD's.
+    /// </summary>
+    [Fact]
+    public void WasdRows_MoveTheKeysOfTheirButtons()
+    {
+        var rows = new RubyArray { KeyI, 0x53, 0x41, 0x44, 0x45, 0x1B };
+        _ui.Value(InputModel.ControlsTopic, new RubyArray { InputModel.WasdName, rows });
+        ButtonAssignment moved = _model.Layout;
+        _ui.Value(InputModel.ControlsTopic, new RubyArray { "classic", rows });
+
+        Assert.Equal([KeyI], moved.KeysOf("UP"));
+        Assert.Equal([0x1B, 0x60, 0x2D], moved.KeysOf("B"));
+        Assert.Equal([KeyNames.Verdict.Wasd, KeyNames.Verdict.Bind], [KeyNames.Judge(KeyI, moved), KeyNames.Judge(0x57, moved)]);
+        Assert.False(_model.Wasd);
+        Assert.Equal([KeyI], _model.WasdLayout.KeysOf("UP"));
     }
 
     /// <summary>

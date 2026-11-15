@@ -2,7 +2,8 @@
 //  OptionsTopicsTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Took a key from every row that holds it only as the warning is confirmed
+//      Paulinchen  2026-11-15: Judged R as the framework's and 1 as the game's in WASD, the WASD keys being those of its rows
+//                            - Took a key from every row that holds it only as the warning is confirmed
 //                            - Judged a key put back on its default against a bound key, and a later key against it
 //                            - Held the keys of the Hotkeys page in the order given, each with the row that holds its key
 //      Paulinchen  2026-11-14: Judged the keys of a key row by the WASD layout and by Classic
@@ -52,7 +53,7 @@ public sealed class OptionsTopicsTests
     {
         var ui = new UiContext();
         ButtonAssignment assignment = ButtonAssignment.Default;
-        OptionsTopics.Register(ui.Context, () => assignment, () => assignment);
+        OptionsTopics.Register(ui.Context, () => assignment, () => assignment, () => ButtonAssignment.Wasd);
         var names = new RubyArray { "[EXP Overlord] Settings", "     -> Base EXP", "Battle Speed", "[Level Cap] Level Cap", "[EXP Overlord] Gold" };
 
         Assert.Equal(
@@ -85,8 +86,8 @@ public sealed class OptionsTopicsTests
     }
 
     /// <summary>
-    /// Asserts that a key row judges a key by the layout in use: in WASD W, A, E, R and 1 are the
-    /// WASD keys, Shift the game's, Z and X bind and Esc keeps the old key; in Classic W is
+    /// Asserts that a key row judges a key by the layout in use: in WASD W, A and E are the WASD
+    /// keys, R the framework's, 1 and Shift the game's, Z and X bind and Esc keeps the old key; in Classic W is
     /// the framework's, A the game's, X keeps the old key and E, R and 1 bind; F7 and F9 bind in both
     /// while F5 stays the game's. A hotkey that asks for one layout by name gets that layout's
     /// verdict whichever is in use: E binds in Classic while WASD is in use.
@@ -96,11 +97,11 @@ public sealed class OptionsTopicsTests
     {
         var ui = new UiContext();
         ButtonAssignment layout = ButtonAssignment.Wasd;
-        OptionsTopics.Register(ui.Context, () => layout, () => ButtonAssignment.Default);
+        OptionsTopics.Register(ui.Context, () => layout, () => ButtonAssignment.Default, () => ButtonAssignment.Wasd);
         int[] codes = [0x57, 0x41, 0x45, 0x52, 0x31, 0xA0, 0x5A, 0x58, KeyNames.Escape, 0x76, 0x78, 0x74];
         RubyArray Judged() => new(codes.Select(code => ui.Value(OptionsTopics.JudgeTopic, code)));
 
-        Assert.Equal(new RubyArray { "wasd", "wasd", "wasd", "wasd", "wasd", "game", "bind", "bind", "keep", "bind", "bind", "game" }, Judged());
+        Assert.Equal(new RubyArray { "wasd", "wasd", "wasd", "framework", "game", "game", "bind", "bind", "keep", "bind", "bind", "game" }, Judged());
         Assert.Equal(((RubyValue)"bind", (RubyValue)"wasd"),
             (ui.Value(OptionsTopics.JudgeTopic, new RubyArray { 0x45, OptionsTopics.ClassicName }), ui.Value(OptionsTopics.JudgeTopic, new RubyArray { 0x45, InputModel.WasdName })));
         layout = ButtonAssignment.Default;
@@ -119,7 +120,7 @@ public sealed class OptionsTopicsTests
     public void HotkeysPage_TakesAKeyFromEveryRowThatHoldsItOnlyAsConfirmed()
     {
         var ui = new UiContext();
-        OptionsTopics.Register(ui.Context, () => ButtonAssignment.Default, () => ButtonAssignment.Default);
+        OptionsTopics.Register(ui.Context, () => ButtonAssignment.Default, () => ButtonAssignment.Default, () => ButtonAssignment.Wasd);
         RubyArray rows = Rows(("world_map", 0x37), ("pocket_castle", 0), ("next_party", 0), ("chat", 0x54));
         rows.Add(new RubyArray { "skills", 0x38, "Skills", true });
         rows.Add(new RubyArray { "equip", 0, "Equip", true });
@@ -164,7 +165,7 @@ public sealed class OptionsTopicsTests
     public void HotkeysPage_JudgesARowBackOnItsDefaultByTheHolderRule()
     {
         var ui = new UiContext();
-        OptionsTopics.Register(ui.Context, () => ButtonAssignment.Default, () => ButtonAssignment.Default);
+        OptionsTopics.Register(ui.Context, () => ButtonAssignment.Default, () => ButtonAssignment.Default, () => ButtonAssignment.Wasd);
         RubyArray rows = Rows(("chat", 0x54), ("dash", 0x51), ("world_map", 0x51));
         rows.Add(new RubyArray { "map_open", 0x4C, RubyNil.Value, false });
         rows.Add(new RubyArray { "equip", 0, "Equip", true });

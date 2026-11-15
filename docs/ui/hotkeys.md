@@ -61,9 +61,11 @@ end
 
 The player picks Classic or WASD in *Layout*, the first row of the Keybinds page, and every keybind has a key in each. `key:` is the
 Classic key, and `wasd_key:` the WASD key, `key:` again without it. WASD takes no key it uses
-itself (W, A, S, D, E, R, Q and the framework's own keys) and none of the number row's 1, 2 and
-3, which are the game's extra buttons there: a keybind whose WASD key is one of them has no key in
-WASD, its row shows *None* until the player binds one, and the log says why once.
+itself (the keys of its rows Up, Down, Left, Right, Confirm and Cancel, W, S, A, D, E and Esc by
+default, R, Q and the framework's own keys): a keybind whose WASD key is one of them has no key in
+WASD, its row shows *None* until the player binds one, and the log says why once. The number
+row's 1, 2 and 3 are the game's extra buttons in WASD, as Shift is in both: a keybind keeps them,
+and where a screen of the game reads that button, the button wins there, logged once.
 
 ```ruby
 # E confirms in WASD, so the Emote Wheel moves to G there.
@@ -149,8 +151,8 @@ name the key. A gamepad's press of the button still counts.
 | Section | Rows and actions |
 |---|---|
 | Game Window | Fullscreen `:game_fullscreen`, Window Size `:game_window_size`, Key Settings `:game_key_settings`, Frame Rate `:game_frame_rate`, Back to Title `:game_back_to_title`, Engine Fullscreen `:game_engine_fullscreen` |
-| Movement | Dash `:game_dash`, World Map `:game_world_map`, Shortcut `:game_shortcut` |
-| Menu | Previous Page `:game_previous_page`, Next Page `:game_next_page`, Details `:game_details`, Remove `:game_remove`, Favorite `:game_favorite`, Show Only Favorites `:game_show_only_favorites`, State Info `:game_state_info` |
+| Movement | in WASD alone Up `:game_up`, Down `:game_down`, Left `:game_left`, Right `:game_right`; Dash `:game_dash`, World Map `:game_world_map`, Shortcut `:game_shortcut` |
+| Menu | in WASD alone Confirm `:game_confirm`, Cancel `:game_cancel`; Previous Page `:game_previous_page`, Next Page `:game_next_page`, Details `:game_details`, Remove `:game_remove`, Favorite `:game_favorite`, Show Only Favorites `:game_show_only_favorites`, State Info `:game_state_info` |
 | Dialogue | Skip `:game_skip_messages`, Fast Text `:game_fast_text`, Hide Window `:game_hide_window`, Novel Window `:game_novel_window`, Auto Mode `:game_auto_mode` |
 
 The screens' own rows take `:game_` and their job's name the same way, such as `:game_hide_skill_type`
@@ -168,6 +170,10 @@ The screens' own rows take `:game_` and their job's name the same way, such as `
   or its own key puts it back.
 - The rows of two different screens may share a key, since two screens never show at once; the rows
   of the four sections share none, and against every other keybind the rules below hold.
+- In WASD the rows Up, Down, Left, Right, Confirm and Cancel bind the keys of those buttons (W, S,
+  A, D, E and Esc by default). They never lose their key, and no other keybind takes it: a keybind
+  kept on such a key reads its default, logged. `UI::Game.key_name(:C)` and the key help name
+  confirm and cancel by those keys.
 - *Reset Keybinds*, the second row of the Keybinds page, forgets every key bound in the layout in
   use, the game keybinds' and the mods' alike, and keeps the other layout's.
 - The engine's own keys are game keybinds of *Game Window* too: Key Settings (F1), Frame Rate (F2),

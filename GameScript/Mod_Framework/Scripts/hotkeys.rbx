@@ -2,7 +2,9 @@
 #  hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Let a game hotkey have a WASD key of its own, which it holds as a default and loses to a key the
+#      Paulinchen  2026-11-15: Let a mod's keybind keep 1, 2 or 3 as its WASD key, the game's button winning where a screen reads it
+#                            - Kept the WASD rows on their keys, shown in WASD alone, and told Controls of their keys
+#                            - Let a game hotkey have a WASD key of its own, which it holds as a default and loses to a key the
 #                              player takes for another until Save, Reset or that key puts it back, and drew a game hotkey's key
 #                              dim on its row while it follows its input
 #                            - Named Reset Keybinds and called hotkeys keybinds in its help and its places
@@ -56,8 +58,9 @@ module Mod_Framework
   #
   # A hotkey stays quiet while a question box is open, while a key row waits for its key, while a
   # text field types and when an open window of the framework took its key, such as Tab moving the
-  # focus. On a key F1 binds to one of the game's extra buttons (Shift, A, S and D) it works wherever
-  # no screen uses that button; where one does, the button wins and the clash is logged once. Without the DLL no key is read, so no hotkey fires and none gets a row.
+  # focus. On a key of one of the game's extra buttons in the layout in use (Shift, A, S and D as F1
+  # binds them in Classic, Shift, 1, 2 and 3 in WASD) it works wherever no screen uses that button;
+  # where one does, the button wins and the clash is logged once. Without the DLL no key is read, so no hotkey fires and none gets a row.
   # Where the player picks no layout (UI::Engine::Controls.supported?), as on JoiPlay, the game
   # hotkeys follow their buttons and get no rows, while the mods' hotkeys keep theirs.
   #
@@ -89,9 +92,6 @@ module Mod_Framework
     WASD_USES = { :UP => "moves up", :DOWN => "moves down", :LEFT => "moves left", :RIGHT => "moves right", :C => "confirms", :B => "cancels",
                   :L => "pages left", :R => "pages right", :X => "is the game's X button", :Y => "is the game's Y button", :Z => "is the game's Z button" }
 
-    # The buttons WASD puts on the number row's 1, 2 and 3, whose keys no WASD default takes.
-    WASD_EXTRA_BUTTONS = [:X, :Y, :Z]
-
     # The characters a remembered text writes as an escape, so it stays on one line of the settings.
     ESCAPES = { "\\" => "\\\\", "\t" => "\\t", "\r" => "\\r", "\n" => "\\n" }
 
@@ -121,6 +121,9 @@ module Mod_Framework
 
     # What code answers for a hotkey that stays unbound: no key, so nothing presses it.
     UNBOUND = 0
+
+    # The name of the key that ends the wait of the WASD row Cancel, whose own default is Esc.
+    NUMPAD_ZERO_NAME = "Numpad 0"
 
     # What a hotkey's store keeps for no key, once a key saved on another hotkey took its key.
     NONE = "none"
@@ -260,6 +263,8 @@ module Mod_Framework
 
       layout = layout_of(which)
       saved = saved(hotkey, layout)
+      return saved.is_a?(Integer) && saved > UNBOUND ? saved : default_of(hotkey, layout) if wasd_row?(hotkey)
+
       key = saved.is_a?(Integer) ? saved : default_of(hotkey, layout)
       return UNBOUND if key == UNBOUND
 
@@ -288,6 +293,7 @@ module Mod_Framework
       return false unless hotkey && (back || code?(code))
 
       kept = hotkey.store.store(setting_of(hotkey, layout), back ? "" : code) ? true : false
+      UI::Engine::Controls.rows_moved if wasd_row?(hotkey)
       @for_tree = nil
       remember(hotkey)
       UI::Engine::Key.watch(code) if code?(code)
@@ -317,6 +323,10 @@ module Mod_Framework
       layout = layout_of(which)
       hotkey = @hotkeys[action]
       return unbind_later(action, layout, taker) unless hotkey
+      if wasd_row?(hotkey)
+        log("#{hotkey.name} keeps #{label(action, layout)}: a WASD row never loses its key")
+        return false
+      end
 
       before = label(action, layout)
       follows = hotkey.game && !code?(default_of(hotkey, layout))
@@ -412,6 +422,7 @@ module Mod_Framework
         changed << "#{hotkey.name} #{before} -> #{label(hotkey.action, layout)}"
       end
       changed.concat(reset_remembered(layout))
+      UI::Engine::Controls.rows_moved if layout == UI::Engine::Controls::WASD
       @for_tree = nil
       UI::Engine::Serials.bump(:keys)
       @hotkeys.each_value { |hotkey| remember(hotkey) }
@@ -918,7 +929,7 @@ module Mod_Framework
 
     # Adds a hotkey's key row to the rows of Options > Mods, which the Keybinds page lists; a game
     # hotkey gets none where the player picks no layout, as on JoiPlay, and its row draws its key dim
-    # while it follows its input.
+    # while it follows its input; a WASD row shows in WASD alone and keeps its key from the others.
     #
     # @param hotkey [Hotkey] The hotkey.
     def self.add_row(hotkey)
@@ -936,6 +947,9 @@ module Mod_Framework
                              :fixed => use ? lambda { Mod_Framework::GameHotkeys.fixed(use) } : nil,
                              :dim => use ? lambda { Mod_Framework::Hotkeys.code(action) == UNBOUND } : nil,
                              :input_label => use ? lambda { Mod_Framework::GameHotkeys.input_name(use, UI::Engine::Controls.layout) } : nil,
+                             :if => use && use.row_button ? lambda { UI::Engine::Controls.wasd? } : nil,
+                             :wasd_key_row => use && use.row_button ? true : nil,
+                             :keep_key => use && use.row_button == :B ? NUMPAD_ZERO_NAME : nil,
                              :on_change => lambda { |code| Mod_Framework::Hotkeys.bind(action, code) })
       hotkey.row = key if added
     end
@@ -1048,6 +1062,7 @@ module Mod_Framework
       return nil if stored.empty?
       return UNBOUND if stored == NONE
       return stored unless stored.count(DIGITS) == stored.size && code?(stored.to_i)
+      return stored.to_i if wasd_row?(hotkey)
 
       framework_key?(stored.to_i, hotkey.action, layout) ? stored : stored.to_i
     end
@@ -1064,6 +1079,17 @@ module Mod_Framework
       saved.is_a?(Integer) ? saved : default_of(hotkey, layout)
     end
     private_class_method :wanted
+
+    # Tells whether a hotkey is a WASD row, which binds the key of one of WASD's directions, confirm
+    # or cancel: the framework's own keys never refuse its key, no other hotkey holds it from it and
+    # it never loses it.
+    #
+    # @param hotkey [Hotkey] The hotkey.
+    # @return [Boolean] Whether it is.
+    def self.wasd_row?(hotkey)
+      hotkey.game && hotkey.game.row_button ? true : false
+    end
+    private_class_method :wasd_row?
 
     # Tells how strongly a hotkey holds the key it wants.
     #
@@ -1146,17 +1172,15 @@ module Mod_Framework
     end
     private_class_method :framework_key?
 
-    # Tells whether WASD takes a key as a hotkey's default there: no framework key of WASD and none
-    # of the number row's 1, 2 and 3, which press the game's extra buttons there.
+    # Tells whether WASD takes a key as a hotkey's default there: no framework key of WASD. The
+    # number row's 1, 2 and 3 are taken as Shift is: where a game screen reads their extra button,
+    # the button wins.
     #
     # @param code [Integer] Windows' code of the key.
     # @param action [Symbol] The hotkey.
     # @return [Boolean] Whether it does.
     def self.wasd_takes?(code, action)
-      return false unless code?(code)
-
-      extra = WASD_EXTRA_BUTTONS.any? { |button| UI::Engine::Controls::WASD_KEYS[button].include?(code) }
-      !extra && !framework_key?(code, action, UI::Engine::Controls::WASD)
+      code?(code) && !framework_key?(code, action, UI::Engine::Controls::WASD)
     end
     private_class_method :wasd_takes?
 
@@ -1196,7 +1220,8 @@ module Mod_Framework
     # @param code [Integer] Windows' code of the key.
     # @return [String] Such as "confirms".
     def self.wasd_use(code)
-      button = UI::Engine::Controls::WASD_KEYS.keys.find { |each| UI::Engine::Controls::WASD_KEYS[each].include?(code) }
+      keys = UI::Engine::Controls.wasd_keys
+      button = keys.keys.find { |each| keys[each].include?(code) }
       WASD_USES[button] || "is one of the framework's own keys"
     end
     private_class_method :wasd_use
