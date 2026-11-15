@@ -2,6 +2,7 @@
 //  TreePointerTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Held the gamepad's confirm for the context menu a held confirm opens
 //      Paulinchen  2026-11-14: Covered a right click as cancel on a context menu without choices, in a typing field and under
 //                              a popover
 //      Paulinchen  2026-11-07: Checked a slider moved by its step within its bounds and a rating filled by a click
@@ -15,6 +16,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui;
 using MGQParadox.ModFramework.Ui.Tree;
 using static MGQParadox.ModFramework.Tests.TreeHarness;
@@ -264,6 +266,7 @@ public sealed class TreePointerTests
         string context = $"1 context {part[0]} {part[1] + part[3]}";
         Assert.Equal([context], Events(menu.Press(key: ComponentTree.MenuKey)));
         int confirm = Triggered(UiButton.Confirm) | Repeated(UiButton.Confirm) | Held(UiButton.Confirm);
+        menu.Input.Pad = FakeInput.Holding("C");
         var held = new List<string>(Events(menu.Frame(buttons: confirm)));
         for (int tick = 0; tick < 30; tick++)
         {
@@ -274,6 +277,7 @@ public sealed class TreePointerTests
         Assert.Equal([context], held);
         Assert.Empty(Events(menu.Frame(buttons: confirm)));
         Assert.Equal(["2 click"], Events(menu.Frame()));
+        menu.Input.Pad = PadState.Idle;
 
         var today = new TreeHarness();
         RubyHash todayOpened = today.Frame(Adds(

@@ -2,6 +2,7 @@
 //  IInputSource.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Read the gamepads the game reads, in place of whether one is plugged in
 //      Paulinchen  2026-11-11: Handed out the keys that sent the game's window a key message
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-10-31: Read the game's key settings of F1
@@ -82,4 +83,10 @@ internal interface IInputSource
     /// </summary>
     /// <returns>Its bytes, null where none can be read.</returns>
     byte[]? ButtonAssign() => null;
+
+    /// <summary>
+    /// Reads the gamepads the game reads, as they report now.
+    /// </summary>
+    /// <returns>Their report, null for a source that cannot read them.</returns>
+    PadState? ReadPad() => null;
 }

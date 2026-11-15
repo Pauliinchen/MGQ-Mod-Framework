@@ -2,6 +2,7 @@
 //  FakeInput.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Reported a gamepad plugged in and idle until a test holds its buttons or unplugs it
 //      Paulinchen  2026-11-11: Handed out the key messages a test notes
 //      Paulinchen  2026-11-04: Added the key settings of F1 with one key bound otherwise and a keyboard that types
 //      Paulinchen  2026-10-31: Answered the key settings of F1 a test sets
@@ -11,6 +12,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui.Text;
 using MGQParadox.ModFramework.Windows;
@@ -51,6 +53,11 @@ internal sealed class FakeInput : IInputSource
     /// Gets or sets the notches the next take hands out.
     /// </summary>
     public int Notches { get; set; }
+
+    /// <summary>
+    /// Gets or sets the gamepads' report, a pad plugged in with nothing held unless a test sets it.
+    /// </summary>
+    public PadState? Pad { get; set; } = PadState.Idle;
 
     /// <inheritdoc />
     /// <summary>
@@ -97,6 +104,34 @@ internal sealed class FakeInput : IInputSource
 
     /// <inheritdoc />
     public void TakeKeyPresses(Span<ulong> into) => Presses.Take(into);
+
+    /// <inheritdoc />
+    public PadState? ReadPad() => Pad;
+
+    /// <summary>
+    /// Makes the report of the plugged pad holding the buttons the game's default F1 settings bind to
+    /// some of the game's buttons, a direction by the hat.
+    /// </summary>
+    /// <param name="buttons">The game's buttons, such as "C", or a direction, such as "DOWN".</param>
+    /// <returns>The report.</returns>
+    public static PadState Holding(params string[] buttons)
+    {
+        PadState pad = PadState.Idle;
+        foreach (string button in buttons)
+        {
+            int number = ButtonAssignment.Buttons.FirstOrDefault(pair => pair.Value == button).Key;
+            pad = HatOf.TryGetValue(button, out int hat)
+                ? pad with { Hat = hat }
+                : pad with { Joystick = pad.Joystick | (1u << Array.IndexOf(ButtonAssignment.DefaultBytes, (byte)number)) };
+        }
+
+        return pad;
+    }
+
+    /// <summary>
+    /// The hat's place that points each direction.
+    /// </summary>
+    private static readonly Dictionary<string, int> HatOf = new() { ["UP"] = 0, ["RIGHT"] = 9000, ["DOWN"] = 18000, ["LEFT"] = 27000 };
 }
 
 /// <summary>

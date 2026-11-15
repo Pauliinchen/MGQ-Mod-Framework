@@ -2,6 +2,7 @@
 //  ButtonAssignment.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Kept the game buttons F1 binds the gamepad's ten buttons to
 //      Paulinchen  2026-11-14: Added the WASD layout, which also puts keys on the four directions
 //      Paulinchen  2026-10-31: Created
 //
@@ -79,6 +80,11 @@ internal sealed class ButtonAssignment
     private readonly Dictionary<string, int[]> _keys;
 
     /// <summary>
+    /// The game's button each of the gamepad's ten buttons is bound to, null for none.
+    /// </summary>
+    private readonly string?[] _padButtons = new string?[PadButtons];
+
+    /// <summary>
     /// Builds the assignment of ButtonAssign's bytes.
     /// </summary>
     /// <param name="bytes">The bytes, <see cref="Length"/> of them.</param>
@@ -87,6 +93,10 @@ internal sealed class ButtonAssignment
         _keys = Buttons.Values.ToDictionary(button => button, button =>
             KeyboardKeys.Where((_, place) => Buttons.TryGetValue(bytes[PadButtons + place], out var bound) && bound == button)
                 .SelectMany(codes => codes).Concat(FixedKeys.GetValueOrDefault(button, [])).ToArray());
+        for (int place = 0; place < PadButtons; place++)
+        {
+            _padButtons[place] = Buttons.GetValueOrDefault(bytes[place]);
+        }
     }
 
     /// <summary>
@@ -127,6 +137,13 @@ internal sealed class ButtonAssignment
     /// <returns>Windows' codes of the keys, none for a button no key is bound to and for a direction
     /// in F1's settings, whose arrow keys no setting changes.</returns>
     public IReadOnlyList<int> KeysOf(string button) => _keys.TryGetValue(button, out var keys) ? keys : [];
+
+    /// <summary>
+    /// Tells the game's button one of the gamepad's buttons is bound to.
+    /// </summary>
+    /// <param name="place">The pad's button, 0 for button 1, below <see cref="PadButtons"/>.</param>
+    /// <returns>The button's name, such as "C"; null for none and in the WASD layout, which binds no pad.</returns>
+    public string? PadButton(int place) => _padButtons[place];
 
     /// <summary>
     /// Tells whether two assignments bind every button to the same keys.

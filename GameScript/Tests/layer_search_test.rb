@@ -2,6 +2,7 @@
 #  layer_search_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Covered a resting search woken by a letter
 #      Paulinchen  2026-11-06: Created
 #
 #----------------------------------------------------------------
@@ -9,7 +10,8 @@
 # Covers a search typed in place in a bar of buttons on the UI layer, in a booted game against
 # FakeTree: the field leaves to the parts beside it at the ends of its text (leave_sides:), the
 # cancel that stops its typing empties it (on_cancel), and Enter and that cancel move the focus
-# back onto the bar through the handle's focus.
+# back onto the bar through the handle's focus; a focus that came by W, A, S or D waits for the
+# letter that wakes it.
 
 require_relative "layer_support"
 
@@ -60,5 +62,12 @@ in_game_folder do
 
     tell(tree, [[field.node, "focus"], [field.node, "cancelled"], [field.node, "rest"]])
     check("the cancel that stops the typing empties the search and moves the focus onto the bar", [bag.search, field.text, focused.call], ["", "", refresh.node])
+
+    # A focus that came by W, A, S or D rests, and the letter that wakes it is its first character.
+    fake.answer("ui.edit.type") { |request| { "text" => request["text"], "cursor" => 1, "outcomes" => ["typed"] } }
+    tell(tree, [[refresh.node, "blur"], [field.node, "focus", "rest"]])
+    check("the field the focus reached by W [types]", !field.editor.nil?, false)
+    tell(tree, [[field.node, "wake", [72, false]]])
+    check("after H [the search, types]", [bag.search, !field.editor.nil?], ["h", true])
   end
 end

@@ -2,6 +2,7 @@
 //  WindowsInput.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Read the buttons, sticks and hat of the gamepads the game reads
 //      Paulinchen  2026-11-11: Handed out the keys that sent the game's window a key message
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-10-31: Read the game's key settings of F1 from the registry
@@ -52,9 +53,57 @@ internal sealed partial class WindowsInput : IInputSource
     private const int BinaryOnly = 0x00000008;
 
     /// <summary>
+    /// JOYERR_NOERROR, what joyGetPosEx answers for a joystick that is plugged in.
+    /// </summary>
+    private const int JoystickRead = 0;
+
+    /// <summary>
+    /// JOY_RETURNX, JOY_RETURNY, JOY_RETURNPOV and JOY_RETURNBUTTONS, which have joyGetPosEx read the
+    /// x and y axes, the hat and the buttons.
+    /// </summary>
+    private const int ReturnAxesHatAndButtons = 0x01 | 0x02 | 0x40 | 0x80;
+
+    /// <summary>
+    /// The words of JOYINFOEX that hold the x axis, the y axis, the buttons and the hat.
+    /// </summary>
+    private const int JoystickX = 2, JoystickY = 3, JoystickButtons = 8, JoystickHat = 10;
+
+    /// <summary>
+    /// The bytes into XINPUT_STATE of the buttons, the left stick's x and its y.
+    /// </summary>
+    private const int XInputButtons = 4, XInputStickX = 8, XInputStickY = 10;
+
+    /// <summary>
+    /// The 32-bit words of JOYINFOEX, the first of which holds its size in bytes.
+    /// </summary>
+    private const int JoystickWords = 13;
+
+    /// <summary>
+    /// The bytes of XINPUT_STATE.
+    /// </summary>
+    private const int XInputStateBytes = 16;
+
+    /// <summary>
+    /// The XInput libraries asked in turn for XInputGetState, the one the game's gamepad plugin
+    /// loads first.
+    /// </summary>
+    private static readonly string[] XInputLibraries = ["xinput1_3.dll", "xinput1_4.dll", "xinput9_1_0.dll"];
+
+    /// <summary>
     /// The game's window once found, 0 before.
     /// </summary>
     private nint window;
+
+    /// <summary>
+    /// XInputGetState of the first library of <see cref="XInputLibraries"/> that loads, 0 where none
+    /// does.
+    /// </summary>
+    private nint xinputGetState;
+
+    /// <summary>
+    /// Whether <see cref="xinputGetState"/> was looked up.
+    /// </summary>
+    private bool xinputLooked;
 
     /// <inheritdoc />
     public bool GameInFront()
@@ -99,6 +148,63 @@ internal sealed partial class WindowsInput : IInputSource
 
         Array.Resize(ref bytes, size);
         return bytes;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// It asks the engine's first joystick and the first XInput pad, the one the game's gamepad
+    /// plugin reads.
+    /// </remarks>
+    public unsafe PadState? ReadPad()
+    {
+        int* joystick = stackalloc int[JoystickWords];
+        joystick[0] = JoystickWords * sizeof(int);
+        joystick[1] = ReturnAxesHatAndButtons;
+        PadState pad = PadState.None;
+        if (joyGetPosEx(0, joystick) == JoystickRead)
+        {
+            pad = pad with
+            {
+                Joystick = (uint)joystick[JoystickButtons],
+                Axes = (joystick[JoystickX], joystick[JoystickY]),
+                Hat = joystick[JoystickHat],
+            };
+        }
+
+        byte* state = stackalloc byte[XInputStateBytes];
+        var getState = XInputGetState();
+        if (getState != null && getState(0, state) == 0)
+        {
+            pad = pad with
+            {
+                XInput = *(ushort*)(state + XInputButtons),
+                Stick = (*(short*)(state + XInputStickX), *(short*)(state + XInputStickY)),
+            };
+        }
+
+        return pad;
+    }
+
+    /// <summary>
+    /// Finds XInputGetState in the first library of <see cref="XInputLibraries"/> that loads, the
+    /// first time it is asked.
+    /// </summary>
+    /// <returns>The function, null where no library has it.</returns>
+    private unsafe delegate* unmanaged[Stdcall]<int, byte*, int> XInputGetState()
+    {
+        if (!xinputLooked)
+        {
+            xinputLooked = true;
+            foreach (string library in XInputLibraries)
+            {
+                if (NativeLibrary.TryLoad(library, out nint handle) && NativeLibrary.TryGetExport(handle, "XInputGetState", out xinputGetState))
+                {
+                    break;
+                }
+            }
+        }
+
+        return (delegate* unmanaged[Stdcall]<int, byte*, int>)xinputGetState;
     }
 
     /// <summary>
@@ -166,6 +272,15 @@ internal sealed partial class WindowsInput : IInputSource
     /// <returns>Its value.</returns>
     [LibraryImport("user32.dll")]
     private static partial int GetSystemMetrics(int index);
+
+    /// <summary>
+    /// Reads a joystick.
+    /// </summary>
+    /// <param name="id">The joystick, 0 for the first.</param>
+    /// <param name="info">The JOYINFOEX, its size and what to read set.</param>
+    /// <returns><see cref="JoystickRead"/> while it is plugged in, else winmm's error.</returns>
+    [LibraryImport("winmm.dll")]
+    private static unsafe partial int joyGetPosEx(int id, int* info);
 
     /// <summary>
     /// Reads a value of the registry.

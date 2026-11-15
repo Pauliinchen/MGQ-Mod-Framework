@@ -2,6 +2,7 @@
 //  TreeCancelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Pressed cancel on the gamepad where a check means the gamepad's
 //      Paulinchen  2026-11-09: Covered cancel closing the Equipment Window from the slot list it opened on
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //                            - Covered cancel walking back to the list that handed the focus over
@@ -91,7 +92,7 @@ public sealed class TreeCancelTests
         var guarded = new TreeHarness();
         guarded.Frame(Adds(Node(1, null, "window", ("cancel_guard", true)), Node(2, 1, "button", Measured(40, 20))));
         Assert.Equal(["1 cancel"], Events(guarded.Key(ComponentTree.EscapeKey, Triggered(UiButton.Cancel))));
-        Assert.Equal(["1 cancel pad"], Events(guarded.Frame(buttons: Triggered(UiButton.Cancel))));
+        Assert.Equal(["1 cancel pad"], Events(guarded.PadPress(UiButton.Cancel)));
     }
 
     /// <summary>
@@ -146,7 +147,7 @@ public sealed class TreeCancelTests
         _tree.Frame(new RubyHash { { "focus", 4 } });
         Assert.Empty(Events(_tree.Key(VKey, Triggered(UiButton.Cancel))));
         Assert.Empty(Events(_tree.Key(ComponentTree.XKey, Triggered(UiButton.Cancel))));
-        Assert.Equal(["4 blur"], Events(_tree.Frame(buttons: Triggered(UiButton.Cancel))));
+        Assert.Equal(["4 blur"], Events(_tree.PadPress(UiButton.Cancel)));
 
         _tree.Frame(new RubyHash { { "focus", 4 } });
         _tree.Frame(Set(4, "takes", "0"));

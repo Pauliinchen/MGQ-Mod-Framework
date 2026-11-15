@@ -2,6 +2,7 @@
 //  TreeHarness.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Pressed a game button on the gamepad and tapped a key whose key message comes a frame late
 //      Paulinchen  2026-11-11: Tapped a key whose key message comes while the key poll misses it
 //                            - Handed the text box the input model and ran it in a frame's tick with what it posted
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -34,6 +35,15 @@ internal sealed class TreeHarness
     /// Windows' code of the left mouse button.
     /// </summary>
     public const int LeftButton = 0x01;
+
+    /// <summary>
+    /// The name F1's settings and the pad's report give each of the game's buttons.
+    /// </summary>
+    private static readonly Dictionary<UiButton, string> PadNames = new()
+    {
+        [UiButton.Confirm] = "C", [UiButton.Cancel] = "B", [UiButton.Up] = "UP", [UiButton.Down] = "DOWN",
+        [UiButton.Left] = "LEFT", [UiButton.Right] = "RIGHT", [UiButton.L] = "L", [UiButton.R] = "R",
+    };
 
     /// <summary>
     /// Adds the input model, the layout and the tree to a host on a new bridge, and the text box
@@ -244,12 +254,64 @@ internal sealed class TreeHarness
         Input.Down.Add(LeftButton);
         RubyHash down = Frame();
         Input.Down.Remove(LeftButton);
-        RubyHash up = Frame();
+        return Merged(down, Frame());
+    }
+
+    /// <summary>
+    /// Presses a game button for one frame on the plugged gamepad, which holds the pad's button
+    /// bound to it meanwhile.
+    /// </summary>
+    /// <param name="button">The game's button.</param>
+    /// <returns>The frame's report.</returns>
+    public RubyHash PadPress(UiButton button) => PadFrame(button, Triggered(button) | Repeated(button));
+
+    /// <summary>
+    /// Repeats a held game button for one frame on the plugged gamepad.
+    /// </summary>
+    /// <param name="button">The game's button.</param>
+    /// <returns>The frame's report.</returns>
+    public RubyHash PadRepeat(UiButton button) => PadFrame(button, Repeated(button));
+
+    /// <summary>
+    /// Runs a frame with the plugged gamepad holding the pad's button bound to a game button.
+    /// </summary>
+    /// <param name="button">The game's button.</param>
+    /// <param name="buttons">The game's buttons of the frame, as bits.</param>
+    /// <returns>The frame's report.</returns>
+    private RubyHash PadFrame(UiButton button, int buttons)
+    {
+        Input.Pad = FakeInput.Holding(PadNames[button]);
+        RubyHash report = Frame(buttons: buttons);
+        Input.Pad = PadState.Idle;
+        return report;
+    }
+
+    /// <summary>
+    /// Taps a key so briefly that the key poll misses it, its key message coming only in the frame
+    /// after the game read it, with the game's buttons it brings.
+    /// </summary>
+    /// <param name="code">Windows' code of the key.</param>
+    /// <param name="buttons">The game's buttons of the frame the game read it in, as bits.</param>
+    /// <returns>The reports of both frames, merged.</returns>
+    public RubyHash TapMessagedLate(int code, int buttons)
+    {
+        RubyHash read = Frame(buttons: buttons);
+        Input.Presses.Note(code);
+        return Merged(read, Frame());
+    }
+
+    /// <summary>
+    /// Merges reports of frames: the events and sounds of all.
+    /// </summary>
+    /// <param name="reports">The reports.</param>
+    /// <returns>The merged report.</returns>
+    private static RubyHash Merged(params RubyHash[] reports)
+    {
         var merged = new RubyHash();
         foreach (string part in new[] { "events", "cues" })
         {
             var all = new RubyArray();
-            foreach (RubyHash report in new[] { down, up })
+            foreach (RubyHash report in reports)
             {
                 if (!report[part].IsNil)
                 {

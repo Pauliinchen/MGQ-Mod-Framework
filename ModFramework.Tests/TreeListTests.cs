@@ -2,6 +2,8 @@
 //  TreeListTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Held the gamepad's Down and A for the jump keys of a gamepad
+//                            - Read the key a text field's enter names
 //      Paulinchen  2026-11-09: Reached the first column title by Ctrl and UP from rows under all titles
 //      Paulinchen  2026-11-07: Checked that a grid of cards wraps on a fresh press at its edge and stops a held arrow
 //                            - Used the bridge and the runtime under the framework's namespace
@@ -23,6 +25,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui;
 using MGQParadox.ModFramework.Ui.Text;
 using MGQParadox.ModFramework.Ui.Tree;
@@ -487,7 +490,9 @@ public sealed class TreeListTests
             Node(5, 1, "button", Measured(40, 20))));
         Assert.Contains("5 focus", Events(_tree.Press(UiButton.Down, CtrlKey)));
         _tree.Frame(new RubyHash { { "focus", 3 } });
+        _tree.Input.Pad = FakeInput.Holding("DOWN", "A");
         Assert.Contains("5 focus", Events(_tree.Frame(buttons: Triggered(UiButton.Down) | Repeated(UiButton.Down), extra: HeldA)));
+        _tree.Input.Pad = PadState.Idle;
         _tree.Frame();
         _tree.Frame(new RubyHash { { "focus", 3 } });
         Assert.Contains("4 focus", Events(_tree.Press(UiButton.Right, CtrlKey)));
@@ -498,6 +503,7 @@ public sealed class TreeListTests
         Assert.Equal(["3 change 1"], Events(shift));
 
         var held = new TreeHarness();
+        held.Input.Pad = FakeInput.Holding("DOWN", "A");
         held.Frame(Adds(
             Node(1, null, "window", ("layer", true)),
             Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72)),
@@ -576,7 +582,7 @@ public sealed class TreeListTests
         _tree.Frame();
         Assert.Equal(["2 click"], Events(_tree.Click()));
         Assert.Equal([], Events(_tree.Repeat(UiButton.Right)));
-        Assert.Equal(["2 enter"], Events(_tree.Key(ComponentTree.ZKey)));
+        Assert.Equal([$"2 enter {ComponentTree.ZKey}"], Events(_tree.Key(ComponentTree.ZKey)));
         Assert.Equal(["2 revert"], Events(_tree.Key(ComponentTree.EscapeKey, Triggered(UiButton.Cancel))));
 
         var typing = new TreeHarness(new FakeTyping());

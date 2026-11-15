@@ -2,6 +2,7 @@
 //  EditModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Moved the caret by no direction whose WASD letter typed in the same tick
 //      Paulinchen  2026-11-12: Told a run of refused characters, such as the rest of a paste past the most, as one refusal
 //      Paulinchen  2026-11-11: Moved the caret by no direction whose numpad digit typed in the same tick
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -234,7 +235,7 @@ internal sealed class EditModel : IUiModel
 
         if (keys >= 0)
         {
-            EditKeys follow = WithoutNumpad(box.Locked ? (EditKeys)keys & ~EditKeys.Delete : (EditKeys)keys);
+            EditKeys follow = WithoutTyped(box.Locked ? (EditKeys)keys & ~EditKeys.Delete : (EditKeys)keys);
             box.Editor.Follow(follow, box.Rows > 0 ? Spans(box) : null);
         }
 
@@ -492,16 +493,16 @@ internal sealed class EditModel : IUiModel
     }
 
     /// <summary>
-    /// Leaves out of the keys the directions whose numpad digit typed this tick, which the game reads
-    /// as the direction too.
+    /// Leaves out of the keys the directions whose key typed a character this tick, a numpad digit or
+    /// a WASD letter, which the game reads as the direction too.
     /// </summary>
     /// <param name="keys">The keys the scripts read.</param>
     /// <returns>The keys that move the caret.</returns>
-    private EditKeys WithoutNumpad(EditKeys keys)
+    private EditKeys WithoutTyped(EditKeys keys)
     {
         foreach ((UiButton direction, EditKeys key) in Directions)
         {
-            if (_input.NumpadTyped(direction))
+            if (_input.TypesCharacter(direction))
             {
                 keys &= ~key;
             }

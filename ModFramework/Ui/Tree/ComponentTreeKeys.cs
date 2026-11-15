@@ -2,7 +2,9 @@
 //  ComponentTreeKeys.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Kept the keyboard's own keys of a button or a page step quiet while the game hotkey a part names
+//      Paulinchen  2026-11-15: Named the key bound to confirm that gave a text field's text
+//                            - Kept a WASD letter typed into a text field from leaving it as a direction
+//                            - Kept the keyboard's own keys of a button or a page step quiet while the game hotkey a part names
 //                              for it is bound, a gamepad's press still counting
 //      Paulinchen  2026-11-14: Judged and watched the keys by the layout in use, and let a text field the focus reaches by W, A, S or D
 //                              wait for typing until confirm, a click or a key it types
@@ -1210,7 +1212,7 @@ internal sealed partial class ComponentTree
 
         if (keys.Confirm.FirstOrDefault(code => Went(code) && LeavesField(field, code)) is int confirmBy and not 0)
         {
-            Event(field.Id, "enter");
+            Event(field.Id, "enter", confirmBy);
             _edit?.Drop(confirmBy);
             return;
         }
@@ -1331,7 +1333,8 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Tells which way LEFT or RIGHT leaves a text field of one line: LEFT that went down with its
-    /// caret at the start of its text, RIGHT at its end, each unless the numpad's digit of it typed.
+    /// caret at the start of its text, RIGHT at its end, each unless its key typed a character, a
+    /// numpad digit or a WASD letter.
     /// </summary>
     /// <param name="field">The text field.</param>
     /// <param name="buttons">The game's buttons of the tick.</param>
@@ -1345,9 +1348,9 @@ internal sealed partial class ComponentTree
     /// <param name="atEnd">Whether the caret stands at the side the direction goes to.</param>
     /// <param name="buttons">The game's buttons of the tick.</param>
     /// <param name="direction">LEFT or RIGHT.</param>
-    /// <returns>Whether it went down and is no numpad digit typed.</returns>
+    /// <returns>Whether it went down and its key typed no character.</returns>
     private bool CaretLeaves(bool atEnd, UiButtons buttons, UiButton direction) =>
-        atEnd && buttons.Triggered(direction) && !_input.NumpadTyped(direction);
+        atEnd && buttons.Triggered(direction) && !_input.TypesCharacter(direction);
 
     /// <summary>
     /// Finds the text field that steers a list, where UP on its first line goes, while it can take the focus.

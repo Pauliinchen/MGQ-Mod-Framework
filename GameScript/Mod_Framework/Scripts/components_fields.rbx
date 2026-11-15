@@ -2,6 +2,8 @@
 #  components_fields.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Logged what gave a text field's text: Enter typed, a key bound to confirm or a gamepad's confirm
+#                            - Read the key that wakes a resting text field from the one pair C# sends
 #      Paulinchen  2026-11-14: Let a text field the focus reaches by W, A, S or D wait for typing, and start with the key that woke it
 #      Paulinchen  2026-11-11: Removed the filter a steered list took from a text field's text, which nothing used
 #      Paulinchen  2026-11-09: Titled the letter pages of a text field by the caption of the nearest field it sits in
@@ -375,8 +377,12 @@ module Mod_Framework
           when "key"
             return press_key(values[0].to_i)
           when "submit"
-            return @options[:letters] == false || @options[:read_only] ? submit_text : LetterPad.open(self)
+            return LetterPad.open(self) unless @options[:letters] == false || @options[:read_only]
+
+            note_submit("a gamepad's confirm")
+            return submit_text
           when "enter"
+            note_submit(values[0] ? "#{Hotkeys.plain_name(values[0].to_i)}, a key bound to confirm" : "a key bound to confirm")
             return submit_text
           when "click"
             return begin_typing if (@options[:confirm_to_type] || @resting) && @editor.nil?
@@ -385,7 +391,8 @@ module Mod_Framework
             stop_typing
             return tell_root(:typing_cancelled, self)
           when "wake"
-            return wake(values[0].to_i, values[1] == true)
+            code, shift = values[0]
+            return wake(code.to_i, shift == true)
           when "revert"
             revert_typing
             return tell_root(:typing_cancelled, self)
@@ -446,9 +453,20 @@ module Mod_Framework
           redraw
           tell_caret
           Sound.play_buzzer if taken.outcomes.include?(:refused) && @options[:buzz]
-          submit_text if taken.outcomes.include?(:enter)
+          if taken.outcomes.include?(:enter)
+            note_submit("Enter typed")
+            submit_text
+          end
           show_completions if @completions && !@completions.empty?
         end
+
+        # Logs what gave its text, so a field that gave it too soon tells which way.
+        #
+        # @param by [String] What gave it, such as "Enter typed".
+        def note_submit(by)
+          mod_log("#{describe} gave its text: #{by}")
+        end
+        private :note_submit
 
         # Draws the field: its well in the theme's field color, framed brighter while it has the focus,
         # and the text being typed with its cursor, else its text; its placeholder while it is empty,
@@ -991,7 +1009,10 @@ module Mod_Framework
           redraw
           tell_caret
           Sound.play_buzzer if taken.outcomes.include?(:refused)
-          submit_text if taken.outcomes.include?(:enter)
+          return unless taken.outcomes.include?(:enter)
+
+          note_submit("Enter typed")
+          submit_text
         end
 
         # Draws its field, picked while hovered or focused, its number between arrows and each arrow

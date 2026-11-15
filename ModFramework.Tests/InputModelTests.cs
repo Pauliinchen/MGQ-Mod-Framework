@@ -2,6 +2,7 @@
 //  InputModelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Checked that a game button is the gamepad's only while the plugged pad holds a button bound to it
 //      Paulinchen  2026-11-11: Checked keys whose key message comes while the poll misses them, and late messages of held keys
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-05: Checked that a tick the same as the last one posted posts nothing, and read such a tick as
@@ -255,28 +256,31 @@ public sealed class InputModelTests
     }
 
     /// <summary>
-    /// Asserts that a game button that goes down with none of its keys held counts as a gamepad's
-    /// until a key goes down, that DOWN with its arrow key held counts as the keyboard, and that
-    /// confirm with a Space the poll missed counts as the keyboard by its key message.
+    /// Asserts that a game button that goes down counts as a gamepad's only while the plugged pad
+    /// holds a button bound to it, by F1's pad buttons, the hat or the gamepad plugin's XInput
+    /// buttons, and stays the last device until a key goes down; with the pad idle or unplugged it
+    /// is the keyboard's, though no key of it is held or messaged, as a short tap's can be.
     /// </summary>
     [Fact]
-    public void Device_IsThePadOnlyWhileNoKeyOfTheButtonIsHeldOrMessaged()
+    public void Device_IsThePadOnlyWhileThePadHoldsTheButton()
     {
         Tick(new RubyHash { { "watch", new RubyArray { 0x41 } } });
         int confirm = 1 << (int)UiButton.Confirm;
 
+        _input.Pad = FakeInput.Holding("C");
         Assert.True(Tick(buttons: confirm)["pad"].AsBool());
         Assert.True(Tick()["pad"].AsBool());
         _input.Down.Add(0x41);
         Assert.False(Tick()["pad"].AsBool());
         _input.Down.Clear();
-        Assert.True(Tick(buttons: confirm)["pad"].AsBool());
-        _input.Down.Add(0x28);
-        Assert.False(Tick(buttons: 1 << (int)UiButton.Down)["pad"].AsBool());
-        _input.Down.Clear();
-        _input.Presses.Note(0x20);
+        _input.Pad = FakeInput.Holding("DOWN");
+        Assert.True(Tick(buttons: 1 << (int)UiButton.Down)["pad"].AsBool());
+        _input.Pad = PadState.Idle;
         Assert.False(Tick(buttons: confirm)["pad"].AsBool());
+        _input.Pad = PadState.Idle with { XInput = 0x4000 };
         Assert.True(Tick(buttons: confirm)["pad"].AsBool());
+        _input.Pad = PadState.None;
+        Assert.False(Tick(buttons: confirm)["pad"].AsBool());
     }
 
     /// <summary>

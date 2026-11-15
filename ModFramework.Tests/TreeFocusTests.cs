@@ -2,6 +2,7 @@
 //  TreeFocusTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Pressed cancel on the gamepad in a text field
 //      Paulinchen  2026-11-09: Checked that a grid of cards that leaves its ends hands the focus to the parts above and below
 //                            - Checked that UP and DOWN into a row land on its part nearest across
 //                            - Moved UP from under a list beside a button onto the list, which lies above it
@@ -534,7 +535,7 @@ public sealed class TreeFocusTests
         entered.Input.Down.Clear();
         entered.Frame();
         Assert.Equal(6, Focus(entered.Frame(buttons: Triggered(UiButton.Confirm))));
-        entered.Frame(buttons: Triggered(UiButton.Cancel));
+        entered.PadPress(UiButton.Cancel);
         Assert.Equal(7, Focus(entered.Repeat(UiButton.Down)));
         Assert.Contains("7 went_in", Events(entered.Frame(buttons: Triggered(UiButton.Confirm))));
         Assert.Contains("7 came_out", Events(entered.Frame(new RubyHash { { "remove", new RubyArray { 1 } } })));

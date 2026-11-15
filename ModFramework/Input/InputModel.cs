@@ -2,6 +2,9 @@
 //  InputModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Told a button the gamepad's only while a plugged gamepad holds a button bound to it
+//                            - Told a button the keyboard's while one of its keys sent a key message in the last two ticks
+//                            - Told whether a direction comes from a key that types a character, its numpad digit or its WASD letter
 //      Paulinchen  2026-11-14: Took the layout the player picks in Controls and told the keyboard's keys of each button by it
 //      Paulinchen  2026-11-11: Counted the numpad's digits as the keyboard's keys of the four directions and told whether one types now
 //                            - Told a button the keyboard's while one of its keys is held or sent a key message since the tick before
@@ -189,6 +192,32 @@ internal sealed class InputModel : IUiModel
     /// as a set of <see cref="KeyPresses.Words"/> words; empty while another window was in front.
     /// </summary>
     private readonly ulong[] _pressed = new ulong[KeyPresses.Words];
+
+    /// <summary>
+    /// The keys of <see cref="_pressed"/> one tick before, which still tell a button the keyboard's.
+    /// </summary>
+    /// <remarks>
+    /// A key message can come a tick before the game reads its key as held, and the key may be up
+    /// again by the tick that reads it, so its numpad digit or letter would leave a text field as a
+    /// direction.
+    /// </remarks>
+    private readonly ulong[] _pressedBefore = new ulong[KeyPresses.Words];
+
+    /// <summary>
+    /// The gamepads' report at this tick, read the first time the tick needs it; null for a source
+    /// that cannot read them.
+    /// </summary>
+    /// <remarks>
+    /// The game's read of a key and the key's message can lie further apart than any reach of the
+    /// key messages, so a short tap of Space judged by them counted as a gamepad's confirm and sent
+    /// a chat line before it was whole.
+    /// </remarks>
+    private PadState? _pad;
+
+    /// <summary>
+    /// Whether <see cref="_pad"/> was read at this tick.
+    /// </summary>
+    private bool _padRead;
 
     /// <summary>
     /// Where it reads the input.
@@ -403,9 +432,10 @@ internal sealed class InputModel : IUiModel
     public bool WentDown(int code) => _wentDown.Contains(code);
 
     /// <summary>
-    /// Tells whether one of the game's buttons comes from the keyboard at the last tick: one of its
-    /// keys in the layout in use or a direction's arrow key and numpad digit is held now or sent a
-    /// key message since the tick before.
+    /// Tells whether one of the game's buttons comes from the keyboard at the last tick: the game
+    /// reads it and no plugged gamepad holds a button bound to it (see <see cref="PadState.Holds"/>);
+    /// where the gamepads cannot be read, one of its keys in the layout in use or a direction's
+    /// arrow key and numpad digit is held now or sent a key message in the last two ticks.
     /// </summary>
     /// <param name="button">The button.</param>
     /// <returns>Whether it does.</returns>
@@ -415,7 +445,9 @@ internal sealed class InputModel : IUiModel
         {
             if (each == button)
             {
-                return AnyFromKeyboard(own) || AnyFromKeyboard(Layout.KeysOf(bound));
+                UiButtons buttons = _host.Buttons;
+                bool read = buttons.Triggered(button) || buttons.Repeated(button) || buttons.Pressed(button);
+                return Pad() is { } pad ? read && !pad.Holds(bound, Assignment) : AnyFromKeyboard(own) || AnyFromKeyboard(Layout.KeysOf(bound));
             }
         }
 
@@ -442,8 +474,8 @@ internal sealed class InputModel : IUiModel
     }
 
     /// <summary>
-    /// Tells whether the numpad's digit of a direction is held now or sent a key message since the
-    /// tick before the last, so with Num Lock on it types its digit while the game reads it as the
+    /// Tells whether the numpad's digit of a direction is held now or sent a key message in the last
+    /// two ticks, so with Num Lock on it types its digit while the game reads it as the
     /// direction too.
     /// </summary>
     /// <param name="direction">The direction: UP, DOWN, LEFT or RIGHT.</param>
@@ -470,12 +502,25 @@ internal sealed class InputModel : IUiModel
     }
 
     /// <summary>
+    /// Tells whether a direction comes from a key that types a character into a text field at the
+    /// last tick: its numpad digit (see <see cref="NumpadTyped"/>) or its letter in WASD (see
+    /// <see cref="FromLetter"/>).
+    /// </summary>
+    /// <param name="direction">The direction: UP, DOWN, LEFT or RIGHT.</param>
+    /// <returns>Whether it does.</returns>
+    public bool TypesCharacter(UiButton direction) => NumpadTyped(direction) || FromLetter(direction);
+
+    /// <summary>
     /// Tells whether one of the game's extra buttons comes from the keyboard at the last tick, see
     /// <see cref="FromKeyboard(UiButton)"/>.
     /// </summary>
     /// <param name="button">The button.</param>
     /// <returns>Whether it does.</returns>
-    public bool FromKeyboard(UiExtraButton button) => AnyFromKeyboard(Layout.KeysOf(button.ToString()));
+    public bool FromKeyboard(UiExtraButton button)
+    {
+        bool read = _host.ExtraButtons.Triggered(button) || _host.ExtraButtons.Pressed(button);
+        return Pad() is { } pad ? read && !pad.Holds(button.ToString(), Assignment) : AnyFromKeyboard(Layout.KeysOf(button.ToString()));
+    }
 
     /// <summary>
     /// Tells whether one of the game's buttons went down on a gamepad at the last tick.
@@ -508,12 +553,15 @@ internal sealed class InputModel : IUiModel
         }
 
         var front = _source.GameInFront();
+        _pressed.CopyTo(_pressedBefore, 0);
         _source.TakeKeyPresses(_pressed);
         if (!front)
         {
             Array.Clear(_pressed);
+            Array.Clear(_pressedBefore);
         }
 
+        _padRead = false;
         if (front && _readAssignment)
         {
             ReadAssignment();
@@ -621,8 +669,7 @@ internal sealed class InputModel : IUiModel
     }
 
     /// <summary>
-    /// Tells whether one of some keys is held now or sent a key message since the tick before the
-    /// last.
+    /// Tells whether one of some keys is held now or sent a key message in the last two ticks.
     /// </summary>
     /// <param name="codes">Windows' codes of the keys.</param>
     /// <returns>Whether one did.</returns>
@@ -640,11 +687,26 @@ internal sealed class InputModel : IUiModel
     }
 
     /// <summary>
-    /// Tells whether a key is held now or sent a key message since the tick before the last.
+    /// Tells whether a key is held now or sent a key message in the last two ticks.
     /// </summary>
     /// <param name="code">Windows' code of the key.</param>
     /// <returns>Whether it did.</returns>
-    private bool KeyFromKeyboard(int code) => _source.KeyDown(code) || KeyPresses.Holds(_pressed, code);
+    private bool KeyFromKeyboard(int code) => _source.KeyDown(code) || KeyPresses.Holds(_pressed, code) || KeyPresses.Holds(_pressedBefore, code);
+
+    /// <summary>
+    /// Reads the gamepads' report at this tick, asking the source once a tick.
+    /// </summary>
+    /// <returns>The report, null where the source cannot read them.</returns>
+    private PadState? Pad()
+    {
+        if (!_padRead)
+        {
+            _padRead = true;
+            _pad = _source.ReadPad();
+        }
+
+        return _pad;
+    }
 
     /// <summary>
     /// Reads the key settings of F1 and logs them once they differ from the last read, or why the

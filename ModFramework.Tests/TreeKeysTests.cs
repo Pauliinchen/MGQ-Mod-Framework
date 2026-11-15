@@ -2,7 +2,10 @@
 //  TreeKeysTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Checked that a Game Hotkey's key presses a part's extra button and steps its page
+//      Paulinchen  2026-11-15: Checked that a typing text field takes confirm as the gamepad's only while the plugged pad holds it
+//                            - Checked that a tap whose key message comes a frame late types
+//                            - Checked that in WASD the letters W, A, S and D type into a text field without moving the caret or the focus
+//                            - Checked that a Game Hotkey's key presses a part's extra button and steps its page
 //                            - Checked that a bound Game Hotkey leaves the button's keyboard key quiet and a gamepad's press counting
 //      Paulinchen  2026-11-14: Checked that in WASD a text field reached by S waits for typing and that 1 stays with a part that reads digits
 //      Paulinchen  2026-11-11: Checked that the numpad's digits type into a text field without moving the caret, a number or the focus
@@ -112,9 +115,9 @@ public sealed class TreeKeysTests
             Node(3, 1, "text_field", Measured(100, 24)),
             Node(4, 1, "list", ("rows", 20), ("index", 0), ("shoulder_pages", false), Measured(100, 72))));
         pad.Frame(new RubyHash { { "focus", 3 } });
-        Assert.Equal(["2 step 1"], Events(pad.Frame(buttons: Triggered(UiButton.R) | Repeated(UiButton.R))));
+        Assert.Equal(["2 step 1"], Events(pad.PadPress(UiButton.R)));
         pad.Frame(new RubyHash { { "focus", 4 } });
-        Assert.Equal(["2 step -1"], Events(pad.Frame(buttons: Triggered(UiButton.L) | Repeated(UiButton.L))));
+        Assert.Equal(["2 step -1"], Events(pad.PadPress(UiButton.L)));
         Assert.DoesNotContain("2 step -1", Events(pad.Key(ComponentTree.QKey, Triggered(UiButton.L) | Repeated(UiButton.L))));
 
         var arrows = new TreeHarness();
@@ -156,11 +159,11 @@ public sealed class TreeKeysTests
     {
         _tree.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 20), ("index", 0), ("shoulder_pages", false), Measured(100, 72))));
         _tree.Frame(new RubyHash { { "focus", 2 } });
-        Assert.Equal(["1 page 1 true"], Events(_tree.Frame(buttons: Triggered(UiButton.R) | Repeated(UiButton.R))));
+        Assert.Equal(["1 page 1 true"], Events(_tree.PadPress(UiButton.R)));
         Assert.Empty(Events(_tree.Repeat(UiButton.R)));
         Assert.Equal(["1 page -1 false"], Events(_tree.Key(ComponentTree.QKey, Triggered(UiButton.L) | Repeated(UiButton.L))));
         _tree.Frame(Adds(Node(3, 1, "tabs", ("pad_shoulders", true))));
-        Assert.Equal(["3 step 1"], Events(_tree.Frame(buttons: Triggered(UiButton.R) | Repeated(UiButton.R))));
+        Assert.Equal(["3 step 1"], Events(_tree.PadPress(UiButton.R)));
 
         var page = new TreeHarness();
         page.Frame(Adds(
@@ -178,15 +181,15 @@ public sealed class TreeKeysTests
             Node(1, null, "window", ("layer", true), ("pages", true)),
             Node(2, 1, "tabs"),
             Node(3, 1, "button", Measured(40, 20))));
-        Assert.Equal(["2 step 1"], Events(pad.Press(UiButton.R)));
+        Assert.Equal(["2 step 1"], Events(pad.PadPress(UiButton.R)));
         pad.Frame(Set(2, "tabs_shown", 1));
-        Assert.Equal(["1 page 1 true"], Events(pad.Press(UiButton.R)));
+        Assert.Equal(["1 page 1 true"], Events(pad.PadPress(UiButton.R)));
         pad.Frame(Set(2, "tabs_shown", 2));
-        Assert.Equal(["2 step 1"], Events(pad.Press(UiButton.R)));
+        Assert.Equal(["2 step 1"], Events(pad.PadPress(UiButton.R)));
         pad.Frame(Set(2, "visible", false));
-        Assert.Equal(["1 page 1 true"], Events(pad.Press(UiButton.R)));
+        Assert.Equal(["1 page 1 true"], Events(pad.PadPress(UiButton.R)));
         pad.Frame(Set(1, "shoulders", "tabs"));
-        Assert.Empty(Events(pad.Press(UiButton.R)));
+        Assert.Empty(Events(pad.PadPress(UiButton.R)));
     }
 
     /// <summary>
@@ -207,11 +210,11 @@ public sealed class TreeKeysTests
             Node(7, 6, "list", ("rows", 3), ("index", 0), Measured(100, 72))));
         _tree.Frame(new RubyHash { { "focus", 7 } });
         Assert.Contains("2 step 1", Events(_tree.Key(ComponentTree.TabKey)));
-        Assert.Contains("2 step 1", Events(_tree.Frame(buttons: Triggered(UiButton.R) | Repeated(UiButton.R))));
+        Assert.Contains("2 step 1", Events(_tree.PadPress(UiButton.R)));
 
         _tree.Frame(Adds(Node(20, null, "box", ("modal", true), ("z", 500), ("size", Pair(1, 1)))));
         Assert.DoesNotContain(Events(_tree.Key(ComponentTree.TabKey)), text => text.StartsWith("2 step", System.StringComparison.Ordinal));
-        Assert.DoesNotContain(Events(_tree.Frame(buttons: Triggered(UiButton.R) | Repeated(UiButton.R))), text => text.StartsWith("2 step", System.StringComparison.Ordinal));
+        Assert.DoesNotContain(Events(_tree.PadPress(UiButton.R)), text => text.StartsWith("2 step", System.StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -252,7 +255,7 @@ public sealed class TreeKeysTests
         RubyHash claimed = fields.Key(ComponentTree.TabKey);
         Assert.Equal(["2 key 9"], Events(claimed));
         Assert.Equal(new RubyArray { ComponentTree.TabKey }, claimed["taken"]);
-        Assert.Equal(["2 key 40"], Events(fields.Repeat(UiButton.Down)));
+        Assert.Equal(["2 key 40"], Events(fields.PadRepeat(UiButton.Down)));
         fields.Frame(new RubyHash { { "focus", 3 } });
         Assert.DoesNotContain("3 key 294", Events(fields.Key(ComponentTree.UpKey)));
         fields.Frame(new RubyHash { { "focus", 3 } });
@@ -261,15 +264,16 @@ public sealed class TreeKeysTests
         Assert.Contains("3 key 294", Events(fields.Key(ComponentTree.UpKey)));
         fields.Input.Down.Clear();
         fields.Frame();
-        Assert.Equal(4, Focus(fields.Repeat(UiButton.Down)));
+        Assert.Equal(4, Focus(fields.PadRepeat(UiButton.Down)));
     }
 
     /// <summary>
     /// Asserts that a typing text field of the new UI layer takes a key tap the key poll missed as
     /// the keyboard's, as in a chat line sent at its first space: a tapped Space with the game's
-    /// confirm, a tapped X with its cancel and a tapped Q with its L only type, while a tapped Escape
-    /// still stops the typing; a gamepad's confirm submits, its L steps the tabs and its cancel stops
-    /// the typing.
+    /// confirm, a tapped X with its cancel and a tapped Q with its L only type, also when the key
+    /// message comes a frame after the game read the key (a chat line once went at its second space
+    /// that way), while a tapped Escape still stops the typing; a gamepad's confirm submits, its L
+    /// steps the tabs and its cancel stops the typing, each in the frame it goes down.
     /// </summary>
     [Fact]
     public void TypingField_TakesAKeyTapThePollMissedAsTheKeyboards()
@@ -284,11 +288,36 @@ public sealed class TreeKeysTests
         Assert.Empty(Events(chat.Tap(ComponentTree.SpaceKey, Triggered(UiButton.Confirm))));
         Assert.Empty(Events(chat.Tap(ComponentTree.XKey, Triggered(UiButton.Cancel))));
         Assert.Empty(Events(chat.Tap(ComponentTree.QKey, Triggered(UiButton.L))));
-        Assert.Equal(["3 submit"], Events(chat.Press(UiButton.Confirm)));
-        Assert.Equal(["2 step -1"], Events(chat.Press(UiButton.L)));
+        Assert.Empty(Events(chat.TapMessagedLate(ComponentTree.SpaceKey, Triggered(UiButton.Confirm))));
+        Assert.Empty(Events(chat.TapMessagedLate(ComponentTree.XKey, Triggered(UiButton.Cancel))));
+        Assert.Equal(["3 submit"], Events(chat.PadPress(UiButton.Confirm)));
+        Assert.Equal(["2 step -1"], Events(chat.PadPress(UiButton.L)));
         Assert.Equal(["3 rest"], Events(chat.Tap(ComponentTree.EscapeKey, Triggered(UiButton.Cancel))));
         chat.Frame(Set(3, "typing", true));
-        Assert.Equal(["3 rest"], Events(chat.Press(UiButton.Cancel)));
+        Assert.Equal(["3 rest"], Events(chat.PadPress(UiButton.Cancel)));
+    }
+
+    /// <summary>
+    /// Asserts that a typing text field takes the game's confirm as the keyboard's unless the plugged
+    /// gamepad holds the button bound to it, whatever came of the key messages: with no pad plugged
+    /// in, and with a pad plugged in and idle, a confirm no key held or messaged only types (a chat
+    /// line once went at a space whose message came later than any reach of them), and a real pad
+    /// confirm submits in the frame it goes down.
+    /// </summary>
+    [Fact]
+    public void TypingField_TakesConfirmAsTheGamepadsOnlyWhileThePadHoldsIt()
+    {
+        var chat = new TreeHarness(new FakeTyping());
+        chat.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "text_field", Measured(100, 24))));
+        chat.Frame(new RubyHash { { "focus", 2 } });
+
+        chat.Input.Pad = PadState.None;
+        Assert.Empty(Events(chat.Frame(buttons: Triggered(UiButton.Confirm))));
+        chat.Input.Pad = PadState.Idle;
+        Assert.Empty(Events(chat.Frame(buttons: Triggered(UiButton.Confirm))));
+        Assert.Equal(["2 submit"], Events(chat.PadPress(UiButton.Confirm)));
     }
 
     /// <summary>
@@ -348,7 +377,50 @@ public sealed class TreeKeysTests
         Assert.Equal([UiCue.Cursor], Cues(fields.Key(ComponentTree.UpKey, Repeated(UiButton.Up))));
         fields.Frame(new RubyHash { { "focus", 3 } });
         Assert.Empty(Events(fields.Key(NumpadEight, Repeated(UiButton.Up))));
-        Assert.Equal(["3 key 38"], Events(fields.Repeat(UiButton.Up)));
+        Assert.Equal(["3 key 38"], Events(fields.PadRepeat(UiButton.Up)));
+    }
+
+    /// <summary>
+    /// Asserts that in WASD the letters W, A, S and D type into a text field while the game reads
+    /// them as its directions too: "wasd" types in order with the caret at the end and the focus kept,
+    /// while the Left arrow still moves the caret.
+    /// </summary>
+    [Fact]
+    public void Wasd_LettersTypeIntoAFieldWithoutMovingByThem()
+    {
+        const int WKey = 0x57, AKey = 0x41;
+        var keyboard = new FakeTyping();
+        var line = new TreeHarness(keyboard);
+        line.Ui.Value(InputModel.ControlsTopic, "wasd");
+        line.Frame(Adds(
+            Node(1, null, "window", ("size", Pair(400, 100))),
+            Node(2, 1, "stack", ("layout", "row")),
+            Node(3, 2, "button", Measured(60, 24)),
+            Node(4, 2, "text_field", Measured(100, 24), ("leave_sides", true), ("caret_ends", new RubyArray { true, true })),
+            Node(5, 2, "button", Measured(60, 24))));
+        line.Frame(new RubyHash { { "focus", 4 } });
+        int box = line.Ui.Value(EditModel.OpenTopic, new RubyHash { { "text", "" } }).AsInt();
+        RubyHash edited = [];
+        RubyHash Typed(int key, string letter, UiButton direction)
+        {
+            keyboard.Typed.Enqueue((letter, 1));
+            line.Input.Down.Add(key);
+            int caretKeys = direction is UiButton.Left ? (int)EditKeys.Left : direction is UiButton.Right ? (int)EditKeys.Right : 0;
+            RubyHash report = line.Frame(buttons: Triggered(direction) | Repeated(direction), edit: [box, caretKeys, 1, 0, 0]);
+            line.Input.Down.Remove(key);
+            edited = line.Edited!;
+            int cursor = edited["cursor"].AsInt();
+            line.Frame(Set(4, "caret_ends", new RubyArray { cursor == 0, cursor == edited["text"].AsText().Length }));
+            return report;
+        }
+
+        Assert.Null(Focus(Typed(WKey, "w", UiButton.Up)));
+        Assert.Null(Focus(Typed(AKey, "a", UiButton.Left)));
+        Assert.Null(Focus(Typed(SKey, "s", UiButton.Down)));
+        Assert.Null(Focus(Typed(DKey, "d", UiButton.Right)));
+        Assert.Equal(("wasd", 4), (edited["text"].AsText(), edited["cursor"].AsInt()));
+        line.Frame(buttons: Triggered(UiButton.Left) | Repeated(UiButton.Left), edit: [box, (int)EditKeys.Left, 0, 0, 0]);
+        Assert.Equal(3, line.Edited!["cursor"].AsInt());
     }
 
     /// <summary>
@@ -458,7 +530,9 @@ public sealed class TreeKeysTests
         _tree.Frame();
 
         Assert.Equal(["2 button Z"], Events(_tree.Key(FavoriteKey)));
+        _tree.Input.Pad = FakeInput.Holding("Z");
         Assert.Equal(["2 button Z"], Events(Extra(_tree, UiExtraButton.Z)));
+        _tree.Input.Pad = PadState.Idle;
         _tree.Input.Down.Add(DKey);
         Assert.Empty(Events(Extra(_tree, UiExtraButton.Z)));
         _tree.Input.Down.Clear();
@@ -495,7 +569,7 @@ public sealed class TreeKeysTests
         Assert.Equal(["2 page 1 false"], Events(_tree.Key(NextKey)));
         Assert.Equal(["2 page -1 false"], Events(_tree.Key(PrevKey)));
         Assert.Empty(Events(_tree.Key(ComponentTree.QKey, Triggered(UiButton.L) | Repeated(UiButton.L))));
-        Assert.Equal(["2 page -1 true"], Events(_tree.Press(UiButton.L)));
+        Assert.Equal(["2 page -1 true"], Events(_tree.PadPress(UiButton.L)));
     }
 
     /// <summary>
