@@ -42,7 +42,7 @@ Written `key_help ...`.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
-| `entries:` | an Array | `[]` |  | each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a hotkey, and what it does |
+| `entries:` | an Array | `[]` |  | each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a hotkey, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as "Q/W" |
 | `auto:` | true, false | `true` |  | adds the hotkeys and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them |
 
 **Keys:** none

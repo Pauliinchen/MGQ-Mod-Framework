@@ -4,6 +4,9 @@
 #  Changelog:
 #      Paulinchen  2026-11-14: Read the game's buttons through the layout the player picked in Controls, and answered them to the game in WASD
 #                            - Named and took the cancel keys of the layout in use
+#                            - Answered a button inside the places of a game hotkey bound to a key from that key, and F5 and F6
+#                              over a framework window too
+#                            - Took a button the game's events read by its number as that button
 #      Paulinchen  2026-11-11: Took whether a button went down on a gamepad from the DLL instead of a key rule of its own
 #      Paulinchen  2026-11-09: Checked the memory at the end of a frame
 #      Paulinchen  2026-11-07: Asked C# which cancel keys leave the text field typing now
@@ -866,6 +869,13 @@ module Mod_Framework
           @spent = true
         end
 
+        # Tells whether the game read Input again in this frame, which used up its presses.
+        #
+        # @return [Boolean] Whether it did.
+        def self.spent?
+          @spent == true
+        end
+
         # Answers a button past the capture, while the game window is in front: from the frame's
         # read for a watched button, through Input for one asked about the first time, which is read
         # from the next frame on, and for every button while no tick reads them, as without the DLL.
@@ -1142,6 +1152,10 @@ module Mod_Framework
         # The direction buttons with the number dir4 and dir8 answer for each.
         DIRECTIONS = { :DOWN => 2, :LEFT => 4, :RIGHT => 6, :UP => 8 }
 
+        # The buttons by the numbers the game's events read them by, such as 14 for X in a conditional
+        # branch on a button held.
+        NUMBERED = { 2 => :DOWN, 4 => :LEFT, 6 => :RIGHT, 8 => :UP, 11 => :A, 12 => :B, 13 => :C, 14 => :X, 15 => :Y, 16 => :Z, 17 => :L, 18 => :R }
+
         # The buttons marked for this frame, each true.
         @marks = {}
 
@@ -1319,14 +1333,22 @@ module Mod_Framework
         # @param original [Proc] Runs the method.
         # @return [Boolean, Integer] Its answer, idle while the buttons do not pass, and with the marks;
         #   a button asked about while they pass is noted as one the game uses. The layout answers its
-        #   buttons in WASD, and a button held through a change of the layout reads up.
+        #   buttons in WASD, a button held through a change of the layout reads up, and a game hotkey
+        #   bound to a key answers its button inside its places. Fullscreen's and the window size's F
+        #   keys answer also while a root holds the buttons.
         def self.answer(method, args, original)
           return original.call if @raw
-          return IDLE[method] unless passes?
 
-          button = args[0]
+          button = NUMBERED[args[0]] || args[0]
+          return passed_over(method, button, original) unless passes?
+
           @asked[button] = true if IDLE[method] == false && !Capture.reading?
           return IDLE[method] if IDLE[method] == false && (@swallowed[button] || Controls.stale?(button))
+
+          if IDLE[method] == false && GameHotkeys.active?
+            moved = GameHotkeys.answer(method, button)
+            return moved || marked?(button) unless moved.nil?
+          end
 
           value = layout_value(method, button, original)
           return value || marked?(button) if IDLE[method] == false
@@ -1335,6 +1357,21 @@ module Mod_Framework
           marked = DIRECTIONS.keys.find { |button| marked?(button) }
           marked ? DIRECTIONS[marked] : value
         end
+
+        # Answers an Input method while the buttons do not pass: idle, but for the F keys of fullscreen
+        # and the window's size, which work over a framework window too.
+        #
+        # @param method [Symbol] The method.
+        # @param button [Symbol, nil] The button asked about, nil for dir4 and dir8.
+        # @param original [Proc] Runs the method.
+        # @return [Boolean, Integer] Its answer.
+        def self.passed_over(method, button, original)
+          return IDLE[method] unless IDLE[method] == false && GameHotkeys.window_key?(button) && !Capture.released? && gates_open?
+
+          moved = GameHotkeys.answer(method, button)
+          moved.nil? ? original.call : moved
+        end
+        private_class_method :passed_over
 
         # Reads an Input method through the layout: in WASD the layout answers its buttons and the
         # directions, else the method as the device reports it, the directions idle while one held

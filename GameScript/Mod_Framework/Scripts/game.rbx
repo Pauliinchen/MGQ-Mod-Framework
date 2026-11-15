@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-15: Handed a mod the sprite the game draws a map character with
+#                            - Told the game's Button Explanation, which the game's key names follow in Classic
+#                            - Named the game's buttons by their keyboard keys at the title in Classic
 #      Paulinchen  2026-11-14: Named the game's buttons by their WASD keys while WASD is in use
 #      Paulinchen  2026-11-10: Asked the game whether a character can wear an item of the bag only once until the character changes
 #      Paulinchen  2026-11-09: Removed the equip writer, Optimize, Clear and the favorite toggle, which the Equipment Window does itself
@@ -796,9 +798,9 @@ module Mod_Framework
       end
 
       # Tells the name the game shows for one of its buttons in its key help (Vocab.key_y and the
-      # others): its key on the keyboard, or its number on a gamepad, by the player's setting; the
-      # key the player bound in F1 once that is not the game's own; its WASD key while WASD is in
-      # use, whatever the setting says.
+      # others): its key on the keyboard, or its number on a gamepad, by the player's setting; its
+      # key on the keyboard at the title; the key the player bound in F1 once that is not the
+      # game's own; its WASD key while WASD is in use, whatever the setting says.
       #
       # @param button [Symbol] The button, such as :Y.
       # @return [String] Its name, such as "S"; KEY_NAMES where the game names none.
@@ -807,6 +809,8 @@ module Mod_Framework
         return bound if bound
 
         fallback = KEY_NAMES[button.to_sym] || button.to_s
+        return fallback if title?
+
         reader = "key_#{button.to_s.downcase}"
         return fallback unless KEY_NAMES.key?(button.to_sym) && defined?(::Vocab) && ::Vocab.respond_to?(reader)
 
@@ -815,6 +819,26 @@ module Mod_Framework
       rescue => e
         log_once([:key_name, e.class], "the name of a button could not be read, so it is the keyboard's: #{Logging.failure(e)}")
         fallback
+      end
+
+      # Tells the game's own option "Button Explanation", which its key names follow in Classic.
+      #
+      # At the title no save holds the player's choice yet, so the keyboard stands in for the
+      # game's default, which names the pad's numbers.
+      #
+      # @return [Symbol, nil] :keyboard or :gamepad, :keyboard at the title; nil where the game
+      #   keeps no such option.
+      def self.button_explanation
+        return :keyboard if title?
+
+        $game_system && $game_system.respond_to?(:conf) && $game_system.conf.is_a?(Hash) ? $game_system.conf[:key_text] : nil
+      end
+
+      # Tells whether the game shows its title, where no save is loaded.
+      #
+      # @return [Boolean] Whether it does.
+      def self.title?
+        Object.const_defined?(:Scene_Title) && current_scene.is_a?(::Scene_Title) ? true : false
       end
 
       # Tells a term of the game's Vocab, as the game's translation names it, such as :optimize.

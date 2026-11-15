@@ -28,7 +28,9 @@ module Mod_Framework
       # on it as its root opens). The UI layer also tells :page_step (it takes the window's page step,
       # Q and W), :declared_hotkey (a hotkey of Hotkeys that C# presses it by, or closes it by as a
       # root), and of a root :layer (its keys follow the layer's rules) and :shoulders (:tabs keeps
-      # a gamepad's shoulders for its tabs), and :extra_buttons (the game's extra buttons, such as
+      # a gamepad's shoulders for its tabs), :button_hotkeys (the game hotkey that mirrors each of its
+      # extra buttons, by button, so a moved use's key presses the button too), :page_hotkeys (the
+      # game hotkeys whose keys step its page), and :extra_buttons (the game's extra buttons, such as
       # [:Z], that C# tells it as button when one goes down nearest the focus) and :context_menu (C#
       # tells it context with where its menu opens), and :submits (false hands a list's submit up
       # to the nearest part with :submits true, which C# tells submit with the row and the list). Its
@@ -72,7 +74,7 @@ module Mod_Framework
                      :theme => nil, :tooltip => nil, :data => nil, :log => nil, :focusable => nil, :offset => nil, :opacity => nil, :inert => false,
                      :pointer_only => nil, :cancel_to => nil, :buttons => nil, :steady => false, :max_share => nil, :help => nil,
                      :acts => nil, :repeats => nil, :aside => nil, :autofocus => nil, :page_step => nil, :declared_hotkey => nil, :layer => nil,
-                     :shoulders => nil, :extra_buttons => nil, :context_menu => nil, :submits => nil, :panel => nil,
+                     :shoulders => nil, :extra_buttons => nil, :button_hotkeys => nil, :page_hotkeys => nil, :context_menu => nil, :submits => nil, :panel => nil,
                      :jump_only => nil, :outline => nil, :contrast => nil, :margin => nil, :border => nil, :border_width => nil, :background => nil,
                      :padding_shrinks => false }
 
@@ -83,7 +85,7 @@ module Mod_Framework
                       :pointer_only => ["pointer_only"], :cancel_to => ["cancel_to"], :id => ["focus_key"], :steady => ["steady"],
                       :max_share => ["max_share"], :acts => ["acts"], :repeats => ["repeats"], :aside => ["aside"], :autofocus => ["autofocus"],
                       :page_step => ["pages"], :declared_hotkey => ["hotkey"], :layer => ["layer"], :shoulders => ["shoulders"],
-                      :extra_buttons => ["extra_buttons"], :context_menu => ["context_menu"], :submits => ["submits"], :panel => ["tab_page"],
+                      :extra_buttons => ["extra_buttons"], :button_hotkeys => ["button_hotkeys"], :page_hotkeys => ["page_hotkeys"], :context_menu => ["context_menu"], :submits => ["submits"], :panel => ["tab_page"],
                       :jump_only => ["jump_only"], :margin => ["margin"], :border => ["padding"], :border_width => ["padding"],
                       :padding_shrinks => ["padding"] }
 
@@ -112,7 +114,7 @@ module Mod_Framework
 
         options :id, :at, :center, :size, :width, :height, :min_size, :max_size, :grow, :shrink, :align, :padding, :visible, :enabled, :mouse,
                 :theme, :tooltip, :data, :log, :focusable, :pointer_only, :cancel_to, :buttons, :steady, :max_share, :help, :acts, :repeats,
-                :aside, :autofocus, :page_step, :declared_hotkey, :layer, :shoulders, :extra_buttons, :context_menu, :submits, :panel,
+                :aside, :autofocus, :page_step, :declared_hotkey, :layer, :shoulders, :extra_buttons, :button_hotkeys, :page_hotkeys, :context_menu, :submits, :panel,
                 :jump_only, :outline, :contrast, :margin, :border, :border_width, :background, :padding_shrinks
 
         # Tells the defaults of the component's options.
@@ -787,6 +789,8 @@ module Mod_Framework
           props["hotkey"] = @options[:declared_hotkey] ? @options[:declared_hotkey].to_s : "" unless @options[:declared_hotkey].nil?
           props["shoulders"] = (@options[:shoulders] || SHOULDERS_DEFAULT).to_s unless @options[:shoulders].nil?
           props["extra_buttons"] = Array(@options[:extra_buttons]).map { |button| button.to_s.upcase } unless @options[:extra_buttons].nil?
+          props["button_hotkeys"] = @options[:button_hotkeys] unless @options[:button_hotkeys].nil?
+          props["page_hotkeys"] = Array(@options[:page_hotkeys]).map { |action| action.to_s } unless @options[:page_hotkeys].nil?
           props["shrink"] = @options[:shrink] ? true : false
           props["steady"] = @options[:steady] ? true : false
           props["max_share"] = @options[:max_share] && UI.within((@options[:max_share].to_f * 100).round, 0, 100)

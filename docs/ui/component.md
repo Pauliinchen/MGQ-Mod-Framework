@@ -74,6 +74,7 @@ A class declares what its caller gives and what it keeps:
 | `action :pulse` | a public method the owner calls through `part(:id).pulse` |
 | `watch { My_Mod.serial }` | renders again once the answer changes |
 | `hotkey :my_mod_open` | its hotkey opens it and closes it again, see [Hotkeys](hotkeys.md) |
+| `hotkey :my_mod_quests, tab: :quests` | its hotkey opens it on that tab, turns to the tab while open, and closes while that tab shows |
 
 Its markup name is the class name in snake case, `MemberCard` becoming `member_card`, inside the
 module that defines it. Elsewhere write `component Party_Picker::MemberCard, actor: a`.

@@ -2,7 +2,8 @@
 #  controls.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-14: Created
+#      Paulinchen  2026-11-14: Named the key bound to a game hotkey inside its help places, and added Reset Hotkeys under Controls
+#                            - Created
 #
 #----------------------------------------------------------------
 
@@ -309,7 +310,8 @@ module Mod_Framework
         private_class_method :axis
 
         # Has the game's key names (Vocab.key_a and the others) name the WASD keys while WASD is in
-        # use, whatever the game's Button Explanation option says.
+        # use, whatever the game's Button Explanation option says, and inside a game hotkey's help
+        # places the key the player bound to it.
         def self.wrap_vocab
           return unless defined?(::Vocab)
 
@@ -317,18 +319,20 @@ module Mod_Framework
             next unless ::Vocab.respond_to?(reader)
 
             Hooks.around(::Vocab.singleton_class, reader, TAG) do |_vocab, _args, original|
-              Mod_Framework::UI::Engine::Controls.button_name(button) || original.call
+              Mod_Framework::GameHotkeys.help_name(button) || Mod_Framework::UI::Engine::Controls.button_name(button) || original.call
             end
           end
         end
         private_class_method :wrap_vocab
 
-        # Offers Controls as a row of Options > Mods, right under Mouse on Game Windows.
+        # Offers Controls as a row of Options > Mods, right under Mouse on Game Windows, and Reset
+        # Hotkeys right under it.
         def self.add_option
           added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { NAMES.values },
                                lambda { Mod_Framework::UI::Engine::Controls.name },
                                lambda { |value| Mod_Framework::UI::Engine::Controls.pick(value) })
           log(added ? "added Controls to Options > Mods" : "no Controls row in Options > Mods, see the options lines")
+          log("no Reset Hotkeys row in Options > Mods, see the options lines") unless Hotkeys.add_reset_row
         end
         private_class_method :add_option
 

@@ -2,6 +2,7 @@
 #  mod_config_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Covered the screens of Game Hotkeys and the key rows a screen slides in
 #      Paulinchen  2026-11-07: Covered a row of Options > Mods greyed through UI.patch
 #                            - Covered a mod made for Mod Config Remake calling its methods
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
@@ -289,5 +290,39 @@ in_game_folder do
     held = [remake::Keys.down?(0x4A), remake::Keys.down?(0x4C)]
     $keys = {}
     check("a key is named as the framework names it, and a key held reads as held", [remake::Keys.layout_name(0x4A), *held], ["J", true, false])
+  end
+end
+
+# Game Hotkeys lists the game's screens right after the framework's own groups, each with how many
+# of its uses are moved, and confirm on a screen slides in its key rows, named by their uses and
+# showing their keys; the screen's help tells its uses.
+in_game_folder do
+  tree = FakeTree.new
+  dll = options_dll(tree)
+  dll.answer("keys.names") { |codes| codes.map { |code| code.chr } }
+  boot_tree(dll, :game => game_with(false)) do
+    $game_system = Struct.new(:conf, :window_tone).new({}, Tone.new)
+    $cap_name = "[Level Cap] Level Cap"
+    add_rows
+    frame
+    Mod_Framework::Hotkeys.bind(:game_skills_hide_skill_type, 0x38)
+    scene = Scene_Config.new
+    $scene_now = scene
+    scene.start
+    scene.config_window.call_handler(:mod_settings)
+    tell(tree, [])
+    mods, = both_lists(tree)
+    framework = texts_of(mods).take_while { |mod| mod.start_with?("Mod Framework") }
+    tell(tree, [[mods.node, "change", texts_of(mods).index("Game Hotkeys")]])
+    _, screens = both_lists(tree)
+    check("Game Hotkeys follows the framework's own groups and lists the game's screens, a moved one with its count",
+          [texts_of(mods)[framework.size], texts_of(screens).first(3), texts_of(screens).size, screens.rows[texts_of(screens).index("Skills")][:right]],
+          ["Game Hotkeys", ["Map", "Messages", "Game Window"], 20, "1 moved"])
+    tell(tree, [[screens.node, "focus"]])
+    check("the help tells the uses of the screen under the cursor", scene.help_window.text, "Dash, World Map, Pocket Castle, Next Party.")
+    tell(tree, [[screens.node, "submit", 0]])
+    rows = both_lists(tree).last
+    check("confirm on Map slides in its key rows, named by their uses with their keys",
+          [texts_of(rows), rows.rows.map { |each| each[:value] }], [["Dash", "World Map", "Pocket Castle", "Next Party"], ["Shift", "Q", "S or D", "S or D"]])
   end
 end

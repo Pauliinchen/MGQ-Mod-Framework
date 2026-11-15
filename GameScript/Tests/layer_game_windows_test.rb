@@ -2,6 +2,7 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Expected the Equipment Window to name its character pair Q/W with a slash
 #      Paulinchen  2026-11-11: Loaded the Mod Collection's Equipment Window from Bundled
 #      Paulinchen  2026-11-09: Found the Equipment Window's parts by its ew_ ids
 #                            - Checked the Equipment Window's hotkey help by the part in focus
@@ -477,8 +478,8 @@ in_game_folder do
     frame
     check("the key help names the keys of the slot list, of Optimize, and of the details with and without tabs",
           [on_slots, on_optimize, on_gems, window.find(:ew_keys).line],
-          ["Z: Change  Q or W: Character  Ctrl+arrows: Leave the list  X or Numpad 0: Close", "Z: optimize  Q or W: Character  X or Numpad 0: Back",
-           "Tab: Next tab  Q or W: Character  X or Numpad 0: Back", "Q or W: Character  X or Numpad 0: Back"])
+          ["Z: Change  Q/W: Character  Ctrl+arrows: Leave the list  X or Numpad 0: Close", "Z: optimize  Q/W: Character  X or Numpad 0: Back",
+           "Tab: Next tab  Q/W: Character  X or Numpad 0: Back", "Q/W: Character  X or Numpad 0: Back"])
 
     # With a gamepad used last and the details in view, the shoulders step the tabs of an item with
     # gems from the slot list and the details, and switch the character on an empty slot.
@@ -495,8 +496,8 @@ in_game_folder do
     $pad = false
     check("with a gamepad the key help names the shoulders as the tab step while the details show two tabs, else as the character",
           [pad_details, pad_slots, pad_empty],
-          ["Q or W: Tabs  X or Numpad 0: Back", "Z: Change  Q or W: Tabs  Hold A + D-pad: Leave the list  X or Numpad 0: Close",
-           "Z: Change  Q or W: Character  Hold A + D-pad: Leave the list  X or Numpad 0: Close"])
+          ["Q/W: Tabs  X or Numpad 0: Back", "Z: Change  Q/W: Tabs  Hold A + D-pad: Leave the list  X or Numpad 0: Close",
+           "Z: Change  Q/W: Character  Hold A + D-pad: Leave the list  X or Numpad 0: Close"])
   end
 end
 

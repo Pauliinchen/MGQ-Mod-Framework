@@ -69,7 +69,18 @@ options_list mod: "Camp Notes", on_press: ->(key) { key == :camp_clear && clear_
 
 A row without a value (`sub: false`), as mods made for the Mod Config Menu add, is a button row:
 confirm on it tells `on_press` its key with the confirm sound; an answer of false, or no
-`on_press`, buzzes.
+`on_press`, buzzes. A button row with a `press:` lambda of its own presses through it instead,
+in every options list and at the title too, as the framework's *Reset Hotkeys* does.
+
+### Rows of your own
+
+```ruby
+options_list rows: -> { Mod_Framework::GameHotkeys.page_rows("Map") }, headings: false
+```
+
+`rows:` shows the rows a lambda answers in place of those of Options > Mods, such as the game
+hotkeys of one screen, as the *Game Hotkeys* pages show them. A key a hotkey row of them waits
+for is still judged against every hotkey's key.
 
 ### Hearing a change
 
@@ -95,7 +106,7 @@ options_list hotkeys: :remembered, only: ->(row) { Mod_Framework::Options.key_ro
 a mod that is on but not loaded now, such as a Default mod at the title, as the title's Mod
 Configuration does; here `only:` keeps the hotkey rows alone, grouped by mod. Confirm on a row
 waits for a key, as a [hotkey field](hotkey_field.md) does, and the help says "Press the new key
-for Chat. Esc keeps F5."; a key another hotkey has is refused with the buzzer and "F5 is already the
+for Chat in Classic. Esc keeps F5."; a key another hotkey has is refused with the buzzer and "F5 is already the
 key of [Level Cap] Open. Press another key, or Esc to keep F5."; Esc, Numpad 0, the pad's B or a
 click outside keeps the old key; while a row waits nothing else acts. A key bound for a mod not
 loaded applies once the mod loads.
@@ -152,6 +163,7 @@ Written `options_list ...`.
 | `mod:` | a text |  |  | the mod whose rows it shows, by the name in brackets its rows start with, such as "Camp Notes", with the indented rows under them, or "Global" for the rows of no mod, as Options.rows_of reads them; every mod's by default |
 | `headings:` | true, false | `true` |  | false leaves out the heading over each mod's rows, such as beside a list of the mods |
 | `only:` | a lambda of one item, or its method name |  |  | a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug } |
+| `rows:` | a lambda without arguments answering rows as those of Options > Mods |  |  | the rows it shows in place of those of Options > Mods, such as one screen's game hotkeys; its rows' keys are judged against every hotkey's |
 | `hotkeys:` | `:remembered` |  |  | :remembered adds a hotkey row for every hotkey remembered from an earlier game of the mods that are on and not loaded now, such as the Default mods' at the title, as the title's Mod Configuration shows them |
 | `help_line:` | true, false | `true` |  | the help line under the rows |
 | `help_window:` | a game window that shows a text with set_text, such as the scene's help window |  |  | a game window that shows the row's help in place of the help line, such as the help window of the game's Options |
@@ -164,7 +176,7 @@ Written `options_list ...`.
 | `on_enter` | nothing; the focus came onto its rows |
 | `on_leave` | nothing; the focus left its rows |
 
-**Keys:** Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; confirm steps a value on, presses a button row or has a hotkey row wait for its key, as hotkey_field does: the help says "Press the new key for Chat. Esc keeps F5.", a key another hotkey has is refused with the buzzer and the help names that hotkey, and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts
+**Keys:** Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; confirm steps a value on, presses a button row or has a hotkey row wait for its key, as hotkey_field does: the help says "Press the new key for Chat in Classic. Esc keeps F5.", a key another hotkey has is refused with the buzzer and the help names that hotkey, and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts
 
 **Pad:** as the keys; B keeps a waiting row's key
 

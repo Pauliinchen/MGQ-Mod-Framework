@@ -2,6 +2,8 @@
 #  key_capture.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Took the keys that put a hotkey back on its default though another hotkey has them, refused a key
+#                              WASD takes, and logged a refusal with the layout
 #      Paulinchen  2026-11-05: Created
 #
 #----------------------------------------------------------------
@@ -19,7 +21,8 @@ module Mod_Framework
       # and, once the key is let go, released. Each refusal and keep is logged.
       module KeyCapture
         # What the log says of a key's owner, by the owner C#'s tree tells.
-        OWNERS = { "game" => "one of the game's keys", "framework" => "one of the framework's keys", "chord" => "pressed with another key" }
+        OWNERS = { "game" => "one of the game's keys", "framework" => "one of the framework's keys", "chord" => "pressed with another key",
+                   "wasd" => "one of the WASD keys" }
 
         # What the log says of the way the player kept the old key, by the way C#'s tree tells.
         KEPT_BY = { "pad" => "the gamepad's cancel", "click" => "a click outside" }
@@ -41,10 +44,12 @@ module Mod_Framework
         # @param taken [Hash{Integer => String}] The keys other hotkeys have, each with that hotkey's
         #   name.
         # @param hotkey [Object] The hotkey it binds, such as its action or its row's key, for the log.
-        def self.start(component, taken, hotkey)
+        # @param own [Array<Integer>] The keys that put the hotkey back on its default, which it takes
+        #   though another hotkey, the game or the framework has them.
+        def self.start(component, taken, hotkey, own = [])
           @waiting = component
           @hotkey = hotkey
-          Tree.set(component, "capture" => taken)
+          Tree.set(component, "capture" => taken, "capture_own" => own)
         end
 
         # Logs a refusal of C#'s tree, one line per key pressed.
@@ -54,7 +59,7 @@ module Mod_Framework
         # @param taker [String, nil] The hotkey that has the key, nil for any other owner.
         def self.refused(code, owner, taker)
           whose = taker ? "the hotkey #{taker}" : OWNERS[owner.to_s] || owner.to_s
-          log("#{@hotkey.inspect} refused #{Options::Keys.name(code)} (key code #{code}): #{whose}")
+          log("#{@hotkey.inspect} refused #{Options::Keys.name(code)} in #{Controls.name} (key code #{code}): #{whose}")
         end
 
         # Logs that the player kept the old key.
@@ -71,7 +76,7 @@ module Mod_Framework
         # @param component [Component] The part.
         def self.finish(component)
           @waiting = nil if @waiting.equal?(component)
-          Tree.set(component, "capture" => nil) if component.node
+          Tree.set(component, "capture" => nil, "capture_own" => nil) if component.node
         end
 
         # Tells whether a part waits for a key, while every hotkey stays quiet.
@@ -107,6 +112,9 @@ module Mod_Framework
 
         # Why a key pressed with another is refused.
         CHORD_TEXT = "Press one key alone"
+
+        # Why a key WASD gives a game button that Classic does not is refused in WASD: the key.
+        WASD_TEXT = "%s is one of the WASD keys"
 
         # Tells the defaults of the options: no hotkey, its name from the hotkey.
         #
@@ -196,7 +204,7 @@ module Mod_Framework
 
           @waiting = true
           @refusal = nil
-          KeyCapture.start(self, Hotkeys.taken_keys(@options[:action]), @options[:action])
+          KeyCapture.start(self, Hotkeys.taken_keys(@options[:action]), @options[:action], Hotkeys.own_keys(@options[:action]))
           redraw
         end
 
@@ -221,6 +229,7 @@ module Mod_Framework
                      when "hotkey" then format(TAKEN_TEXT, key, taker)
                      when "framework" then format(FRAMEWORK_TEXT, key)
                      when "chord" then CHORD_TEXT
+                     when "wasd" then format(WASD_TEXT, key)
                      else format(GAME_TEXT, key)
                      end
           redraw

@@ -2,6 +2,8 @@
 #  key_help.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Named a pair that steps back and on, L and R or their game hotkeys, with a slash, such as "Q/W"
+#                            - Named a game hotkey entry that follows its buttons as the game's own key help names them
 #      Paulinchen  2026-11-07: Removed add_key_help of the old API
 #      Paulinchen  2026-11-06: Put the entries that do not fit its width on further lines instead of leaving them out
 #                            - Called the engine's classes by their names under UI::Engine
@@ -23,10 +25,10 @@ module Mod_Framework
       # the game's buttons, such as :Z, named as the game names it for the player's keyboard or gamepad
       # setting, see Game.key_name; :B names every cancel key, see UI.cancel_keys), :key (a name of
       # its own, such as "Tab") or :hotkey (a hotkey of Hotkeys, named by its key), each an Array too
-      # and several in one entry, joined with ", " and a last
-      # " or ", and :text (a text, or a block asked each time it draws; nil or an empty text leaves the
-      # entry out). The names draw in
-      # the system color and the texts in the plain one, in the small font, each line placed by :align
+      # and several in one entry, joined with ", " and a last " or "; a pair that steps back and on,
+      # [:L, :R] or the two game hotkeys of them, is joined with a slash, such as "Q/W"; and :text (a
+      # text, or a block asked each time it draws; nil or an empty text leaves the entry out). The
+      # names draw in the system color and the texts in the plain one, in the small font, each line placed by :align
       # (:end by default); the entries that do not fit its width go on to the next line, so none is
       # left out. refresh reads the names and the blocks anew, such as after the state they tell
       # changed; the framework refreshes an entry of :B itself once a text field starts or stops
@@ -34,6 +36,12 @@ module Mod_Framework
       class KeyHelp < Component
         # What stands between a key's name and its text.
         NAME_JOIN = ": "
+
+        # What stands between the two names of a pair that steps back and on.
+        PAIR_JOIN = "/"
+
+        # The buttons of a pair that steps back and on.
+        STEP_BUTTONS = ["L", "R"]
 
         # Room between two entries, small enough that a list's key help with its move and jump keys
         # fits a window 640 wide.
@@ -66,7 +74,8 @@ module Mod_Framework
             text = entry[:text].respond_to?(:call) ? entry[:text].call : entry[:text]
             next nil if text.nil? || text.to_s.empty?
 
-            [listed(entry_names(entry)), text.to_s]
+            names = entry_names(entry)
+            [step_pair?(entry) ? names.join(PAIR_JOIN) : listed(names), text.to_s]
           end.compact
         end
 
@@ -189,8 +198,23 @@ module Mod_Framework
         # @return [Array<String>] The names, each once.
         def entry_names(entry)
           buttons = Array(entry[:button]).map { |button| button.to_s.upcase == "B" ? UI.cancel_names : [Game.key_name(button)] }
-          hotkeys = Array(entry[:hotkey]).map { |action| Hotkeys.label(action) }
+          hotkeys = Array(entry[:hotkey]).map { |action| Hotkeys.help_label(action) }
           (buttons.flatten + Array(entry[:key]).map { |key| key.to_s } + hotkeys).reject { |name| name.empty? }.uniq
+        end
+
+        # Tells whether an entry names a pair that steps back and on and nothing else: the L and R
+        # buttons, or two game hotkeys that step a page, such as Previous Character and Next Character.
+        #
+        # @param entry [Hash] The entry.
+        # @return [Boolean] Whether it does.
+        def step_pair?(entry)
+          return false if entry[:key]
+
+          buttons = Array(entry[:button])
+          hotkeys = Array(entry[:hotkey])
+          return hotkeys.empty? && buttons.map { |button| button.to_s.upcase } == STEP_BUTTONS unless buttons.empty?
+
+          hotkeys.size == 2 && hotkeys.all? { |action| GameHotkeys.page_button?(action) }
         end
 
         # Joins names with ", " and a last " or ", such as "X, Numpad 0 or F11".

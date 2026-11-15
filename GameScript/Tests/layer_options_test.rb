@@ -2,6 +2,7 @@
 #  layer_options_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Expected the layout in the waiting help
 #      Paulinchen  2026-11-07: Covered a mod's hotkey rows after its options under the Hotkeys caption
 #                            - Dropped cancel_to:, which the cancel rule replaces
 #      Paulinchen  2026-11-06: Covered the rows of the mod picked beside the list of the mods, a button row pressed and the
@@ -172,7 +173,7 @@ in_game_folder do
     list.index = place
     tell(tree, [[list.node, "submit", place]])
     check("a row waits for its key and the game window asks for it", [list.row_at(place)[:value], $help_window.text],
-          ["Press a key . . .", "Press the new key for Open.\nEsc keeps K."])
+          ["Press a key . . .", "Press the new key for Open in Classic.\nEsc keeps K."])
     tell(tree, [[list.node, "refused", 0x4D, "hotkey", "[Camp Keys] Map"]])
     check("a taken key is refused with the hotkey that has it", $help_window.text, "M is already the key of [Camp Keys] Map.\nPress another key, or Esc to keep K.")
     tell(tree, [[list.node, "captured", 0x50], [list.node, "released"]])

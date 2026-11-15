@@ -2,6 +2,7 @@
 #  mods_configuration.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Showed Game Hotkeys as a list of the game's screens that slides in a screen's key rows
 #      Paulinchen  2026-11-07: Created
 #
 #----------------------------------------------------------------
@@ -17,6 +18,8 @@ module Mod_Framework
     # Confirm or Right goes into the rows, cancel there comes back to the mod, and cancel on the mods
     # closes it.
     class ModsConfiguration < UI::Component
+      include GameHotkeys::Pages
+
       # The texts it shows, by what they say.
       TEXTS = {
         :title => "Mod Configuration",
@@ -32,6 +35,10 @@ module Mod_Framework
       # The name of the mod under the cursor of the list of the mods.
       state(:picked) { Options.mods(rows).first }
 
+      # The page of Game Hotkeys shown, 0 for the list of the screens, and the screen under its cursor.
+      state :game_page, 0
+      state(:game_screen) { GameHotkeys.screens.first }
+
       # Describes the window: the list of the mods beside the rows of the mod picked, with the help
       # line under the rows.
       def render
@@ -43,9 +50,13 @@ module Mod_Framework
           stack row: true, height: :fill do
             list mods, bind: :picked, empty: TEXTS[:no_options], id: :mf_mods_config_mods, submit_to: :mf_mods_options, width: LIST_WIDTH,
                        align_self: :stretch, rows_shown: :fill, autofocus: true
-            options_list mod: shown.to_s, headings: false, hotkeys: :remembered, only: ->(row) { Options.title_row?(row) },
-                         help: shown && format(ModOptions::TEXTS[:mod_help], shown), id: :mf_mods_options, width: :fill, align_self: :stretch,
-                         visible: !shown.nil?, on_change: ->(key, value) { changed(key, value) }
+            if shown == GameHotkeys::GROUP_NAME
+              game_hotkey_pages(:mf_mods_options, nil, nil, ->(key, value) { changed(key, value) })
+            else
+              options_list mod: shown.to_s, headings: false, hotkeys: :remembered, only: ->(row) { Options.title_row?(row) },
+                           help: shown && format(ModOptions::TEXTS[:mod_help], shown), id: :mf_mods_options, width: :fill, align_self: :stretch,
+                           visible: !shown.nil?, on_change: ->(key, value) { changed(key, value) }
+            end
           end
         end
       end

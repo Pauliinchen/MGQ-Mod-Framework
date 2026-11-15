@@ -2,8 +2,11 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Kept the game hotkey a select's button: names, so its menu closes by the hotkey's key while it is bound
+#                            - Told that a moved game hotkey's key steps a page and presses a button in place of the keyboard's own
 #      Paulinchen  2026-11-14: Told a window's and a dialog's on_cancel why: :cancel, or :outside for a click outside
 #                            - Told the context menu whether a right click opened it
+#                            - Gave options_list rows:, a lambda listing the rows it shows
 #      Paulinchen  2026-11-11: Gave an alert its close mark by on_close: alone, without closeable:
 #                            - Counted a list's lines of cards by most_rows: or rows_shown:, without lines_shown:
 #                            - Sized the labels' column of a list with filter: by the labels of all items, so the filter never moves it
@@ -211,8 +214,10 @@ module Mod_Framework
         # The params of a part that takes the game's extra buttons.
         BUTTONS = {
           :on_button => { :type => :buttons,
-                          :doc => "what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; only where a screen mirrors the game's own" },
-          :button_help => { :type => :button_texts, :doc => "what each button of on_button: does, which the key help names, such as { z: \"Filter\" }; nil leaves a button out, such as on a row it does nothing on" }
+                          :doc => "what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_every_screen_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting" },
+          :button_help => { :type => :button_texts, :doc => "what each button of on_button: does, which the key help names, such as { z: \"Filter\" }; nil leaves a button out, such as on a row it does nothing on" },
+          :page_hotkeys => { :type => :page_hotkeys,
+                             :doc => "the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_equip_previous_character, :game_equip_next_character]; Q, W and the shoulders step it while the hotkeys follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting" }
         }
 
         # The params of a window and a dialog besides ROOT.
@@ -366,16 +371,38 @@ module Mod_Framework
         # @param params [Hash] The params.
         # @return [Hash] The option.
         def self.pages(params)
-          { :page_step => !params[:on_page].nil?, :submits => !params[:on_submit].nil? }
+          result = { :page_step => !params[:on_page].nil?, :submits => !params[:on_submit].nil? }
+          result[:page_hotkeys] = Array(params[:page_hotkeys]).map { |action| action.to_s } if params[:page_hotkeys]
+          result
         end
 
-        # Tells the game's extra buttons a part takes: those its on_button: gives a handler.
+        # Tells the game's extra buttons a part takes: those its on_button: gives a handler, each a
+        # button symbol or the game hotkey that mirrors it; a game hotkey's bound key presses the
+        # button too.
         #
         # @param params [Hash] The params.
-        # @return [Hash] The option.
+        # @return [Hash] The options, :extra_buttons and :button_hotkeys ({ "Z" => action }).
         def self.buttons(params)
-          taken = (params[:on_button] || {}).reject { |_button, handler| handler.nil? }.keys
-          { :extra_buttons => taken.map { |button| button.to_s.upcase } }
+          taken = (params[:on_button] || {}).reject { |_key, handler| handler.nil? }.keys
+          buttons = []
+          hotkeys = {}
+          taken.each do |key|
+            button = GameHotkeys.extra_button(key) || key
+            buttons << button.to_s.upcase
+            hotkeys[button.to_s.upcase] = key.to_s if GameHotkeys.extra_button(key)
+          end
+          hotkeys.empty? ? { :extra_buttons => buttons } : { :extra_buttons => buttons, :button_hotkeys => hotkeys }
+        end
+
+        # Tells the button a select's button: names for its menu: a Game Hotkey that mirrors a button
+        # as it is, which the menu reads by the hotkey's key while it is bound, else the game's button.
+        #
+        # @param value [Symbol, nil] The button or the hotkey.
+        # @return [Symbol, nil] The game's button, such as :Z, or the hotkey; nil for none.
+        def self.select_button(value)
+          return nil unless value
+
+          GameHotkeys.extra_button(value) ? value : value.to_s.upcase.to_sym
         end
 
         # Turns a root's params into the engine's options.
@@ -1401,6 +1428,7 @@ module Mod_Framework
                                                            "or \"Global\" for the rows of no mod, as Options.rows_of reads them; every mod's by default" },
                                          :headings => { :type => :bool, :default => true, :doc => "false leaves out the heading over each mod's rows, such as beside a list of the mods" },
                                          :only => { :kind => :item, :doc => "a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug }" },
+                                         :rows => { :type => :option_rows, :doc => "the rows it shows in place of those of Options > Mods, such as one screen's game hotkeys; its rows' keys are judged against every hotkey's" },
                                          :hotkeys => { :values => [:remembered],
                                                        :doc => ":remembered adds a hotkey row for every hotkey remembered from an earlier game of the mods that are on and not loaded now, " \
                                                                "such as the Default mods' at the title, as the title's Mod Configuration shows them" },
@@ -1417,7 +1445,7 @@ module Mod_Framework
                                          :enter => "nothing; the focus came onto its rows", :leave => "nothing; the focus left its rows" },
                             :keys => "Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; " \
                                      "confirm steps a value on, presses a button row or " \
-                                     "has a hotkey row wait for its key, as hotkey_field does: the help says \"Press the new key for Chat. Esc keeps F5.\", " \
+                                     "has a hotkey row wait for its key, as hotkey_field does: the help says \"Press the new key for Chat in Classic. Esc keeps F5.\", " \
                                      "a key another hotkey has is refused with the buzzer and the help names that hotkey, and Esc or Numpad 0 keeps the " \
                                      "old key; while a row waits nothing else acts",
                             :pad => "as the keys; B keeps a waiting row's key", :mouse => "a click on a value's arrows steps it; a click on a row picks it; a click outside a waiting row keeps its key",
@@ -1426,6 +1454,7 @@ module Mod_Framework
                               options = common(params).merge(:only => options_filter(params), :mod => params[:mod] && params[:mod].to_s, :headings => params[:headings] != false,
                                                              :help_line => params[:help_line] != false, :help_window => params[:help_window], :help => params[:help] && params[:help].to_s)
                               options[:rows] = REMEMBERED_HOTKEYS if params[:hotkeys] == :remembered
+                              options[:rows] = params[:rows] if params[:rows].respond_to?(:call)
                               options[:empty_text] = params[:empty].to_s if params[:empty]
                               options[:patched_rows] = params[:patched_rows] if params[:patched_rows]
                               options
@@ -1503,8 +1532,8 @@ module Mod_Framework
                                                          :clear_text => { :type => :text, :doc => "an entry after the others that turns every value off, such as \"Clear\"" },
                                                          :steer => { :type => :id,
                                                                      :doc => "the id of a list in its window whose left edge and width its menu takes, and whose rows its clear_text: entry counts while a value is on" },
-                                                         :button => { :values => Declarations::BUTTONS,
-                                                                      :doc => "one of the game's buttons that closes its open menu, such as the one a list's on_button: opens it with" }).merge(FORM_INPUT),
+                                                         :button => { :type => :game_button,
+                                                                      :doc => "one of the game's buttons that closes its open menu, such as the one a list's on_button: opens it with, or a Game Hotkey that mirrors it, whose key closes it while it is moved" }).merge(FORM_INPUT),
                             :events => { :change => "the value picked, nil once cleared; with multi: true the values that are on now",
                                          :open => "nothing; its menu opened", :close => "nothing; its menu closed" },
                             :actions => { :open_menu => { :doc => "opens its menu with the keys in it, such as from a list's on_button:",
@@ -1517,7 +1546,7 @@ module Mod_Framework
                               multi = params[:multi] == true
                               options = common(params).merge(:text => params[:placeholder].to_s, :multi => multi, :count_text => multi ? Dropdown::COUNT_TEXT : nil,
                                                              :columns => params[:columns] || :auto, :most_rows => params[:most_rows] || 8, :acts => true,
-                                                             :button => params[:button] && params[:button].to_s.upcase.to_sym)
+                                                             :button => select_button(params[:button]))
                               options[:clear_text] = params[:clear_text].to_s if params[:clear_text]
                               options
                             end,
@@ -1690,7 +1719,7 @@ module Mod_Framework
         Declarations.define(:key_help,
                             :summary => "A line that names keys as the player bound them and what they do, as the game's key help does: \"X or Numpad 0: close\".",
                             :params => { :entries => { :type => :array, :default => [],
-                                                       :doc => "each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a hotkey, and what it does" },
+                                                       :doc => "each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a hotkey, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as \"Q/W\"" },
                                          :auto => { :type => :bool, :default => true,
                                                     :doc => "adds the hotkeys and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them" } },
                             :keys => "none", :mouse => "none",

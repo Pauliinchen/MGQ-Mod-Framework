@@ -2,6 +2,7 @@
 #  layer_entry.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Added the opener of a tab hotkey, which opens a component on a tab and turns to it
 #      Paulinchen  2026-11-09: Took a shown component off the screen at once by hide(at_once: true)
 #      Paulinchen  2026-11-07: Opened and showed a block of markup without a class of its own
 #      Paulinchen  2026-11-06: Made the handles plain objects
@@ -61,6 +62,89 @@ module Mod_Framework
         # @return [String] Its class.
         def describe
           @klass.name.to_s
+        end
+      end
+
+      # The opener of a tab hotkey: a hotkey that opens a component on one of its tabs, turns it to
+      # that tab while the component is open, and closes the component while that tab shows. A tab
+      # the open component does not show refuses the press, logged.
+      class TabHotkeyOpener
+        # Makes the opener of a component class and one of its tabs.
+        #
+        # @param klass [Class] The component class.
+        # @param tab [Object] The tab's id in the component's tabs.
+        def initialize(klass, tab)
+          @klass = klass
+          @tab = tab
+        end
+
+        # Tells whether the component is open.
+        #
+        # @return [Boolean] Whether a top of its class is open.
+        def open?
+          open_top ? true : false
+        end
+
+        # Tells why the component cannot open now.
+        #
+        # @return [String, nil] Why, nil when it may open.
+        def refusal
+          UI.busy? ? Root::BUSY_REASON : nil
+        end
+
+        # Opens the component on its tab, turns to that tab while open, or closes the component while
+        # that tab shows. Hotkeys.toggle logs a refusal it answers.
+        #
+        # @return [String, nil] Why the press did nothing, nil on success.
+        def press
+          top = open_top
+          unless top
+            why = refusal
+            return why if why
+
+            UI.open(@klass)
+            top = open_top
+            return "it did not open" unless top
+
+            return turn(top)
+          end
+          if Layer.shown_tab(top.mount.component) == @tab
+            Layer.close(top.mount.component, nil, :hotkey)
+            return nil
+          end
+          turn(top)
+        end
+
+        # Closes the component's wheel; a window or a dialog closes in press. Kept for Hotkeys.attach.
+        #
+        # @param _why [Symbol] Why it closes.
+        def close(_why)
+          nil
+        end
+
+        # Names the opener for the log.
+        #
+        # @return [String] Its class and tab.
+        def describe
+          "#{@klass.name} on its #{@tab} tab"
+        end
+
+        private
+
+        # Finds the open top of the class.
+        #
+        # @return [Layer::Top, nil] The top, nil for none.
+        def open_top
+          Layer.tops.find { |top| top.kind == :open && !top.closed && top.mount.component.instance_of?(@klass) }
+        end
+
+        # Turns the open component to the tab, telling why it could not.
+        #
+        # @param top [Layer::Top] The open top.
+        # @return [String, nil] Why, nil on success.
+        def turn(top)
+          { :no_tabs => "it has no tabs", :no_bind => "its tabs bind no state",
+            :not_shown => "its #{@tab} tab is not there" }[Layer.turn_to_tab(top.mount.component, @tab)]
         end
       end
 

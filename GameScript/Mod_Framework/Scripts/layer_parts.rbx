@@ -387,6 +387,69 @@ module Mod_Framework
         end
         private_class_method :tab_parts
 
+        # Finds the tabs part of an open component, for a tab hotkey.
+        #
+        # @param component [Component] The component.
+        # @return [Part, nil] Its first tabs part, nil for none.
+        def self.component_tabs(component)
+          mount = component.__send__(:__mount)
+          top = mount && mount.top
+          return nil unless top && !top.closed && top.root
+
+          find_tabs(top.root)
+        end
+
+        # Finds the first tabs part below a part.
+        #
+        # @param part [Part] The part.
+        # @return [Part, nil] The tabs part, nil for none.
+        def self.find_tabs(part)
+          return part if part.node && part.node.type == :tabs
+
+          part.children.each do |child|
+            found = find_tabs(child)
+            return found if found
+          end
+          nil
+        end
+        private_class_method :find_tabs
+
+        # Tells the id of the tab a component shows now.
+        #
+        # @param component [Component] The component.
+        # @return [Object, nil] The tab's id or place, nil while it shows no tabs.
+        def self.shown_tab(component)
+          tabs = component_tabs(component)
+          tabs ? tab_value(tabs, tabs.engine.index) : nil
+        end
+
+        # Turns a component to a tab by its id, for a tab hotkey.
+        #
+        # @param component [Component] The component.
+        # @param id [Object] The tab's id.
+        # @return [Symbol, nil] Why it could not, nil on success: :no_tabs, :no_bind or :not_shown.
+        def self.turn_to_tab(component, id)
+          tabs = component_tabs(component)
+          return :no_tabs unless tabs
+
+          bind = tabs.node.params[:bind]
+          return :no_bind unless bind
+          return :not_shown unless tab_place(tabs, id)
+
+          write_bound(tabs.node.owner, bind, id)
+          nil
+        end
+
+        # Tells the place of a shown tab with an id.
+        #
+        # @param tabs [Part] The tabs part.
+        # @param id [Object] The tab's id.
+        # @return [Integer, nil] The place, nil for a tab not there or hidden.
+        def self.tab_place(tabs, id)
+          tab_parts(tabs).index { |tab| !tab.node.params[:id].nil? && tab.node.params[:id] == id && tab.node.params[:visible] != false }
+        end
+        private_class_method :tab_place
+
         # Tells what stands for a tab: its id, else its place.
         #
         # @param part [Part] The tabs' part.

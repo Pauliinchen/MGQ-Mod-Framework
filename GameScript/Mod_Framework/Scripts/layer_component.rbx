@@ -2,6 +2,7 @@
 #  layer_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Let a hotkey open the component on one of its tabs with tab:
 #      Paulinchen  2026-11-09: Added opener_size, the size of the window that opened the component's own
 #                            - Added memo, which keeps what a render made while its keys stay the same
 #      Paulinchen  2026-11-07: Declared the mount, params, state and block of a component as private readers
@@ -198,18 +199,25 @@ module Mod_Framework
 
         # Declares the hotkey that opens the component with UI.open while it is not open; its window
         # or dialog closes by it again and names it in the key help, unless its hotkey: names
-        # another. The hotkey must be defined with Mod_Framework::Hotkeys.define before the class.
+        # another. With tab: the hotkey instead opens the component on that tab, turns to it while
+        # open, and closes while that tab shows; a class may declare one such hotkey per tab beside
+        # a plain one. The hotkey must be defined with Mod_Framework::Hotkeys.define before the class.
         #
         # @param name [Symbol] The hotkey, such as :camp_bag_open.
+        # @param options [Hash] :tab (a tab's id in the component's tabs the hotkey opens it on).
         # @raise [Engine::MarkupError] It names no hotkey defined so far.
-        def hotkey(name)
+        def hotkey(name, options = {})
           unless name.is_a?(Symbol) && !Mod_Framework::Hotkeys.code(name).nil?
             near = name.is_a?(Symbol) ? Engine::Declarations.nearest(name, Mod_Framework::Hotkeys.names) : nil
             raise Engine::MarkupError, Engine::Errors.placed("hotkey :#{name} is no hotkey; define it with Mod_Framework::Hotkeys.define before the class#{near ? "; did you mean :#{near}?" : ''}", caller)
           end
 
-          @declared_hotkey = name
-          Mod_Framework::Hotkeys.attach(name, Engine::HotkeyOpener.new(self))
+          if options[:tab]
+            Mod_Framework::Hotkeys.attach(name, Engine::TabHotkeyOpener.new(self, options[:tab]))
+          else
+            @declared_hotkey = name
+            Mod_Framework::Hotkeys.attach(name, Engine::HotkeyOpener.new(self))
+          end
         end
 
         # Tells the hotkey that opens the component, its superclass's when it declares none.

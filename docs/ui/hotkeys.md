@@ -124,12 +124,64 @@ end
   and change a hotkey from your code, in the layout in use. A key bound to the hotkey's own default
   forgets the binding, so the hotkey follows its default again.
 
+## The game's own uses: Game Hotkeys
+
+Every use the game makes of its extra buttons (A, X, Y, Z, L, R), of Ctrl and of F5, F6 and F8 is a
+hotkey of the framework in the group "[Game Hotkeys]", one screen of the game each, such as
+`:game_map_world_map` (Map: World Map) or `:game_skip_messages` (Messages: Skip Messages). Each
+follows its button, and so the layout and F1, until the player binds it a key in *Options > Mods >
+Game Hotkeys*; then the game's own reads of that button answer from the key inside that use's
+places alone, and the game's help texts there name the key. A gamepad's press of the button still
+counts.
+
+- `Hotkeys.label(:game_map_world_map)` names what its row shows: the button's keys while it
+  follows them ("Q", "S or D"), else the key.
+- `Hotkeys.held?(:game_skip_messages)` and `pressed?` answer as the game's own read would, such as
+  for a mod that mirrors the player's message skip; `code` answers 0 while the use follows its
+  button.
+- Game hotkeys of two different menu screens may share a key, since two menu screens never show at
+  once; against every other hotkey the rules below hold.
+- *Reset Hotkeys* under *Controls* forgets every key bound in the layout in use, the game
+  hotkeys' and the mods' alike, and keeps the other layout's.
+
 ## The game's extra buttons
 
 Where your screen mirrors one of the game's own that uses its extra buttons, a window, dialog,
 paper, stack or list takes them with `on_button: { z: -> { open_filter } }` (the game's `:a`, `:x`,
 `:y` and `:z`: Shift, A, S and D on the keyboard), and `button_help: { z: "Filter" }` names them in
 the key help, "D: Filter".
+
+Where the use your screen mirrors is one of the Game Hotkeys above, name the Game Hotkey in place of
+the button, so a player who moved the use finds it moved on your screen too, and the key help names
+the key it is on:
+
+```ruby
+module Camp_Gear
+  UI = Mod_Framework::UI
+
+  # The Filter mirrors the game's Show Only Favorites. Moved to 8, 8 opens the Filter here and the
+  # key help reads "8: Filter"; the equip screen's character paging steps the page.
+  class GearWindow < UI::Component
+    def render
+      window "Gear" do
+        paper on_button: { game_every_screen_show_only_favorites: -> { Mod_Framework.log("filter") } },
+              button_help: { game_every_screen_show_only_favorites: "Filter" },
+              on_page: ->(step) { Mod_Framework.log("character #{step}") },
+              page_hotkeys: [:game_equip_previous_character, :game_equip_next_character] do
+          button "Sword", on_click: -> {}
+        end
+        key_help entries: [{ hotkey: :game_every_screen_favorite, text: "Favorite" }]
+      end
+    end
+  end
+end
+```
+
+- `on_button:` and `button_help:` take a Game Hotkey in place of a button symbol (its one button must
+  be X, Y or Z). `page_hotkeys: [before, after]` names the two Game Hotkeys that step `on_page`, such
+  as the equip screen's Previous and Next Character. `select ... button:` takes one too, and its open
+  menu closes by it. While the hotkey follows its button, nothing changes; once moved, its key
+  presses the part in place of the button's keyboard key, and a gamepad's button still does.
 
 ## Outside the framework's parts
 

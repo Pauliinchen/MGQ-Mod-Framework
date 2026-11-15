@@ -2,6 +2,9 @@
 #  options_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Named the layout in a waiting row's help, refused a key WASD takes, took a row's own default keys
+#                              though another hotkey has them, let game hotkeys of two menu screens share a key, pressed a
+#                              button row through its :press and buzzed a key row that cannot move
 #      Paulinchen  2026-11-11: Stopped giving its list :keep_cursor, which only a filter read
 #      Paulinchen  2026-11-10: Showed a row's value anew once a mod changed it elsewhere, such as Interface Positions after a box moved
 #      Paulinchen  2026-11-07: Showed the Hotkeys caption only under a mod's other rows
@@ -53,7 +56,7 @@ module Mod_Framework
       # window of its own through the help event), :help_window (a game window with set_text, such
       # as the Options screen's help window, which shows the help in place of the help line),
       # :handler (a block of a button row's key that presses it and answers whether it did; without
-      # one a button row buzzes), :patched_rows (blocks that each take the rows shown and answer those
+      # one a button row buzzes; a row's own :press goes first), :patched_rows (blocks that each take the rows shown and answer those
       # to show, such as a row merged with :disabled => true, greyed out), :help (a text the help shows
       # while the rows lack the focus, such as what the list beside them does), :empty_text and
       # :rows_shown (the list's).
@@ -83,8 +86,8 @@ module Mod_Framework
         # What a key row's value reads while it waits for its key.
         WAITING_TEXT = "Press a key . . ."
 
-        # The help while a key row waits: its name and its key.
-        WAIT_HELP = "Press the new key for %s.\r\nEsc keeps %s."
+        # The help while a key row waits: its name, the layout in use and its key.
+        WAIT_HELP = "Press the new key for %s in %s.\r\nEsc keeps %s."
 
         # The help after a key was refused: why, and the row's key.
         REFUSED_HELP = "%s\r\nPress another key, or Esc to keep %s."
@@ -100,6 +103,9 @@ module Mod_Framework
 
         # Why a key pressed with another is refused.
         CHORD = "Press one key alone."
+
+        # Why a key WASD gives a game button that Classic does not is refused in WASD: the key.
+        WASD_KEY = "%s is one of the WASD keys."
 
         # Tells whether a key row of an open options list waits for its key, while every hotkey stays
         # quiet.
@@ -354,7 +360,7 @@ module Mod_Framework
           key = Options.value_text(@waiting_row)
           return format(REFUSED_HELP, @refusal, key) if @refusal
 
-          format(WAIT_HELP, short_name(@waiting_row), key)
+          format(WAIT_HELP, short_name(@waiting_row), Controls.name, key)
         end
 
         # Names a row without its mod, for the help.
@@ -365,14 +371,19 @@ module Mod_Framework
           Options.text(row[:name]).sub(/\A\s*\[[^\]]+\]\s*/, "").sub(/\A[\s\->]+/, "").strip
         end
 
-        # Takes confirm on a row: a row of values steps on, a key row waits for its key, a button row
-        # is pressed by the handler.
+        # Takes confirm on a row: a row of values steps on, a key row waits for its key unless its
+        # :fixed tells why it cannot move, a button row presses through its :press, else the handler.
         #
         # @param row [Hash] The row of Options > Mods.
         def confirm(row)
           return UI.buzz unless Options.enabled?(row)
           return change(row, 1) if row[:sub]
-          return start_wait(row) if Options.key_row?(row)
+
+          if Options.key_row?(row)
+            fixed = row[:fixed].respond_to?(:call) ? row[:fixed].call : nil
+            return fixed ? UI.buzz(fixed) : start_wait(row)
+          end
+          return press(row) if row[:press].respond_to?(:call)
 
           handler = @options[:handler]
           handler && handler.call(row[:key]) ? UI.confirm_sound : UI.buzz
@@ -408,18 +419,32 @@ module Mod_Framework
           UI.confirm_sound
           @waiting_row = row
           @refusal = nil
-          KeyCapture.start(@list, taken_keys(row), row[:key])
+          own = row[:own_keys].respond_to?(:call) ? Array(row[:own_keys].call) : []
+          KeyCapture.start(@list, taken_keys(row), row[:action] || row[:key], own)
           refresh
         end
 
-        # Tells the keys the other key rows have, which the waiting row may not take.
+        # Presses a button row through its own :press, which answers whether it did.
+        #
+        # @param row [Hash] The button row.
+        def press(row)
+          row[:press].call ? UI.confirm_sound : UI.buzz
+        rescue => e
+          Tree.log("the button row #{row[:key]} failed: #{Logging.failure(e)}")
+          UI.buzz
+        end
+
+        # Tells the keys the other key rows have, which the waiting row may not take: for a hotkey's
+        # row the other hotkeys' as Hotkeys.taken_keys tells them, so game hotkeys of two menu
+        # screens may share a key, then those of the rows of no hotkey defined now, such as
+        # remembered ones.
         #
         # @param row [Hash] The waiting key row.
         # @return [Hash{Integer => String}] Each key with the name of the row that has it.
         def taken_keys(row)
-          taken = {}
+          taken = row[:action] ? Hotkeys.taken_keys(row[:action]) : {}
           (@source || Options.rows).each do |other|
-            next if other.equal?(row) || !Options.key_row?(other)
+            next if other.equal?(row) || !Options.key_row?(other) || (row[:action] && other[:action])
 
             code = Options.current(other).to_i
             taken[code] ||= Options.text(other[:name]).strip if code > 0
@@ -451,6 +476,7 @@ module Mod_Framework
                      when "hotkey" then format(TAKEN, key, taker)
                      when "framework" then format(FRAMEWORK_KEY, key)
                      when "chord" then CHORD
+                     when "wasd" then format(WASD_KEY, key)
                      else format(GAME_KEY, key)
                      end
           show_help

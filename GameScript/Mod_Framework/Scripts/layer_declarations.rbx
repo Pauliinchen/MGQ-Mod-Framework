@@ -2,6 +2,8 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Took a Game Hotkey where on_button: names a game button, and added the page_hotkeys param type
+#      Paulinchen  2026-11-14: Added the param type of a lambda answering rows as those of Options > Mods
 #      Paulinchen  2026-11-09: Added padding_shrinks: to the params every built-in takes
 #                            - Let a declaration need one of several params, and added the param type of a face of a face file
 #                            - Added the param type of frames, one number or [in, out]
@@ -109,8 +111,9 @@ module Mod_Framework
 
           # @return [Symbol] What a plain value must be: :any, :bool, :int, :count, :text, :color, :id,
           #   :symbols, :scenes, :pair, :point, :selector, :target, :size, :array, :completions, :gate,
-          #   :while, :character, :map_spot, :hotkey, :buttons, :button_texts, :choices, :wheel_choices,
-          #   :wheel_choice, :menu_items, :theme, :icon, :texts, :forms, :copies, :sides, :background or :enum.
+          #   :while, :character, :map_spot, :hotkey, :buttons, :button_texts, :page_hotkeys, :game_button, :choices, :wheel_choices,
+          #   :wheel_choice, :menu_items, :option_rows, :theme, :icon, :texts, :forms, :copies, :sides, :background or
+          #   :enum.
           attr_reader :type
 
           # @return [Array, nil] The allowed values of an :enum, or the names a :size, a :count or a :color takes.
@@ -186,7 +189,7 @@ module Mod_Framework
               fail_with("#{@name}: takes the name of a state, such as :picked, not #{Declarations.show(value)}")
             else
               if value.is_a?(Proc)
-                return if (live? || [:gate, :choices, :while, :wheel_choices, :wheel_choice, :menu_items].include?(@type)) && value.arity <= 0
+                return if (live? || [:gate, :choices, :while, :wheel_choices, :wheel_choice, :menu_items, :option_rows].include?(@type)) && value.arity <= 0
                 return if @type == :completions && value.arity == 1
 
                 fail_with(@type == :completions ? "#{@name}: takes a lambda of the word typed, such as ->(word) { ... }" :
@@ -235,9 +238,12 @@ module Mod_Framework
             when :choices then "an Array of choices, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda without arguments answering them"
             when :wheel_choices then "an Array of up to eight choices, each a text or { text:, icon:, bitmap:, disabled:, tooltip:, data: }, or a lambda without arguments answering them"
             when :wheel_choice then "a choice, a text or { text:, icon:, bitmap:, disabled:, tooltip:, data: }, or a lambda without arguments answering one"
+            when :option_rows then "a lambda without arguments answering rows as those of Options > Mods"
             when :menu_items then "an Array of items, each a text or { text:, disabled:, tooltip:, data:, items: }, items: making a menu of its own, or a lambda without arguments answering them"
             when :buttons then "{ z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes"
             when :button_texts then "{ z: \"Filter\" }: what each button of on_button: does, for the key help"
+            when :page_hotkeys then "[:game_equip_previous_character, :game_equip_next_character]: the Game Hotkeys that step on_page"
+            when :game_button then "one of the game's buttons :a, :x, :y and :z, or a Game Hotkey that mirrors one"
             when :forms then "{ 1 => { dense: true } }: the params of each compact form by the step it comes in at, from 1"
             when :copies then "[{ picked: item }]: the params of each copy"
             when :sides then "units of 4 px, also half units such as 0.5, for every side, or as [vertical, horizontal] or [top, right, bottom, left]"
@@ -316,6 +322,8 @@ module Mod_Framework
               fail_with("#{@name}: takes an Array of words or a lambda of the word typed, not #{Declarations.show(value)}") unless value.is_a?(Array)
             when :gate
               fail_with("#{@name}: takes a lambda or :map_free, not #{Declarations.show(value)}") unless value == :map_free
+            when :option_rows
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}")
             when :while
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless [true, false, :top_message].include?(value)
             when :character
@@ -331,6 +339,10 @@ module Mod_Framework
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless value.respond_to?(:set_text)
             when :buttons, :button_texts
               check_buttons(value)
+            when :page_hotkeys
+              check_page_hotkeys(value)
+            when :game_button
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless BUTTONS.include?(value) || game_extra_button?(value)
             when :forms
               fits = value.is_a?(Hash) && !value.empty? && value.all? { |step, form| step.is_a?(Integer) && step > 0 && form.is_a?(Hash) }
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
@@ -462,12 +474,34 @@ module Mod_Framework
             fail_with("#{@name}: takes a Hash such as { z: ... }, not #{Declarations.show(value)}") unless value.is_a?(Hash)
 
             value.each do |button, each|
-              unless BUTTONS.include?(button)
+              unless BUTTONS.include?(button) || game_extra_button?(button)
                 near = Declarations.nearest(button, BUTTONS)
-                fail_with("#{@name}: #{Declarations.show(button)} is none of the game's buttons :a, :x, :y and :z#{near ? "; did you mean #{near.inspect}?" : ''}")
+                fail_with("#{@name}: #{Declarations.show(button)} is none of the game's buttons :a, :x, :y and :z, nor a Game Hotkey that mirrors one#{near ? "; did you mean #{near.inspect}?" : ''}")
               end
               fits = each.nil? || (@type == :buttons ? each.is_a?(Proc) || each.is_a?(Symbol) : each.is_a?(String) || each.is_a?(Symbol))
               fail_with("#{@name}: #{button.inspect} takes #{@type == :buttons ? 'a lambda, a method name' : 'a text'} or nil, not #{Declarations.show(each)}") unless fits
+            end
+          end
+
+          # Tells whether a key of on_button: or button_help: names a Game Hotkey that mirrors one of
+          # the game's extra buttons, which may stand where the button does.
+          #
+          # @param key [Object] The key.
+          # @return [Boolean] Whether it does.
+          def game_extra_button?(key)
+            key.is_a?(Symbol) && defined?(Mod_Framework::GameHotkeys) && Mod_Framework::GameHotkeys.extra_button?(key)
+          end
+
+          # Checks page_hotkeys: a pair of Game Hotkeys that step a page back and on.
+          #
+          # @param value [Object] The value.
+          # @raise [MarkupError] It is no such pair.
+          def check_page_hotkeys(value)
+            fail_with("#{@name}: takes [before, after], two Game Hotkeys that step a page, not #{Declarations.show(value)}") unless value.is_a?(Array) && value.size == 2
+            return unless defined?(Mod_Framework::GameHotkeys)
+
+            value.each do |action|
+              fail_with("#{@name}: :#{action} is no Game Hotkey that steps a page") unless action.is_a?(Symbol) && Mod_Framework::GameHotkeys.page_button?(action)
             end
           end
 

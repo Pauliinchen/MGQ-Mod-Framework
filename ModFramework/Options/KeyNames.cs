@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-11-14: Judged a key by the layout in use, whose keys of the directions are the framework's too, and freed F7 and F9
+//                            - Told a key WASD gives a game button that Classic does not apart, in WASD
 //      Paulinchen  2026-11-07: Kept the one set of the framework's own keys, which binding and pressing a hotkey both ask
 //                            - Decided which cancel keys leave a text field, for the tree and the scripts
 //      Paulinchen  2026-11-05: Refused every key F1 binds, the keys the game and the framework read, and kept the cancel keys
@@ -105,6 +106,12 @@ internal static partial class KeyNames
     private static readonly string[] FrameworkButtons = ["C", "B", "L", "R", .. ButtonAssignment.Directions];
 
     /// <summary>
+    /// The keys WASD gives a game button that Classic does not: W, A, S and D, E, R and the number
+    /// row's 1, 2 and 3.
+    /// </summary>
+    private static readonly IReadOnlySet<int> WasdOnlyKeys = new HashSet<int> { 0x57, 0x41, 0x53, 0x44, 0x45, 0x52, 0x31, 0x32, 0x33 };
+
+    /// <summary>
     /// Windows' code of Shift without a side, which F1 binds, and the sided codes a key row reads.
     /// </summary>
     private static readonly (int Code, int[] Sided) Shift = (ShiftKey, [0xA0, 0xA1]);
@@ -130,6 +137,9 @@ internal static partial class KeyNames
 
         /// <summary>A key the framework reads itself: refused, the row waits on.</summary>
         Framework,
+
+        /// <summary>In WASD, a key WASD gives a game button that Classic does not: refused, the row waits on.</summary>
+        Wasd,
 
         /// <summary>A key the row takes.</summary>
         Bind,
@@ -169,6 +179,11 @@ internal static partial class KeyNames
         if (code is Escape or NumpadZero or Insert || Bound(assignment, "B", code))
         {
             return Verdict.Keep;
+        }
+
+        if (ReferenceEquals(assignment, ButtonAssignment.Wasd) && WasdOnlyKeys.Contains(code))
+        {
+            return Verdict.Wasd;
         }
 
         if (IsFrameworkKey(code, assignment))

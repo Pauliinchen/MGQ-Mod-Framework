@@ -3,6 +3,8 @@
 //
 //  Changelog:
 //      Paulinchen  2026-11-14: Judged a key by the layout in use
+//                            - Took a key that puts the hotkey back on its default though another has it, and refused a
+//                              key WASD takes with its own owner
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-05: Created
 //
@@ -129,9 +131,10 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Takes a key that went down for the part that waits: a cancel key keeps the old one, a key
-    /// another has is refused, and a free key waits to be let go; any key going down while a free
-    /// one is held makes a chord of them.
+    /// Takes a key that went down for the part that waits: a key that puts the hotkey back on its
+    /// default waits to be let go as a free key does, a cancel key keeps the old one, a key another
+    /// has is refused, and a free key waits to be let go; any key going down while a free one is held
+    /// makes a chord of them.
     /// </summary>
     /// <param name="part">The part that waits.</param>
     /// <param name="code">Windows' code of the key.</param>
@@ -139,6 +142,12 @@ internal sealed partial class ComponentTree
     private bool TakeCapturedKey(Node part, int code)
     {
         _captureChord |= _captureKey != 0 && code != _captureKey;
+        if (part.CaptureOwn?.Contains(code) == true)
+        {
+            HoldFreeKey(code);
+            return false;
+        }
+
         switch (KeyNames.Judge(code, _input.Layout))
         {
             case KeyNames.Verdict.Keep:
@@ -151,16 +160,34 @@ internal sealed partial class ComponentTree
             case KeyNames.Verdict.Framework:
                 Refuse(part, code, "framework", null);
                 break;
+            case KeyNames.Verdict.Wasd:
+                Refuse(part, code, "wasd", null);
+                break;
             case KeyNames.Verdict.Bind when part.CaptureTaken!.TryGetValue(code, out string? owner):
                 Refuse(part, code, "hotkey", owner);
                 break;
-            case KeyNames.Verdict.Bind when _captureKey == 0:
-                _captureKey = code;
-                _captureChord = KeyNames.Bindable.Any(other => other != code && _input.KeyDown(other));
+            case KeyNames.Verdict.Bind:
+                HoldFreeKey(code);
                 break;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Holds a key that binds once it is let go, unless one is held already; a chord when another key
+    /// is held with it.
+    /// </summary>
+    /// <param name="code">Windows' code of the key.</param>
+    private void HoldFreeKey(int code)
+    {
+        if (_captureKey != 0)
+        {
+            return;
+        }
+
+        _captureKey = code;
+        _captureChord = KeyNames.Bindable.Any(other => other != code && _input.KeyDown(other));
     }
 
     /// <summary>
@@ -207,7 +234,7 @@ internal sealed partial class ComponentTree
     /// </summary>
     /// <param name="part">The part.</param>
     /// <param name="code">Windows' code of the key.</param>
-    /// <param name="owner">Whose the key is: "game", "framework", "hotkey" or "chord" for a key held with another.</param>
+    /// <param name="owner">Whose the key is: "game", "framework", "wasd", "hotkey" or "chord" for a key held with another.</param>
     /// <param name="hotkey">The name of the hotkey that has the key, null for any other owner.</param>
     private void Refuse(Node part, int code, string owner, string? hotkey)
     {
@@ -222,6 +249,7 @@ internal sealed partial class ComponentTree
     private void EndCapture(Node part)
     {
         part.CaptureTaken = null;
+        part.CaptureOwn = null;
         _capture = null;
         (_captureKey, _captureChord) = (0, false);
         Event(part.Id, "released");

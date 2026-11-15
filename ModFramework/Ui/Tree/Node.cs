@@ -2,7 +2,9 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Added the game hotkeys that press a part's extra buttons and step its page
 //      Paulinchen  2026-11-14: Added whether a part reads the number row's digits itself
+//                            - Added the keys that put the hotkey a waiting part binds back on its default
 //      Paulinchen  2026-11-09: Added whether a part keeps the sides it measured in proportion, its height following its width
 //                            - Added the part of a part's padding that gives way at its largest size, and what gave way of it
 //                            - Added the named column a root stacks in, and whether a root that hides there keeps its place
@@ -102,6 +104,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Ui.Layout;
@@ -379,6 +382,24 @@ internal sealed class Node
     /// goes to the nearest part from the focus upward that takes it.
     /// </summary>
     public IReadOnlySet<UiExtraButton> ExtraButtons { get; private set; } = new HashSet<UiExtraButton>();
+
+    /// <summary>
+    /// The empty map a part with no button hotkeys shares.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<UiExtraButton, string> EmptyButtonHotkeys = new Dictionary<UiExtraButton, string>();
+
+    /// <summary>
+    /// Gets, for an extra button a part takes, the game hotkey whose bound key presses it too, by
+    /// button; empty for none. A part mirrors a game screen's use through it, so a moved use works
+    /// on the part as well.
+    /// </summary>
+    public IReadOnlyDictionary<UiExtraButton, string> ButtonHotkeys { get; private set; } = EmptyButtonHotkeys;
+
+    /// <summary>
+    /// Gets the game hotkeys whose bound keys step a part's page, [the page before, the next]; null
+    /// for none, so Q, W and the shoulders alone step it.
+    /// </summary>
+    public string[]? PageHotkeys { get; private set; }
 
     /// <summary>
     /// Gets whether a part takes the submit of a list: false sends a list's submit up to the nearest
@@ -1086,6 +1107,12 @@ internal sealed class Node
     /// </summary>
     public Dictionary<int, string>? CaptureTaken { get; set; }
 
+    /// <summary>
+    /// Gets or sets the keys that put the hotkey a part binds back on its default, which the part
+    /// takes though another hotkey, the game or the framework has them; null while it does not wait.
+    /// </summary>
+    public HashSet<int>? CaptureOwn { get; set; }
+
     /// <summary>Gets the group of each row of a list that lets its rows move, in the rows' order; empty while the rows form one group.</summary>
     public List<int> RowGroups { get; private set; } = [];
 
@@ -1296,6 +1323,7 @@ internal sealed class Node
             case "move_hotkeys": MoveHotkeys = value.AsBool(); break;
             case "row_groups": RowGroups = Numbers(value); break;
             case "capture": CaptureTaken = CaptureOf(value); break;
+            case "capture_own": CaptureOwn = value.IsNil ? null : [.. value.AsArray().Select(code => code.AsInt())]; break;
             case "moving": Moving = value.AsBool(); break;
             case "move_span": MoveSpan = value.IsNil ? null : (value.AsArray()[0].AsInt(), value.AsArray()[1].AsInt()); break;
             case "shoulder_pages": ShoulderPages = value.AsBool(); break;
@@ -1330,6 +1358,8 @@ internal sealed class Node
             case "submits": TakesSubmit = value.IsNil ? null : value.AsBool(); break;
             case "context_menu": ContextMenu = value.AsBool(); break;
             case "extra_buttons": ExtraButtons = ExtraButtonsOf(value); break;
+            case "button_hotkeys": ButtonHotkeys = ButtonHotkeysOf(value); break;
+            case "page_hotkeys": PageHotkeys = value.IsNil ? null : [.. value.AsArray().Select(name => name.AsText())]; break;
             case "shoulders": ShouldersStepTabsOnly = !value.IsNil && value.AsText() == "tabs"; break;
             case "tab_page": TabPage = value.AsBool(); break;
             case "cancel_guard": GuardsCancel = value.AsBool(); break;
@@ -1447,6 +1477,34 @@ internal sealed class Node
         }
 
         return buttons;
+    }
+
+    /// <summary>
+    /// Reads the game hotkeys that press a part's extra buttons, by button.
+    /// </summary>
+    /// <param name="value">{ "Z" => "game_every_screen_show_only_favorites" }, nil for none.</param>
+    /// <returns>The hotkeys by button.</returns>
+    private static IReadOnlyDictionary<UiExtraButton, string> ButtonHotkeysOf(RubyValue value)
+    {
+        if (value.IsNil)
+        {
+            return EmptyButtonHotkeys;
+        }
+
+        var hotkeys = new Dictionary<UiExtraButton, string>();
+        foreach ((RubyValue name, RubyValue action) in value.AsHash())
+        {
+            hotkeys[name.AsText() switch
+            {
+                "A" => UiExtraButton.A,
+                "X" => UiExtraButton.X,
+                "Y" => UiExtraButton.Y,
+                "Z" => UiExtraButton.Z,
+                string other => throw new BridgeRequestException($"No extra button of the game is named {other}."),
+            }] = action.AsText();
+        }
+
+        return hotkeys;
     }
 
     /// <summary>

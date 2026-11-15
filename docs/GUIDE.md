@@ -31,6 +31,8 @@ This guide names the default hotkeys. To bind others, open *Options → Mods →
 - Keys the framework's windows use themselves can't be bound: the arrows, Enter, Space, Esc, Tab, Page Up, Page Down, Home, End, the Menu key, the left Alt, numpad 0, and the keys of confirm, cancel, L and R in your [controls](#controls) (in Classic the keys F1 binds, Z, X, Q and W unless you changed them; in WASD also W, A, S, D, E and R). Neither can a key another hotkey already uses.
 - The hotkeys of your mods are bound the same way, under each mod's name.
 - Your hotkeys are kept in the framework's settings, so they hold in every save.
+- *Game Hotkeys* moves the game's own uses of its extra buttons, of Ctrl and of F5, F6 and F8, one page per screen of the game: pick a screen, such as *Map* or *Skills*, and its rows slide in, each showing the keys it follows until you bind it one of your own, such as *World Map Q*. A screen with moved uses says how many. Moved, the use answers its new key on that screen alone, the game's help there names the key, and a gamepad still works; the old key goes on doing everything else. Uses of two different menu screens may share a key. On a row, pressing one of the keys it follows puts it back.
+- *Reset Hotkeys*, under *Controls*, forgets every key you bound in the controls in use, after a question; your keys of the other controls stay.
 - Each hotkey has a key in Classic and a key in WASD, and binding one changes only the [controls](#controls) in use: a hotkey you moved in Classic is back on its own WASD key in WASD. A hotkey whose key WASD uses itself, such as one on **E**, shows *None* in WASD until you bind it there. On a row, pressing the hotkey's own default key puts it back on that key.
 
 **Closing.** Every window of the framework and of the mods built on it closes with the game's cancel key of your [controls](#controls) (in Classic as you bound it in *F1*, **X** and **Esc** unless you changed them; in WASD **Esc**), with numpad **0** and with a gamepad's cancel. A question that has no cancel in the game closes too, and the mod asks again later. While you type into a text field, **Esc** and numpad **0** leave the field.
@@ -148,11 +150,12 @@ Under *Mod Framework*:
 - **Notice Corner:** the corner the notices of every mod show in.
 - **Mouse on Game Windows:** whether the mouse works the game's own lists and menus, the map and the messages.
 - **Controls:** Classic, the game's keys as F1 binds them, or WASD, see [Controls](#controls).
+- **Reset Hotkeys:** forgets the keys you bound in the controls in use, see [Hotkeys](#hotkeys).
 - **Quick Gear Previews**, **Picture Cache**, **Long Item Lists** and **Quick Party List:** the fixes of the lag in the game's own menus, each On until you turn it off.
 - **Show UI Errors:** Off unless you turn it on; while On, a mistake in a mod's windows also shows "UI error in <mod>. See the log."
 - **Upvotes:** whether the mod browser can upvote mods.
 
-Under *Mod Framework Hotkeys* are the framework's [hotkeys](#hotkeys). Mods made for Mod Config Remake show their rows here too; the Remake is no longer needed.
+Under *Mod Framework Hotkeys* are the framework's [hotkeys](#hotkeys), and under *Game Hotkeys* the game's own uses of its keys, a page per screen. Mods made for Mod Config Remake show their rows here too; the Remake is no longer needed.
 
 Your settings are kept in `Patch\Mod_Framework\Mod_Framework.ini`, the same in every save. Updates keep this file.
 

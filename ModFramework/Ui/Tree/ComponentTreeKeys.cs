@@ -2,6 +2,8 @@
 //  ComponentTreeKeys.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Kept the keyboard's own keys of a button or a page step quiet while the game hotkey a part names
+//                              for it is bound, a gamepad's press still counting
 //      Paulinchen  2026-11-14: Judged and watched the keys by the layout in use, and let a text field the focus reaches by W, A, S or D
 //                              wait for typing until confirm, a click or a key it types
 //                            - Let a part that reads the number row's digits take 1, 2 and 3 without pressing X, Y or Z
@@ -191,7 +193,7 @@ internal sealed partial class ComponentTree
         if (pad == 0)
         {
             int keyboard = buttons.Triggered(UiButton.L) ? -1 : buttons.Triggered(UiButton.R) ? 1 : 0;
-            if (keyboard != 0)
+            if (keyboard != 0 && !PageKeyMoved(from, keyboard))
             {
                 StepPage(from, keyboard, false);
             }
@@ -289,6 +291,26 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
+    /// Tells whether the page step the keyboard's L or R would reach moved to the bound key of a
+    /// game hotkey the part names for that side, so only that key and a gamepad's shoulder step it.
+    /// </summary>
+    /// <param name="from">The component.</param>
+    /// <param name="step">-1 for the page before, 1 for the next.</param>
+    /// <returns>Whether it moved.</returns>
+    private bool PageKeyMoved(Node from, int step)
+    {
+        for (Node? part = from; part is not null; part = part.Parent)
+        {
+            if (part.Pages && Focus.Shown(part))
+            {
+                return part.PageHotkeys is { Length: 2 } names && PageHotkeyStep(names[step < 0 ? 0 : 1]) is not null;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Pages the list or the box that scrolls nearest a component, from it upward: a list moves its
     /// cursor a page, or the row it carries; a box scrolls a page; a list whose paging scrolls the
     /// box beside it scrolls that box.
@@ -349,8 +371,9 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Tells the nearest part from the focus upward that takes one of the game's extra buttons that
-    /// went down, in a root of the UI layer, and marks the button's keys taken; a button held
-    /// since before its root opened acts only once pressed again.
+    /// went down, in a root of the UI layer, and marks the keys that pressed it taken; a button held
+    /// since before its root opened acts only once pressed again. While the game hotkey the part
+    /// names for the button is bound, its key presses it and of the button only a gamepad's press.
     /// </summary>
     private void PressExtraButtons()
     {
@@ -363,17 +386,97 @@ internal sealed partial class ComponentTree
 
         foreach (UiExtraButton button in ExtraButtonOrder)
         {
-            if (!extra.Triggered(button) || KeptForTyping(button) || ExtraButtonTaker(button) is not { } part || (Focus.RootOf(part).HeldExtraAtOpen & (1 << (int)button)) != 0)
+            if (KeptForTyping(button) || ExtraButtonTaker(button) is not { } part)
+            {
+                continue;
+            }
+
+            int hotkeyKey = ButtonHotkeyKey(part, button);
+            bool byButton = extra.Triggered(button) && (hotkeyKey == 0 || !_input.FromKeyboard(button)) &&
+                            (Focus.RootOf(part).HeldExtraAtOpen & (1 << (int)button)) == 0;
+            bool byHotkey = hotkeyKey != 0 && _input.WentDown(hotkeyKey);
+            if (!byButton && !byHotkey)
             {
                 continue;
             }
 
             Event(part.Id, "button", button.ToString());
-            foreach (int code in Keys().Binding.KeysOf(button.ToString()))
+            if (byButton)
             {
-                _taken.Add(code);
+                foreach (int code in Keys().Binding.KeysOf(button.ToString()))
+                {
+                    _taken.Add(code);
+                }
+            }
+
+            if (byHotkey)
+            {
+                _taken.Add(hotkeyKey);
             }
         }
+    }
+
+    /// <summary>
+    /// Tells the key of the game hotkey a part names for an extra button, which presses the button
+    /// too, and watches it; 0 while the part names none or the hotkey follows its button.
+    /// </summary>
+    /// <param name="part">The part that takes the button.</param>
+    /// <param name="button">The button.</param>
+    /// <returns>The key's code, 0 for none.</returns>
+    private int ButtonHotkeyKey(Node part, UiExtraButton button)
+    {
+        if (!part.ButtonHotkeys.TryGetValue(button, out string? name) || !_hotkeys.TryGetValue(name, out (int Code, string? OffScene) hotkey) || hotkey.Code == 0)
+        {
+            return 0;
+        }
+
+        _input.Watch(hotkey.Code);
+        return hotkey.OffScene is null ? hotkey.Code : 0;
+    }
+
+    /// <summary>
+    /// Steps a part's page by the key of a game hotkey it names: from the focus upward, the nearest
+    /// part with page hotkeys whose page-before or page-after key went down steps that way.
+    /// </summary>
+    private void PageByHotkey()
+    {
+        Node? from = _focus ?? Unblocked().Find(root => root.Layer && root.Captures);
+        if (from is null || !Focus.RootOf(from).Layer)
+        {
+            return;
+        }
+
+        for (Node? part = from; part is not null; part = part.Parent)
+        {
+            if (part.PageHotkeys is not { Length: 2 } names || !Focus.Shown(part))
+            {
+                continue;
+            }
+
+            int step = PageHotkeyStep(names[0]) is { } back && back ? -1 : PageHotkeyStep(names[1]) is { } on && on ? 1 : 0;
+            if (step != 0)
+            {
+                StepPage(from, step, false);
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Tells whether a page hotkey's bound key went down, and watches it.
+    /// </summary>
+    /// <param name="name">The hotkey's name.</param>
+    /// <returns>Whether it did, null while the hotkey follows its button.</returns>
+    private bool? PageHotkeyStep(string name)
+    {
+        if (!_hotkeys.TryGetValue(name, out (int Code, string? OffScene) hotkey) || hotkey.Code == 0 || hotkey.OffScene is not null)
+        {
+            return null;
+        }
+
+        _input.Watch(hotkey.Code);
+        return _input.WentDown(hotkey.Code);
     }
 
     /// <summary>
@@ -1030,6 +1133,7 @@ internal sealed partial class ComponentTree
             tookCancelKey = PlainKeys(mine);
             _confirmKeyFirst = false;
             PressExtraButtons();
+            PageByHotkey();
         }
 
         _cancelKeyFirst = tookCancelKey && !buttons.Triggered(UiButton.Cancel);

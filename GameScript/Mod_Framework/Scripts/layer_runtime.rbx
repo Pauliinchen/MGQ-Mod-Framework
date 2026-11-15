@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Followed the key help names of the game hotkeys as a key help shows them
 #      Paulinchen  2026-11-14: Told a handler with an optional value what its event tells on Ruby 1.9.2 too
 #                            - Took a right click on a part whose context menu has no choices as cancel, one step
 #      Paulinchen  2026-11-09: Took a root that leaves off at once when told to hide at once
@@ -753,7 +754,8 @@ module Mod_Framework
           end
         end
 
-        # Runs a part's on_button handler for one of the game's extra buttons C#'s tree told it.
+        # Runs a part's on_button handler for one of the game's extra buttons C#'s tree told it: its
+        # handler keyed by the button, or by the game hotkey that mirrors the button.
         #
         # @param part [Part] The part.
         # @param name [String] The button, such as "Z".
@@ -761,7 +763,9 @@ module Mod_Framework
           return if part.gone
 
           handlers = part.node.params[:on_button] || {}
-          call_handler(part.node.owner, handlers[name.to_s.downcase.to_sym], [])
+          button = name.to_s.downcase.to_sym
+          key = handlers.key?(button) ? button : handlers.keys.find { |each| GameHotkeys.extra_button(each) == name.to_s.upcase.to_sym }
+          call_handler(part.node.owner, handlers[key], []) if key
         end
 
         # Asks a part's handler that may refuse what its event tells, such as a window's on_cancel.
@@ -1934,7 +1938,7 @@ module Mod_Framework
             chain = focus_chain(root)
             entries = with_found_keys(entries, button_entries(chain), declared_hotkeys(chain), jump_entries(root, chain.first))
           end
-          labels = entries.map { |entry| entry[:hotkey] ? Hotkeys.label(entry[:hotkey]) : nil }
+          labels = entries.map { |entry| entry[:hotkey] ? Array(entry[:hotkey]).map { |action| Hotkeys.help_label(action) } : nil }
           if part.engine.entries != entries
             part.engine.entries = entries
           elsif @key_labels[part] != labels
@@ -2061,14 +2065,16 @@ module Mod_Framework
             next unless item.engine.visible?
 
             texts = item.node.params[:button_help] || NO_BUTTONS
-            (item.node.params[:on_button] || NO_BUTTONS).each do |button, handler|
-              next if handler.nil? || into.any? { |entry| entry[:button] == button.to_s.upcase.to_sym }
-              next if texts.key?(button) && texts[button].nil?
+            (item.node.params[:on_button] || NO_BUTTONS).each do |key, handler|
+              action = GameHotkeys.extra_button(key) ? key : nil
+              button = action ? GameHotkeys.extra_button(key) : key.to_s.upcase.to_sym
+              next if handler.nil? || into.any? { |entry| entry[:hotkey] == action && entry[:button] == (action ? nil : button) }
+              next if texts.key?(key) && texts[key].nil?
 
-              text = texts[button] || (handler.is_a?(Symbol) ? handler.to_s.tr("_", " ") : nil)
-              next Errors.hint([:button_help, item.node.owner.class, button], nil, "on_button: :#{button} of #{item.node.type} has no button_help:, so the key help leaves it out") unless text
+              text = texts[key] || (handler.is_a?(Symbol) ? handler.to_s.tr("_", " ") : nil)
+              next Errors.hint([:button_help, item.node.owner.class, key], nil, "on_button: :#{key} of #{item.node.type} has no button_help:, so the key help leaves it out") unless text
 
-              into << { :button => button.to_s.upcase.to_sym, :text => text.to_s }
+              into << (action ? { :hotkey => action, :text => text.to_s } : { :button => button, :text => text.to_s })
             end
           end
           into

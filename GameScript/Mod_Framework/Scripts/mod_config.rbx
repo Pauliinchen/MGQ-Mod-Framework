@@ -2,6 +2,7 @@
 #  mod_config.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Showed Game Hotkeys as a list of the game's screens that slides in a screen's key rows
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
 #                            - Answered the rest of Remake's methods mods may call, from the framework's options
 #                            - Left the way back from the rows to the list of the mods to the cancel rule
@@ -375,6 +376,8 @@ module Mod_Framework
   # of the mods does while it has the focus, the help of the row under the cursor while the rows
   # have it.
   class ModOptions < UI::Component
+    include GameHotkeys::Pages
+
     # The texts it shows, by what they say.
     TEXTS = {
       :empty => "No mod has options yet.",
@@ -400,6 +403,10 @@ module Mod_Framework
     # Whether the rows of the mod have the focus.
     state :inside, false
 
+    # The page of Game Hotkeys shown, 0 for the list of the screens, and the screen under its cursor.
+    state :game_page, 0
+    state(:game_screen) { GameHotkeys.screens.first }
+
     # A row a mod asked to show anew renders it again.
     watch { ModConfig.redraws }
 
@@ -410,10 +417,14 @@ module Mod_Framework
       window nil, id: ModConfig::ID, cover: over, movable: false, on_close: ->(why) { closed(why) } do
         stack row: true, height: :fill do
           list mods, bind: :picked, empty: TEXTS[:empty], id: :mf_mod_options_mods, submit_to: :mf_mod_options_list, width: LIST_WIDTH, align_self: :stretch,
-                     rows_shown: :fill, autofocus: true, on_change: ->(mod) { pointed(mod) }
-          options_list mod: shown.to_s, headings: false, help_line: false, help_window: inside ? help_window : nil, id: :mf_mod_options_list,
-                       width: :fill, align_self: :stretch, visible: !shown.nil?, on_change: ->(key, value) { changed(key, value) }, on_press: ->(key) { pressed(key) },
-                       on_enter: -> { self.inside = true }, on_leave: -> { left }
+                     rows_shown: :fill, autofocus: true, on_change: ->(mod) { pointed(mod) }, on_focus: -> { left if inside }
+          if shown == GameHotkeys::GROUP_NAME
+            game_hotkey_pages(:mf_mod_options_list, help_window, inside ? help_window : nil, ->(key, value) { changed(key, value) })
+          else
+            options_list mod: shown.to_s, headings: false, help_line: false, help_window: inside ? help_window : nil, id: :mf_mod_options_list,
+                         width: :fill, align_self: :stretch, visible: !shown.nil?, on_change: ->(key, value) { changed(key, value) }, on_press: ->(key) { pressed(key) },
+                         on_enter: -> { self.inside = true }, on_leave: -> { left }
+          end
         end
       end
     end
@@ -425,6 +436,12 @@ module Mod_Framework
     # @param mod [String, nil] The mod's name.
     def pointed(mod)
       ModConfig.show_mod_help(help_window, mod) unless inside
+    end
+
+    # Follows the focus coming onto the list of the game's screens of Game Hotkeys: the help tells
+    # the screens' and their rows'.
+    def entered_pages
+      self.inside = true
     end
 
     # Follows the focus leaving the rows: the help names the mod again.

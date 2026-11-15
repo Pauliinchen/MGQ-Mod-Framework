@@ -74,7 +74,7 @@ Written `select label, ...` with a `do ... end` block of markup.
 | `most_rows:` | a whole number | `8` |  | the most lines of the menu with columns: :auto |
 | `clear_text:` | a text |  |  | an entry after the others that turns every value off, such as "Clear" |
 | `steer:` | a Symbol or a text |  |  | the id of a list in its window whose left edge and width its menu takes, and whose rows its clear_text: entry counts while a value is on |
-| `button:` | `:a`, `:x`, `:y`, `:z` |  |  | one of the game's buttons that closes its open menu, such as the one a list's on_button: opens it with |
+| `button:` | one of the game's buttons :a, :x, :y and :z, or a Game Hotkey that mirrors one |  |  | one of the game's buttons that closes its open menu, such as the one a list's on_button: opens it with, or a Game Hotkey that mirrors it, whose key closes it while it is moved |
 | `required:` | any value |  |  | true, or the error to show, such as "Name the formation": an empty value is an error, "Required" by default |
 | `validate:` | a lambda of one item, or its method name |  |  | a lambda of its value answering the error to show, or nil while the value is fine, such as ->(name) { "Too short" if name.size < 3 }; a method name calls that method of the component |
 

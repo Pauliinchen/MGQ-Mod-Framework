@@ -2,6 +2,7 @@
 //  TreeCaptureTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-14: Covered a hotkey's own key taken back and a key WASD takes refused
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //                            - Refused confirm's Enter as one of the framework's own keys
 //      Paulinchen  2026-11-05: Created
@@ -47,6 +48,12 @@ public sealed class TreeCaptureTests
 
     /// <summary>Windows' code of Insert, the numpad's 0 with Num Lock off.</summary>
     private const int InsertKey = 0x2D;
+
+    /// <summary>Windows' code of Q, the game's L in both layouts.</summary>
+    private const int QKey = 0x51;
+
+    /// <summary>Windows' code of W, Up in WASD.</summary>
+    private const int WKey = 0x57;
 
     /// <summary>The place of C among the keys of F1's settings.</summary>
     private const int CPlace = ButtonAssignment.PadButtons + 7;
@@ -121,6 +128,31 @@ public sealed class TreeCaptureTests
         Wait();
         _tree.Point(300, 300);
         Assert.Equal(["2 kept nil click", "2 released"], Events(_tree.Click()).FindAll(text => !text.Contains("hover", System.StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// Asserts a player putting a moved game hotkey back on its input in WASD: the field waits with
+    /// Q, the framework's L, among its own keys; W, which WASD gives a direction, is refused as one of
+    /// the WASD keys, Q binds as it is let go, and the next wait, of another hotkey, refuses Q again.
+    /// </summary>
+    [Fact]
+    public void Wait_TakesTheHotkeysOwnKeyAndRefusesAWasdKey()
+    {
+        _tree.Ui.Value(InputModel.ControlsTopic, "wasd");
+        RubyHash tree = Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "button", Measured(200, 24), ("acts", true)));
+        _tree.Frame(tree);
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        _tree.Frame(Set(2, ("capture", new RubyHash()), ("capture_own", new RubyArray { QKey })));
+        _tree.Frame();
+
+        Assert.Equal([$"2 refused {WKey} wasd nil"], Events(_tree.Key(WKey)));
+        _tree.Input.Down.Add(QKey);
+        Assert.Empty(Events(_tree.Frame()));
+        _tree.Input.Down.Remove(QKey);
+        Assert.Equal([$"2 captured {QKey}", "2 released"], Events(_tree.Frame()));
+
+        Wait();
+        Assert.Equal([$"2 refused {QKey} framework nil"], Events(_tree.Key(QKey)));
     }
 
     /// <summary>

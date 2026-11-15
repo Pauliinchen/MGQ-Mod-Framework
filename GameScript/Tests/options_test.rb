@@ -2,6 +2,7 @@
 #  options_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Picked the rows of the stray mods by their keys alone, now that a game hotkey names EXP
 #      Paulinchen  2026-11-06: Covered the mods that have rows that show, the framework's own first, and the rows of one mod
 #      Paulinchen  2026-11-04: Kept a few flows of the Mod Config rows and checked each outcome on its own
 #                            - Rewrote the checks as flow tests of the Mod Config rows
@@ -97,7 +98,7 @@ in_game_folder do
     config = NWConst::Config
     options = Mod_Framework::Options
     check("a row of the game's options opens the Mod Config", keys_of(config::CONTENTS), [:bgm, :mod_settings, :return])
-    check("rows mods put into the game's options before the framework are moved in", keys_of(config::MOD_CONTENTS).grep(/exp|return/), [:mod_exp, :mod_exp_gold, :return])
+    check("rows mods put into the game's options before the framework are moved in", keys_of(config::MOD_CONTENTS).grep(/\A(mod_exp|return)/), [:mod_exp, :mod_exp_gold, :return])
     options.add(:early_cap, "[Early] Cap", "Caps the level.", { 0 => ["Off", "No cap."], 1 => "On" }, 1)
     $kept = "Slow"
     options.keep(:early_speed, "[Early] Speed", "How fast.", lambda { ["Slow", "Fast"] }, lambda { $kept }, lambda { |value| $kept = value })
@@ -145,7 +146,7 @@ end
     boot_tree(tree_dll(FakeTree.new), :dll => dll, :game => game_with(true)) do
       frame
       ModConfigRemake.install
-      check("over a Mod Config Remake the rows of mods loading before the framework are kept", keys_of(NWConst::Config::MOD_CONTENTS).grep(/exp/), [:mod_exp, :mod_exp_gold])
+      check("over a Mod Config Remake the rows of mods loading before the framework are kept", keys_of(NWConst::Config::MOD_CONTENTS).grep(/\Amod_exp/), [:mod_exp, :mod_exp_gold])
       check(dll ? "with the DLL the Remake's menu installs nothing" : "without the DLL the Remake keeps its menu", $remake_installed, dll ? nil : true)
     end
   end

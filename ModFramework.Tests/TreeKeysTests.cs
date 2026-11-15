@@ -2,6 +2,8 @@
 //  TreeKeysTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Checked that a Game Hotkey's key presses a part's extra button and steps its page
+//                            - Checked that a bound Game Hotkey leaves the button's keyboard key quiet and a gamepad's press counting
 //      Paulinchen  2026-11-14: Checked that in WASD a text field reached by S waits for typing and that 1 stays with a part that reads digits
 //      Paulinchen  2026-11-11: Checked that the numpad's digits type into a text field without moving the caret, a number or the focus
 //                            - Checked that a typing text field takes a key tap the poll missed as the keyboard's
@@ -38,6 +40,9 @@ public sealed class TreeKeysTests
 
     /// <summary>Windows' code of the keyboard's S, the game's Y button.</summary>
     private const int SKey = 0x53;
+
+    /// <summary>Windows' code of the keyboard's D, the game's Z button.</summary>
+    private const int DKey = 0x44;
 
     /// <summary>Windows' code of Shift, the game's A button.</summary>
     private const int ShiftKey = 0x10;
@@ -433,6 +438,64 @@ public sealed class TreeKeysTests
         var today = new TreeHarness();
         today.Frame(Adds(Node(1, null, "window", ("extra_buttons", new RubyArray { "X" })), Node(2, 1, "button", Measured(40, 20))));
         Assert.Empty(Events(Extra(today, UiExtraButton.X)));
+    }
+
+    /// <summary>
+    /// Asserts that a part that names a Game Hotkey for its extra button is pressed by the hotkey's
+    /// bound key, as a framework screen that mirrors a moved game use, and by a gamepad's press of
+    /// the button, but no longer by the button's keyboard key; while the hotkey follows its button
+    /// (off its scenes), its key does nothing.
+    /// </summary>
+    [Fact]
+    public void ButtonHotkey_PressesTheButtonByTheHotkeysKey()
+    {
+        const int FavoriteKey = 0x38;
+        _tree.Frame(Hotkeys(("game_every_screen_show_only_favorites", FavoriteKey)));
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72), ("extra_buttons", new RubyArray { "Z" }),
+                 ("button_hotkeys", new RubyHash { { "Z", "game_every_screen_show_only_favorites" } }))));
+        _tree.Frame();
+
+        Assert.Equal(["2 button Z"], Events(_tree.Key(FavoriteKey)));
+        Assert.Equal(["2 button Z"], Events(Extra(_tree, UiExtraButton.Z)));
+        _tree.Input.Down.Add(DKey);
+        Assert.Empty(Events(Extra(_tree, UiExtraButton.Z)));
+        _tree.Input.Down.Clear();
+
+        var following = new TreeHarness();
+        var map = new RubyHash { { "game_every_screen_show_only_favorites", new RubyArray { FavoriteKey, "it works only on Scene_Equip" } } };
+        following.Frame(new RubyHash { { "hotkeys", map } });
+        following.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72), ("extra_buttons", new RubyArray { "Z" }),
+                 ("button_hotkeys", new RubyHash { { "Z", "game_every_screen_show_only_favorites" } }))));
+        following.Frame();
+        Assert.Empty(Events(following.Key(FavoriteKey)));
+    }
+
+    /// <summary>
+    /// Asserts that a part's page steps by the key of a Game Hotkey it names for its page step, as
+    /// a framework screen that mirrors the game's L and R; the page before and the next each by
+    /// their hotkey's bound key and a gamepad's shoulder, no longer by the keyboard's Q.
+    /// </summary>
+    [Fact]
+    public void PageHotkeys_StepThePageByTheHotkeysKeys()
+    {
+        const int PrevKey = 0x37, NextKey = 0x38;
+        _tree.Frame(Hotkeys(("game_equip_previous_character", PrevKey), ("game_equip_next_character", NextKey)));
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "box", ("pages", true), Measured(100, 72),
+                 ("page_hotkeys", new RubyArray { "game_equip_previous_character", "game_equip_next_character" })),
+            Node(3, 2, "button", Measured(40, 20))));
+        _tree.Frame(new RubyHash { { "focus", 3 } });
+        _tree.Frame();
+
+        Assert.Equal(["2 page 1 false"], Events(_tree.Key(NextKey)));
+        Assert.Equal(["2 page -1 false"], Events(_tree.Key(PrevKey)));
+        Assert.Empty(Events(_tree.Key(ComponentTree.QKey, Triggered(UiButton.L) | Repeated(UiButton.L))));
+        Assert.Equal(["2 page -1 true"], Events(_tree.Press(UiButton.L)));
     }
 
     /// <summary>

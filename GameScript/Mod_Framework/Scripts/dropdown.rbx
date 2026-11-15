@@ -2,6 +2,7 @@
 #  dropdown.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Closed the open menu by the key of the game hotkey its :button names while that hotkey is bound
 #      Paulinchen  2026-11-11: Removed the filter a steered list took from the entries that are on, which the layer turned off
 #      Paulinchen  2026-11-09: Let a select's padding replace the room around its text, the arrow's room staying
 #      Paulinchen  2026-11-07: Read a greyed entry from :disabled
@@ -37,8 +38,9 @@ module Mod_Framework
       # wide as the list, and :auto takes as many columns as that width holds. It shows as many lines
       # as the screen holds below the dropdown, so a long set of entries shows at once and scrolls only
       # past that. In it the arrows move between the entries, confirm or a click turns the one under
-      # the cursor on or off, and cancel, the game's :button (such as :Z) or a press anywhere else
-      # close it, the focus going back where it was. A click on the dropdown opens and closes it, and
+      # the cursor on or off, and cancel, the game's :button (such as :Z, or a game hotkey that
+      # mirrors one, by its key while it is bound) or a press anywhere else close it, the focus
+      # going back where it was. A click on the dropdown opens and closes it, and
       # open_menu opens it from a key with the focus in it.
       #
       # Events: change (values: those of the entries now on), open, close (of the menu).
@@ -322,8 +324,10 @@ module Mod_Framework
           super(:at => [UI.within(left, 0, [Graphics.width - width, 0].max), rect.y + rect.height], :width => width, :theme => dropdown.theme_value,
                 :log => dropdown.log_target, :z => Popup.depth(dropdown), :opened_from => dropdown)
           @fresh = true
-          @held = dropdown.button && Capture.press?(dropdown.button)
-          @list = add(List.new(:rows => rows, :columns => across, :rows_shown => shown, :shoulder_pages => false, :buttons => [dropdown.button].compact))
+          @held = dropdown.button && GameHotkeys.part_says?(dropdown.button, :press?)
+          @by_hotkey = GameHotkeys.extra_button(dropdown.button) ? dropdown.button : nil
+          @list = add(List.new(:rows => rows, :columns => across, :rows_shown => shown, :shoulder_pages => false,
+                               :buttons => @by_hotkey ? [] : [dropdown.button].compact))
           @list.on(:submit) do |_row, place|
             dropdown.toggle(place)
             fill if open?
@@ -345,11 +349,16 @@ module Mod_Framework
 
         # Draws it for the frame, closing it first when the left button went down outside it and its
         # Dropdown, after the frame it opened in, whose press opened it; the button that opened it
-        # closes it only once it was let go.
+        # closes it only once it was let go. A game hotkey its Dropdown's :button names closes it
+        # here, after the frame's tick, where the keys and the game's buttons are of the same moment.
         #
         # @param look_changed [Boolean] Whether the colors or the game's window color changed.
         def update_frame(look_changed)
-          @held &&= Capture.press?(@dropdown.button)
+          @held &&= GameHotkeys.part_says?(@dropdown.button, :press?)
+          if @by_hotkey && !@held && @list.focused? && GameHotkeys.part_says?(@by_hotkey, :trigger?)
+            Sound.play_cancel
+            return close
+          end
 
           if @fresh
             @fresh = false

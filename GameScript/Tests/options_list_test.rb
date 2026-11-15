@@ -2,6 +2,7 @@
 #  options_list_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Expected the layout in the logged refusal
 #      Paulinchen  2026-11-10: Checked that Interface Positions says Moved once a box moved after Default
 #      Paulinchen  2026-11-07: Expected the hotkey rows last under the Hotkeys caption
 #                            - Added the options list without the removed builder
@@ -119,7 +120,7 @@ in_game_folder do
     end
     check("a key of the game is refused", options.help.text, "Enter is one of the game's own keys.\r\nPress another key, or Esc to keep F5.")
     check("the refusal is logged with the row, the key and its owner", refused.grep(/key capture/),
-          ["key capture: :mod_chat refused Enter (key code 13): one of the game's keys"])
+          ["key capture: :mod_chat refused Enter in Classic (key code 13): one of the game's keys"])
     tree.post("events", [[list.node, "refused", KEY_L, "hotkey", "[Online] Open"]])
     frame
     check("a key another row has is refused", options.help.text, "L is already the key of [Online] Open.\r\nPress another key, or Esc to keep F5.")

@@ -2,6 +2,7 @@
 #  layer_hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-14: Expected the layout in the logged refusals
 #      Paulinchen  2026-11-05: Created
 #
 #----------------------------------------------------------------
@@ -70,9 +71,9 @@ in_game_folder do
     refusals += logged_lines { tell(tree, [[open_field.node, "refused", KEY_O, "chord", nil]]) }
     check("a chord is refused, the field says why", open_field.key_text, "Press one key alone")
     check("each refusal is logged once with the hotkey, the key and its owner", refusals.grep(/key capture: :camp_keys_open refused/),
-          ["key capture: :camp_keys_open refused M (key code 77): the hotkey [Camp Keys] Map",
-           "key capture: :camp_keys_open refused Tab (key code 9): one of the framework's keys",
-           "key capture: :camp_keys_open refused O (key code 79): pressed with another key"])
+          ["key capture: :camp_keys_open refused M in Classic (key code 77): the hotkey [Camp Keys] Map",
+           "key capture: :camp_keys_open refused Tab in Classic (key code 9): one of the framework's keys",
+           "key capture: :camp_keys_open refused O in Classic (key code 79): pressed with another key"])
     tell(tree, [[open_field.node, "captured", KEY_O]])
     check("O binds Open Camp and on_change hears its name", [Mod_Framework::Hotkeys.code(:camp_keys_open), tab.told, open_field.key_text], [KEY_O, ["O"], "O"])
     tell(tree, [[open_field.node, "released"]])

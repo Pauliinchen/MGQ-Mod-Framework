@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-14: Judged a key by the layout a hotkey asks for
+#                            - Listed Game Hotkeys right after the framework's own groups, named a key row's key by its
+#                              label, and showed the button rows that press themselves at the title too
 #      Paulinchen  2026-11-07: Told the rows the title's Mod Configuration shows
 #                            - Named Options > Mods in the log texts
 #                            - Kept a row a UI.patch greyed from changes
@@ -36,6 +38,9 @@ module Mod_Framework
   module Options
     # The first words of the framework's own rows.
     GROUP = "[Mod Framework] "
+
+    # The group of the game's own uses as hotkeys, listed right after the framework's own groups.
+    GAME_GROUP = "Game Hotkeys"
 
     # The group of the rows of no mod, OptionGroups.Global in C#.
     GLOBAL = "Global"
@@ -237,8 +242,9 @@ module Mod_Framework
     end
 
     # Lists the mods that have rows that show now, by the names their rows start with, as Options >
-    # Mods lists them: the framework's own first, its hotkeys among them, then Global for the rows of
-    # no mod while there are any, then the others in the order of their first rows.
+    # Mods lists them: the framework's own first, its hotkeys among them, then Game Hotkeys, then
+    # Global for the rows of no mod while there are any, then the others in the order of their first
+    # rows.
     #
     # @param rows [Array<Hash>] The rows, those of Options > Mods by default.
     # @return [Array<String>] The mods' names, such as ["Mod Framework", "Level Cap"].
@@ -246,6 +252,7 @@ module Mod_Framework
       names = grouped(rows).map { |name, _members| name }
       framework = GROUP[/\[(.+)\]/, 1]
       own = names.select { |name| name == framework || name.start_with?("#{framework} ") }
+      own += names.select { |name| name == GAME_GROUP }
       own + (names - own)
     end
 
@@ -301,13 +308,15 @@ module Mod_Framework
       row[:mod_stored] && row[:value].respond_to?(:call) ? true : false
     end
 
-    # Tells whether the title's Mod Configuration shows a row: a hotkey row, or a row of values its
-    # mod keeps itself, since at the title no save holds the others.
+    # Tells whether the title's Mod Configuration shows a row: a hotkey row, a row of values its
+    # mod keeps itself, since at the title no save holds the others, or a button row that presses
+    # itself through :press, such as Reset Hotkeys.
     #
     # @param row [Hash] The row.
     # @return [Boolean] Whether it shows.
     def self.title_row?(row)
       return row[:value].respond_to?(:call) if key_row?(row)
+      return true if row[:press].respond_to?(:call)
 
       row[:sub] && kept_by_mod?(row) ? true : false
     end
@@ -340,12 +349,13 @@ module Mod_Framework
       nil
     end
 
-    # Writes a row's value as the row shows it: a key row's key by its name, else the name DATA_TEXT
-    # gives the value, else the value itself.
+    # Writes a row's value as the row shows it: a key row's key by its :label, else by its name, else
+    # the name DATA_TEXT gives the value, else the value itself.
     #
     # @param row [Hash] The row.
     # @return [String] The text.
     def self.value_text(row)
+      return text(row[:label]) if key_row?(row) && row[:label].respond_to?(:call)
       return Keys.name(current(row).to_i) if key_row?(row)
 
       value = current(row)
@@ -497,7 +507,8 @@ module Mod_Framework
       # @param layout [String, nil] The layout to judge it by, "classic" or "wasd"; the layout in use
       #   without.
       # @return [Symbol] :keep (Esc or the numpad's 0), :game (a key the game reads itself),
-      #   :framework (a key the framework reads itself), :bind or :ignored.
+      #   :framework (a key the framework reads itself), :wasd (a key WASD gives a game button that
+      #   Classic does not, in WASD), :bind or :ignored.
       def self.judge(code, layout = nil)
         request = layout ? [code.to_i, layout.to_s] : code.to_i
         answer = Mod_Framework.available? ? Mod_Framework.bridge.call(JUDGE_TOPIC, request) : nil
@@ -509,7 +520,7 @@ module Mod_Framework
       # @param code [Integer] Windows' code of the key.
       # @return [Boolean] Whether one does.
       def self.game_key?(code)
-        [:game, :framework].include?(judge(code))
+        [:game, :framework, :wasd].include?(judge(code))
       end
     end
 
