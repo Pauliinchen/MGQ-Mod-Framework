@@ -2,6 +2,7 @@
 //  Flow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Kept a part whose width is given in pixels at that width in a row, also when its height fills
 //      Paulinchen  2026-11-09: Kept the proportions of a part that keeps them
 //                            - Let a root's padding give way before it shows a compact form
 //                            - Let a part's padding give way, where it lets it, before what it holds narrows at its most size
@@ -1042,13 +1043,25 @@ internal sealed class Flow
             used += widths[index];
         }
 
-        if (!Share(shown, widths, inner - used, OuterWidth, child => child.Grow))
+        if (!Share(shown, widths, inner - used, OuterWidth, GrowInRow))
         {
-            Shrink(shown, widths, used - inner, child => child.FixedWidth is null ? OuterWidth(child, 0) : null, child => child.Grow);
+            Shrink(shown, widths, used - inner, child => child.FixedWidth is null ? OuterWidth(child, 0) : null, GrowInRow);
         }
 
         return widths;
     }
+
+    /// <summary>
+    /// Tells the share of a row's free room a child takes: its own grow, none for a child whose width
+    /// is given in pixels.
+    /// </summary>
+    /// <remarks>
+    /// A height that fills sends the same grow as a width that fills, so without it a list of a fixed
+    /// width that fills its row's height widened whenever the part beside it wanted less room.
+    /// </remarks>
+    /// <param name="child">The child.</param>
+    /// <returns>The share, 0 for none.</returns>
+    private static int GrowInRow(Node child) => child.FixedWidth is > 0 ? 0 : child.Grow;
 
     /// <summary>
     /// Lays out a column that keeps its newest parts: from its bottom up, each part as high as it is
@@ -1285,7 +1298,7 @@ internal sealed class Flow
 
         foreach (Node child in shown)
         {
-            grew |= child.Grow > 0;
+            grew |= GrowInRow(child) > 0;
         }
 
         (int start, int between) = grew ? (0, node.Gap) : Justified(node, shown.Count, area.Width - used);

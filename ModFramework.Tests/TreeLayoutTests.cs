@@ -2,6 +2,7 @@
 //  TreeLayoutTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Checked that the Mods screen keeps its list at its own width beside a mod whose side wants less room
 //      Paulinchen  2026-11-09: Checked that a window's padding gives way before it shows a compact form
 //                            - Checked that a hud's padding gives way to a long text at its most width
 //                            - Checked that a margin keeps room around a part in a column, a row and at a root's zone
@@ -652,8 +653,9 @@ public sealed class TreeLayoutTests
     /// <summary>
     /// Asserts that the Mods screen as its script builds it, a window of the screen's size with its
     /// tabs over a page whose list of twenty mods asks for the room of all its rows, gives the list
-    /// the whole rows its page holds over the key help, and once the restart bar shows keeps the
-    /// window and the bar at its foot on the screen, the list giving back the room the bar takes.
+    /// the whole rows its page holds over the key help at its own width beside a mod whose side wants
+    /// less room, and once the restart bar shows keeps the window and the bar at its foot on the
+    /// screen, the list giving back the room the bar takes.
     /// </summary>
     [Fact]
     public void ModsScreen_FillsTheListAboveTheRestartBar()
@@ -675,12 +677,13 @@ public sealed class TreeLayoutTests
             Node(12, 11, "custom", ("measured", Pair(336, 20)), ("grow", 1)),
             Node(13, 11, "button", ("measured", Pair(99, 24)))));
         Assert.Equal([0, 0, 640, 480], Rect(report, 1));
-        Assert.Equal([12, 72, 335, 15 * 24], Rect(report, 7));
+        Assert.Equal([12, 72, 302, 15 * 24], Rect(report, 7));
+        Assert.Equal(322, Rect(report, 8)[0]);
         Assert.Equal([12, 444, 616, 24], Rect(report, 10));
 
         report = _tree.Frame(Set(11, "visible", true));
         Assert.False(report["rects"].AsHash().ContainsKey(1));
-        Assert.Equal([12, 72, 335, 14 * 24], Rect(report, 7));
+        Assert.Equal([12, 72, 302, 14 * 24], Rect(report, 7));
         Assert.Equal([12, 440, 616, 28], Rect(report, 11));
     }
 
