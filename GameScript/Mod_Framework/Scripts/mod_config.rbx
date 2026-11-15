@@ -2,6 +2,7 @@
 #  mod_config.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Left the options screen alone when Options > Mods closes because the scene ended
 #      Paulinchen  2026-11-14: Showed Game Hotkeys as a list of the game's screens that slides in a screen's key rows
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
 #                            - Answered the rest of Remake's methods mods may call, from the framework's options
@@ -477,12 +478,13 @@ module Mod_Framework
       scene.instance_variable_get(:@mod_config_window)
     end
 
-    # Gives the options screen the keys back once the window closed; F12 changes nothing.
+    # Gives the options screen the keys back once the window closed; F12 and the end of the scene,
+    # whose windows are disposed by then, change nothing.
     #
     # @param why [Symbol, String] Why it closed.
     def closed(why)
       ModConfig.log("#{ModConfig::ID} closed (#{why})")
-      scene.end_mod_config unless why == :reset
+      scene.end_mod_config unless why == :reset || why == :scene
     end
   end
 end

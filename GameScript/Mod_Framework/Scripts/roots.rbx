@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Left a covered game window alone once its scene disposed it
 #      Paulinchen  2026-11-14: Told the cancel blocks why: :cancel, or :outside for a click outside
 #      Paulinchen  2026-11-09: Stacked a root in a named column, kept its place there while it fades out and slid it from the column's side
 #                            - Faded a root out or in where a slide left it, and slid on from there
@@ -1533,7 +1534,11 @@ module Mod_Framework
         def uncover
           over = @covered
           @covered = nil
-          return GameWindows::Hidden.follow(over, :covered, false) if defined?(::Window_Base) && over.is_a?(::Window_Base) && !over.disposed?
+          if defined?(::Window_Base) && over.is_a?(::Window_Base)
+            # A game window its scene disposed as it ended raises on every call but disposed?.
+            GameWindows::Hidden.follow(over, :covered, false) unless over.disposed?
+            return
+          end
 
           over.visible = true if over && over.open?
         end

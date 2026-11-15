@@ -2,6 +2,7 @@
 #  mod_config_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Checked that Options > Mods closes with its ended scene, whose windows are disposed, without a failure
 #      Paulinchen  2026-11-14: Covered the screens of Game Hotkeys and the key rows a screen slides in
 #      Paulinchen  2026-11-07: Covered a row of Options > Mods greyed through UI.patch
 #                            - Covered a mod made for Mod Config Remake calling its methods
@@ -227,6 +228,28 @@ in_game_folder do
     tell(tree, [[window, "close"]])
     check("closing gives the options back the keys, shown, and their help",
           [scene.config_window.active, hidden.hidden?(scene.config_window), scene.help_window.text], [true, false, "The options' row."])
+  end
+end
+
+# Options > Mods closes with its options screen once the scene ended and disposed its windows,
+# which raise on every call but disposed?: nothing fails and the screen's windows are left alone.
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(options_dll(tree), :game => game_with(false)) do
+    $game_system = Struct.new(:conf, :window_tone).new({}, Tone.new)
+    $cap_name = "[Level Cap] Level Cap"
+    add_rows
+    frame
+    scene = Scene_Config.new
+    $scene_now = scene
+    scene.start
+    scene.config_window.call_handler(:mod_settings)
+    tell(tree, [])
+    window = scene.config_window
+    window.dispose
+    [:openness, :activate, :visible=, :call_update_help].each { |name| window.define_singleton_method(name) { |*_args| raise RGSSError, "disposed window" } }
+    ended = logged_lines { Mod_Framework::UI::Engine::Tree.scene_ended(scene) }
+    check("Options > Mods closes with its ended scene without a failure", [ended.grep(/closed: scene/).size, ended.grep(/FAILED|failed/)], [1, []])
   end
 end
 
