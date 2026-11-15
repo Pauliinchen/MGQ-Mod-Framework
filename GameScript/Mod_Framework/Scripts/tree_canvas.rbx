@@ -2,6 +2,7 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Drew the letters of a narrowed text drawn whole on the line of their outlines
 #      Paulinchen  2026-11-10: Drew a color given as [r, g, b] or "#RRGGBB" wherever a color name is taken
 #      Paulinchen  2026-11-09: Drew a gauge's outer edge in a color of its own, or in a shade of its fill, with :border
 #                            - Drew a part's border in a color, a shade or the theme's frame at any width, along a box or a pill
@@ -268,12 +269,19 @@ module Mod_Framework
           return if GlyphCache.draw_placed(bitmap, left, top, height, places)
 
           font = bitmap.font
-          outlined = font.outline
-          (outlined ? [true, false] : [false]).each do |outline|
-            font.outline = outline
+          color = Color.new(font.color.red, font.color.green, font.color.blue, font.color.alpha)
+          outline = Color.new(font.out_color.red, font.out_color.green, font.out_color.blue, font.out_color.alpha)
+          # draw_text sets a text without its outline a pixel lower, so the letters keep the outline
+          # on in a see-through color, and the outlines draw in their own color, as
+          # GlyphCache.draw_glyph draws both.
+          layers = font.outline ? [[outline, outline], [color, Color.new(0, 0, 0, 0)]] : [[color, outline]]
+          layers.each do |fill, edge|
+            font.color = fill
+            font.out_color = edge
             places.each { |place, char| GlyphCache.draw_whole(bitmap, left + place, top, measure.text_size(char).width + MARGIN, height, char) }
           end
-          font.outline = outlined
+          font.color = color
+          font.out_color = outline
         end
         private_class_method :narrowed
 

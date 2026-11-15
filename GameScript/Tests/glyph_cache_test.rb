@@ -2,6 +2,7 @@
 #  glyph_cache_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Checked that a narrowed title drawn whole keeps its letters on the line of their outlines
 #      Paulinchen  2026-11-07: Drew a cached text with the outline and opacity the cache now takes
 #      Paulinchen  2026-11-06: Removed the check of the timing of both ways to draw a text
 #                            - Called the engine's classes by their names under UI::Engine
@@ -120,5 +121,18 @@ in_game_folder do
     check("texts of one frame [the first built, a later one whole, the later one built a frame on]",
           [first_text, later_text, cache.draw(picture.call, 0, 0, 200, 24, "Defense")], [true, false, true])
 
+    # A title a little too wide for its box, drawn narrower in a frame that has no characters left
+    # to build, draws each character whole: its letters keep the outline on, see-through, since
+    # draw_text sets a text without its outline a pixel lower, which drew a title's letters twice.
+    cache.clear
+    ui::Engine::Key.next_frame
+    cache.draw(picture.call, 0, 0, 200, 24, "Attack")
+    passes = []
+    Bitmap.prepend(Module.new { define_method(:draw_text) { |*args| passes << [font.outline, font.out_color.alpha > 0]; super(*args) } })
+    title = "Final Rapier"
+    natural = Bitmap.new(1, 1).tap { |measure| measure.font.size = 20 }.text_size(title).width
+    ui::Engine::LabelCache.draw(title, 20, ui::Engine::Style::TEXT, nil, nil, natural + 2, 24, 0, :squeeze)
+    check("a narrowed title drawn whole [outlines, letters], each as [outline on, outline seen]",
+          [passes.first(title.size).uniq, passes.last(title.size).uniq], [[[true, true]], [[true, false]]])
   end
 end
