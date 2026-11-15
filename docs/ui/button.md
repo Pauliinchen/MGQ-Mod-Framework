@@ -79,7 +79,7 @@ button "Close", on_click: :close
 ```
 ![A Close button](images/button-close.png)
 
-### With its hotkey
+### With its keybind
 
 <!-- example: button-hotkey -->
 ```ruby
@@ -89,7 +89,7 @@ Mod_Framework::Hotkeys.define(:my_mod_accept, :key => "G", :name => "[My Mod] Ac
 # In render:
 button "Accept", hotkey: :my_mod_accept, show_key: true, on_click: -> { accept }
 ```
-![A button that shows its hotkey](images/button-hotkey.png)
+![A button that shows its keybind](images/button-hotkey.png)
 
 ### A count on the button
 
@@ -130,8 +130,8 @@ Written `button text, ...`.
 | `variant:` | `:filled`, `:outlined`, `:text` | `:text` |  | its look, which the theme draws in its color: :filled a plate in it, :outlined its edge in it, :text its text in it; each lights while the pointer, a press or the focus is on it |
 | `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | its color, a color name of its theme's palette or one a mod added |
 | `text_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | its text's color, which wins over the theme's, such as the text on a :filled plate |
-| `hotkey:` | the name of a hotkey of Mod_Framework::Hotkeys |  |  | a hotkey of Mod_Framework::Hotkeys that presses it; quiet while anything types, while a window above holds the game's buttons, while it is hidden, off the hotkey's scenes, and where a screen uses the game's button its key is bound to |
-| `show_key:` | true, false | `false` |  | draws its hotkey's key before its text, "Y: Accept", anew after the player binds another |
+| `hotkey:` | the name of a keybind of Mod_Framework::Hotkeys |  |  | a keybind of Mod_Framework::Hotkeys that presses it; quiet while anything types, while a window above holds the game's buttons, while it is hidden, off the keybind's scenes, and where a screen uses the game's button its key is bound to |
+| `show_key:` | true, false | `false` |  | draws its keybind's key before its text, "Y: Accept", anew after the player binds another |
 | `icon:` | an IconSet index, a name UI.icon gave one, or { file: "Graphics/Pictures/x" } |  | yes | an icon drawn before its text |
 | `badge:` | a whole number, `true`, `false` |  |  | a count at its end on a dark plate, such as the filters picked: "9+" above 9 and nothing at 0, or a dot for true; it keeps its room at 0, so the button never changes its width |
 | `badge_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 | `:gold` |  | the color of its badge's count or dot |
@@ -141,7 +141,7 @@ Written `button text, ...`.
 |---|---|
 | `on_click` | nothing; it was pressed. on_click: :close closes the root with the reason :button, on_click: :submit sends the form it lies in |
 
-**Keys:** confirm presses it, and so does its hotkey; the keys skip a button without on_click and one whose on_click is :close, :back or :forward, as those repeat a key
+**Keys:** confirm presses it, and so does its keybind; the keys skip a button without on_click and one whose on_click is :close, :back or :forward, as those repeat a key
 
 **Pad:** A presses it
 

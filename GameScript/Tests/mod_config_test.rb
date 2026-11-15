@@ -2,7 +2,13 @@
 #  mod_config_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Checked that Options > Mods closes with its ended scene, whose windows are disposed, without a failure
+#      Paulinchen  2026-11-15: Checked that the page opens on Layout, its help in the game's help window
+#                            - Checked that the row and the tab of the page are named Keybinds
+#                            - Covered the row and the tab Hotkeys after Mods opening the Hotkeys page, in place of the screens of Game
+#                              Hotkeys, and the help of a mod naming its options alone
+#                            - Checked that the row Hotkeys still follows Mods after a plugin put its rows between them
+#                            - Checked that Options > Mods closes with its ended scene, whose windows are disposed, without a failure
+#                            - Checked that a patch of the options list leaves the screens of Game Hotkeys alone and still applies past them
 #      Paulinchen  2026-11-14: Covered the screens of Game Hotkeys and the key rows a screen slides in
 #      Paulinchen  2026-11-07: Covered a row of Options > Mods greyed through UI.patch
 #                            - Covered a mod made for Mod Config Remake calling its methods
@@ -20,7 +26,8 @@
 # options opens Options > Mods over the options list, the mods on the left and the rows of the mod
 # picked on the right, the help in the game's help window; it presses a mod's button rows,
 # refreshes the rows and gives the options back as it closes. The Mods tab of the translation's
-# tabbed options opens it over the tab's list. A mod made for Mod Config Remake gets its answers.
+# tabbed options opens it over the tab's list, and the row and the tab Hotkeys after Mods open the
+# Hotkeys page the same way. A mod made for Mod Config Remake gets its answers.
 
 require_relative "game_lists_support"
 
@@ -185,13 +192,13 @@ in_game_folder do
     mods, rows = both_lists(tree)
     check("the mods with options list on the left, the framework's own first, and the help names the mod under the cursor",
           [texts_of(mods).first, texts_of(mods).grep(/Level|Party/), scene.help_window.text],
-          ["Mod Framework", ["Level Cap", "Party Sheet"], "The options and hotkeys of Mod Framework.\nConfirm to change them."])
+          ["Mod Framework", ["Level Cap", "Party Sheet"], "The options of Mod Framework.\nConfirm to change them."])
 
     tell(tree, [[mods.node, "change", texts_of(mods).index("Level Cap")]])
     check("pointing at a mod shows its rows on the right at once, without their heading", texts_of(rows), ["Level Cap", "Write Now"])
     tell(tree, [[mods.node, "change", texts_of(mods).index("Party Sheet")]])
     check("pointing at another mod shows its rows at once and the help names it", [texts_of(rows), scene.help_window.text],
-          [["Shown"], "The options and hotkeys of Party Sheet.\nConfirm to change them."])
+          [["Shown"], "The options of Party Sheet.\nConfirm to change them."])
     tell(tree, [[mods.node, "change", texts_of(mods).index("Level Cap")], [rows.node, "focus"]])
     check("the rows with the focus show the help of the row under the cursor in the game's help window alone, no help line under them",
           [scene.help_window.text, rows.parent.help], ["The cap.", nil])
@@ -316,36 +323,54 @@ in_game_folder do
   end
 end
 
-# Game Hotkeys lists the game's screens right after the framework's own groups, each with how many
-# of its uses are moved, and confirm on a screen slides in its key rows, named by their uses and
-# showing their keys; the screen's help tells its uses.
+# The row Keybinds of the untranslated game's options, right after Mods, opens the Keybinds page over
+# the options list, also after a plugin put its rows between the two, as the translation's do; the
+# Keybinds tab of the translation's, right after Mods, opens it over the tab's list at its full size;
+# without the DLL neither row is there.
 in_game_folder do
   tree = FakeTree.new
-  dll = options_dll(tree)
-  dll.answer("keys.names") { |codes| codes.map { |code| code.chr } }
-  boot_tree(dll, :game => game_with(false)) do
+  plugin = lambda { NWConst::Config::CONTENTS.insert(-3, { :key => :mod_hpgauge }) }
+  boot_tree(options_dll(tree), :game => game_with(false), :plugins => plugin) do
     $game_system = Struct.new(:conf, :window_tone).new({}, Tone.new)
-    $cap_name = "[Level Cap] Level Cap"
-    add_rows
     frame
-    Mod_Framework::Hotkeys.bind(:game_skills_hide_skill_type, 0x38)
     scene = Scene_Config.new
     $scene_now = scene
     scene.start
-    scene.config_window.call_handler(:mod_settings)
+    keys = NWConst::Config::CONTENTS.map { |row| row[:key] == :mf_hotkeys ? row[:name] : row[:key] }
+    scene.config_window.call_handler(:mf_hotkeys)
     tell(tree, [])
-    mods, = both_lists(tree)
-    framework = texts_of(mods).take_while { |mod| mod.start_with?("Mod Framework") }
-    tell(tree, [[mods.node, "change", texts_of(mods).index("Game Hotkeys")]])
-    _, screens = both_lists(tree)
-    check("Game Hotkeys follows the framework's own groups and lists the game's screens, a moved one with its count",
-          [texts_of(mods)[framework.size], texts_of(screens).first(3), texts_of(screens).size, screens.rows[texts_of(screens).index("Skills")][:right]],
-          ["Game Hotkeys", ["Map", "Messages", "Game Window"], 20, "1 moved"])
-    tell(tree, [[screens.node, "focus"]])
-    check("the help tells the uses of the screen under the cursor", scene.help_window.text, "Dash, World Map, Pocket Castle, Next Party.")
-    tell(tree, [[screens.node, "submit", 0]])
-    rows = both_lists(tree).last
-    check("confirm on Map slides in its key rows, named by their uses with their keys",
-          [texts_of(rows), rows.rows.map { |each| each[:value] }], [["Dash", "World Map", "Pocket Castle", "Next Party"], ["Shift", "Q", "S or D", "S or D"]])
+    window = tree.last("window")
+    hidden = Mod_Framework::UI::Engine::GameWindows::Hidden
+    check("the row Keybinds follows Mods and opens the page exactly over the options list, which hides and waits, on Layout, its help in the game's help window",
+          [keys, tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], hidden.hidden?(scene.config_window), scene.config_window.active,
+           scene.help_window.text.lines.first.to_s.strip],
+          [[:bgm, :mod_hpgauge, :mod_settings, "Keybinds", :return], [0, 120], [640, 360], true, false, Mod_Framework::UI::Engine::Controls.help])
+  end
+end
+
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(options_dll(tree), :game => game_with(true)) do
+    $game_system = Struct.new(:conf, :window_tone).new({}, Tone.new)
+    $opened_tabs = []
+    frame
+    scene = Scene_Config.new
+    $scene_now = scene
+    scene.start
+    groups = NWConst::Config::CONTENTS.map { |row| row[:group] }.compact
+    scene.config_window.tab = "Keybinds"
+    scene.on_config_tab_ok
+    frame
+    window = tree.last("window")
+    check("the Keybinds tab follows Mods and opens the page over the tab's list at its full size, the tabs staying",
+          [groups, tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], Mod_Framework::UI::Engine::GameWindows::Hidden.hidden?(scene.item_window), $opened_tabs],
+          [["Mods", "Keybinds"], [0, 168], [640, 312], true, []])
+  end
+end
+
+in_game_folder do
+  boot_tree(tree_dll(FakeTree.new), :dll => false, :game => game_with(false)) do
+    frame
+    check("without the DLL neither the row Mods nor the row Keybinds is in the game's options", NWConst::Config::CONTENTS.map { |row| row[:key] }, [:bgm, :return])
   end
 end

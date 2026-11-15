@@ -2,6 +2,7 @@
 #  mods_screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Opened the Keybinds window
 #      Paulinchen  2026-11-08: Called the group of the Regular mods Default
 #      Paulinchen  2026-11-07: Drew the mod list as a menu of its own named Mod List, without tabs
 #                            - Opened the Mod Configuration
@@ -114,6 +115,19 @@ module Mod_Framework
         UI.confirm_sound unless quiet
         log("opened #{ModsConfiguration::ID}")
         UI.open(ModsConfiguration)
+      end
+
+      # Opens the Keybinds window, one at a time; the same window open again takes the focus.
+      #
+      # @param quiet [Boolean] Whether what opened it played the confirm sound, such as the title's
+      #   Mods box, so the window plays none.
+      # @return [Object, nil] The window's handle, nil without the DLL or its list of mods.
+      def self.open_keybinds(quiet = false)
+        return nil unless Mod_Framework.available? && Mods.state.is_a?(Hash)
+
+        UI.confirm_sound unless quiet
+        log("opened #{KeybindsWindow::ID}")
+        UI.open(KeybindsWindow)
       end
 
       # Takes a description whose fetch ended, its summary in its place when the fetch failed, and

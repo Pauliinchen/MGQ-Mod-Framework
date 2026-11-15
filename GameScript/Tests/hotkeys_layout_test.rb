@@ -2,6 +2,7 @@
 #  hotkeys_layout_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Picked the layout in the row Layout of the Keybinds page
 #      Paulinchen  2026-11-14: Created
 #
 #----------------------------------------------------------------
@@ -55,11 +56,11 @@ def press(code)
   frame
 end
 
-# Picks a layout in the row Controls, as the player does.
+# Picks a layout in the row Layout of the Keybinds page, as the player does.
 #
 # @param name [String] "Classic" or "WASD".
 def pick_layout(name)
-  Mod_Framework::Options.rows.find { |row| row[:key] == :mf_ui_controls }[:on_change].call(name)
+  Mod_Framework::HotkeysPage.rows(false).first[:on_change].call(name)
   frame
 end
 

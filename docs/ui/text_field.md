@@ -6,7 +6,7 @@
 
 `text_field` is a field the player types into:
 Shift, Caps Lock, AltGr, accents such as ê and Ctrl+V work, and the game's buttons and every mod's
-hotkeys stay quiet while it types. Bind it to a state and the state keeps its text. Its first
+keybinds stay quiet while it types. Bind it to a state and the state keeps its text. Its first
 value, `label:`, is a caption above it, as on every input. The first cancel stops typing; the next
 one goes on as anywhere else in the window.
 
@@ -116,7 +116,7 @@ as Enter would. `letters: false` keeps a field off them, such as a search whose 
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
 
 <!-- generated: text_field -->
-A field the player types into, with the chat's text input: Shift, Caps Lock, AltGr, accented letters and Ctrl+V work, and the game's buttons and every mod's hotkeys stay quiet while it types.
+A field the player types into, with the chat's text input: Shift, Caps Lock, AltGr, accented letters and Ctrl+V work, and the game's buttons and every mod's keybinds stay quiet while it types.
 
 Written `text_field label, ...`.
 

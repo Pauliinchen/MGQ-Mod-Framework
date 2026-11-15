@@ -2,6 +2,7 @@
 //  Scroll.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Kept the heading rows after a list's last row in sight with the cursor on that row
 //      Paulinchen  2026-11-09: Found rows and tracks inside what is left of a list's or a box's padding
 //      Paulinchen  2026-11-01: Found where in its cell a point on a list lies
 //      Paulinchen  2026-10-30: Kept a heading row in sight over the row under it and left heading rows to no point
@@ -135,7 +136,8 @@ internal static class Scroll
 
     /// <summary>
     /// Scrolls a list so its cursor's line shows, with the heading row right over it in a list of
-    /// one row a line.
+    /// one row a line, and on the last row that takes the cursor the heading rows after it too, such
+    /// as a note at the list's end.
     /// </summary>
     /// <param name="list">The list.</param>
     public static void ShowCursor(Node list)
@@ -147,13 +149,14 @@ internal static class Scroll
 
         int line = list.Cursor / list.RowCells;
         int top = list.RowCells == 1 && list.HeadingRows.Contains(list.Cursor - 1) ? line - 1 : line;
+        int bottom = StopFrom(list, list.Cursor + 1, 1) is null ? Math.Min((list.Rows - 1) / list.RowCells, line + list.ScrollShown - 1) : line;
         if (top < list.ScrollTop)
         {
             To(list, top);
         }
-        else if (list.ScrollShown > 0 && line >= list.ScrollTop + list.ScrollShown)
+        else if (list.ScrollShown > 0 && bottom >= list.ScrollTop + list.ScrollShown)
         {
-            To(list, line - list.ScrollShown + 1);
+            To(list, bottom - list.ScrollShown + 1);
         }
     }
 

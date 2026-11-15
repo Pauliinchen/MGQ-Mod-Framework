@@ -100,14 +100,14 @@ mgqonline.org: the mods, collections and filters, the downloads and the upvotes
 ```
 
 - **Scripts read and apply; C# decides.** A script reads what only the game knows, hands it to a topic and carries out the answer with the game's own methods. New logic goes to C#. The one exception: the animated colors (slide, pulse) are worked out in Ruby where the text is drawn.
-- **C# lays out, Ruby draws.** C#'s tree holds what lays the parts out and takes input: sizes, places, focus, scrolling, what the pointer hits, the cancel chain, the hotkeys. What Ruby draws (texts, icons, colors, row contents) never crosses. Ruby measures the glyphs, and C# measures the texts with those widths.
+- **C# lays out, Ruby draws.** C#'s tree holds what lays the parts out and takes input: sizes, places, focus, scrolling, what the pointer hits, the cancel chain, the keybinds. What Ruby draws (texts, icons, colors, row contents) never crosses. Ruby measures the glyphs, and C# measures the texts with those widths.
 - **The framework names no other mod.** A mod may need the framework; the framework never names a mod, its ids or its wording.
 
 ### Where state lives
 
 | State | Where | Who writes it |
 |---|---|---|
-| The player's settings, hotkeys, the places of moved boxes, why a mod failed to load, settings mods store | `Patch/Mod_Framework/Mod_Framework.ini` | the scripts through `ini.write`, after the frame of a change and as the game closes |
+| The player's settings, keybinds, the places of moved boxes, why a mod failed to load, settings mods store | `Patch/Mod_Framework/Mod_Framework.ini` | the scripts through `ini.write`, after the frame of a change and as the game closes |
 | Which mods are on and the player's order | `Patch/Mod_Framework/Mods.ini` | the DLL, at every plan whose lines changed, so the loader follows it without the DLL |
 | The install key, whether upvotes are off, the mods downloaded with the key | `Patch/Mod_Framework/Install.ini` | the DLL only |
 | The website's lists, the key's votes, the cards' pictures | `Patch/Mod_Framework/Cache/` | the DLL; a failed fetch keeps the old copy |
@@ -119,7 +119,7 @@ None of these is in a package, a manifest or a hash list, so no update or remova
 ### Rules that hold everywhere
 
 - **Nothing blocks the game.** The DLL's threads fetch and download; every export returns at once.
-- **Nothing throws into the game.** The stub rescues everything; a failing hook, hotkey or options block is logged in the log its registration named and never stops the others; a mod that fails to load is named, and the others load.
+- **Nothing throws into the game.** The stub rescues everything; a failing hook, keybind or options block is logged in the log its registration named and never stops the others; a mod that fails to load is named, and the others load.
 - **The DLL never ends the game.** An exception that escapes a thread or an export ends the process, so every thread runs through `Threads.TryStart` (the log's writer through `Threads.Start`, since `TryStart` logs), which catches what its work lets through and tells the caller when the thread cannot start, so the caller rolls back what it marked as running, and every export and the window procedure catch everything. Their catch blocks make no objects, since running out of memory may be the error: they note it in `ExportFaults`, and the next drain logs it, summed, at most once a minute.
 - **Nothing outside `Patch`.** Installs, updates and removals write only inside `Patch` (`FolderGuard`), never the game's loader `Patch.rb` nor, but for the framework's own package, the framework's files (`PatchFolder.RefusalOf`), and only what the website lists with its hash. The one exception is the game's own `Game.exe`, whose 4 GB flag the framework sets once (see **4 GB** below).
 - **Case.** Every path inside `Patch` is spelled as the folder spells it already, ignoring case, since under Linux the folder is case-sensitive while the game is not.

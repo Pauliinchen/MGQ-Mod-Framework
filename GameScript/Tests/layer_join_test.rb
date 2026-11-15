@@ -2,6 +2,7 @@
 #  layer_join_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Checked that the box is asked for the keys no earlier than it shows again
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #      Paulinchen  2026-11-05: Covered a screen the box opens, which hides the box and the commands until it closes
 #                            - Created
@@ -93,11 +94,17 @@ in_game_folder do
     step.call([], nil, [[list.node, "change", 1], [list.node, "submit", 1]])
     step.call([])
     check("the screen hides the box and the commands", [$screen.open?, title.visible, tree.nodes[box.node][:props]["visible"]], [true, false, false])
+    sent = tree.changes.size
+    # A screen closed after the commands' update, as from the answer of a question, which C#
+    # refused the focus for while the box was still hidden (the title's keys were lost).
     $screen.close
     step.call([])
     step.call([])
-    check("as it closes both show again and the box is asked to take the focus",
-          [title.visible, tree.nodes[box.node][:props]["visible"], tree.changes.reverse.find { |change| change.key?("focus_in") }["focus_in"]], [true, true, box.node])
+    after = tree.changes[sent..-1]
+    asked = after.index { |change| change["focus_in"] == box.node }
+    shown = after.index { |change| Array(change["set"]).any? { |node, props| node == box.node && props["visible"] == true } }
+    check("as it closes both show again and the box is asked to take the focus no earlier than C# shows it",
+          [title.visible, tree.nodes[box.node][:props]["visible"], asked && shown && asked >= shown], [true, true, true])
     step.call([], list.node => ui::Engine::Tree::FOCUSED)
     step.call([])
     check("the box holds the keys again on List, the commands waiting", [box.captures, title.active, list.index], [true, false, 1])

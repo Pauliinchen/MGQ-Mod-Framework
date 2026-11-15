@@ -2,12 +2,13 @@
 #  engine_keys.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Named the engine's keys by the fixed actions of their rows under Game Window
 #      Paulinchen  2026-11-14: Created
 #
 #----------------------------------------------------------------
 
 module Mod_Framework
-  # The engine's own keys the player moves in Game Hotkeys > Game Window: F1 (Key Settings), F2
+  # The engine's own keys the player moves under Game Window on the Keybinds page: F1 (Key Settings), F2
   # (Frame Rate), F12 (Back to Title) and Alt+Enter (Engine Fullscreen). The engine reads them
   # itself, past the game's scripts, so the framework's DLL answers the engine for them: the old key
   # does nothing and the new key does what the old one did. The DLL takes over the engine's key
@@ -20,8 +21,7 @@ module Mod_Framework
     TOPIC = "window.engine_keys"
 
     # The engine's keys in the order the DLL takes them, each with its game hotkey.
-    KEYS = [[:F1, :game_game_window_key_settings], [:F2, :game_game_window_frame_rate], [:F12, :game_game_window_back_to_title],
-            [:alt_enter, :game_game_window_engine_fullscreen]]
+    KEYS = [[:F1, :game_key_settings], [:F2, :game_frame_rate], [:F12, :game_back_to_title], [:alt_enter, :game_engine_fullscreen]]
 
     # Who the hooks are registered by.
     TAG = "Mod Framework engine keys"
@@ -123,7 +123,7 @@ module Mod_Framework
       return unless UI::Engine::Key.triggered?(code)
 
       use = GameHotkeys.use(KEYS[place][1])
-      log("engine key #{Options::Keys.name(code)} pressed: #{GameHotkeys::GROUP}#{use.screen}: #{use.name} (#{GameHotkeys::ENGINE_NAMES[KEYS[place][0]]})")
+      log("engine key #{Options::Keys.name(code)} pressed: #{GameHotkeys::GROUP}#{use.heading}: #{use.name} (#{GameHotkeys::ENGINE_NAMES[KEYS[place][0]]})")
     end
     private_class_method :note_key
 

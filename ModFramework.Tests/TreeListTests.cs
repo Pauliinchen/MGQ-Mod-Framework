@@ -2,7 +2,8 @@
 //  TreeListTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Held the gamepad's Down and A for the jump keys of a gamepad
+//      Paulinchen  2026-11-15: Checked that a note at a list's end scrolls into sight with the cursor on the last row
+//                            - Held the gamepad's Down and A for the jump keys of a gamepad
 //                            - Read the key a text field's enter names
 //      Paulinchen  2026-11-09: Reached the first column title by Ctrl and UP from rows under all titles
 //      Paulinchen  2026-11-07: Checked that a grid of cards wraps on a fresh press at its edge and stops a held arrow
@@ -333,7 +334,8 @@ public sealed class TreeListTests
 
     /// <summary>
     /// Asserts the rows the scripts mark: the cursor passes over heading rows by the keys and stays put
-    /// on one the pointer points at, the heading over the cursor's row scrolling into sight with it; a
+    /// on one the pointer points at, the heading over the cursor's row scrolling into sight with it and
+    /// the heading after the last row with the cursor on that row, such as a note at the list's end; a
     /// row with a value hands LEFT and RIGHT to the scripts while RIGHT on a row without one moves the
     /// focus beside the list, and a quiet list picks without the confirm sound; a row's toggles take
     /// the cursor by RIGHT and LEFT and confirm on one tells toggle; and a turned off row is refused
@@ -354,6 +356,13 @@ public sealed class TreeListTests
         _tree.Point(50, 10);
         Assert.DoesNotContain(Events(_tree.Frame()), text => text.Contains("change"));
         Assert.DoesNotContain(Events(_tree.Click()), text => text.Contains("change") || text.Contains("submit"));
+
+        var note = new TreeHarness();
+        note.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 6), ("size", Pair(200, 72)), ("index", 3), ("heading_rows", new RubyArray { 5 }))));
+        note.Frame(new RubyHash { { "focus", 2 } });
+        RubyHash last = note.Repeat(UiButton.Down);
+        Assert.Equal(["2 change 4"], Events(last));
+        Assert.Equal(new RubyArray { 3, 3, 6 }, last["scroll"].AsHash()[2]);
 
         var values = new TreeHarness();
         values.Frame(Adds(

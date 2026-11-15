@@ -5,7 +5,7 @@
 [![Latest release](https://img.shields.io/github/v/release/Pauliinchen/MGQ-Mod-Framework?include_prereleases&label=download)](https://github.com/Pauliinchen/MGQ-Mod-Framework/releases/latest)
 
 Install, update and turn your mods on and off from the title screen, set their options and
-hotkeys in one place, and play every mod built on the framework in the look you pick.
+keybinds in one place, and play every mod built on the framework in the look you pick.
 
 <p align="center">
   <img src="docs/ui/images/list-mod-cards.png" alt="The mod browser's cards: a screenshot, the name and version, the author, the upvotes and whether a mod is installed or has an update" width="48%">
@@ -14,10 +14,10 @@ hotkeys in one place, and play every mod built on the framework in the look you 
   <img src="docs/ui/images/page_view-groups.png" alt="A window of a mod built on the framework: the bag's items in groups that fold, the one under the cursor described beside them" width="48%">
 </p>
 
-- **Mods from the title screen:** the Mods box left of the title's commands opens the *Browser*, which installs, updates and removes the mods of the [website](https://mgqonline.org/mods), the *List*, which turns your mods on and off and sets their order, and the *Configuration*, which sets their options and hotkeys before a game starts.
+- **Mods from the title screen:** the Mods box left of the title's commands opens the *Browser*, which installs, updates and removes the mods of the [website](https://mgqonline.org/mods), the *List*, which turns your mods on and off and sets their order, the *Configuration*, which sets their options, and *Keybinds*, which binds their keys, before a game starts.
 - **One loader for every mod:** each mod loads when its author's tag on the website says, after the mods it needs and in the order you set, and only while it is on. A save remembers its mods and offers to turn on or install the ones missing.
 - **Updates without trouble:** an update of the framework or of a mod that runs waits until the game starts again, and *Restart now* starts it for you.
-- **Options > Mods:** the options and hotkeys of every mod in the game's own Options, in place of Mod Config Remake; mods made for it keep working.
+- **Options > Mods and Options > Keybinds:** the options of every mod in the game's own Options, in place of Mod Config Remake, and every keybind of the game and of the mods on one page beside it; mods made for the Remake keep working.
 - **Your interface:** three looks for every mod built on the framework and for the game's own windows, Monarch, Legacy and the game's own window color, and every box moves and resizes while you hold the left **Alt**.
 - **The mouse on the game's menus:** point at a row, click to pick it, right-click to go back, and scroll with the wheel.
 - **Less lag in the game's menus:** quicker gear previews in the equip screen and the shop, a picture cache that no longer empties itself whole, long item lists that draw only the rows in view, and a party list in the menu that keeps its faces.
@@ -49,17 +49,17 @@ On Windows and Linux, the first time the game starts with the framework, it sets
 1. Start the game and press **Left** on the title's commands: the cursor moves into the Mods box.
 2. Pick *Browser*, open a mod's page and pick *Install*. Cancel goes back a step at a time and then closes the browser.
 3. Pick *List* to turn mods on and off and to move them with **I** and **K**. A change to a mod that runs already counts once the game starts again: the bar at the foot says so, and *Restart now* on it starts the game again.
-4. Pick *Configuration* to set your mods' options and hotkeys. In a game they are in *Options → Mods*.
+4. Pick *Configuration* to set your mods' options and *Keybinds* to bind their keys. In a game they are in *Options → Mods* and *Options → Keybinds*.
 
-## Hotkeys
+## Keybinds
 
-| Hotkey | What it does |
+| Keybind | What it does |
 |---|---|
 | **Y** / **N** | Accept / decline the first offer of the notices, or answer a question box |
 | **I** / **K** | Move the mod under the cursor up / down within its tag in the Mod List |
 | **Ctrl** + arrow | Jump out of a list to the part beside it; on a gamepad, hold A with the d-pad |
 
-Rebind them in *Options → Mods → Mod Framework Hotkeys*, or at the title in *Configuration*. The game's cancel key as you bound it in F1, and numpad **0**, close every window of the framework and of the mods built on it.
+Rebind them in *Options → Keybinds*, or at the title in *Keybinds* of the Mods box. The game's cancel key as you bound it in F1, and numpad **0**, close every window of the framework and of the mods built on it.
 
 ## For modders
 
@@ -90,7 +90,7 @@ Every part and call has a page with examples, pictures and every param; the [UI 
 ### Components
 
 <!-- components -->
-- **Your mod:** [Component](docs/ui/component.md) · [Mod](docs/ui/mod.md) · [Options](docs/ui/options.md) · [Hotkeys](docs/ui/hotkeys.md) · [Settings](docs/ui/settings.md) · [Hooks](docs/ui/hooks.md)
+- **Your mod:** [Component](docs/ui/component.md) · [Mod](docs/ui/mod.md) · [Options](docs/ui/options.md) · [Keybinds](docs/ui/hotkeys.md) · [Settings](docs/ui/settings.md) · [Hooks](docs/ui/hooks.md)
 - **Roots:** [Window](docs/ui/window.md) · [Dialog](docs/ui/dialog.md) · [HUD](docs/ui/hud.md) · [Popover](docs/ui/popover.md) · [Wheel](docs/ui/wheel.md)
 - **Layout:** [Stack](docs/ui/stack.md) · [Container](docs/ui/container.md) · [Grid](docs/ui/grid.md) · [Paper](docs/ui/paper.md) · [Card](docs/ui/card.md) · [Drop zone](docs/ui/drop_zone.md) · [Aside](docs/ui/aside.md) · [Divider](docs/ui/divider.md) · [Slides](docs/ui/slides.md) · [Drawer](docs/ui/drawer.md) · [Group](docs/ui/group.md) · [Expansion panels](docs/ui/expansion_panels.md)
 - **Navigation:** [Tabs](docs/ui/tabs.md) · [Menu](docs/ui/menu.md) · [Breadcrumbs](docs/ui/breadcrumbs.md)

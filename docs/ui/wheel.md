@@ -55,7 +55,7 @@ wheel choices: [{ text: "Heart", bitmap: UI.sheet_cell("Balloon", 7, 3, 32) },
 `UI.sheet_cell(file, column, row, size)` cuts one cell of a sheet in `Graphics/System`, such as a
 balloon of `Balloon.png`, and keeps it once made.
 
-### Opened by a hotkey
+### Opened by a keybind
 
 ```ruby
 Mod_Framework::Hotkeys.define(:quick_menu_wheel, key: "G", name: "[Quick Menu] Wheel")
@@ -69,9 +69,9 @@ class QuickWheel < UI::Component
 end
 ```
 
-The hotkey a component class declares opens the wheel on a free map and closes it again, from the
+The keybind a component class declares opens the wheel on a free map and closes it again, from the
 moment the mod loads, and the hint under the wheel names it after the cancel keys. `hotkey:` only
-changes the hotkey the hint names; the log says so when it differs from the class's.
+changes the keybind the hint names; the log says so when it differs from the class's.
 
 ## Params, events and keys
 
@@ -92,7 +92,7 @@ Opened by `UI.open`.
 | `follow:` | :player, a map character such as an event, a sprite, or an event's id on this map | `:player` |  | the map character it lies around, on its middle; nil for the screen's middle |
 | `at:` | [x, y] |  |  | an exact spot [x, y] on the screen for its middle instead of follow: |
 | `if:` | a lambda answering true or why not, or :map_free | `:map_free` |  | asked every frame; anything but true refuses the open and closes it, the answer its reason; :map_free while no event, message or transfer runs on the map |
-| `hotkey:` | the name of a hotkey of Mod_Framework::Hotkeys |  |  | the hotkey of Mod_Framework::Hotkeys its hint names, by default the one its component class declares with hotkey :name; only that declared hotkey opens and closes it, from the moment the mod loads |
+| `hotkey:` | the name of a keybind of Mod_Framework::Hotkeys |  |  | the keybind of Mod_Framework::Hotkeys its hint names, by default the one its component class declares with hotkey :name; only that declared keybind opens and closes it, from the moment the mod loads |
 | `fade:` | true, false | `true` |  | it fades in as it opens and out as it closes |
 
 | Event | Tells |
@@ -103,7 +103,7 @@ Opened by `UI.open`.
 | `on_refuse` | the player took a choice with disabled: true, which buzzed and kept the wheel open: the choice |
 | `on_gone` | nothing of it shows any more, once it faded out after it closed, such as for a screenshot without it |
 
-**Keys:** the arrows point like a joystick, two at once at the direction between them, and letting go keeps the pick; confirm takes the pick; a choice with disabled: true buzzes and stays open; the game's cancel key and Numpad 0 close it; the hotkey its class declares closes it; a press held from before it opened counts only once let go
+**Keys:** the arrows point like a joystick, two at once at the direction between them, and letting go keeps the pick; confirm takes the pick; a choice with disabled: true buzzes and stays open; the game's cancel key and Numpad 0 close it; the keybind its class declares closes it; a press held from before it opened counts only once let go
 
 **Pad:** the d-pad and the stick point; A takes; B closes
 

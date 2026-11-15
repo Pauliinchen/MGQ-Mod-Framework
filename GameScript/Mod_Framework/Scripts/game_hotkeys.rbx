@@ -2,7 +2,12 @@
 #  game_hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Kept the key help names of the uses until the keys or the game's Button Explanation change
+#      Paulinchen  2026-11-15: Gave each game job one row with a fixed action under the sections Game Window, Movement, Menu and
+#                              Dialogue or its screen's heading, which only the screens' own rows share a key across, gave Skip,
+#                              Shortcut and Novel Window keys of their own in WASD and left Auto Mode on L alone there
+#                            - Called a use that cannot move a keybind in its help
+#                            - Left the screen pages to the Hotkeys page, which lists every use, and told a use's menu screen
+#                            - Kept the key help names of the uses until the keys or the game's Button Explanation change
 #                            - Named a part's extra button, its page step and a select's button by the game hotkey it mirrors
 #                            - Read a game hotkey a framework part names in place of its button by its key while it is bound
 #                            - Named a game hotkey that follows its buttons in a key help as the game's own key help names them
@@ -15,8 +20,9 @@
 
 module Mod_Framework
   # The game's own uses of its extra buttons (A, X, Y, Z, L and R), of Ctrl and of F5, F6 and F8,
-  # each a hotkey of the framework in the group "[Game Hotkeys]", one screen group each, which the
-  # player moves in Options > Mods > Game Hotkeys.
+  # one hotkey of the framework in the group "[Game Hotkeys]" per job, under a section (Game
+  # Window, Movement, Menu, Dialogue) or the heading of the one screen that does it, which the
+  # player moves on the Keybinds page.
   #
   # Each use follows its button until the player binds it a key: then, inside its places (methods
   # of the game's scripts, each of a class and optionally of a scene), its button answers from that
@@ -25,15 +31,17 @@ module Mod_Framework
   # names the key. An F-key use answers every read of its F key from the bound key, and an engine
   # key (F1, F2, F12, Alt+Enter) is moved for the engine itself by EngineKeys. Of the places
   # running, the innermost that covers the button asked about decides; of places on one call, the
-  # narrower class, then the one with a scene. Game hotkeys of two different menu screens may share
-  # a key, since two menu screens never show at once.
+  # narrower class, then the one with a scene. The rows of two different screens' headings may share
+  # a key, since two screens never show at once; a section's rows share none.
+  #
+  # In WASD Skip, Shortcut and Novel Window have keys of their own, which they hold as defaults, and
+  # a use that follows fewer buttons there leaves the others idle in its places.
   #
   # A few texts of the game that name a key by hand are rewritten while WASD is in use or the use
   # they name is moved. A use whose places this game lacks keeps its button, and its row only
   # buzzes.
   module GameHotkeys
-    # The group's name in Options > Mods and the first words of its rows' names.
-    GROUP_NAME = "Game Hotkeys"
+    # The first words of its rows' names.
     GROUP = "[Game Hotkeys] "
 
     # Who the wraps are registered by: the places, the help places and the text fixes.
@@ -41,8 +49,11 @@ module Mod_Framework
     HELP_TAG = "Mod Framework game hotkey help"
     TEXT_TAG = "Mod Framework game texts"
 
-    # The screen groups that are no menu screen, whose game hotkeys share a key with no other.
-    NOT_MENUS = ["Map", "Messages", "Game Window", "Every Screen"]
+    # The headings that no single screen owns, whose rows share a key with no other.
+    SECTIONS = ["Game Window", "Movement", "Menu", "Dialogue"]
+
+    # What the help of a row that follows two buttons adds in Classic.
+    EITHER_KEY = "Either key works."
 
     # Windows' codes of the F keys of the F-key uses.
     GAME_KEYS = { :F5 => 0x74, :F6 => 0x75, :F8 => 0x77 }
@@ -85,167 +96,150 @@ module Mod_Framework
     # The most places running at once; more means a fiber that waited inside one never came back.
     MOST_FRAMES = 64
 
-    # The help line of a use whose places this game lacks; the use's name goes in.
-    LACKING_HELP = "This game has no %s to move."
+    # The help line of a use whose places this game lacks.
+    LACKING_HELP = "This keybind cannot move in this game."
 
-    # A use of the game's: its action, screen group, name, buttons (or nil), F key (or nil), places,
-    # help places, its row's help, whether this game lacks every place of it, and its engine key (or
-    # nil).
-    Use = Struct.new(:action, :screen, :name, :buttons, :game_key, :places, :help_places, :help, :lacking, :engine)
+    # A use of the game's: its action, heading, name, buttons (or nil), F key (or nil), places, help
+    # places, its row's help (or its Classic and WASD helps), whether this game lacks every place of
+    # it, its engine key (or nil) and the buttons it follows in WASD (nil for its buttons).
+    Use = Struct.new(:action, :heading, :name, :buttons, :game_key, :places, :help_places, :help, :lacking, :engine, :wasd_buttons)
 
     # A place found in the game: its class or module, method, scene (nil for every scene), use and
     # whether the method is the module's own rather than an instance method.
     Place = Struct.new(:klass, :method, :scene, :use, :single)
 
-    # Every use: screen, name, buttons or F key, places, help places and help. A place is [class,
-    # method, scene, :inherited], the last two optional; :inherited takes a method the class gets
-    # from a parent, which a place otherwise must define itself.
+    # The places of the page steps: the lists, the saves, the backlog, the states, the item details,
+    # the characters of the menu's screens, the library's jumps, the storehouse's steps of 10, the
+    # name entry's letters and the options' big steps; and their help places.
+    PAGE_PLACES = [["Window_Selectable", :process_cursor_move], ["Scene_File", :update_cursor], ["Window_BackLog", :process_cursor_move],
+                   ["Window_States_Select", :process_cursor_move], ["EquipInfoScene", :update_all_windows], ["Window_Selectable", :process_handling, "Scene_Status"],
+                   ["Window_SkillCommand", :process_handling], ["Window_Selectable", :process_handling, "Scene_Equip"],
+                   ["Window_EquipItem", :process_handling, "Scene_Equip"], ["Window_EquipSlot", :process_handling, "Scene_Equip"],
+                   ["Scene_EquipStoneActor", :update_socket_selection], ["Window_EnchantItemList", :process_handling], ["Window_EquipStone", :process_handling],
+                   ["Foo::Ability::Window_AbilityType", :process_handling], ["Foo::Ability::Window_StandAbility", :process_handling],
+                   ["Foo::Ability::Window_EquipAbility", :process_handling], ["Window_Library_MainCommand", :process_cursor_move],
+                   ["Window_ItemKeep", :process_cursor_move], ["Window_NameInput", :process_cursor_move],
+                   ["Window_ToneConfig", :process_cursor_move, nil, :inherited], ["Window_SoundConfig", :process_cursor_move, nil, :inherited]]
+    PAGE_HELP_PLACES = [["ShowKey_Help", :lr_scroll], ["Help", :equip_info_change], ["ShowKey_Help", :lr_actor, "Scene_Status"], ["ShowKey_Help", :lr_actor, "Scene_Skill"],
+                        ["ShowKey_Help", :lr_actor, "Scene_Equip"], ["ShowKey_Help", :lr_actor, "Scene_EquipStone"], ["ShowKey_Help", :lr_actor, "Scene_EquipStoneActor"],
+                        ["ShowKey_Help", :lr_actor, "Scene_EquipStoneItem"], ["ShowKey_Help", :lr_actor, "Scene_Ability"], ["Help", :library],
+                        ["ShowKey_Help", :lr_keep], ["Help", :config_tone], ["Help", :config_sound]]
+
+    # Every row of the game's uses in the page's order: heading, name, action, input (buttons, an F
+    # key or an engine key), places, help places, help (or its Classic and its WASD help) and
+    # options: :wasd_key (its own key in WASD) and :wasd_buttons (the buttons it follows in WASD, the
+    # others idle in its places there). A place is [class, method, scene, :inherited], the last two
+    # optional; :inherited takes a method the class gets from a parent, which a place otherwise must
+    # define itself.
     USES = [
-      ["Map", "Dash", [:A], [["Game_Player", :dash?]], [], "Held while walking, the hero runs."],
-      ["Map", "World Map", [:L], [["Scene_Map", :update_draw_map]], [], "Shows the world map and where you are, on a field."],
-      ["Map", "Pocket Castle", [:Y, :Z], [["Scene_Map", :update_call_castle]], [], "Calls the Pocket Castle from a field."],
-      ["Map", "Next Party", [:Y, :Z], [["Scene_Map", :update_change_party]], [], "Switches to the other party where the game splits it in two."],
-      ["Messages", "Skip Messages", [:X], [["Window_Message", :wait], ["Window_Message", :wait_for_one_character], ["Window_Message", :input_pause],
-                                          ["Window_Message", :message_pause_input], ["Window_NovelMessage", :input_pause], ["Game_Interpreter", :command_111]],
-       [], "Held, passes every message at once."],
-      ["Messages", "Fast Text", [:A], [["Window_ScrollText", :show_fast?], ["Scene_Battle", :show_fast?], ["Scene_CasinoBase", :show_fast?]], [],
-       "Held, speeds up battle text and rolling text."],
-      ["Messages", "Hide Message Window", :F8, [], [], "Hides the message window until pressed again."],
-      ["Messages", "Hide Novel Window", [:Y, :Z], [["Window_NovelMessage", :update_flip_hide]], [], "Hides the window of the novel scenes until pressed again."],
-      ["Messages", "Novel Auto Mode", [:L, :R], [["Window_NovelMessage", :update_flip_auto]], [], "Turns the novel scenes' auto mode on or off."],
-      ["Game Window", "Fullscreen", :F5, [], [], "Switches between the window and fullscreen."],
-      ["Game Window", "Window Size", :F6, [], [], "Changes the size of the window."],
-      ["Game Window", "Key Settings", :F1, [], [], "Opens the game's key settings."],
-      ["Game Window", "Frame Rate", :F2, [], [], "Shows the frame rate in the window's title."],
-      ["Game Window", "Back to Title", :F12, [], [], "Returns to the title screen."],
-      ["Game Window", "Engine Fullscreen", :alt_enter, [], [], "The engine's own switch to fullscreen, apart from Fullscreen above."],
-      ["Every Screen", "Previous Page", [:L], [["Window_Selectable", :process_cursor_move], ["Scene_File", :update_cursor], ["Window_BackLog", :process_cursor_move],
-                                               ["Window_States_Select", :process_cursor_move]], [["ShowKey_Help", :lr_scroll]], "Pages a list back."],
-      ["Every Screen", "Next Page", [:R], [["Window_Selectable", :process_cursor_move], ["Scene_File", :update_cursor], ["Window_BackLog", :process_cursor_move],
-                                           ["Window_States_Select", :process_cursor_move]], [["ShowKey_Help", :lr_scroll]], "Pages a list on."],
-      ["Every Screen", "Equip Info", [:X], [["EquipInfoScene", :update]],
-       [["Help", :equip_info_next], ["ShowKey_Help", :equip_info], ["Help", :library], ["Help", :shop_param_compare], ["Help", :item_info_change], ["Help", :item_info_exit]],
-       "Shows the details of the item under the cursor."],
-      ["Every Screen", "Previous Info Page", [:L], [["EquipInfoScene", :update_all_windows]], [["Help", :equip_info_change]], "Turns the item details back a page."],
-      ["Every Screen", "Next Info Page", [:R], [["EquipInfoScene", :update_all_windows]], [["Help", :equip_info_change]], "Turns the item details on a page."],
-      ["Every Screen", "Favorite", [:Y], [["FavoriteItem", :update]], [["ShowKey_Help", :favorite_item]], "Marks the item under the cursor as a favorite, or takes the mark away."],
-      ["Every Screen", "Show Only Favorites", [:Z], [["FavoriteItem", :update]], [["ShowKey_Help", :favorite_mode]], "Shows only the favorite items, or all again."],
-      ["Main Menu", "Heal Party", [:A], [["Window_MenuCommand", :process_handling]], [["Window_PartyRecover", :refresh]], "Heals the party, as the menu's Heal line says."],
-      ["Status", "Previous Character", [:L], [["Window_Selectable", :process_handling, "Scene_Status"]], [["ShowKey_Help", :lr_actor, "Scene_Status"]], "Shows the character before."],
-      ["Status", "Next Character", [:R], [["Window_Selectable", :process_handling, "Scene_Status"]], [["ShowKey_Help", :lr_actor, "Scene_Status"]], "Shows the next character."],
-      ["Skills", "Sort Skill Types", [:X], [["Window_SkillCommand", :process_handling], ["Window_SkillCommand", :cursor_movable?]],
+      ["Game Window", "Fullscreen", :game_fullscreen, :F5, [], [], "Switches between the window and fullscreen."],
+      ["Game Window", "Window Size", :game_window_size, :F6, [], [], "Changes the size of the window."],
+      ["Game Window", "Key Settings", :game_key_settings, :F1, [], [],
+       ["Opens the game's key settings, where Confirm, Cancel and the game's buttons are set.", "Opens the game's key settings; in WASD only their gamepad buttons count."]],
+      ["Game Window", "Frame Rate", :game_frame_rate, :F2, [], [], "Shows the frame rate in the window's title."],
+      ["Game Window", "Back to Title", :game_back_to_title, :F12, [], [], "Returns to the title screen."],
+      ["Game Window", "Engine Fullscreen", :game_engine_fullscreen, :alt_enter, [], [], "The engine's own switch to fullscreen, apart from Fullscreen above."],
+      ["Movement", "Dash", :game_dash, [:A], [["Game_Player", :dash?]], [], "Held while walking, the hero runs."],
+      ["Movement", "World Map", :game_world_map, [:L], [["Scene_Map", :update_draw_map]], [], "Shows the world map and where you are, on a field."],
+      ["Movement", "Shortcut", :game_shortcut, [:Y, :Z], [["Scene_Map", :update_call_castle], ["Scene_Map", :update_change_party]], [],
+       "On a field, calls the Pocket Castle; where the game splits the party, switches to the other party.", { :wasd_key => "F", :wasd_buttons => [:Y] }],
+      ["Menu", "Previous Page", :game_previous_page, [:L], PAGE_PLACES, PAGE_HELP_PLACES,
+       "Pages back in lists, saves, the backlog and item details; shows the character before in the menu's screens."],
+      ["Menu", "Next Page", :game_next_page, [:R], PAGE_PLACES, PAGE_HELP_PLACES,
+       "Pages on in lists, saves, the backlog and item details; shows the next character in the menu's screens."],
+      ["Menu", "Details", :game_details, [:X],
+       [["EquipInfoScene", :update], ["Window_SkillList", :process_handling, "Scene_Skill"], ["Window_SkillList", :process_handling, "Scene_Battle"],
+        ["Foo::PTEdit::Window_PartyMember", :process_call_status, "Scene_PartyEdit"], ["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"],
+        ["MultiParty::Window_MultiMember", :process_call_status], ["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_MultiPartyEdit"],
+        ["Foo::Ability::Window_StandAbility", :process_handling], ["Foo::Ability::Window_EquipAbility", :process_handling], ["AbilityForm::Scene_File", :update_savefile_selection]],
+       [["Help", :equip_info_next], ["ShowKey_Help", :equip_info], ["Help", :library], ["Help", :shop_param_compare], ["Help", :item_info_change], ["Help", :item_info_exit],
+        ["ShowKey_Help", :lr_skilldesc, "Scene_Skill"], ["ShowKey_Help", :lr_skilldesc, "Scene_Battle"], ["Scene_PartyEdit", :show_key_text], ["Help", :party_edit],
+        ["Scene_MultiPartyEdit", :show_key_text], ["ShowKey_Help", :ability_form_show]],
+       "Shows more about what the cursor is on: an item, a skill, a party member or an ability set."],
+      ["Menu", "Remove", :game_remove, [:A],
+       [["Window_EquipSlot", :process_handling], ["Window_EnchantItemList", :process_handling], ["Window_EquipStone", :process_handling],
+        ["Scene_EquipStoneBase", :update_socket_selection], ["Scene_EquipStoneActor", :update_socket_selection], ["Foo::Ability::Window_EquipAbility", :process_handling],
+        ["Foo::Ability::Window_AbilityType", :process_handling], ["Foo::PTEdit::Window_PartyMember", :process_move_member, "Scene_PartyEdit"],
+        ["MultiParty::Window_MultiMember", :process_move_member]],
+       [["ShowKey_Help", :equip_shift], ["ShowKey_Help", :stone_shift_all], ["ShowKey_Help", :stone_shift], ["ShowKey_Help", :ability_shift],
+        ["ShowKey_Help", :ability_shift_all], ["Scene_PartyEdit", :show_key_text], ["Help", :party_edit], ["Scene_MultiPartyEdit", :show_key_text]],
+       "Takes off what the cursor is on: equipment, a gem or all gems, an ability or all of a type, a party member."],
+      ["Menu", "Favorite", :game_favorite, [:Y], [["FavoriteItem", :update]], [["ShowKey_Help", :favorite_item]], "Marks the item under the cursor as a favorite, or takes the mark away."],
+      ["Menu", "Show Only Favorites", :game_show_only_favorites, [:Z], [["FavoriteItem", :update]], [["ShowKey_Help", :favorite_mode]], "Shows only the favorite items, or all again."],
+      ["Menu", "State Info", :game_state_info, [:Y], [["Window_SkillList", :process_handling, "Scene_Skill"], ["Window_SkillList", :process_handling, "Scene_Battle"]], [],
+       "Shows the states of the skill under the cursor, in Skills and in battle, while the game's option for it is on."],
+      ["Main Menu", "Heal Party", :game_heal_party, [:A], [["Window_MenuCommand", :process_handling]], [["Window_PartyRecover", :refresh]], "Heals the party, as the menu's Heal line says."],
+      ["Skills", "Sort Skill Types", :game_sort_skill_types, [:X], [["Window_SkillCommand", :process_handling], ["Window_SkillCommand", :cursor_movable?]],
        [["ShowKey_Help", :stype_move], ["Help", :skill_type_key]], "Held with Up or Down, moves the skill type; with cancel, puts the order back."],
-      ["Skills", "Hide Skill Type", [:A], [["Window_SkillCommand", :process_handling]], [["ShowKey_Help", :stype_disable], ["Help", :skill_type_key]],
+      ["Skills", "Hide Skill Type", :game_hide_skill_type, [:A], [["Window_SkillCommand", :process_handling]], [["ShowKey_Help", :stype_disable], ["Help", :skill_type_key]],
        "Hides the skill type in battle and turns it off in auto mode."],
-      ["Skills", "Previous Character", [:L], [["Window_SkillCommand", :process_handling]], [["ShowKey_Help", :lr_actor, "Scene_Skill"]], "Shows the character before."],
-      ["Skills", "Next Character", [:R], [["Window_SkillCommand", :process_handling]], [["ShowKey_Help", :lr_actor, "Scene_Skill"]], "Shows the next character."],
-      ["Skills", "Skill Details", [:X], [["Window_SkillList", :process_handling, "Scene_Skill"]], [["ShowKey_Help", :lr_skilldesc, "Scene_Skill"]],
-       "Shows more about the skill under the cursor, while the game's option for it is on."],
-      ["Skills", "State Info", [:Y], [["Window_SkillList", :process_handling, "Scene_Skill"]], [],
-       "Shows the states of the skill under the cursor, while the game's option for it is on."],
-      ["Equip", "Previous Character", [:L], [["Window_Selectable", :process_handling, "Scene_Equip"], ["Window_EquipItem", :process_handling, "Scene_Equip"],
-                                             ["Window_EquipSlot", :process_handling, "Scene_Equip"]], [["ShowKey_Help", :lr_actor, "Scene_Equip"]], "Shows the character before."],
-      ["Equip", "Next Character", [:R], [["Window_Selectable", :process_handling, "Scene_Equip"], ["Window_EquipItem", :process_handling, "Scene_Equip"],
-                                         ["Window_EquipSlot", :process_handling, "Scene_Equip"]], [["ShowKey_Help", :lr_actor, "Scene_Equip"]], "Shows the next character."],
-      ["Equip", "Remove Equipment", [:A], [["Window_EquipSlot", :process_handling]], [["ShowKey_Help", :equip_shift]], "Takes off the item of the slot under the cursor."],
-      ["Equip", "Gems of the Slot", [:Y], [["Window_EquipSlot", :process_handling]], [["ShowKey_Help", :equip_stone]], "Opens the gems of the slot under the cursor."],
-      ["Equip", "Gems of the Item", [:A], [["Window_EquipItem", :process_handling]], [["ShowKey_Help", :equip_stone_a]], "Opens the gems of the item under the cursor."],
-      ["Equip", "Stat Rates", [:CTRL], [["Scene_Equip", :update]], [], "Shows the character's stat rates."],
-      ["Gems", "Remove All Gems", [:A], [["Window_EnchantItemList", :process_handling]], [["ShowKey_Help", :stone_shift_all]], "Takes every gem out of the item under the cursor."],
-      ["Gems", "Remove Gem", [:A], [["Window_EquipStone", :process_handling], ["Scene_EquipStoneBase", :update_socket_selection], ["Scene_EquipStoneActor", :update_socket_selection]],
-       [["ShowKey_Help", :stone_shift]], "Takes the gem under the cursor out."],
-      ["Gems", "Previous Character", [:L], [["Scene_EquipStoneActor", :update_socket_selection], ["Window_EnchantItemList", :process_handling], ["Window_EquipStone", :process_handling]],
-       [["ShowKey_Help", :lr_actor, "Scene_EquipStone"], ["ShowKey_Help", :lr_actor, "Scene_EquipStoneActor"], ["ShowKey_Help", :lr_actor, "Scene_EquipStoneItem"]],
-       "Shows the character before."],
-      ["Gems", "Next Character", [:R], [["Scene_EquipStoneActor", :update_socket_selection], ["Window_EnchantItemList", :process_handling], ["Window_EquipStone", :process_handling]],
-       [["ShowKey_Help", :lr_actor, "Scene_EquipStone"], ["ShowKey_Help", :lr_actor, "Scene_EquipStoneActor"], ["ShowKey_Help", :lr_actor, "Scene_EquipStoneItem"]],
-       "Shows the next character."],
-      ["Abilities", "Remove Ability", [:A], [["Foo::Ability::Window_EquipAbility", :process_handling]], [["ShowKey_Help", :ability_shift]], "Takes off the ability under the cursor."],
-      ["Abilities", "Remove All Abilities", [:A], [["Foo::Ability::Window_AbilityType", :process_handling]], [["ShowKey_Help", :ability_shift_all]],
-       "Takes off every ability of the type under the cursor."],
-      ["Abilities", "Ability Set Function", [:Z], [["Foo::Ability::Window_AbilityType", :process_handling]], [["ShowKey_Help", :ability_form_call]], "Opens the ability sets."],
-      ["Abilities", "Ability Set Details", [:X], [["Foo::Ability::Window_StandAbility", :process_handling], ["Foo::Ability::Window_EquipAbility", :process_handling],
-                                                  ["AbilityForm::Scene_File", :update_savefile_selection]], [["ShowKey_Help", :ability_form_show]],
-       "Shows the abilities of the set under the cursor."],
-      ["Abilities", "Previous Character", [:L], [["Foo::Ability::Window_AbilityType", :process_handling], ["Foo::Ability::Window_StandAbility", :process_handling],
-                                                 ["Foo::Ability::Window_EquipAbility", :process_handling]], [["ShowKey_Help", :lr_actor, "Scene_Ability"]], "Shows the character before."],
-      ["Abilities", "Next Character", [:R], [["Foo::Ability::Window_AbilityType", :process_handling], ["Foo::Ability::Window_StandAbility", :process_handling],
-                                             ["Foo::Ability::Window_EquipAbility", :process_handling]], [["ShowKey_Help", :lr_actor, "Scene_Ability"]], "Shows the next character."],
-      ["Party Formation", "Remove from Party", [:A], [["Foo::PTEdit::Window_PartyMember", :process_move_member, "Scene_PartyEdit"]],
-       [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit]], "Takes the member under the cursor out of the party."],
-      ["Party Formation", "Favorite Member", [:A], [["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"]], [["ShowKey_Help", :favorite_actor, "Scene_PartyEdit"]],
+      ["Equip", "Gems of the Slot", :game_gems_of_the_slot, [:Y], [["Window_EquipSlot", :process_handling]], [["ShowKey_Help", :equip_stone]], "Opens the gems of the slot under the cursor."],
+      ["Equip", "Gems of the Item", :game_gems_of_the_item, [:A], [["Window_EquipItem", :process_handling]], [["ShowKey_Help", :equip_stone_a]], "Opens the gems of the item under the cursor."],
+      ["Equip", "Stat Rates", :game_stat_rates, [:CTRL], [["Scene_Equip", :update]], [], "Shows the character's stat rates."],
+      ["Abilities", "Ability Set Function", :game_ability_set_function, [:Z], [["Foo::Ability::Window_AbilityType", :process_handling]], [["ShowKey_Help", :ability_form_call]],
+       "Opens the ability sets."],
+      ["Party", "Favorite Member", :game_favorite_member, [:A],
+       [["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"], ["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_MultiPartyEdit"]],
+       [["ShowKey_Help", :favorite_actor, "Scene_PartyEdit"], ["ShowKey_Help", :favorite_actor, "Scene_MultiPartyEdit"]],
        "Marks the member under the cursor as a favorite, or takes the mark away."],
-      ["Party Formation", "Status", [:X], [["Foo::PTEdit::Window_PartyMember", :process_call_status, "Scene_PartyEdit"], ["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"]],
-       [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit]], "Shows the status of the member under the cursor."],
-      ["Party Formation", "Sort", [:Y], [["Foo::PTEdit::Window_SortEval", :process_eval, "Scene_PartyEdit"]], [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit]],
-       "Sorts the waiting members."],
-      ["Party Formation", "Warp To", [:Z], [["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"]], [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit]],
+      ["Party", "Sort", :game_sort, [:Y], [["Foo::PTEdit::Window_SortEval", :process_eval, "Scene_PartyEdit"], ["Foo::PTEdit::Window_SortEval", :process_eval, "Scene_MultiPartyEdit"]],
+       [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit], ["Scene_MultiPartyEdit", :show_key_text]], "Sorts the waiting members."],
+      ["Party", "Warp To", :game_warp_to, [:Z], [["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"]], [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit]],
        "In the Pocket Castle, goes to where the member under the cursor stays."],
-      ["Party Split", "Remove from Party", [:A], [["MultiParty::Window_MultiMember", :process_move_member]], [["Scene_MultiPartyEdit", :show_key_text]],
-       "Takes the member under the cursor out of the party."],
-      ["Party Split", "Favorite Member", [:A], [["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_MultiPartyEdit"]],
-       [["ShowKey_Help", :favorite_actor, "Scene_MultiPartyEdit"]], "Marks the member under the cursor as a favorite, or takes the mark away."],
-      ["Party Split", "Status", [:X], [["MultiParty::Window_MultiMember", :process_call_status], ["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_MultiPartyEdit"]],
-       [["Scene_MultiPartyEdit", :show_key_text]], "Shows the status of the member under the cursor."],
-      ["Party Split", "Sort", [:Y], [["Foo::PTEdit::Window_SortEval", :process_eval, "Scene_MultiPartyEdit"]], [["Scene_MultiPartyEdit", :show_key_text]], "Sorts the waiting members."],
-      ["Job Change", "Previous Sort", [:Y], [["Foo::JobChange::Window_SortEval", :process_eval]], [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text]],
+      ["Job Change", "Previous Sort", :game_previous_sort, [:Y], [["Foo::JobChange::Window_SortEval", :process_eval]], [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text]],
        "Sorts the list by the order before."],
-      ["Job Change", "Next Sort", [:Z], [["Foo::JobChange::Window_SortEval", :process_eval]], [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text]],
+      ["Job Change", "Next Sort", :game_next_sort, [:Z], [["Foo::JobChange::Window_SortEval", :process_eval]], [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text]],
        "Sorts the list by the next order."],
-      ["Job Change", "Use EXP Items", [:A], [["Foo::JobChange::Window_ClassName", :process_handling]], [["Scene_JobChange", :show_key_text]], "Uses EXP items on the job under the cursor."],
-      ["Shop", "Next Stat Page", [:A], [["Window_ShopStatus", :update_page]], [], "Turns the stat comparison to its next page."],
-      ["Library", "Previous Jump", [:L], [["Window_Library_MainCommand", :process_cursor_move]], [["Help", :library]], "Jumps back in the library's list."],
-      ["Library", "Next Jump", [:R], [["Window_Library_MainCommand", :process_cursor_move]], [["Help", :library]], "Jumps on in the library's list."],
-      ["Library", "Scroll Text Up", [:Y], [["Window_Library_MainCommand", :process_handling]], [["Help", :library]], "Held, scrolls the text up."],
-      ["Library", "Scroll Text Down", [:Z], [["Window_Library_MainCommand", :process_handling]], [["Help", :library]], "Held, scrolls the text down."],
-      ["Library", "Fast Scroll", [:A], [["Window_Library_RightMain", :scroll_down], ["Window_Library_RightMain", :scroll_up]], [], "Held, scrolls the text faster."],
-      ["Library", "Pocket Castle Music", [:Y], [["LibraryMusic::Window_MainCommand", :process_handling]], [["LibraryMusic::Window_MainCommand", :show_key_text]],
-       "Sets the picked piece as the Pocket Castle's music."],
-      ["Storehouse", "Back 10", [:L], [["Window_ItemKeep", :process_cursor_move]], [["ShowKey_Help", :lr_keep]], "Moves the cursor 10 rows back."],
-      ["Storehouse", "Forward 10", [:R], [["Window_ItemKeep", :process_cursor_move]], [["ShowKey_Help", :lr_keep]], "Moves the cursor 10 rows on."],
-      ["Name Entry", "Jump to OK", [:A], [["Window_NameInput", :process_handling]], [], "Moves the cursor to OK."],
-      ["Name Entry", "Previous Letters", [:L], [["Window_NameInput", :process_cursor_move]], [], "Shows the letters before."],
-      ["Name Entry", "Next Letters", [:R], [["Window_NameInput", :process_cursor_move]], [], "Shows the next letters."],
-      ["Options", "Big Step Down", [:L], [["Window_ToneConfig", :process_cursor_move, nil, :inherited], ["Window_SoundConfig", :process_cursor_move, nil, :inherited]],
-       [["Help", :config_tone], ["Help", :config_sound]], "Lowers a color or volume in big steps."],
-      ["Options", "Big Step Up", [:R], [["Window_ToneConfig", :process_cursor_move, nil, :inherited], ["Window_SoundConfig", :process_cursor_move, nil, :inherited]],
-       [["Help", :config_tone], ["Help", :config_sound]], "Raises a color or volume in big steps."],
-      ["Battle", "Skip Battle Animations", [:X], [["Game_Enemy", :battle_show_skip?], ["Scene_Battle", :battle_show_skip?]], [], "Held, skips battle animations."],
-      ["Battle", "Skill Details", [:X], [["Window_SkillList", :process_handling, "Scene_Battle"]], [["ShowKey_Help", :lr_skilldesc, "Scene_Battle"]],
-       "Shows more about the skill under the cursor, while the game's option for it is on."],
-      ["Battle", "State Info", [:Y], [["Window_SkillList", :process_handling, "Scene_Battle"]], [],
-       "Shows the states of the skill under the cursor, while the game's option for it is on."],
-      ["Poker", "Rules", [:A], [["Window_PokerManual", :update]], [["Window_PokerHelp", :refresh]], "Opens and closes the poker rules."]
+      ["Job Change", "Use EXP Items", :game_use_exp_items, [:A], [["Foo::JobChange::Window_ClassName", :process_handling]], [["Scene_JobChange", :show_key_text]],
+       "Uses EXP items on the job under the cursor."],
+      ["Shop", "Next Stat Page", :game_next_stat_page, [:A], [["Window_ShopStatus", :update_page]], [], "Turns the stat comparison to its next page."],
+      ["Library", "Scroll Text Up", :game_scroll_text_up, [:Y], [["Window_Library_MainCommand", :process_handling]], [["Help", :library]], "Held, scrolls the text up."],
+      ["Library", "Scroll Text Down", :game_scroll_text_down, [:Z], [["Window_Library_MainCommand", :process_handling]], [["Help", :library]], "Held, scrolls the text down."],
+      ["Library", "Pocket Castle Music", :game_pocket_castle_music, [:Y], [["LibraryMusic::Window_MainCommand", :process_handling]],
+       [["LibraryMusic::Window_MainCommand", :show_key_text]], "Sets the picked piece as the Pocket Castle's music."],
+      ["Name Entry", "Jump to OK", :game_jump_to_ok, [:A], [["Window_NameInput", :process_handling]], [], "Moves the cursor to OK."],
+      ["Poker", "Rules", :game_poker_rules, [:A], [["Window_PokerManual", :update]], [["Window_PokerHelp", :refresh]], "Opens and closes the poker rules."],
+      ["Dialogue", "Skip", :game_skip_messages, [:X],
+       [["Window_Message", :wait], ["Window_Message", :wait_for_one_character], ["Window_Message", :input_pause], ["Window_Message", :message_pause_input],
+        ["Window_NovelMessage", :input_pause], ["Game_Interpreter", :command_111], ["Game_Enemy", :battle_show_skip?], ["Scene_Battle", :battle_show_skip?]], [],
+       "Held, passes messages at once and skips battle animations.", { :wasd_key => "Ctrl" }],
+      ["Dialogue", "Fast Text", :game_fast_text, [:A],
+       [["Window_ScrollText", :show_fast?], ["Scene_Battle", :show_fast?], ["Scene_CasinoBase", :show_fast?], ["Window_Library_RightMain", :scroll_down],
+        ["Window_Library_RightMain", :scroll_up]], [], "Held, speeds up battle text, rolling text and the library's scrolling."],
+      ["Dialogue", "Hide Window", :game_hide_window, :F8, [], [], "Hides the message window until pressed again, in novel scenes too."],
+      ["Dialogue", "Novel Window", :game_novel_window, [:Y, :Z], [["Window_NovelMessage", :update_flip_hide]], [],
+       "Hides and pauses the novel scene's window until pressed again.", { :wasd_key => "H", :wasd_buttons => [:Y] }],
+      ["Dialogue", "Auto Mode", :game_auto_mode, [:L, :R], [["Window_NovelMessage", :update_flip_auto]], [], "Turns the novel scenes' auto mode on or off.", { :wasd_buttons => [:L] }]
     ]
 
     # The game's story texts that name a key by hand, each line as the game writes it with the line
     # it becomes (the key's name goes in for %s), the use it names and where it stands, for the log.
     TEXT_LINES = {
       "\\n<Guard>Try pressing Q or W when you're outside. It should display the world map and your current location." =>
-        ["\\n<Guard>Try pressing %s when you're outside. It should display the world map and your current location.", :game_map_world_map, "map 5 event 57"],
+        ["\\n<Guard>Try pressing %s when you're outside. It should display the world map and your current location.", :game_world_map, "map 5 event 57"],
       "\\n<Youth>Try holding down button 4 during conversations and events. You'll speed right through the text." =>
         ["\\n<Youth>Try holding down %s during conversations and events. You'll speed right through the text.", :game_skip_messages, "map 8 event 17"],
       "\\n<Alice>Try it out with the slime you just recruited. Use Button 1 (Shift on the keyboard) in the organization screen to remove her from the party." =>
         ["\\n<Alice>Try it out with the slime you just recruited. Use %s in the organization screen to remove her from the party.",
-         :game_party_formation_remove_from_party, "map 126 event 1"],
+         :game_remove, "map 126 event 1"],
       "\\n<Ilias>Try it out with the slime you just recruited. Use Button 1 (Shift on the keyboard) in the organization screen to remove her from the party." =>
         ["\\n<Ilias>Try it out with the slime you just recruited. Use %s in the organization screen to remove her from the party.",
-         :game_party_formation_remove_from_party, "map 126 event 1"],
+         :game_remove, "map 126 event 1"],
       "\\n<Scholar>If that happens, if you use button 1 (Shift on the keyboard) and... the whole skill type will no longer be displayed in combat." =>
-        ["\\n<Scholar>If that happens, if you use %s and... the whole skill type will no longer be displayed in combat.", :game_skills_hide_skill_type, "map 252 event 30"],
+        ["\\n<Scholar>If that happens, if you use %s and... the whole skill type will no longer be displayed in combat.", :game_hide_skill_type, "map 252 event 30"],
       "\\n<Scholar>They will only be temporarily hidden and not forgotten, so don't worry. If you press button 1 again, you will make them appear again." =>
         ["\\n<Scholar>They will only be temporarily hidden and not forgotten, so don't worry. If you press %s again, you will make them appear again.",
-         :game_skills_hide_skill_type, "map 252 event 30"],
+         :game_hide_skill_type, "map 252 event 30"],
       "Shall we enter the Towers of Light and Darkness?\\n[To switch between 2 parties press D on keyboard.]" =>
-        ["Shall we enter the Towers of Light and Darkness?\\n[To switch between 2 parties press %s.]", :game_map_next_party, "common event 9041"]
+        ["Shall we enter the Towers of Light and Darkness?\\n[To switch between 2 parties press %s.]", :game_shortcut, "common event 9041"]
     }
 
     # The texts the translation's skill and state windows draw by hand, each with the line it
-    # becomes (the key's name goes in for %s) and the use it names in the skills screen and in
-    # battle.
+    # becomes (the key's name goes in for %s) and the use it names, in the skills screen and in
+    # battle alike.
     DRAWN_TEXTS = {
-      "A:More Results" => ["%s:More Results", :game_skills_skill_details, :game_battle_skill_details],
-      "S:View State Info" => ["%s:View State Info", :game_skills_state_info, :game_battle_state_info]
+      "A:More Results" => ["%s:More Results", :game_details],
+      "S:View State Info" => ["%s:View State Info", :game_state_info]
     }
 
     # The windows that draw DRAWN_TEXTS.
@@ -304,27 +298,16 @@ module Mod_Framework
 
     # Defines the game hotkeys, once as the framework loads, after its own.
     def self.define_all
-      USES.each do |screen, name, input, places, help_places, help|
-        action = action_of(screen, name)
+      USES.each do |heading, name, action, input, places, help_places, help, options|
+        options ||= {}
         buttons = input.is_a?(Array) ? input : nil
-        use = Use.new(action, screen, name, buttons, GAME_KEYS.key?(input) ? input : nil, places, help_places, help, false, ENGINE_KEYS.key?(input) ? input : nil)
+        use = Use.new(action, heading, name, buttons, GAME_KEYS.key?(input) ? input : nil, places, help_places, help, false,
+                      ENGINE_KEYS.key?(input) ? input : nil, options[:wasd_buttons])
         @uses << use
         @by_action[action] = use
         @game_keys[use.game_key] = use if use.game_key
-        Hotkeys.define(action, :game => use, :name => "#{GROUP}#{screen}: #{name}", :help => help)
+        Hotkeys.define(action, :game => use, :wasd_key => options[:wasd_key], :name => "#{GROUP}#{heading}: #{name}", :help => Array(help).first)
       end
-    end
-
-    # Names a use's action: :game_<screen>_<use> in lower case; Messages' Skip Messages is
-    # :game_skip_messages, as mods ask for it.
-    #
-    # @param screen [String] The screen group.
-    # @param name [String] The use's name.
-    # @return [Symbol] The action.
-    def self.action_of(screen, name)
-      return :game_skip_messages if name == "Skip Messages"
-
-      :"game_#{screen.downcase.gsub(/\W+/, '_')}_#{name.downcase.gsub(/\W+/, '_')}"
     end
 
     # Finds a use by its action.
@@ -360,7 +343,7 @@ module Mod_Framework
     # else the button as Capture reads it. A press of the bound key is logged.
     #
     # @param name [Symbol] The button, such as :Z, or a game hotkey, such as
-    #   :game_every_screen_show_only_favorites.
+    #   :game_show_only_favorites.
     # @param method [Symbol] :press? or :trigger?.
     # @return [Boolean] The answer.
     def self.part_says?(name, method)
@@ -385,68 +368,26 @@ module Mod_Framework
       use && use.buttons && use.buttons.size == 1 && [:L, :R].include?(use.buttons.first) ? true : false
     end
 
-    # Lists the screen groups in their order.
-    #
-    # @return [Array<String>] The groups.
-    def self.screens
-      @uses.map { |each| each.screen }.uniq
-    end
-
-    # Lists the uses of a screen group.
-    #
-    # @param screen [String] The group.
-    # @return [Array<Use>] The uses in their order.
-    def self.uses_of(screen)
-      @uses.select { |each| each.screen == screen }
-    end
-
-    # Tells a screen group's help: the names of its uses.
-    #
-    # @param screen [String] The group.
-    # @return [String] Such as "Dash, World Map, Pocket Castle, Next Party."
-    def self.screen_help(screen)
-      "#{uses_of(screen).map { |each| each.name }.join(', ')}."
-    end
-
-    # Tells how many uses of a screen group the player bound in the layout in use.
-    #
-    # @param screen [String] The group.
-    # @return [Integer] The count.
-    def self.moved(screen)
-      uses_of(screen).count { |each| Hotkeys.code(each.action).to_i > 0 }
-    end
-
-    # Tells what a screen group's row says at its end.
-    #
-    # @param screen [String] The group.
-    # @return [String] Such as "2 moved", "" while none is.
-    def self.moved_text(screen)
-      count = moved(screen)
-      count > 0 ? "#{count} moved" : ""
-    end
-
-    # Lists the key rows of a screen group's page, each named by its use alone.
-    #
-    # @param screen [String] The group.
-    # @return [Array<Hash>] The rows, as those of Options > Mods.
-    def self.page_rows(screen)
-      actions = uses_of(screen).map { |each| each.action }
-      Options.rows.select { |row| actions.include?(row[:action]) }.map { |row| row.merge(:name => @by_action[row[:action]].name) }
-    end
-
-    # Logs that a screen group's page opened.
-    #
-    # @param screen [String] The group.
-    def self.opened(screen)
-      Options.log("#{GROUP_NAME} > #{screen} opened (#{moved(screen)} moved in #{UI::Engine::Controls.name})")
-    end
-
-    # Tells the help of a use's row.
+    # Tells the help of a use's row in the layout in use: its own, which in Classic adds that either
+    # key works where it follows two buttons.
     #
     # @param use [Use] The use.
     # @return [String] Its help, or that this game lacks it.
     def self.row_help(use)
-      use.lacking ? format(LACKING_HELP, use.name) : use.help
+      return LACKING_HELP if use.lacking
+
+      layout = UI::Engine::Controls.layout
+      helps = Array(use.help)
+      help = layout == UI::Engine::Controls::WASD ? helps.last : helps.first
+      use.buttons && buttons_in(use, layout).size > 1 ? "#{help} #{EITHER_KEY}" : help
+    end
+
+    # Tells the screen a use belongs to, whose rows share a key with those of any other screen.
+    #
+    # @param use [Use, nil] The use, nil for a mod's hotkey.
+    # @return [String, nil] The screen's heading, nil for a mod's hotkey and a section's row.
+    def self.menu_screen(use)
+      use && !SECTIONS.include?(use.heading) ? use.heading : nil
     end
 
     # Tells why a use's row does not wait for a key: this game lacks every place of it.
@@ -454,18 +395,27 @@ module Mod_Framework
     # @param use [Use] The use.
     # @return [String, nil] Why, nil while it moves.
     def self.fixed(use)
-      use.lacking ? "#{GROUP}#{use.screen}: #{use.name} cannot move in this game" : nil
+      use.lacking ? "#{full_name(use.action)} cannot move in this game" : nil
     end
 
-    # Tells whether two hotkeys may share a key: game hotkeys of two different menu screens.
+    # Tells whether two hotkeys may share a key: the rows of two different screens' headings.
     #
     # @param one [Use, nil] The one's use, nil for a mod's hotkey.
     # @param other [Use, nil] The other's.
     # @return [Boolean] Whether they may.
     def self.share?(one, other)
-      return false unless one && other && one.screen != other.screen
+      return false unless one && other && one.heading != other.heading
 
-      !NOT_MENUS.include?(one.screen) && !NOT_MENUS.include?(other.screen)
+      !SECTIONS.include?(one.heading) && !SECTIONS.include?(other.heading)
+    end
+
+    # Tells the buttons a use follows in a layout.
+    #
+    # @param use [Use] The use, one of buttons.
+    # @param layout [String] The layout.
+    # @return [Array<Symbol>] Its buttons, in WASD its :wasd_buttons where it has them.
+    def self.buttons_in(use, layout)
+      layout == UI::Engine::Controls::WASD && use.wasd_buttons ? use.wasd_buttons : use.buttons
     end
 
     # Names a use's input in a layout, as its row shows it while it follows its input.
@@ -477,7 +427,7 @@ module Mod_Framework
       return use.game_key.to_s if use.game_key
       return ENGINE_NAMES[use.engine] if use.engine
 
-      use.buttons.map { |button| button_name(button, layout) }.uniq.join(" or ")
+      buttons_in(use, layout).map { |button| button_name(button, layout) }.uniq.join(" or ")
     end
 
     # Names a use's input as the game's own key help names it while the use follows it: its
@@ -504,7 +454,7 @@ module Mod_Framework
     def self.named_for_key_help(use)
       return input_name(use, UI::Engine::Controls.layout) unless use.buttons
 
-      use.buttons.map { |button| button == :CTRL ? CLASSIC_NAMES[:CTRL] : UI::Game.key_name(button) }.uniq.join(" or ")
+      buttons_in(use, UI::Engine::Controls.layout).map { |button| button == :CTRL ? CLASSIC_NAMES[:CTRL] : UI::Game.key_name(button) }.uniq.join(" or ")
     end
     private_class_method :named_for_key_help
 
@@ -530,7 +480,7 @@ module Mod_Framework
       return [GAME_KEYS[use.game_key]] if use.game_key
       return [ENGINE_KEYS[use.engine]] if use.engine
 
-      codes = use.buttons.map do |button|
+      codes = buttons_in(use, layout).map do |button|
         next CTRL_KEYS if button == :CTRL
 
         layout == UI::Engine::Controls::WASD ? UI::Engine::Controls::WASD_KEYS[button].to_a : UI::Engine::Pad.keys(button)
@@ -546,8 +496,9 @@ module Mod_Framework
       (codes + codes.map { |code| SIDES[code] || [] }.flatten).uniq
     end
 
-    # Tells whether a game hotkey is bound in the layout in use, worked out anew once the keys'
-    # serial changed; while none is, every wrap only runs the game's method.
+    # Tells whether a game hotkey is bound in the layout in use, or in WASD a use follows fewer
+    # buttons, worked out anew once the keys' serial changed; while neither, every wrap only runs
+    # the game's method.
     #
     # @return [Boolean] Whether one is.
     def self.active?
@@ -557,7 +508,7 @@ module Mod_Framework
       @serial = serial
       @codes = {}
       @uses.each { |each| @codes[each.action] = Hotkeys.code(each.action).to_i }
-      @active = @codes.values.any? { |code| code > 0 }
+      @active = @codes.values.any? { |code| code > 0 } || (UI::Engine::Controls.wasd? && @uses.any? { |each| each.wasd_buttons })
     end
 
     # Tells the key bound to a use in the layout in use.
@@ -574,19 +525,31 @@ module Mod_Framework
     #
     # @param method [Symbol] :press?, :trigger? or :repeat?.
     # @param button [Symbol] The button.
-    # @return [Boolean, nil] The answer from the bound key or a gamepad's press of the button; nil
-    #   while the use follows its button or no place covers it.
+    # @return [Boolean, nil] The answer from the bound key or a gamepad's press of the button, false
+    #   for a button the use does not follow in WASD; nil while the use follows its button or no
+    #   place covers it.
     def self.answer(method, button)
       use = @game_keys[button] || placed_use(button)
       return nil unless use
 
       code = bound_code(use)
-      return nil unless code > 0
+      return idle?(use, button) ? false : nil unless code > 0
 
       by_key = key_says?(method, code)
       note_press(use, code) if by_key
       by_key || pad_says?(method, button)
     end
+
+    # Tells whether a button is idle in a use's places: in WASD one of its buttons it does not follow
+    # there, such as Auto Mode's R.
+    #
+    # @param use [Use] The use.
+    # @param button [Symbol] The button.
+    # @return [Boolean] Whether it is.
+    def self.idle?(use, button)
+      use.wasd_buttons && UI::Engine::Controls.wasd? && !use.wasd_buttons.include?(button) ? true : false
+    end
+    private_class_method :idle?
 
     # Tells whether an F key answers while a framework root holds the game's buttons: fullscreen and
     # the window's size, unless a field types or a key row waits for its key.
@@ -644,7 +607,7 @@ module Mod_Framework
       end
       return engine_key_says?(use.engine, method) if use.engine
 
-      (use.game_key ? [use.game_key] : use.buttons).any? { |button| ::Input.send(method, button) }
+      (use.game_key ? [use.game_key] : buttons_in(use, UI::Engine::Controls.layout)).any? { |button| ::Input.send(method, button) }
     end
 
     # Reads an engine key on its own key, which the game's Input does not know: F1, F2 or F12, or
@@ -934,7 +897,7 @@ module Mod_Framework
       return if @logged[use.action] == start
 
       @logged[use.action] = start
-      log("hotkey #{Options::Keys.name(code)} pressed: #{GROUP}#{use.screen}: #{use.name}")
+      log("hotkey #{Options::Keys.name(code)} pressed: #{full_name(use.action)}")
     end
     private_class_method :note_press
 
@@ -944,7 +907,7 @@ module Mod_Framework
     def self.log_missing(missing)
       missing.each do |use, places|
         outcome = use.lacking ? "follows its button only" : "moves in its other places"
-        log("this game has no #{places.join(', ')}; #{use.screen}: #{use.name} #{outcome}")
+        log("this game has no #{places.uniq.join(', ')}; #{use.heading}: #{use.name} #{outcome}")
       end
     end
     private_class_method :log_missing
@@ -987,7 +950,7 @@ module Mod_Framework
     end
 
     # Rewrites a text the skill or state windows draw by hand, while WASD is in use or its use is
-    # bound: the skills screen's use, or the battle's in a battle.
+    # bound.
     #
     # @param args [Array] The arguments of draw_text, its text fifth, or second after a Rect.
     # @return [Array] The arguments, rewritten or as they were.
@@ -996,7 +959,7 @@ module Mod_Framework
       rule = args[at].is_a?(String) ? DRAWN_TEXTS[args[at]] : nil
       return args unless rule
 
-      action = defined?(::Scene_Battle) && UI::Game.current_scene.is_a?(::Scene_Battle) ? rule[2] : rule[1]
+      action = rule[1]
       return args unless rewrites?(action)
 
       key = Hotkeys.label(action)
@@ -1017,14 +980,14 @@ module Mod_Framework
       texts.map { |text| text == STATES_KEYS ? format(STATES_KEYS_WASD, UI::Game.key_name(:C), UI::Game.key_name(:B)) : text }
     end
 
-    # Names Favorite Member's key in the party edit's key help, whose list names Remove from Party
-    # and Favorite Member by the same key name, while WASD is in use or either is bound.
+    # Names Favorite Member's key in the party edit's key help, whose list names Remove and Favorite
+    # Member by the same key name, while WASD is in use or either is bound.
     #
     # @param texts [Object] What the screen's show_key_text answers.
     # @return [Object] It, rewritten or as it was.
     def self.fixed_favorite(texts)
-      favorite = :game_party_formation_favorite_member
-      return texts unless texts.is_a?(Array) && (rewrites?(favorite) || rewrites?(:game_party_formation_remove_from_party))
+      favorite = :game_favorite_member
+      return texts unless texts.is_a?(Array) && (rewrites?(favorite) || rewrites?(:game_remove))
 
       code = Hotkeys.code(favorite).to_i
       key = code > 0 ? Options::Keys.name(code) : ::Vocab.key_a.to_s
@@ -1043,10 +1006,10 @@ module Mod_Framework
     # Names a use for the log.
     #
     # @param action [Symbol] The use's action.
-    # @return [String] Such as "[Game Hotkeys] Map: World Map".
+    # @return [String] Such as "[Game Hotkeys] Movement: World Map".
     def self.full_name(action)
       use = @by_action[action]
-      use ? "#{GROUP}#{use.screen}: #{use.name}" : action.to_s
+      use ? "#{GROUP}#{use.heading}: #{use.name}" : action.to_s
     end
     private_class_method :full_name
 
@@ -1054,67 +1017,6 @@ module Mod_Framework
     def self.reset
       @stack.clear
       @help_stack.clear
-    end
-
-    # The Game Hotkeys entry of Options > Mods and of the title's Mod Configuration: a list of the
-    # screen groups, each with how many of its uses are moved, that slides in a group's key rows on
-    # confirm or a click; cancel slides back to the list on the row it came from. The window that
-    # includes it declares the states game_page and game_screen, and may define entered_pages, which
-    # runs as the focus comes onto the list of the screens.
-    module Pages
-      # Describes the pages.
-      #
-      # @param list_id [Symbol] The id of the list of the screen groups, where the window's list of
-      #   the mods hands the focus.
-      # @param help_window [Window_Help, nil] A game window that shows the screens' help, nil for help
-      #   lines.
-      # @param rows_window [Window_Help, nil] The game window the key rows show their help in while
-      #   they have the window's help, nil while not or for a help line; only while their page shows.
-      # @param changed [Proc] Hears a row the player changed, with its key and value.
-      def game_hotkey_pages(list_id, help_window, rows_window, changed)
-        screens = GameHotkeys.screens
-        shown = screens.include?(game_screen) ? game_screen : screens.first
-        slides bind: :game_page, enter: true, id: :"#{list_id}_pages", width: :fill, align_self: :stretch do
-          slide do
-            list screens, bind: :game_screen, id: list_id, rows_shown: :fill, align_self: :stretch, right: ->(screen) { GameHotkeys.moved_text(screen) },
-                          help: GameHotkeys.screen_help(shown), on_focus: -> { focused_pages(help_window) },
-                          on_change: ->(screen) { screen_help(help_window, screen) }, on_submit: ->(screen) { open_screen(screen) }
-            help_line unless help_window
-          end
-          slide do
-            options_list rows: -> { GameHotkeys.page_rows(shown) }, headings: false, id: :"#{list_id}_rows", width: :fill, align_self: :stretch,
-                         help_line: help_window.nil?, help_window: game_page == 1 ? rows_window : nil, on_change: ->(key, value) { changed.call(key, value) }
-          end
-        end
-      end
-
-      private
-
-      # Follows the focus coming onto the list of the screens: the window hears it, and the help
-      # tells the screen under the cursor.
-      #
-      # @param help_window [Window_Help, nil] The game's help window, nil while a help line shows it.
-      def focused_pages(help_window)
-        entered_pages if respond_to?(:entered_pages, true)
-        screen_help(help_window, game_screen)
-      end
-
-      # Shows a screen group's help in the game's help window.
-      #
-      # @param help_window [Window_Help, nil] The window, nil while a help line shows it.
-      # @param screen [String, nil] The group.
-      def screen_help(help_window, screen)
-        UI::Engine::OptionsList.show_in(help_window, GameHotkeys.screen_help(screen)) if help_window && screen
-      end
-
-      # Slides in the key rows of a screen group.
-      #
-      # @param screen [String] The group.
-      def open_screen(screen)
-        self.game_screen = screen
-        self.game_page = 1
-        GameHotkeys.opened(screen)
-      end
     end
 
     define_all

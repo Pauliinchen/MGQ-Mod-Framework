@@ -2,6 +2,7 @@
 #  options_list_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Expected a mod's rows in their order without the Hotkeys caption
 #      Paulinchen  2026-11-14: Expected the layout in the logged refusal
 #      Paulinchen  2026-11-10: Checked that Interface Positions says Moved once a box moved after Default
 #      Paulinchen  2026-11-07: Expected the hotkey rows last under the Hotkeys caption
@@ -93,11 +94,11 @@ in_game_folder do
     window.open
     frame
     list = options.list
-    check("the mods' rows show under a heading per mod with their values, the hotkey rows last under the Hotkeys caption", list.rows.map { |row| row[:heading] || [row[:text], row[:value]] },
-          ["Level Cap", ["Level Cap", "On"], ["     -> Write Now", nil], "Online", ["Speed", "1"], "Hotkeys", ["Chat", "F5"], ["Open", "L"]])
+    check("the mods' rows show under a heading per mod in their order with their values", list.rows.map { |row| row[:heading] || [row[:text], row[:value]] },
+          ["Level Cap", ["Level Cap", "On"], ["     -> Write Now", nil], "Online", ["Speed", "1"], ["Chat", "F5"], ["Open", "L"]])
     props = tree.nodes[list.node][:props]
-    check("the rows ask for the room of all eight and give back what the window lacks [height, gives back]", [props["measured"][1], props["shrink"]],
-          [8 * props["row_height"], true])
+    check("the rows ask for the room of all seven and give back what the window lacks [height, gives back]", [props["measured"][1], props["shrink"]],
+          [7 * props["row_height"], true])
     tree.post("events", [[list.node, "side", 1, 1]])
     frame
     check("Right steps the value into the save", $game_system.conf[:mod_cap], 0)
@@ -108,8 +109,8 @@ in_game_folder do
     # The player binds a key row: C#'s tree waits with the other rows' keys taken; a key of the
     # game and a taken one are refused, a free one binds, and once it is let go the wait ends; Esc
     # keeps the key.
-    list.index = 6
-    tree.post("events", [[list.node, "submit", 6]])
+    list.index = 5
+    tree.post("events", [[list.node, "submit", 5]])
     frame
     Graphics.update
     taken = tree.nodes[list.node][:props]["capture"]
@@ -126,16 +127,16 @@ in_game_folder do
     check("a key another row has is refused", options.help.text, "L is already the key of [Online] Open.\r\nPress another key, or Esc to keep F5.")
     tree.post("events", [[list.node, "captured", KEY_T]])
     frame
-    check("a free key binds", [$chat_key, list.row_at(6)[:value]], [KEY_T, "T"])
+    check("a free key binds", [$chat_key, list.row_at(5)[:value]], [KEY_T, "T"])
     tree.post("events", [[list.node, "released"]])
     frame
     Graphics.update
     check("the wait ends once the key is let go", [ui::Engine::OptionsList.waiting?, tree.nodes[list.node][:props]["capture"]], [false, nil])
-    tree.post("events", [[list.node, "submit", 6]])
+    tree.post("events", [[list.node, "submit", 5]])
     frame
     tree.post("events", [[list.node, "kept", ESCAPE, "key"], [list.node, "released"]])
     frame
-    check("Esc keeps the key", [$chat_key, list.row_at(6)[:value], ui::Engine::OptionsList.waiting?], [KEY_T, "T", false])
+    check("Esc keeps the key", [$chat_key, list.row_at(5)[:value], ui::Engine::OptionsList.waiting?], [KEY_T, "T", false])
     window.close
 
     # The player puts every box back with Default in Interface Positions, then moves a box with Alt

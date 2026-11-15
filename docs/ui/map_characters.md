@@ -225,7 +225,7 @@ away or on the hero's own tile is not talked to.
 
 ## The clicks on the map and on messages
 
-In both of the player's *Controls*, a click goes to the first of these that applies:
+In both layouts, Classic and WASD, a click goes to the first of these that applies:
 
 1. A window of the framework or of the game under the pointer, the game's choices included.
 2. A window of the framework that holds the game's buttons: its own rule, never confirm or cancel.

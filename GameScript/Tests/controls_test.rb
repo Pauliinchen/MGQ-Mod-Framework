@@ -2,18 +2,22 @@
 #  controls_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Checked that a key help names the page pair Q/W in Classic and Q/R in WASD
+#      Paulinchen  2026-11-15: Picked the layout in the row Layout of the Keybinds page, which Options > Mods no longer holds
+#                            - Read the page as the Keybinds page
+#                            - Checked that on JoiPlay the Hotkeys page shows the framework's hotkeys alone
+#                            - Checked that a key help names the page pair Q/W in Classic and Q/R in WASD
 #                            - Checked that on JoiPlay the game hotkeys keep their buttons and show no rows
 #      Paulinchen  2026-11-14: Created
 #
 #----------------------------------------------------------------
 
-# Covers controls.rbx in a booted game against FakeTree, as a player uses it: the row Controls under
-# Mouse on Game Windows, Classic as the game's own input, the switch to WASD through the row with a
-# held button that waits until it is let go, W A S D walking without A pressing the game's X, the
-# number row's 1 as X, the names of the keys in WASD and the switch back; then a bad stored value,
-# a game without the DLL, where no row shows and the layout stays Classic, and JoiPlay, where the
-# game's own key uses keep their buttons and show no rows.
+# Covers controls.rbx in a booted game against FakeTree, as a player uses it: the row Layout first on
+# the Keybinds page and no Controls row in Options > Mods, Classic as the game's own input, the
+# switch to WASD through the row with a held button that waits until it is let go, W A S D walking
+# without A pressing the game's X, the number row's 1 as X, the names of the keys in WASD and the
+# switch back; then a bad stored value, a game without the DLL, where no Layout row shows and the
+# layout stays Classic, and JoiPlay, where the game's own key uses keep their buttons and show no
+# rows.
 
 require_relative "game_lists_support"
 
@@ -47,11 +51,11 @@ in_game_folder do
     controls = ui::Engine::Controls
     frame
 
-    names = Mod_Framework::Options.rows.map { |row| row[:name] }
-    row = Mod_Framework::Options.rows.find { |each| each[:key] == :mf_ui_controls }
-    check("Controls stands right under Mouse on Game Windows, on Classic, and C# is told so",
-          [names.index("[Mod Framework] Controls") - names.index("[Mod Framework] Mouse on Game Windows"), row[:value].call, told],
-          [1, "Classic", ["classic"]])
+    page = Mod_Framework::HotkeysPage.rows(false)
+    row = page.first
+    check("Layout is the Keybinds page's first row, on Classic, Options > Mods holds no Controls row, and C# is told so",
+          [page.first(2).map { |each| each[:name] }, Mod_Framework::Options.value_text(row), Mod_Framework::Options.rows.map { |each| each[:name] }.include?("[Mod Framework] Controls"), told],
+          [["Layout", "Reset Keybinds"], "Classic", false, ["classic"]])
 
     # Classic is the game's own input: the engine's X for A is the game's X, and Z and X name confirm
     # and cancel.
@@ -69,7 +73,7 @@ in_game_folder do
     keys_frame([], [:C])
     check("a confirm held through the switch counts only once let go and pressed again", [held_through, Input.trigger?(:C)], [[false, false], true])
     check("the switch is kept, told to C# and logged with where it was made",
-          [$files.values.map { |values| values["ui_controls"] }.compact, told.last, $logged.grep(/controls: Classic -> WASD \(Options > Mods\), saved to Mod_Framework.ini/).size],
+          [$files.values.map { |values| values["ui_controls"] }.compact, told.last, $logged.grep(/controls: Classic -> WASD \(Options > Keybinds\), saved to Mod_Framework.ini/).size],
           [["wasd"], "wasd", 1])
 
     # In WASD the player walks left with A, which F1 binds to X: the hero walks and nothing presses X;
@@ -105,8 +109,8 @@ end
 in_game_folder do
   boot_tree(FakeBridge.new, :dll => false, :game => CONTROLS_GAME) do
     frame
-    check("without the DLL no Controls row shows, the layout is Classic and the log says why",
-          [Mod_Framework::Options.rows.any? { |row| row[:key] == :mf_ui_controls }, Mod_Framework::UI::Engine::Controls.layout,
+    check("without the DLL no Layout row shows, the layout is Classic and the log says why",
+          [Mod_Framework::HotkeysPage.rows(false).any? { |row| row[:name] == "Layout" }, Mod_Framework::UI::Engine::Controls.layout,
            own_log.grep(/controls: WASD needs the framework's DLL; Classic is used/).size],
           [false, "classic", 1])
   end
@@ -127,20 +131,19 @@ JOIPLAY_GAME = lambda do
   RUBY
 end
 
-# On JoiPlay the framework's library runs, but the game's own key uses keep their buttons: no Game
-# Hotkeys group and no game hotkey row, nothing wrapped, logged; the framework's own hotkeys keep
-# their rows.
+# On JoiPlay the framework's library runs, but the game's own key uses keep their buttons: the
+# Keybinds page shows the framework's own hotkeys alone, without Layout, Reset Keybinds or a game
+# hotkey row, and nothing is wrapped, logged.
 in_game_folder do
   tree = FakeTree.new
   dll = tree_dll(tree)
   dll.answer("input.controls") { |_layout| nil }
   boot_tree(dll, :game => JOIPLAY_GAME, :platform => "joiplay") do
     frame
-    options = Mod_Framework::Options
-    check("on JoiPlay no Game Hotkeys group or row shows and nothing is wrapped, logged, while the framework's own hotkeys keep their rows",
-          [options.mods.include?("Game Hotkeys"), options.rows.any? { |row| row[:action].to_s.start_with?("game_") },
-           $logged.grep(/the game's own key uses keep their buttons on JoiPlay/).size,
-           options.rows.any? { |row| row[:name].to_s.start_with?("[Mod Framework Hotkeys]") }],
-          [false, false, 1, true])
+    page = Mod_Framework::HotkeysPage.rows(false)
+    check("on JoiPlay the Keybinds page shows the framework's keybinds under its title alone, no Layout or Reset Keybinds row, and nothing is wrapped, logged",
+          [page.first[:heading], page.drop(1).map { |row| row[:name].to_s[/\A\[[^\]]+\]/] }.uniq, page.any? { |row| row[:key] == :mf_reset_hotkeys },
+           page.any? { |row| row[:name] == "Layout" }, $logged.grep(/the game's own key uses keep their buttons on JoiPlay/).size],
+          ["Mod Framework", ["[Mod Framework Hotkeys]"], false, false, 1])
   end
 end

@@ -2,6 +2,10 @@
 #  options.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Named the options row Keybinds and called hotkeys keybinds in its help and in a key row's
+#                            - Added the game's options row Hotkeys after Mods, named a key row's default in its help, and left the
+#                              game hotkeys out of the list of the mods
+#                            - Kept the row Hotkeys right after Mods when a plugin puts its rows between them
 #      Paulinchen  2026-11-14: Judged a key by the layout a hotkey asks for
 #                            - Listed Game Hotkeys right after the framework's own groups, named a key row's key by its
 #                              label, and showed the button rows that press themselves at the title too
@@ -39,17 +43,15 @@ module Mod_Framework
     # The first words of the framework's own rows.
     GROUP = "[Mod Framework] "
 
-    # The group of the game's own uses as hotkeys, listed right after the framework's own groups.
-    GAME_GROUP = "Game Hotkeys"
-
     # The group of the rows of no mod, OptionGroups.Global in C#.
     GLOBAL = "Global"
 
     # The topic that sorts rows by mod, OptionsTopics.GroupsTopic in C#.
     GROUPS_TOPIC = "options.groups"
 
-    # What a key row's help adds.
-    KEY_HELP = "Confirm, then press the new hotkey."
+    # What a key row's help adds, after its default where it has one.
+    KEY_HELP = "Confirm, then press the new key."
+    DEFAULT_HELP = "Default: %s. "
 
     # How far apart two decimal values may lie and still match.
     FLOAT_MARGIN = 1e-6
@@ -62,6 +64,10 @@ module Mod_Framework
 
     # The game's options row that opens Options > Mods, where the options screen has no tabs.
     ENTRY_ROW = { :key => ENTRY_KEY, :name => "Mods", :sub => false, :help => "Change the options of your mods." }
+
+    # The game's options row right after Mods that opens the Keybinds page.
+    HOTKEYS_KEY = :mf_hotkeys
+    HOTKEYS_ROW = { :key => HOTKEYS_KEY, :name => "Keybinds", :sub => false, :help => "Change the keybinds of the game and your mods." }
 
     # What the keys of mods' rows start with, as the Mod Config Menu asked of them.
     MOD_KEY = /\Amod_/
@@ -242,9 +248,8 @@ module Mod_Framework
     end
 
     # Lists the mods that have rows that show now, by the names their rows start with, as Options >
-    # Mods lists them: the framework's own first, its hotkeys among them, then Game Hotkeys, then
-    # Global for the rows of no mod while there are any, then the others in the order of their first
-    # rows.
+    # Mods lists them: the framework's own first, then Global for the rows of no mod while there are
+    # any, then the others in the order of their first rows.
     #
     # @param rows [Array<Hash>] The rows, those of Options > Mods by default.
     # @return [Array<String>] The mods' names, such as ["Mod Framework", "Level Cap"].
@@ -252,7 +257,6 @@ module Mod_Framework
       names = grouped(rows).map { |name, _members| name }
       framework = GROUP[/\[(.+)\]/, 1]
       own = names.select { |name| name == framework || name.start_with?("#{framework} ") }
-      own += names.select { |name| name == GAME_GROUP }
       own + (names - own)
     end
 
@@ -310,7 +314,7 @@ module Mod_Framework
 
     # Tells whether the title's Mod Configuration shows a row: a hotkey row, a row of values its
     # mod keeps itself, since at the title no save holds the others, or a button row that presses
-    # itself through :press, such as Reset Hotkeys.
+    # itself through :press.
     #
     # @param row [Hash] The row.
     # @return [Boolean] Whether it shows.
@@ -365,7 +369,8 @@ module Mod_Framework
       value.is_a?(Float) ? format("%.2f", value) : value.to_s
     end
 
-    # Writes a row's help: its own, then its value's and what a key row asks for, with eval<...>
+    # Writes a row's help: its own, then its value's, or for a key row its default, from its
+    # :default_label, and what it asks for, unless its :fixed tells it cannot move; with eval<...>
     # filled in as the game's own options do.
     #
     # @param row [Hash] The row.
@@ -373,7 +378,8 @@ module Mod_Framework
     def self.help_text(row)
       help = text(row[:help])
       if key_row?(row)
-        help += "\r\n#{KEY_HELP}"
+        default = row[:default_label].respond_to?(:call) ? format(DEFAULT_HELP, text(row[:default_label])) : ""
+        help += "\r\n#{default}#{KEY_HELP}" unless row[:fixed].respond_to?(:call) && row[:fixed].call
       elsif row[:sub]
         named = (config(:DATA_TEXT)[row[:key]] || {})[current(row)]
         extra = named.is_a?(Hash) ? text(named[:help]) : ""
@@ -555,7 +561,8 @@ module Mod_Framework
     private_class_method :wait
 
     # Makes the rows of Options > Mods, ending with Return, unless the Mod Config Menu or Mod Config
-    # Remake made them first, and the row of the game's options that opens them. Rows mods put
+    # Remake made them first, the row of the game's options that opens them and the row Hotkeys
+    # right after it, which opens the Keybinds page. Rows mods put
     # into the game's options because they loaded before the framework, keys "mod_" first, move into
     # them. Without the game's options it does nothing until the game runs.
     def self.setup
@@ -568,9 +575,31 @@ module Mod_Framework
       end
       config.define_singleton_method(:mod_target) { ::NWConst::Config::MOD_CONTENTS } unless config.respond_to?(:mod_target)
       config::CONTENTS.insert(-2, ENTRY_ROW.dup) unless config::CONTENTS.any? { |row| row[:key] == ENTRY_KEY }
+      unless config::CONTENTS.any? { |row| row[:key] == HOTKEYS_KEY }
+        config::CONTENTS.insert(config::CONTENTS.index { |row| row[:key] == ENTRY_KEY } + 1, HOTKEYS_ROW.dup)
+      end
+      keep_hotkeys_after_entry(config::CONTENTS)
     rescue => e
       log("making the rows of Options > Mods FAILED: #{Logging.failure(e)}")
     end
+
+    # Moves the rows a script put between the rows Mods and Hotkeys of the game's options to before
+    # Mods, so Hotkeys follows Mods again.
+    #
+    # The translation's plugins load after the mods and insert their rows at -3, which is between
+    # the two.
+    #
+    # @param rows [Array<Hash>] The game's options.
+    def self.keep_hotkeys_after_entry(rows)
+      entry = rows.index { |row| row[:key] == ENTRY_KEY }
+      hotkeys = rows.index { |row| row[:key] == HOTKEYS_KEY }
+      return unless entry && hotkeys && hotkeys > entry + 1
+
+      between = rows.slice!((entry + 1)...hotkeys)
+      rows.insert(entry, *between)
+      log("moved #{between.size} row(s) of the game's options from between Mods and Hotkeys to before Mods: #{between.map { |row| row[:key] }.join(', ')}")
+    end
+    private_class_method :keep_hotkeys_after_entry
 
     # Moves the rows of mods that went into the game's options, since the rows of Options > Mods
     # were not there when they loaded, into Options > Mods, in their order.

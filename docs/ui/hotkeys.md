@@ -2,11 +2,12 @@
 [Mod Framework](../../README.md) › [UI components](README.md) › [Your mod](README.md#your-mod)
 <!-- /nav -->
 
-# Hotkeys
+# Keybinds
 
-`Mod_Framework::Hotkeys` keeps the hotkeys of every mod. A mod defines a hotkey once, and the player
-binds it to another key in Options > Mods, or at the title in the Mod Configuration. A screen needs
-no hotkey of its own, since the keys below reach every part: give a part a hotkey only where players
+`Mod_Framework::Hotkeys` keeps the keybinds of every mod. A mod defines a keybind once, and the player
+binds it to another key on the Keybinds page: *Options > Keybinds* in the game, *Keybinds* in the title's
+Mods box. A screen needs
+no keybind of its own, since the keys below reach every part: give a part a keybind only where players
 asked for one or where your screen mirrors one of the game's own that has it.
 
 ## The keys every window knows
@@ -26,14 +27,14 @@ them. The player binds the game's buttons in F1.
 | Jump Out of a List | Ctrl + arrow | A held + d-pad | leave a list toward the parts around it |
 | Arranging | left Alt + drag | | move a part; Alt + double click puts it back |
 
-Cancel is the game's cancel key as the player bound it, plus Numpad 0. The framework's own hotkeys
+Cancel is the game's cancel key as the player bound it, plus Numpad 0. The framework's own keybinds
 are bindable like a mod's: Accept Notification (Y) and Decline Notification (N), which answer a
 question box and the first offer of the notices, Move Up (I) and Move Down (K) in the Mod List, and
 Jump Out of a List (Ctrl).
 
 ## Examples
 
-### Defining a hotkey
+### Defining a keybind
 
 ```ruby
 module Camp_Notes
@@ -49,18 +50,19 @@ end
 ```
 
 - `key:` takes a name (`"G"`, `"F5"`) or a key code. `name:` starts with your mod's name in
-  brackets, which puts the hotkey after your options under "Hotkeys". The block runs on the
-  `scenes:` given, on every scene without.
-- Start the hotkey's own name with your mod's name (`:camp_notes_leader`): a second definition
+  brackets, which names the keybind in the log; the Keybinds page lists it under the title the Mod
+  List shows for your mod, without the brackets. The block runs on the `scenes:` given, on every
+  scene without.
+- Start the keybind's own name with your mod's name (`:camp_notes_leader`): a second definition
   of a name is refused.
 - `log:` names where a failing block is logged, such as your mod's module.
 
 ### A key in each layout
 
-The player picks Classic or WASD in *Controls*, and every hotkey has a key in each. `key:` is the
+The player picks Classic or WASD in *Layout*, the first row of the Keybinds page, and every keybind has a key in each. `key:` is the
 Classic key, and `wasd_key:` the WASD key, `key:` again without it. WASD takes no key it uses
 itself (W, A, S, D, E, R, Q and the framework's own keys) and none of the number row's 1, 2 and
-3, which are the game's extra buttons there: a hotkey whose WASD key is one of them has no key in
+3, which are the game's extra buttons there: a keybind whose WASD key is one of them has no key in
 WASD, its row shows *None* until the player binds one, and the log says why once.
 
 ```ruby
@@ -74,14 +76,14 @@ Mod_Framework::Hotkeys.define(:mgq_online_emotes, key: "E", wasd_key: "G", name:
   `key_mgq_online_emotes_wasd`.
 - `code`, `label`, `pressed?`, the key rows and the key help answer the layout in use;
   `Hotkeys.code(name, :classic)` or `:wasd` asks one layout.
-- `Hotkeys.held?(name)` tells whether the hotkey's key is held now, quiet whenever `pressed?` is,
-  for a mod that mirrors a held hotkey.
+- `Hotkeys.held?(name)` tells whether the keybind's key is held now, quiet whenever `pressed?` is,
+  for a mod that mirrors a held keybind.
 
-### A hotkey that opens a window
+### A keybind that opens a window
 
-`hotkey :name` in a component class, after the definition, opens that component with the hotkey
+`hotkey :name` in a component class, after the definition, opens that component with the keybind
 and closes its window by it again. `hotkey:` on a `button` presses it, and `show_key: true` draws
-the bound key before its text, "J: Journal". A [key help](key_help.md) names by itself the hotkeys
+the bound key before its text, "J: Journal". A [key help](key_help.md) names by itself the keybinds
 of the part in focus and of the parts it lies in, such as the window's.
 
 ```ruby
@@ -107,43 +109,68 @@ end
 
 ## Rules
 
-- **The framework's keys are never a hotkey's.** A `key:` on Tab, Enter, Space, the arrows, Page Up,
+- **The framework's keys are never a keybind's.** A `key:` on Tab, Enter, Space, the arrows, Page Up,
   Page Down, Home, End, the Menu key, the left Alt, the jump key, Esc, Numpad 0 or a key F1 binds to
-  confirm, cancel, L or R (such as Z, X, Q and W) is refused with a line in the log, and the hotkey
-  stays unbound. A key kept from an older binding there is ignored, and the hotkey keeps its default.
-- **No two hotkeys share a key the player bound.** Where a kept key, or a default in place of a
-  refused one, is another hotkey's, the hotkey stays unbound with a line in the log until the player
+  confirm, cancel, L or R (such as Z, X, Q and W) is refused with a line in the log, and the keybind
+  stays unbound. A key kept from an older binding there is ignored, and the keybind keeps its default.
+- **No two keybinds share a key the player bound.** Where a kept key, or a default in place of a
+  refused one, is another keybind's, the keybind stays unbound with a line in the log until the player
   binds it a key. Two defaults may share a key.
-- **A hotkey stays quiet** while any mod types, while a window above holds the game's buttons, while
+- **On the Keybinds page a key is held until saved.** A key the player presses on a row shows yellow
+  and counts nowhere until the player leaves the page and answers *Save* in the save question;
+  *Cancel* drops every held key. A key another keybind has opens a warning that names that keybind and
+  its place ("7 is already the key of Map: World Map in Base Game."), with *Confirm* and *Cancel*.
+  Confirm takes the key from that keybind in the held keys: a mod's or the framework's shows None, a
+  game keybind its buttons, both yellow, and Save writes it (`Hotkeys.unbind`). Cancel leaves the row
+  as it was.
+- **A keybind stays quiet** while any mod types, while a window above holds the game's buttons, while
   its part is hidden, and outside its `scenes:`; the log names each refusal. On a key F1 binds to
   one of the game's extra buttons (Shift, A, S and D) it works wherever no screen uses that button.
-- **A hotkey of a mod that is not loaded is remembered,** so the Mod Configuration lists it while
-  the mod is on, and a key the player binds there reaches it once the mod defines it again. Once
+- **A keybind of a mod that is not loaded is remembered,** so the title's Keybinds window lists it
+  while the mod is on, and a key the player binds there reaches it once the mod defines it again. Once
   the mod loads without defining it, it is forgotten.
 - `Hotkeys.pressed?(name)`, `held?(name)`, `code(name)`, `label(name)` and `bind(name, code)` read
-  and change a hotkey from your code, in the layout in use. A key bound to the hotkey's own default
-  forgets the binding, so the hotkey follows its default again.
+  and change a keybind from your code, in the layout in use. A key bound to the keybind's own default
+  forgets the binding, so the keybind follows its default again.
 
 ## The game's own uses: Game Hotkeys
 
-Every use the game makes of its extra buttons (A, X, Y, Z, L, R), of Ctrl and of F5, F6 and F8 is a
-hotkey of the framework in the group "[Game Hotkeys]", one screen of the game each, such as
-`:game_map_world_map` (Map: World Map) or `:game_skip_messages` (Messages: Skip Messages). Each
-follows its button, and so the layout and F1, until the player binds it a key in *Options > Mods >
-Game Hotkeys*; then the game's own reads of that button answer from the key inside that use's
-places alone, and the game's help texts there name the key. A gamepad's press of the button still
-counts.
+Every job the game does with its extra buttons (A, X, Y, Z, L, R), with Ctrl and with F5, F6 and F8
+is one keybind of the framework in the group "[Game Hotkeys]", such as `:game_world_map` (Movement:
+World Map), `:game_previous_page` (Menu: Previous Page) or `:game_skip_messages` (Dialogue: Skip).
+The Keybinds page lists them first, under the sections *Game Window*, *Movement* and *Menu*, then
+the headings of the screens that have jobs of their own (*Skills*, *Equip*, ...), then *Dialogue*,
+each row named by its job ("World Map" under "Movement"). A job the game does in several screens is
+one row: *Remove* takes off equipment, gems, abilities and party members alike. Each follows its
+button, and so the layout and F1, until the player binds it a key there; then the game's own reads
+of that button answer from the key inside that job's places alone, and the game's help texts there
+name the key. A gamepad's press of the button still counts.
 
-- `Hotkeys.label(:game_map_world_map)` names what its row shows: the button's keys while it
-  follows them ("Q", "S or D"), else the key.
+| Section | Rows and actions |
+|---|---|
+| Game Window | Fullscreen `:game_fullscreen`, Window Size `:game_window_size`, Key Settings `:game_key_settings`, Frame Rate `:game_frame_rate`, Back to Title `:game_back_to_title`, Engine Fullscreen `:game_engine_fullscreen` |
+| Movement | Dash `:game_dash`, World Map `:game_world_map`, Shortcut `:game_shortcut` |
+| Menu | Previous Page `:game_previous_page`, Next Page `:game_next_page`, Details `:game_details`, Remove `:game_remove`, Favorite `:game_favorite`, Show Only Favorites `:game_show_only_favorites`, State Info `:game_state_info` |
+| Dialogue | Skip `:game_skip_messages`, Fast Text `:game_fast_text`, Hide Window `:game_hide_window`, Novel Window `:game_novel_window`, Auto Mode `:game_auto_mode` |
+
+The screens' own rows take `:game_` and their job's name the same way, such as `:game_hide_skill_type`
+(Skills: Hide Skill Type) or `:game_sort` (Party: Sort).
+
+- `Hotkeys.label(:game_world_map)` names what its row shows: the button's keys while it
+  follows them ("Q", "S or D"), else the key. A row that follows its buttons draws its key dim, as
+  the game's default rather than a bound key, so several rows may show the same key.
 - `Hotkeys.held?(:game_skip_messages)` and `pressed?` answer as the game's own read would, such as
-  for a mod that mirrors the player's message skip; `code` answers 0 while the use follows its
+  for a mod that mirrors the player's message skip; `code` answers 0 while the job follows its
   button.
-- Game hotkeys of two different menu screens may share a key, since two menu screens never show at
-  once; against every other hotkey the rules below hold.
-- *Reset Hotkeys* under *Controls* forgets every key bound in the layout in use, the game
-  hotkeys' and the mods' alike, and keeps the other layout's.
-- The engine's own keys are game hotkeys of *Game Window* too: Key Settings (F1), Frame Rate (F2),
+- In WASD Skip, Shortcut and Novel Window have keys of their own, Ctrl, F and H, so the number row's
+  1, 2 and 3 do nothing in their places; Auto Mode follows Q alone there. Each holds its key as a
+  default: a key the player takes for another keybind leaves it on its button until *Reset Keybinds*
+  or its own key puts it back.
+- The rows of two different screens may share a key, since two screens never show at once; the rows
+  of the four sections share none, and against every other keybind the rules below hold.
+- *Reset Keybinds*, the second row of the Keybinds page, forgets every key bound in the layout in
+  use, the game keybinds' and the mods' alike, and keeps the other layout's.
+- The engine's own keys are game keybinds of *Game Window* too: Key Settings (F1), Frame Rate (F2),
   Back to Title (F12) and Engine Fullscreen (Alt+Enter). The engine reads them past the game's
   scripts, so once the player moves one, the framework's DLL answers the engine for it: the old key
   does nothing and the new key does what the old one did. The DLL takes over the engine's checks of
@@ -167,17 +194,17 @@ module Camp_Gear
   UI = Mod_Framework::UI
 
   # The Filter mirrors the game's Show Only Favorites. Moved to 8, 8 opens the Filter here and the
-  # key help reads "8: Filter"; the equip screen's character paging steps the page.
+  # key help reads "8: Filter"; Previous Page and Next Page step the page.
   class GearWindow < UI::Component
     def render
       window "Gear" do
-        paper on_button: { game_every_screen_show_only_favorites: -> { Mod_Framework.log("filter") } },
-              button_help: { game_every_screen_show_only_favorites: "Filter" },
+        paper on_button: { game_show_only_favorites: -> { Mod_Framework.log("filter") } },
+              button_help: { game_show_only_favorites: "Filter" },
               on_page: ->(step) { Mod_Framework.log("character #{step}") },
-              page_hotkeys: [:game_equip_previous_character, :game_equip_next_character] do
+              page_hotkeys: [:game_previous_page, :game_next_page] do
           button "Sword", on_click: -> {}
         end
-        key_help entries: [{ hotkey: :game_every_screen_favorite, text: "Favorite" }]
+        key_help entries: [{ hotkey: :game_favorite, text: "Favorite" }]
       end
     end
   end
@@ -186,18 +213,18 @@ end
 
 - `on_button:` and `button_help:` take a Game Hotkey in place of a button symbol (its one button must
   be X, Y or Z). `page_hotkeys: [before, after]` names the two Game Hotkeys that step `on_page`, such
-  as the equip screen's Previous and Next Character. `select ... button:` takes one too, and its open
-  menu closes by it. While the hotkey follows its button, nothing changes; once moved, its key
+  as Menu's Previous Page and Next Page. `select ... button:` takes one too, and its open
+  menu closes by it. While the keybind follows its button, nothing changes; once moved, its key
   presses the part in place of the button's keyboard key, and a gamepad's button still does.
 
 ## Outside the framework's parts
 
 - `UI.typing?` tells whether the player types into a text field of any mod now; meanwhile every
-  hotkey defined through `Mod_Framework::Hotkeys` stays quiet. A mod that reads keys itself, such
+  keybind defined through `Mod_Framework::Hotkeys` stays quiet. A mod that reads keys itself, such
   as through GetAsyncKeyState, skips them while `UI.typing?` is true.
 - `UI.cancel?` tells whether the player cancelled in this frame by the keys every window takes, for
   a sprite of your own.
-- Hints name the keys as the player bound them, in the layout the player picked in *Controls*:
+- Hints name the keys as the player bound them, in the layout the player picked in *Layout*:
   `UI.close_hint` gives "X or Numpad 0: close" in Classic and "Esc or Numpad 0: close" in WASD, and
   `UI.cancel_keys` "X or Numpad 0" ("Esc or Numpad 0" in WASD and while a field types). Never write
   "Esc" into a hint yourself, and name the game's buttons through `UI::Game.key_name` or a

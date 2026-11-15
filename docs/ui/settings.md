@@ -40,5 +40,5 @@ An options row whose value your mod keeps here is an `Options.keep` row: [Option
 <!-- nav -->
 ---
 
-← [Hotkeys](hotkeys.md) · [All components](README.md) · [Hooks](hooks.md) →
+← [Keybinds](hotkeys.md) · [All components](README.md) · [Hooks](hooks.md) →
 <!-- /nav -->

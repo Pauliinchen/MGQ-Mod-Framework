@@ -73,8 +73,8 @@ A class declares what its caller gives and what it keeps:
 | `expose :actor` | a value another mod's `UI.patch` reads with `t.read(:actor)` |
 | `action :pulse` | a public method the owner calls through `part(:id).pulse` |
 | `watch { My_Mod.serial }` | renders again once the answer changes |
-| `hotkey :my_mod_open` | its hotkey opens it and closes it again, see [Hotkeys](hotkeys.md) |
-| `hotkey :my_mod_quests, tab: :quests` | its hotkey opens it on that tab, turns to the tab while open, and closes while that tab shows |
+| `hotkey :my_mod_open` | its keybind opens it and closes it again, see [Keybinds](hotkeys.md) |
+| `hotkey :my_mod_quests, tab: :quests` | its keybind opens it on that tab, turns to the tab while open, and closes while that tab shows |
 
 Its markup name is the class name in snake case, `MemberCard` becoming `member_card`, inside the
 module that defines it. Elsewhere write `component Party_Picker::MemberCard, actor: a`.
@@ -285,7 +285,7 @@ reason:
 | `:cancel` | the player cancelled |
 | `:outside` | a click outside, with `close_outside: true` |
 | `:button` | a button with `on_click: :close` |
-| `:hotkey` | its hotkey pressed again |
+| `:hotkey` | its keybind pressed again |
 | `:submit` | a pick in a wheel or a menu |
 | `:script` | `close` from your code |
 | `:scene` | the scene changed |
@@ -341,7 +341,7 @@ and [HUD](hud.md#without-a-class).
 
 | Call | Does |
 |---|---|
-| `UI.confirm_sound` | plays the game's confirm sound, such as when a hotkey of your own took effect |
+| `UI.confirm_sound` | plays the game's confirm sound, such as when a keybind of your own took effect |
 | `UI.buzz(why)` | plays the game's buzzer for something the game refuses and logs `why` when given; it answers nil, so `return UI.buzz("...") unless ok` refuses in one line |
 | `UI.counted(count, word, words, verb, verbs)` | writes a count with its word in the plural for any count but one: `UI.counted(3, "gem")` is `"3 gems"`, `UI.counted(1, "gem", "gems", "stays", "stay")` is `"1 gem stays"` |
 
@@ -373,7 +373,7 @@ end
   click anywhere else, or on a part whose menu has no choices at that moment, is cancel, one step;
   while a text field types, it only stops the typing.
 
-[Hotkeys](hotkeys.md) lists the keys every window knows.
+[Keybinds](hotkeys.md) lists the keys every window knows.
 
 ## Placement
 

@@ -2,6 +2,9 @@
 #  mods_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Read Mod Configuration without the Keybinds entry
+#                            - Read the entry Keybinds
+#                            - Expected the entry Hotkeys after Mod Framework and the mods' entries with their options alone
 #      Paulinchen  2026-11-08: Expected the keys of the list in the key help while it holds the focus
 #      Paulinchen  2026-11-07: Expected the Hotkeys caption only under the options of a mod
 #                            - Covered the Mod List as a menu of its own without tabs
@@ -240,9 +243,9 @@ ARENA_OPTIONS = <<-RUBY
   Mod_Framework::Options.add(:arena_music, "[Online Arena] Music", "Plays music in the arena.", { 1 => "On", 0 => "Off" }, 1)
 RUBY
 
-# The Mod Configuration: the framework's groups first, a Title mod's options then its hotkeys under
-# the caption, a Regular mod that is on with only its remembered hotkeys, none of a mod that is off;
-# the help of the mod, then of the row; a value stepped and cancel closing.
+# The Mod Configuration: the framework first, then Hotkeys, then a Title mod with its options alone;
+# a mod with only hotkeys has no entry; the help of the mod, then of the row; a value stepped and
+# cancel closing.
 in_game_folder do
   tree = FakeTree.new
   $mods = fresh_mods
@@ -273,17 +276,13 @@ in_game_folder do
     mods = window.find(:mf_mods_config_mods)
     options = window.find(:mf_mods_options)
     names = mods.rows.map { |row| row.is_a?(Hash) ? row[:text] : row }
-    check("Configuration opens on the mods with the framework's groups first, the Title mod and the Regular mod that is on, the mod's help under its rows",
-          [window.title, tree.nodes[mods.node][:props]["autofocus"], names.first(2), names.last(2), names.include?("Invasions"), options.help.text],
-          ["Mod Configuration", true, ["Mod Framework", "Mod Framework Hotkeys"], ["Online Arena", "Level Cap"], false,
-           "The options and hotkeys of Mod Framework.\r\nConfirm to change them."])
+    check("Configuration opens on the framework, then the Title mod; mods with only hotkeys have no entry; the mod's help under its rows",
+          [window.title, tree.nodes[mods.node][:props]["autofocus"], names.first(2), names.size, names.include?("Level Cap") || names.include?("Invasions"), options.help.text],
+          ["Mod Configuration", true, ["Mod Framework", "Online Arena"], 2, false, "The options of Mod Framework.\r\nConfirm to change them."])
 
     rows = lambda { options.list.rows.map { |row| row[:heading] || row[:text] } }
     tell(tree, [[mods.node, "change", names.index("Online Arena")]])
-    arena = rows.call
-    tell(tree, [[mods.node, "change", names.index("Level Cap")]])
-    check("a mod's options come first and its hotkeys under the Hotkeys caption; a Regular mod shows only its hotkeys, without the caption",
-          [arena, rows.call], [["Rounds", "Hotkeys", "Open Arena"], ["Open"]])
+    check("a mod's entry shows its options alone; its hotkeys are on the Keybinds page", rows.call, ["Rounds"])
 
     tell(tree, [[mods.node, "change", names.index("Online Arena")], [mods.node, "submit", names.index("Online Arena")]])
     list = options.list

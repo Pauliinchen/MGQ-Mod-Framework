@@ -2,7 +2,8 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Took a Game Hotkey where on_button: names a game button, and added the page_hotkeys param type
+#      Paulinchen  2026-11-15: Called a hotkey a keybind in the text of its type
+#                            - Took a Game Hotkey where on_button: names a game button, and added the page_hotkeys param type
 #      Paulinchen  2026-11-14: Added the param type of a lambda answering rows as those of Options > Mods
 #      Paulinchen  2026-11-09: Added padding_shrinks: to the params every built-in takes
 #                            - Let a declaration need one of several params, and added the param type of a face of a face file
@@ -232,7 +233,7 @@ module Mod_Framework
             when :while then "a lambda answering true while it hides, true, false, or :top_message"
             when :character then ":player, a map character such as an event, a sprite, or an event's id on this map"
             when :map_spot then ":player, a map character such as an event, a sprite, an event's id on this map, or a tile [x, y]"
-            when :hotkey then "the name of a hotkey of Mod_Framework::Hotkeys"
+            when :hotkey then "the name of a keybind of Mod_Framework::Hotkeys"
             when :cover then "true, false, a game window, or its class name such as \"Window_Config\""
             when :text_window then "a game window that shows a text with set_text, such as the scene's help window"
             when :choices then "an Array of choices, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda without arguments answering them"
@@ -242,7 +243,7 @@ module Mod_Framework
             when :menu_items then "an Array of items, each a text or { text:, disabled:, tooltip:, data:, items: }, items: making a menu of its own, or a lambda without arguments answering them"
             when :buttons then "{ z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes"
             when :button_texts then "{ z: \"Filter\" }: what each button of on_button: does, for the key help"
-            when :page_hotkeys then "[:game_equip_previous_character, :game_equip_next_character]: the Game Hotkeys that step on_page"
+            when :page_hotkeys then "[:game_previous_page, :game_next_page]: the Game Hotkeys that step on_page"
             when :game_button then "one of the game's buttons :a, :x, :y and :z, or a Game Hotkey that mirrors one"
             when :forms then "{ 1 => { dense: true } }: the params of each compact form by the step it comes in at, from 1"
             when :copies then "[{ picked: item }]: the params of each copy"

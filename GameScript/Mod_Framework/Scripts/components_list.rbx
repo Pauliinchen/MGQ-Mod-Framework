@@ -2,6 +2,8 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Drew a heading's text in its :size
+#                            - Drew a thin line in the theme's edge color under a heading with :line
 #      Paulinchen  2026-11-11: Removed the text filter, :only, narrow, :keep_cursor, :no_match_text and set_row, which only the layer's filter: replaced
 #      Paulinchen  2026-11-10: Told refuse with the step of a dim arrow Left or Right pressed
 #                            - Named the list in the log by its class and id again instead of its describe option
@@ -192,6 +194,9 @@ module Mod_Framework
         # Room between two table cells of a row.
         TABLE_GAP = 6
 
+        # Room between a heading's line and the row below, so the line stays clear of its plate.
+        HEADING_LINE_ROOM = 1
+
         # Room above and below the highest avatar of a row's table cells.
         AVATAR_ROOM = 2
 
@@ -300,7 +305,8 @@ module Mod_Framework
         end
 
         # Tells whether a row is a heading: a row of :heading, which heads the rows under it and is no
-        # stop of the cursor.
+        # stop of the cursor; its :size, :small unless told, is the size of its text, and :line => true
+        # draws a thin line in the theme's edge color under it across the row.
         #
         # @param row [Hash, String, nil] The row.
         # @return [Boolean] Whether it is.
@@ -730,7 +736,7 @@ module Mod_Framework
           @value_spots.delete(place)
           @toggle_spots.delete(place)
           if heading?(row)
-            draw_heading(canvas, row, x, y, width)
+            draw_heading(canvas, row, x, y, width, height)
             return @cells[key] = Cell.new(bitmap, nil, nil, nil)
           end
 
@@ -1085,7 +1091,7 @@ module Mod_Framework
           lead = 2 * row_inset + label_room + (icons ? ICON_STEP : 0) + (checks ? CHECK + Style::GAP : 0)
           widest = rows.map do |row|
             next 0 if card?(row)
-            next 2 * row_inset + INSET + text_width(row[:heading], :small) + Canvas::OUTLINE_ROOM if heading?(row)
+            next 2 * row_inset + INSET + text_width(row[:heading], row[:size] || :small) + Canvas::OUTLINE_ROOM if heading?(row)
 
             entry = shown_row(row)
             lead + entry[:indent].to_i + (entry[:cells] && @options[:cells] ? cells_width(entry) : row_width(entry))
@@ -1509,14 +1515,17 @@ module Mod_Framework
           canvas.fill(x + CHECK_INSET, top + CHECK_INSET, CHECK - 2 * CHECK_INSET, CHECK - 2 * CHECK_INSET, :text) if on
         end
 
-        # Draws a heading row: its text in the small font and the system color, never picked.
+        # Draws a heading row: its text in its :size, the small font unless told, and the system
+        # color, with :line a line in the edge color under it across the row, never picked.
         #
         # @param canvas [Canvas] Where it draws.
         # @param row [Hash] The row.
         # @param x [Integer] Its left.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
-        def draw_heading(canvas, row, x, y, width)
+        # @param height [Integer] Its height.
+        def draw_heading(canvas, row, x, y, width, height)
+          canvas.line(x + INSET, y + height - 1 - HEADING_LINE_ROOM, width - 2 * INSET) if row[:line]
           right = x + width - INSET
           Array(row[:toggle_titles]).each_with_index.to_a.reverse_each do |title, index|
             wide = @toggle_widths[index].to_i
@@ -1524,7 +1533,7 @@ module Mod_Framework
             canvas.text(right, y, wide, LINE_HEIGHT, title.to_s, :size => :small, :color => :system, :align => :center, :cut => true)
             right -= TOGGLE_GAP
           end
-          canvas.text(x + INSET, y, [right - x - INSET, 1].max, LINE_HEIGHT, row[:heading].to_s, :size => :small, :color => row[:color] || :system, :cut => true)
+          canvas.text(x + INSET, y, [right - x - INSET, 1].max, LINE_HEIGHT, row[:heading].to_s, :size => row[:size] || :small, :color => row[:color] || :system, :cut => true)
         end
 
         # Tells the width of each toggle column: the widest toggle of any row at that place, or its

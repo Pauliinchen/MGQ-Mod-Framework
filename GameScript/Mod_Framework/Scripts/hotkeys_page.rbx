@@ -1,0 +1,318 @@
+#----------------------------------------------------------------
+#  hotkeys_page.rbx
+#
+#  Changelog:
+#      Paulinchen  2026-11-15: Grouped the game hotkeys under the sections and the screens' own headings, one row per job
+#                            - Put the row Layout first, which asks the save question before it switches the layout
+#                            - Opened the page at the title in a Keybinds window of its own with a note last, no longer an entry of Mod Configuration
+#                            - Called hotkeys keybinds in the save question, the log and the places of Reset Keybinds
+#                            - Grouped the game hotkeys under a heading per screen, each row named by its use
+#                            - Created
+#
+#----------------------------------------------------------------
+
+module Mod_Framework
+  # The Keybinds page: every hotkey in one list, Layout and Reset Keybinds first, then the game's own
+  # jobs under their section's or screen's heading, then the framework's under "Mod Framework", then each mod's
+  # under the title the Mod List shows for it, in load order, and last those of no mod in the Mod
+  # List under their group. Layout switches the layout once the held keys are saved or dropped.
+  # A new key is held, yellow, until the player leaves the page, where the save question saves or
+  # drops every held key (UI::Engine::HeldKeys); a key another hotkey holds opens a warning first,
+  # whose Confirm holds it and that hotkey's loss of it. In the game it fills the game's Options
+  # (HotkeysWindow), at the title the Keybinds window of the title's Mods box (KeybindsWindow), with
+  # the remembered hotkeys of the Regular mods that are on and a note last that a mod's show once it
+  # has run once.
+  class HotkeysPage < UI::Component
+    # The texts it shows, by what they say.
+    TEXTS = {
+      :game => "Base Game",
+      :framework => "Mod Framework",
+      :other_mods => "Other Mods",
+      :question => "Save the keybinds you changed? Cancel keeps the old keys.",
+      :save => "Save",
+      :cancel => "Cancel",
+      :note => "A mod's keybinds show here once it has run once."
+    }
+
+    # The id of its list.
+    ROWS_ID = :mf_hotkeys_rows
+
+    # The key and the name of the row Layout.
+    LAYOUT_ROW = :mf_layout
+    LAYOUT_NAME = "Layout"
+
+    # What a group's name ends with that a title leaves out, as in "[MGQ Online Hotkeys] Chat".
+    HOTKEYS_SUFFIX = / Hotkeys\z/
+
+    extend Logging
+
+    # What starts this script's lines in the log.
+    LOG_TAG = "keybinds page"
+
+    # Whether it shows at the title, with the remembered hotkeys.
+    param :title, false
+
+    # Where it shows, for the log, such as "Options (row)".
+    param :where, ""
+
+    # A game window that shows the help, nil for the help line under the rows.
+    param :help_window, nil
+
+    # Describes the list.
+    def render
+      options_list rows: -> { HotkeysPage.rows(title) }, hold_keys: true, id: ROWS_ID, help_line: help_window.nil?,
+                   help_window: help_window, width: :fill, align_self: :stretch, on_enter: -> { HotkeysPage.opened(where, title) }
+    end
+
+    # Lists the page's rows: Layout and Reset Keybinds where the player picks a layout, the game
+    # hotkeys under their section's or screen's heading, then the framework's and each mod's under a heading
+    # of its title, and at the title the note last.
+    #
+    # @param title [Boolean] Whether it shows at the title, with the remembered hotkeys of the
+    #   Regular mods that are on.
+    # @return [Array<Hash>] The rows, as an options_list's rows: take them.
+    def self.rows(title)
+      source = title ? Hotkeys.rows_with_remembered.select { |row| Options.title_row?(row) } : Options.rows
+      keys = source.select { |row| Options.key_row?(row) && Options.shown?(row) }
+      game, others = keys.partition { |row| row[:action] && GameHotkeys.use(row[:action]) }
+      framework, mods = others.partition { |row| Options.text(row[:name]).start_with?(Hotkeys::GROUP) }
+      rows = UI::Engine::Controls.supported? ? [layout_row(title), reset_row(title)] : []
+      rows += screens(game)
+      rows += [heading(TEXTS[:framework])] + framework unless framework.empty?
+      blocks(mods).each { |named, members| rows += [heading(named)] + members }
+      title ? rows + [{ :note => TEXTS[:note] }] : rows
+    end
+
+    # Asks whether to save the held keys, and saves or drops them by the answer.
+    #
+    # @param title [Boolean] Whether the page shows at the title.
+    # @param switching [String, nil] The layout that the answer switches to, for the log; nil for none.
+    # @yield Runs after the answer, where the focus goes on.
+    # @return [Boolean] Whether the question shows; false while another question is open.
+    def self.ask_save(title, switching = nil, &after)
+      count = UI::Engine::HeldKeys.changes.size
+      asked = UI.confirm(TEXTS[:question], :yes => TEXTS[:save], :no => TEXTS[:cancel], :lit => :yes) do |yes|
+        layout = UI::Engine::Controls.name
+        answer = yes ? TEXTS[:save] : TEXTS[:cancel]
+        answer += ", then switched to #{UI::Engine::Controls.name(switching)}" if switching
+        Mod_Framework::HotkeysPage.log("asked to save #{UI.counted(count, 'change')} in #{layout}, answered #{answer}")
+        yes ? UI::Engine::HeldKeys.save(Mod_Framework::HotkeysPage.rows(title)) : UI::Engine::HeldKeys.drop(answer)
+        after.call if after
+      end
+      log("the save question did not open; another question is open") unless asked
+      asked ? true : false
+    end
+
+    # Switches the layout as the player stepped the row Layout: at once without held keys, else
+    # after the save question, so held keys never cross layouts.
+    #
+    # @param value [String] The layout's name, "Classic" or "WASD".
+    # @param title [Boolean] Whether the page shows at the title.
+    # @return [Boolean] Whether the layout switched or waits for the answer.
+    def self.pick_layout(value, title)
+      which = UI::Engine::Controls::NAMES.key(value)
+      return false unless which
+
+      where = title ? "title Keybinds" : "Options > Keybinds"
+      return UI::Engine::Controls.switch(which, where) unless UI::Engine::HeldKeys.held?
+
+      ask_save(title, which) { UI::Engine::Controls.switch(which, where) }
+    end
+
+    # Logs that the page got the focus, with its hotkeys and how many are off their default.
+    #
+    # @param where [String] Where it shows.
+    # @param title [Boolean] Whether it shows at the title.
+    def self.opened(where, title)
+      keys = rows(title).select { |row| Options.key_row?(row) }
+      moved = keys.count { |row| row[:default_label].respond_to?(:call) && Options.value_text(row) != Options.text(row[:default_label]) }
+      log("opened in #{where} (#{UI::Engine::Controls.name}): #{UI.counted(keys.size, 'hotkey')}, #{moved} bound")
+    end
+
+    # Makes the row Layout, which steps the layout in use.
+    #
+    # @param title [Boolean] Whether the page shows at the title.
+    # @return [Hash] The row.
+    def self.layout_row(title)
+      controls = UI::Engine::Controls
+      { :key => LAYOUT_ROW, :name => LAYOUT_NAME, :sub => true, :mod_stored => true, :help => lambda { controls.help },
+        :values => lambda { controls::NAMES.values }, :value => lambda { controls.name },
+        :on_change => lambda { |value| Mod_Framework::HotkeysPage.pick_layout(value, title) } }
+    end
+    private_class_method :layout_row
+
+    # Makes Reset Keybinds, which also drops the held keys.
+    #
+    # @param title [Boolean] Whether the page shows at the title.
+    # @return [Hash] The row.
+    def self.reset_row(title)
+      Hotkeys.reset_row(title ? "title Keybinds" : "Options > Keybinds") { UI::Engine::HeldKeys.drop(Hotkeys::RESET_NAME) }
+    end
+    private_class_method :reset_row
+
+    # Makes a heading row of a title.
+    #
+    # @param text [String] The title.
+    # @param place [String, nil] The place a warning names for its rows, nil for the title.
+    # @return [Hash] The row.
+    def self.heading(text, place = nil)
+      row = { :heading => text, :size => :normal }
+      row[:place] = place if place
+      row
+    end
+    private_class_method :heading
+
+    # Sorts the game hotkeys' rows under their headings, a section's or a screen's, in their order,
+    # each named by its job alone.
+    #
+    # A warning still names such a row "Movement: World Map" in "Base Game", since the heading is out
+    # of sight there.
+    #
+    # @param rows [Array<Hash>] The game hotkeys' key rows in their order.
+    # @return [Array<Hash>] The headings and rows.
+    def self.screens(rows)
+      screens = []
+      rows.each do |row|
+        use = GameHotkeys.use(row[:action])
+        screen = screens.find { |each| each[0] == use.heading } || (screens << [use.heading, []]).last
+        screen[1] << row.merge(:list_name => use.name)
+      end
+      screens.map { |screen, members| [heading(screen, TEXTS[:game])] + members }.flatten(1)
+    end
+    private_class_method :screens
+
+    # Sorts the mods' rows under their titles: the title the Mod List shows for the mod whose file
+    # defined the hotkey, in load order, then the rows of no mod in the Mod List under their group.
+    #
+    # @param rows [Array<Hash>] The mods' key rows in their order.
+    # @return [Array<Array>] Each title with its rows, [[title, [row, ...]], ...].
+    def self.blocks(rows)
+      listed = Mods.state
+      mods = listed.is_a?(Hash) ? Array(listed["mods"]) : []
+      blocks = []
+      rows.each do |row|
+        place = row[:mod] && mods.index { |mod| mod["name"].to_s.casecmp(row[:mod].to_s).zero? }
+        named = place && !mods[place]["title"].to_s.empty? ? mods[place]["title"].to_s : group_title(row)
+        block = blocks.find { |each| each[1] == named } || (blocks << [place || mods.size + blocks.size, named, []]).last
+        block[0] = place if place && place < block[0]
+        block[2] << row
+      end
+      blocks.sort_by { |order, _named, _members| order }.map { |_order, named, members| [named, members] }
+    end
+    private_class_method :blocks
+
+    # Names the title of a row of no mod in the Mod List: its group without " Hotkeys", logged once.
+    #
+    # @param row [Hash] The row.
+    # @return [String] The title, such as "Camp Rules"; TEXTS[:other_mods] for a row of no group.
+    def self.group_title(row)
+      name = Options.text(row[:name])
+      group = name[/\A\s*\[([^\]]+)\]/, 1]
+      named = group ? group.strip.sub(HOTKEYS_SUFFIX, "") : TEXTS[:other_mods]
+      log_once([:untitled, named], "no mod in the Mod List defines #{name.strip}; listed under \"#{named}\"")
+      named
+    end
+    private_class_method :group_title
+  end
+
+  # The Keybinds page in the game's Options, a window of the UI layer that lies exactly over the
+  # window it covers: the tab's rows window of the translation's tabbed Options, else the options
+  # list. Its help shows in the game's help window. Cancel with held keys asks the save question
+  # first; a close the player did not ask for, such as Back to Title, drops them.
+  class HotkeysWindow < UI::Component
+    # The id of its window.
+    ID = :mf_hotkeys
+
+    # The reasons of a close the player did not ask for.
+    FORCED = [:scene, :reset]
+
+    # The options screen.
+    param :scene
+
+    # The window it lies over.
+    param :over
+
+    # The game's help window, nil for none.
+    param :help_window, nil
+
+    # How the player opened it, "tab" or "row", for the log.
+    param :place, "row"
+
+    # Describes the window: the page alone.
+    def render
+      window nil, id: ID, cover: over, movable: false, on_cancel: ->(_why) { leaving }, on_close: ->(why) { closed(why) } do
+        component HotkeysPage, where: "Options (#{place})", help_window: help_window, width: :fill, height: :fill
+      end
+    end
+
+    private
+
+    # Lets cancel close the window, or with held keys asks the save question first and closes it
+    # after the answer.
+    #
+    # @return [Boolean] Whether cancel closes it now.
+    def leaving
+      return true unless UI::Engine::HeldKeys.held?
+
+      HotkeysPage.ask_save(false) { close }
+      false
+    end
+
+    # Drops the held keys on a close the player did not ask for, and gives the options screen the
+    # keys back otherwise; F12 and the end of the scene, whose windows are disposed by then, change
+    # nothing of the screen.
+    #
+    # @param why [Symbol, String, nil] Why it closed.
+    def closed(why)
+      HotkeysPage.log("#{ID} closed (#{why.inspect})")
+      forced = FORCED.include?(why)
+      UI::Engine::HeldKeys.drop("the screen closed") if forced
+      scene.end_hotkeys_page unless forced
+    end
+  end
+
+  # The title's Keybinds window, opened from Keybinds in the title's Mods box: the Keybinds page at
+  # the size of the Mod Configuration, with the remembered hotkeys of the Regular mods that are on,
+  # and its help line under it. Cancel with held keys asks the save question first, then closes it
+  # back to the Mods box; a close the player did not ask for drops them.
+  class KeybindsWindow < UI::Component
+    # The id of its window.
+    ID = :mf_keybinds
+
+    # Its title.
+    TITLE = "Keybinds"
+
+    # Where the page shows, for the log.
+    WHERE = "the title's Keybinds window"
+
+    # Describes the window: the page alone, at full width.
+    def render
+      size = Mods::ModsScreen::SIZE
+      window TITLE, id: ID, width: size[0], height: size[1], min_size: [size[0], Mods::ModsScreen::LEAST_HEIGHT], max_size: size,
+                    resizable: :height, on_cancel: ->(_why) { leaving }, on_close: ->(why) { closed(why) } do
+        component HotkeysPage, title: true, where: WHERE, width: :fill, height: :fill
+      end
+    end
+
+    private
+
+    # Lets cancel close the window, or with held keys asks the save question first and closes it
+    # after the answer.
+    #
+    # @return [Boolean] Whether cancel closes it now.
+    def leaving
+      return true unless UI::Engine::HeldKeys.held?
+
+      HotkeysPage.ask_save(true) { close }
+      false
+    end
+
+    # Logs that it closed, and drops the keys still held, as on a close the player did not ask for.
+    #
+    # @param why [Symbol, String, nil] Why it closed.
+    def closed(why)
+      HotkeysPage.log("#{ID} closed (#{why.inspect})")
+      UI::Engine::HeldKeys.drop("the screen closed") if UI::Engine::HeldKeys.held?
+    end
+  end
+end

@@ -2,8 +2,8 @@
 
 Everything the MGQ Paradox Mod Framework does, for players. To install it, see the [README](../README.md).
 
-- [Hotkeys](#hotkeys)
-- [Controls](#controls)
+- [Keybinds](#keybinds)
+- [Layout](#layout)
 - [The title's Mods box](#the-titles-mods-box)
 - [The Mod List](#the-mod-list)
 - [The Mod Configuration](#the-mod-configuration)
@@ -18,30 +18,32 @@ Everything the MGQ Paradox Mod Framework does, for players. To install it, see t
 - [Logs](#logs)
 - [Troubleshooting](#troubleshooting)
 
-## Hotkeys
+## Keybinds
 
-| Hotkey | What it does |
+| Keybind | What it does |
 |---|---|
 | **Y** / **N** | Accepts / declines the first offer of the notices, and answers a question box (see [Notices](#notices)). |
 | **I** / **K** | Moves the mod under the cursor in the Mod List one place up / down within its tag, so it loads earlier / later. |
 | **Ctrl** | Held with an arrow, moves from a list to the part beside it that way, such as from the Mod List to the bar at its foot. On a gamepad, hold A with the d-pad. |
 
-This guide names the default hotkeys. To bind others, open *Options → Mods → Mod Framework Hotkeys* in a game, or *Configuration* at the title, confirm the hotkey's row (*Accept Notification*, *Decline Notification*, *Move Up*, *Move Down* or *Jump Out of a List*) and press the new key; **Esc** keeps the old one.
+This guide names the default keybinds. To bind others, open the Keybinds page, *Options → Keybinds* in a game (a tab after *Mods* in the translation's options, a row after *Mods* in the untranslated game's) or *Keybinds* in the title's Mods box, confirm the keybind's row (*Accept Notification*, *Decline Notification*, *Move Up*, *Move Down* or *Jump Out of a List* under *Mod Framework*) and press the new key; **Esc** keeps the old one. The new key shows yellow and counts nowhere yet: as you leave the page, the question *Save the keybinds you changed?* saves every change with *Save* or drops them all with *Cancel*. Pressing a row's old key again before that undoes its change.
 
-- Keys the framework's windows use themselves can't be bound: the arrows, Enter, Space, Esc, Tab, Page Up, Page Down, Home, End, the Menu key, the left Alt, numpad 0, and the keys of confirm, cancel, L and R in your [controls](#controls) (in Classic the keys F1 binds, Z, X, Q and W unless you changed them; in WASD also W, A, S, D, E and R). Neither can a key another hotkey already uses.
-- The hotkeys of your mods are bound the same way, under each mod's name.
-- Your hotkeys are kept in the framework's settings, so they hold in every save.
-- *Game Hotkeys* moves the game's own uses of its extra buttons, of Ctrl and of F5, F6 and F8, one page per screen of the game: pick a screen, such as *Map* or *Skills*, and its rows slide in, each showing the keys it follows until you bind it one of your own, such as *World Map Q*. A screen with moved uses says how many. Moved, the use answers its new key on that screen alone, the game's help there names the key, and a gamepad still works; the old key goes on doing everything else. Uses of two different menu screens may share a key. On a row, pressing one of the keys it follows puts it back. *Game Window* also moves the engine's own F1 (key settings), F2 (frame rate), F12 (back to the title) and Alt+Enter (the engine's fullscreen): moved, the old key does nothing and the new one does its work; Alt+Enter on its row puts it back.
-- *Reset Hotkeys*, under *Controls*, forgets every key you bound in the controls in use, after a question; your keys of the other controls stay.
-- Each hotkey has a key in Classic and a key in WASD, and binding one changes only the [controls](#controls) in use: a hotkey you moved in Classic is back on its own WASD key in WASD. A hotkey whose key WASD uses itself, such as one on **E**, shows *None* in WASD until you bind it there. On a row, pressing the hotkey's own default key puts it back on that key.
+The Keybinds page lists every keybind on one page: *Layout* and *Reset Keybinds* first, then the game's own, then the framework's under *Mod Framework*, then each mod's under the name the Mod List shows for it.
 
-**Closing.** Every window of the framework and of the mods built on it closes with the game's cancel key of your [controls](#controls) (in Classic as you bound it in *F1*, **X** and **Esc** unless you changed them; in WASD **Esc**), with numpad **0** and with a gamepad's cancel. A question that has no cancel in the game closes too, and the mod asks again later. While you type into a text field, **Esc** and numpad **0** leave the field.
+- Keys the framework's windows use themselves can't be bound: the arrows, Enter, Space, Esc, Tab, Page Up, Page Down, Home, End, the Menu key, the left Alt, numpad 0, and the keys of confirm, cancel, L and R in your [layout](#layout) (in Classic the keys F1 binds, Z, X, Q and W unless you changed them; in WASD also W, A, S, D, E and R). A key another keybind already uses can be taken: a warning names that keybind and where it is ("7 is already the key of Movement: World Map in Base Game. Confirm takes it from Movement: World Map."). *Confirm* takes the key from it, and both rows show yellow until you save: a mod's keybind then shows None until you bind one, and a game keybind follows its buttons again. *Cancel* leaves the row as it was.
+- The keybinds of your mods are bound the same way, under each mod's name.
+- Your keybinds are kept in the framework's settings, so they hold in every save.
+- The game's own jobs for its extra buttons, Ctrl and F5, F6 and F8 come first on the page, one row per job: under *Game Window*, *Movement* and *Menu*, then under the screens that have jobs of their own, such as *Skills*, then under *Dialogue*. A job the game does in several screens is one row, such as *Remove*, which takes off equipment, gems, abilities and party members. A row shows the keys it follows dim until you bind it one of your own, so several rows may show the same key. Moved, the job answers its new key where it acts alone, the game's help there names the key, and a gamepad still works; the old key goes on doing everything else. Rows of two different screens may share a key. On a row, pressing one of the keys it follows puts it back. Where a row names two keys, such as *S or D*, either key works. *Game Window* also moves the engine's own F1 (key settings), F2 (frame rate), F12 (back to the title) and Alt+Enter (the engine's fullscreen): moved, the old key does nothing and the new one does its work; Alt+Enter on its row puts it back.
+- *Reset Keybinds*, the second row of the Keybinds page, forgets every key you bound in the layout in use, after a question, and drops the changes not saved yet; your keys of the other layout stay.
+- Each keybind has a key in Classic and a key in WASD, and binding one changes only the [layout](#layout) in use: a keybind you moved in Classic is back on its own WASD key in WASD. A keybind whose key WASD uses itself, such as one on **E**, shows *None* in WASD until you bind it there. On a row, pressing the keybind's own default key puts it back on that key.
+
+**Closing.** Every window of the framework and of the mods built on it closes with the game's cancel key of your [layout](#layout) (in Classic as you bound it in *F1*, **X** and **Esc** unless you changed them; in WASD **Esc**), with numpad **0** and with a gamepad's cancel. A question that has no cancel in the game closes too, and the mod asks again later. While you type into a text field, **Esc** and numpad **0** leave the field.
 
 **The keys in a window.** The arrows move between the parts, confirm presses or goes into a box, and cancel steps back the way you came; on the part a window opened on, cancel closes it. **Tab** steps the tabs, **Q** and **W** (**Q** and **R** in WASD) turn a window's pages, such as the characters of an equipment window, and **Page Up** and **Page Down** page a list. A list wraps from its last row to its first like the game's own.
 
-## Controls
+## Layout
 
-*Controls* in *Options → Mods → Mod Framework*, and in the title's *Configuration*, picks which keys play the game:
+*Layout*, the first row of the Keybinds page (*Options → Keybinds* in a game, *Keybinds* in the title's Mods box), picks which keys play the game; **Left**, **Right** or confirm switch it:
 
 - **Classic** (the default): the game's own keys, as you bound them in **F1**.
 - **WASD**: the keys of an online game, the same in the game, its menus, battles and every mod's windows.
@@ -53,22 +55,26 @@ This guide names the default hotkeys. To bind others, open *Options → Mods →
 | Cancel, the game's menu | **X**, Esc, numpad 0 | **Esc**, numpad 0 |
 | Dash, fast text | **Shift** | **Shift** |
 | Page left / right | **Q** / **W** | **Q** / **R** |
-| The game's extra buttons (skip messages while held, status, favorites, filters) | **A**, **S**, **D** | **1**, **2**, **3** |
+| The game's extra buttons in the menus and battles (details, favorites, filters) | **A**, **S**, **D** | **1**, **2**, **3** |
+| Skip messages, held | **A** | **Ctrl** |
+| Pocket Castle, the other party | **S** or **D** | **F** |
+| Hide the novel window | **S** or **D** | **H** |
 
-- The change counts at once, in every screen; a key you hold while you switch counts once you let it go.
+- The change counts at once, in every screen; a key you hold while you switch counts once you let it go. With changes on the page not saved yet, the question *Save the keybinds you changed?* comes first, and either answer switches.
 - In WASD, F1's keyboard keys count for nothing; a gamepad works as before in both.
-- In WASD, hold **1** to skip messages; walking left with **A** never skips one.
-- The game's help texts and the framework's hints name the keys of your controls, such as "Esc or Numpad 0: close" in WASD, whatever the game's *Button Explanation* says.
+- In WASD, hold **Ctrl** to skip messages; walking left with **A** never skips one.
+- The game's help texts and the framework's hints name the keys of your layout, such as "Esc or Numpad 0: close" in WASD, whatever the game's *Button Explanation* says.
 - Typing into a text field, W, A, S, D, E, R, Q, 1, 2 and 3 type their letters and digits. A field you walk onto with **W**, **A**, **S** or **D** waits: **E**, Enter, Space or a click starts typing, and so does a key it types, such as **H**; **W A S D** walk on past it. A field you reach with the arrows, Tab or a click types at once.
 - Where a part reads digits itself, such as the gem colors of the Equipment Window, **1**, **2** and **3** pick there.
-- Without the framework's DLL, and on JoiPlay, the game keeps Classic and the row does not show.
+- Without the framework's DLL, and on JoiPlay, the game keeps Classic and the row *Layout* does not show.
 
 ## The title's Mods box
 
-The Mods box stands left of the title's commands with *Browser*, *List* and *Configuration*. **Left** on the title's commands moves the cursor into it, on the command you used last, and **Right** goes back; the two share one cursor. Cancel does nothing there, as on the title's commands. Mods may add rows of their own below the three.
+The Mods box stands left of the title's commands with *Browser*, *List*, *Configuration* and *Keybinds*. **Left** on the title's commands moves the cursor into it, on the command you used last, and **Right** goes back; the two share one cursor. Cancel does nothing there, as on the title's commands. Mods may add rows of their own below the four.
 
 - The number on *Browser* counts the updates waiting.
 - A dot on *List* tells that a mod failed to load, misses a mod it needs, or does not work with another mod that is on.
+- *Keybinds* opens the Keybinds page in a window of its own, on *Layout*. A mod that loads only in a game shows its keybinds there once it has run once, so you can bind them before a game starts; the page's last line says so. Cancel asks to save your changes first, then closes it.
 
 ## The Mod List
 
@@ -88,10 +94,10 @@ The Equipment Window, which replaces the game's equip screen, comes with the fra
 
 ## The Mod Configuration
 
-*Configuration* opens the Mod Configuration, laid out as *Options → Mods* in a game: the mods on the left, and on the right the options of the mod under the cursor, then its hotkeys under "Hotkeys".
+*Configuration* opens the Mod Configuration, laid out as *Options → Mods* in a game: the mods on the left, and on the right the options of the mod under the cursor. Their keybinds are under *Keybinds* in the Mods box.
 
-- The left lists the framework and the mods loaded at the title first, then the other mods that are on.
-- A mod that loads only in a game shows only its hotkeys here, so you can bind them before a game starts; its options are in the game's *Options → Mods*, since they are kept in each save.
+- The left lists the framework and the mods loaded at the title that have options.
+- A mod that loads only in a game has its options in the game's *Options → Mods*, since they are kept in each save.
 - Confirm or **Right** goes into the rows, cancel comes back to the mods, and cancel there closes it.
 
 ## The mod browser
@@ -103,7 +109,7 @@ The Equipment Window, which replaces the game's equip screen, comes with the fra
 - **Moving around:** **Up** and **Down** pick the bar at the top or the mods, confirm moves inside, and cancel goes back out and, from there, closes the browser. In the bar, **Left** and **Right** reach *Mods*, *Collections*, the view, *Update all* and *Refresh*; **Tab**, or a gamepad's **L** and **R**, switch *Mods* and *Collections* from anywhere.
 - **Search:** **Down** from the bar's buttons types into *Search*, which looks through the names, summaries, authors and keywords; **Enter** keeps it and cancel clears it.
 - **Filters:** **Right** from the search reaches *Filters*, which opens the filters at the left of the mods, the cards two across beside them, and shuts them again. *Clear filters* clears every pick, **Left** and **Right** step the order (recently updated, newest, most downloaded, most upvoted or by name) and the platform, and confirm ticks a category, a game a mod works with, a language or a keyword, each with how many mods have it. The mods narrow at once, the bar says how many show of all, and *Filters* counts your picks.
-- **A mod's page:** confirm or a click on a mod opens its page: a big screenshot, its description, or the changes of the version you have, and what to check before installing it: whether it is safe to add to or remove from a running save, the mods it does not work with, its known issues, options, hotkeys, the games and languages it is made for, its credits, license and links. Cancel or *Back* goes back to the mods.
+- **A mod's page:** confirm or a click on a mod opens its page: a big screenshot, its description, or the changes of the version you have, and what to check before installing it: whether it is safe to add to or remove from a running save, the mods it does not work with, its known issues, options, keybinds, the games and languages it is made for, its credits, license and links. Cancel or *Back* goes back to the mods.
 - **Install, update, remove:** the page's buttons install, update or remove the mod and open its pages in your web browser. A mod that needs another not installed asks to install both. Installing a mod that does not work with one that is on asks first and installs it turned off. A box in the middle shows the install with a bar of how far it came and closes by itself, or stays with why nothing changed. A mod tagged Data has no *Install* or *Update*: you install it and its updates by hand from its page on the website, and *Update all*, the number on *Browser*, a collection's install and a save's install leave it out. A mod that is not running installs and updates at once; one that runs asks whether to start the game again, and *Later* leaves it for the next start.
 - **Collections:** a collection's *Install* installs and turns on every mod of it in its order, then asks whether to turn your other mods off.
 - **Upvotes:** cards and pages show each mod's upvotes. *Upvote* on a mod's page upvotes a mod this game installed or updated with the browser, and pressing it again takes the upvote back; upvote a mod you put into the `Patch` folder yourself on its page of the website. Mods are only upvoted, never voted down.
@@ -137,7 +143,7 @@ A mod may also ask for the mods a place of its own needs, such as an online worl
 
 ## Options > Mods
 
-In a game, open *Options* and then *Mods* (a tab in the translation's options, a row in the untranslated game's): your mods with options or hotkeys on the left, the options of the mod under the cursor on the right, then its hotkeys under "Hotkeys". Confirm or **Right** goes into the rows, cancel comes back to the mods, and cancel there closes it. **Up** and **Down** pick a row, **Left** and **Right** or a click on a value's arrows change it, and confirm moves it on or presses a button. A hotkey row waits for the next key you press after confirm; **Esc** keeps the old hotkey.
+In a game, open *Options* and then *Mods* (a tab in the translation's options, a row in the untranslated game's): your mods with options on the left, the options of the mod under the cursor on the right. Their keybinds are on the [Keybinds page](#keybinds), the tab or row right after *Mods*. Confirm or **Right** goes into the rows, cancel comes back to the mods, and cancel there closes it. **Up** and **Down** pick a row, **Left** and **Right** or a click on a value's arrows change it, and confirm moves it on or presses a button.
 
 ![Options > Mods: the mods on the left, the framework's options on the right with the help below](ui/images/options_list-beside-mods.png)
 
@@ -149,13 +155,11 @@ Under *Mod Framework*:
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
 - **Notice Corner:** the corner the notices of every mod show in.
 - **Mouse on Game Windows:** whether the mouse works the game's own lists and menus, the map and the messages.
-- **Controls:** Classic, the game's keys as F1 binds them, or WASD, see [Controls](#controls).
-- **Reset Hotkeys:** forgets the keys you bound in the controls in use, see [Hotkeys](#hotkeys).
 - **Quick Gear Previews**, **Picture Cache**, **Long Item Lists** and **Quick Party List:** the fixes of the lag in the game's own menus, each On until you turn it off.
 - **Show UI Errors:** Off unless you turn it on; while On, a mistake in a mod's windows also shows "UI error in <mod>. See the log."
 - **Upvotes:** whether the mod browser can upvote mods.
 
-Under *Mod Framework Hotkeys* are the framework's [hotkeys](#hotkeys), and under *Game Hotkeys* the game's own uses of its keys, a page per screen. Mods made for Mod Config Remake show their rows here too; the Remake is no longer needed.
+Mods made for Mod Config Remake show their rows here too; the Remake is no longer needed.
 
 Your settings are kept in `Patch\Mod_Framework\Mod_Framework.ini`, the same in every save. Updates keep this file.
 
@@ -172,7 +176,7 @@ With Monarch or Legacy the game's Window Color has no effect. *Look on Game Wind
 
 **The mouse.** The mouse works every window of the framework: hover, click, double click, drag and the wheel, which scrolls the list or text it points at. On the game's own lists and menus, point at a row to move the cursor, click to pick it, right-click to go back and scroll with the wheel, while *Mouse on Game Windows* is On. A right click on some parts opens a menu of what you can do with them.
 
-On the map and on the game's messages the mouse plays too, while *Mouse on Game Windows* is On, in both [controls](#controls):
+On the map and on the game's messages the mouse plays too, while *Mouse on Game Windows* is On, in both layouts:
 
 - A click on a message, anywhere on the screen, moves it on as confirm does; a right click as cancel does. While the game asks you to pick, only its own choices take a click.
 - A click on the map does nothing: the hero neither talks to what it faces nor walks there. A right click opens the game's menu.
@@ -194,9 +198,9 @@ The notices of every mod share one corner, the *Notice Corner* in *Options → M
 
 - **Windows:** everything works.
 - **Linux** with Wine or Proton, on the Steam Deck too: the same download. Starting the game again after an update and the [4 GB change](#4-gb-for-the-game) are checked on Windows and should work here too, but are not checked yet. If an update does not take its place, close the game, download the framework from [mgqonline.org/mods](https://mgqonline.org/mods) and extract its zip into the game folder by hand.
-- **JoiPlay** on Android: install the Android package, the zip ending in `-android`, the same way. A tap is a left click and Back a right click, and a text field opens the phone's keyboard while you type. Hotkeys and **Alt** need a keyboard plugged into the phone. The game cannot start itself again there: where it would, it tells you so and closes, and you start it again.
+- **JoiPlay** on Android: install the Android package, the zip ending in `-android`, the same way. A tap is a left click and Back a right click, and a text field opens the phone's keyboard while you type. Keybinds and **Alt** need a keyboard plugged into the phone. The game cannot start itself again there: where it would, it tells you so and closes, and you start it again.
 
-The framework's windows need its `ModFramework.dll`. Where the DLL cannot run, such as the PC download on JoiPlay, the game's own windows still wear the Monarch look, but nothing can be changed: no settings are kept, the mouse does not work the game's windows, the Mods box does not show, and the windows of mods built on the framework do not open. *Options → Mods* does not open then; the options of your mods that the game's own options can show go there instead.
+The framework's windows need its `ModFramework.dll`. Where the DLL cannot run, such as the PC download on JoiPlay, the game's own windows still wear the Monarch look, but nothing can be changed: no settings are kept, the mouse does not work the game's windows, the Mods box does not show, and the windows of mods built on the framework do not open. *Options → Mods* and *Options → Keybinds* do not open then; the options of your mods that the game's own options can show go there instead.
 
 ## 4 GB for the game
 

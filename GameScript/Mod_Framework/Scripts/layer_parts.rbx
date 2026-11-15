@@ -2,6 +2,7 @@
 #  layer_parts.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Gave a joined window the keys back only once it shows again with its game window
 #      Paulinchen  2026-11-11: Told a match an autocomplete takes to on_complete with its place, as a text field tells a completion
 #      Paulinchen  2026-11-09: Put the parts of a header's title_after: right after its title
 #                            - Gave a chip of a chip set its icons:
@@ -918,10 +919,25 @@ module Mod_Framework
 
               given = true
               window.visible = true if hid && !window.disposed?
-              Tree.focus_in(part.engine) if !part.gone && part.engine.open?
+              give_join_focus(part)
             end
           end
         end
+
+        # Gives a joined window the keys back once it shows again with its game window.
+        #
+        # A screen closed after the game window followed its sides in the frame, such as from the
+        # answer of a question, shows the joined window only in the next frame, and C# refuses the
+        # focus to a hidden window.
+        #
+        # @param part [Part] The joined window's part.
+        def self.give_join_focus(part)
+          return if part.gone || !part.engine.open?
+          return after_render { give_join_focus(part) } unless part.engine.visible?
+
+          Tree.focus_in(part.engine)
+        end
+        private_class_method :give_join_focus
 
         # Puts what a group holds under its heading.
         #

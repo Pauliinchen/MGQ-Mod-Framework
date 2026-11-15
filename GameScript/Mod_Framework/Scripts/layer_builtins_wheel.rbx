@@ -2,6 +2,7 @@
 #  layer_builtins_wheel.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Called hotkeys keybinds in the wheel's docs and its log
 #      Paulinchen  2026-11-14: Named the right click among what closes a wheel
 #      Paulinchen  2026-11-06: Removed a wheel's box_width:, which no mod gave
 #      Paulinchen  2026-11-05: Created
@@ -91,8 +92,8 @@ module Mod_Framework
           return if hotkey == declared
 
           Errors.hint([:wheel_hotkey, klass, hotkey], nil,
-                      "#{klass ? klass.name : 'a wheel'}: the wheel's hotkey: #{hotkey.inspect} only names a hotkey in its hint; " \
-                      "#{declared ? "#{declared.inspect}, the hotkey its class declares, opens and closes it" : 'declare hotkey :name on its class to open and close it by a hotkey'}")
+                      "#{klass ? klass.name : 'a wheel'}: the wheel's hotkey: #{hotkey.inspect} only names a keybind in its hint; " \
+                      "#{declared ? "#{declared.inspect}, the hotkey its class declares, opens and closes it" : 'declare hotkey :name on its class to open and close it by a keybind'}")
         end
 
         Declarations.define(:wheel,
@@ -112,12 +113,12 @@ module Mod_Framework
                                          :if => { :type => :gate, :default => :map_free,
                                                   :doc => "asked every frame; anything but true refuses the open and closes it, the answer its reason; :map_free while no event, message or transfer runs on the map" },
                                          :hotkey => { :type => :hotkey,
-                                                      :doc => "the hotkey of Mod_Framework::Hotkeys its hint names, by default the one its component class declares with hotkey :name; " \
-                                                              "only that declared hotkey opens and closes it, from the moment the mod loads" },
+                                                      :doc => "the keybind of Mod_Framework::Hotkeys its hint names, by default the one its component class declares with hotkey :name; " \
+                                                              "only that declared keybind opens and closes it, from the moment the mod loads" },
                                          :fade => { :type => :bool, :default => true, :doc => "it fades in as it opens and out as it closes" } },
                             :events => WHEEL_EVENTS,
                             :keys => "the arrows point like a joystick, two at once at the direction between them, and letting go keeps the pick; confirm takes the pick; " \
-                                     "a choice with disabled: true buzzes and stays open; the game's cancel key and Numpad 0 close it; the hotkey its class declares closes it; " \
+                                     "a choice with disabled: true buzzes and stays open; the game's cancel key and Numpad 0 close it; the keybind its class declares closes it; " \
                                      "a press held from before it opened counts only once let go",
                             :pad => "the d-pad and the stick point; A takes; B closes",
                             :mouse => "pointing at a choice picks it, a click takes it, a right click or a click outside closes it",

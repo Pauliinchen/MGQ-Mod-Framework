@@ -3,7 +3,7 @@ MGQ Paradox Mod Framework
 The mod other mods of Monster Girl Quest! Paradox RPG run on.
 
 Install, update and turn your mods on and off from the title screen,
-set their options and hotkeys in one place, and play every mod built on
+set their options and keybinds in one place, and play every mod built on
 the framework in the look you pick. It also lets the mouse work the
 game's own menus and takes lag out of them.
 
@@ -103,11 +103,12 @@ QUICK START
 3. Pick "List" to turn mods on and off and to move them with I and K.
    A change to a mod that runs already counts once the game starts
    again; "Restart now" on the bar at the foot starts it again.
-4. Pick "Configuration" to set your mods' options and hotkeys. In a
-   game they are in "Options > Mods".
+4. Pick "Configuration" to set your mods' options and "Keybinds" to
+   bind their keys. In a game they are in "Options > Mods" and
+   "Options > Keybinds".
 
 
-HOTKEYS
+KEYBINDS
 -------
    Y / N          accept / decline the first offer of the notices,
                   or answer a question box
@@ -116,8 +117,8 @@ HOTKEYS
    Ctrl + arrow   jump out of a list to the part beside it
                   (on a gamepad, hold A with the d-pad)
 
-Rebind them in "Options > Mods > Mod Framework Hotkeys", or at the
-title in "Configuration". The game's cancel key as you bound it in F1,
+Rebind them in "Options > Keybinds", or at the title in "Keybinds" of
+the title's Mods box, and save as you leave. The game's cancel key as you bound it in F1,
 and Numpad 0, close every window of the framework and of the mods built
 on it. Hold the left Alt to move and resize the boxes with the mouse.
 

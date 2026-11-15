@@ -2,6 +2,9 @@
 //  OptionsTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Named the rows that hold a key a row wants, and took it from them as the warning is confirmed
+//                            - Told the held keys whether each holds a bound key, its default or none, and each row whether its key is bound
+//                            - Held the keys the player gave rows of the Hotkeys page until they are saved, each judged against the rows
 //      Paulinchen  2026-11-14: Judged a key by the layout a request names, Classic or WASD, else by the layout in use
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //                            - Told the scripts which cancel keys leave a text field
@@ -22,7 +25,8 @@ using MGQParadox.ModFramework.Options;
 namespace MGQParadox.ModFramework.Topics;
 
 /// <summary>
-/// The topics of the rows of Options > Mods: their groups, and the keys their key rows take.
+/// The topics of the rows of Options > Mods: their groups, the keys their key rows take, and the
+/// keys the Hotkeys page holds until they are saved.
 /// </summary>
 internal static class OptionsTopics
 {
@@ -58,6 +62,39 @@ internal static class OptionsTopics
     public const string LeaveFieldTopic = "keys.leave_field";
 
     /// <summary>
+    /// The topic that holds a key for a row of the Hotkeys page: [row key, code, claim] answers nil,
+    /// the claim "bound", "default" or "none"; code 0 drops the row's change, see
+    /// <see cref="HeldHotkeys.Hold"/>.
+    /// </summary>
+    public const string HoldTopic = "hotkeys.hold";
+
+    /// <summary>
+    /// The topic that lists the held keys: answers [[row key, code, claim, taker's row key or nil],
+    /// ...] in the order held, code 0 with a taker for a row that lost its key to it, see
+    /// <see cref="HeldHotkeys.Changes"/>.
+    /// </summary>
+    public const string HeldTopic = "hotkeys.held";
+
+    /// <summary>
+    /// The topic that names the rows holding a key a row wants: [row key, code, claim, rows], the rows
+    /// the page's key rows as [[row key, saved code, menu screen or nil, whether the player bound it],
+    /// ...], answers [holder's row key, ...], see <see cref="HeldHotkeys.Holders"/>.
+    /// </summary>
+    public const string HoldersTopic = "hotkeys.holders";
+
+    /// <summary>
+    /// The topic that takes a key for a row from the rows holding it: [row key, code, claim, whether
+    /// the key puts the row back as saved, rows] as <see cref="HoldersTopic"/>, answers the holders'
+    /// row keys, see <see cref="HeldHotkeys.Take"/>.
+    /// </summary>
+    public const string TakeTopic = "hotkeys.take";
+
+    /// <summary>
+    /// The topic that drops every held key: answers how many there were.
+    /// </summary>
+    public const string DropTopic = "hotkeys.drop";
+
+    /// <summary>
     /// What <see cref="JudgeTopic"/> names the Classic layout by.
     /// </summary>
     public const string ClassicName = "classic";
@@ -75,6 +112,77 @@ internal static class OptionsTopics
         context.Register(BindableTopic, (_, _) => Bindable());
         context.Register(JudgeTopic, (_, request) => Judge(request, assignment, classic));
         context.Register(LeaveFieldTopic, (_, request) => LeavingKeys(request.AsArray()));
+        var held = new HeldHotkeys();
+        context.Register(HoldTopic, (_, request) => Hold(held, request.AsArray()));
+        context.Register(HeldTopic, (_, _) => Held(held));
+        context.Register(HoldersTopic, (_, request) => Holders(held, request.AsArray()));
+        context.Register(TakeTopic, (_, request) => Take(held, request.AsArray()));
+        context.Register(DropTopic, (_, _) => held.Drop());
+    }
+
+    /// <summary>
+    /// Holds a key for a row of the Hotkeys page.
+    /// </summary>
+    /// <param name="held">The held keys.</param>
+    /// <param name="request">The row's key, the key's code and how it holds the key.</param>
+    /// <returns>Nil.</returns>
+    internal static RubyValue Hold(HeldHotkeys held, RubyArray request)
+    {
+        held.Hold(request[0].AsText(), request[1].AsInt(), HeldHotkeys.ClaimOf(request[2].AsText()));
+        return RubyNil.Value;
+    }
+
+    /// <summary>
+    /// Lists the held keys.
+    /// </summary>
+    /// <param name="held">The held keys.</param>
+    /// <returns>Each held key with the row that took it, for a row that lost its key.</returns>
+    internal static RubyValue Held(HeldHotkeys held)
+    {
+        var reply = new RubyArray();
+        foreach (HeldHotkeys.Change change in held.Changes)
+        {
+            reply.Add(new RubyArray { change.Id, change.Code, HeldHotkeys.NameOf(change.Claim), change.Taker });
+        }
+
+        return reply;
+    }
+
+    /// <summary>
+    /// Names the rows that hold a key a row wants.
+    /// </summary>
+    /// <param name="held">The held keys.</param>
+    /// <param name="request">The row's key, the key's code, how it would hold it and the page's key rows.</param>
+    /// <returns>The holders' row keys.</returns>
+    internal static RubyValue Holders(HeldHotkeys held, RubyArray request) =>
+        new RubyArray(held.Holders(request[0].AsText(), request[1].AsInt(), HeldHotkeys.ClaimOf(request[2].AsText()), RowsOf(request[3].AsArray()))
+                          .Select(holder => (RubyValue)holder));
+
+    /// <summary>
+    /// Takes a key for a row from the rows that hold it.
+    /// </summary>
+    /// <param name="held">The held keys.</param>
+    /// <param name="request">The row's key, the key's code, how it holds it, whether it puts the row back as saved and the page's key rows.</param>
+    /// <returns>The holders' row keys.</returns>
+    internal static RubyValue Take(HeldHotkeys held, RubyArray request) =>
+        new RubyArray(held.Take(request[0].AsText(), request[1].AsInt(), HeldHotkeys.ClaimOf(request[2].AsText()), request[3].AsBool(), RowsOf(request[4].AsArray()))
+                          .Select(holder => (RubyValue)holder));
+
+    /// <summary>
+    /// Reads the page's key rows as the scripts send them.
+    /// </summary>
+    /// <param name="request">Each row as [row key, saved code, menu screen or nil, whether the player bound it].</param>
+    /// <returns>The rows.</returns>
+    private static List<HeldHotkeys.Row> RowsOf(RubyArray request)
+    {
+        var rows = new List<HeldHotkeys.Row>();
+        foreach (RubyValue row in request)
+        {
+            RubyArray fields = row.AsArray();
+            rows.Add(new HeldHotkeys.Row(fields[0].AsText(), fields[1].AsInt(), fields[2].IsNil ? null : fields[2].AsText(), fields[3].AsBool()));
+        }
+
+        return rows;
     }
 
     /// <summary>

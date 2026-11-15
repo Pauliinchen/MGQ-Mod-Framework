@@ -2,6 +2,7 @@
 #  mods_browser_pages.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Headed the hotkeys of a mod's page Keybinds
 #      Paulinchen  2026-11-11: Told the page link picked to on_submit in place of on_pick
 #      Paulinchen  2026-11-08: Showed a mod installed by hand without Install or Update, and left it out of a collection's install
 #      Paulinchen  2026-11-07: Created
@@ -58,7 +59,7 @@ module Mod_Framework
         :known_issues => "Known issues",
         :issue => "- %s",
         :options => "Options",
-        :hotkeys => "Hotkeys",
+        :hotkeys => "Keybinds",
         :hotkey => "%s: %s",
         :works_with => "Works with",
         :languages => "Languages",

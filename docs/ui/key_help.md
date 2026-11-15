@@ -6,11 +6,11 @@
 
 `key_help` is a line that names keys as the player bound them and what they do, as the game's own
 key help does: "X or Numpad 0: close". By itself it adds the keys of the part in focus and of the
-parts it lies in, such as the pane the focus is in and its window: their hotkeys, the game's buttons
+parts it lies in, such as the pane the focus is in and its window: their keybinds, the game's buttons
 they take, and the jump keys while a list with other parts around it is in focus. It follows the
 focus as it moves and never names every part in view, so it stays one line. The keys it adds come
 after its entries, or before the entry of cancel when that entry comes last, so the way out stays
-last. A hotkey whose action an entry names already is not added again. Entries that do not fit its
+last. A keybind whose action an entry names already is not added again. Entries that do not fit its
 width go on to the next line.
 
 ## Examples
@@ -42,8 +42,8 @@ Written `key_help ...`.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
-| `entries:` | an Array | `[]` |  | each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a hotkey, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as "Q/W" |
-| `auto:` | true, false | `true` |  | adds the hotkeys and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them |
+| `entries:` | an Array | `[]` |  | each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a keybind, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as "Q/W" |
+| `auto:` | true, false | `true` |  | adds the keybinds and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them |
 
 **Keys:** none
 

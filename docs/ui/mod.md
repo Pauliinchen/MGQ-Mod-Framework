@@ -51,7 +51,7 @@ is written into the log and named in the Mod List; the others load all the same.
 A Default mod loads after the game started, and the framework takes care of what that changes:
 the `SceneManager.run` wrappers a mod sets up run once, the game reads its database again once the
 mods loaded when a Data mod loaded or a mod hooked `DataManager.load_database` or
-`load_normal_database`, the New Game or the load that entered runs again, and hooks, hotkeys,
+`load_normal_database`, the New Game or the load that entered runs again, and hooks, keybinds,
 options and `Run.on_start` blocks registered then take effect at once. A mod that changes the title
 screen must be a Title mod.
 
@@ -170,7 +170,7 @@ updates without a question and starts the game again once they are in; its block
 at once. `Mods.browse(mod)` opens the mod browser on a mod's page.
 
 What the website tells of your mod (its tag, the mods it needs and does not work with, its load
-order hints, whether it is safe to add to a running save, known issues, options and hotkeys) you
+order hints, whether it is safe to add to a running save, known issues, options and keybinds) you
 set on its page of the website. Tell your players there that it needs the Mod Framework.
 
 ## Versions and platforms
@@ -178,7 +178,7 @@ set on its page of the website. Tell your players there that it needs the Mod Fr
 - `Mod_Framework.at_least?("0.1.0")` tells whether the installed framework is that version or newer.
   Within 0.x a release may change a call; its release notes say what changed and how to adapt.
 - `Mod_Framework.available?` is false when the DLL is missing or refused, such as under Wine without
-  it. Then no window opens (each open is refused, with a line in the log), and hotkeys and typing
+  it. Then no window opens (each open is refused, with a line in the log), and keybinds and typing
   do nothing; your mod keeps running and nothing raises.
 - `Mod_Framework.platform` tells where the game runs: `"windows"`, `"wine"` (Linux, or Proton on
   the Steam Deck) or `"joiplay"` (Android, where everything works but starting the game again and
@@ -198,7 +198,7 @@ set on its page of the website. Tell your players there that it needs the Mod Fr
   `&.`, no `%i[]`, no `Array#to_h`, no `Hash#dig`, no `then`, no `prepend`, no `__dir__`.
 - The game has no `Encoding::` constants. Write `force_encoding("UTF-8")` with the name as a text.
 - `at_exit` never runs; see [Hooks](hooks.md#the-games-run).
-- Start every name you share with your mod's name: hotkeys, ids of windows, options, hook tags,
+- Start every name you share with your mod's name: keybinds, ids of windows, options, hook tags,
   settings, color and icon names.
 - Name `UI = Mod_Framework::UI` inside your own module; the framework takes no short name at the
   top level.
@@ -207,7 +207,7 @@ set on its page of the website. Tell your players there that it needs the Mod Fr
 
 `Mod_Framework.log("text")` writes a line into the framework's log, `Logs/Mod Framework <day>.log`
 in the game folder. Log every action and refusal of your mod there, never a secret. A failing block
-of yours is logged with its place, into your mod's own log when you give a hook or a hotkey `log:`
+of yours is logged with its place, into your mod's own log when you give a hook or a keybind `log:`
 (any object with a `log(message)` method).
 
 Every UI error goes to that log with your mod, file and line, once per cause:

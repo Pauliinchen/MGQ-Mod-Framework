@@ -71,7 +71,8 @@ list [{ text: "Look", heading: true }, "Map Display", "Now Playing",
 ```
 ![A list with headings](images/list-headings.png)
 
-The cursor passes over a heading.
+The cursor passes over a heading. `line: true` on a heading draws a thin line in the theme's edge
+color under it across the list, as the options list does under its headings.
 
 ### Rows in columns
 
@@ -194,7 +195,7 @@ list mods_by_tag, text: :name, reorder: :within_group,
 
 The player drags a row to another place, but only among the rows under the same heading; `group:`
 names other groups. `on_reorder` gets the item and its new place among the items, and the rows show
-the new order once the items have it. The framework's hotkeys Move Up and Move Down (I and K) move
+the new order once the items have it. The framework's keybinds Move Up and Move Down (I and K) move
 rows only on the framework's own mod list.
 
 ### Cards
@@ -331,7 +332,7 @@ Written `list items, ...`.
 | `text:` | a lambda of one item, or its method name |  |  | an item's row text; the item itself by default |
 | `icon:` | a lambda of one item, or its method name |  |  | an item's icon before its text: an IconSet index, a name UI.icon gave one, or { file: } |
 | `right:` | a lambda of one item, or its method name |  |  | what an item's row says at its right end, such as a count; on a card, at the end of its name line, such as its version |
-| `row:` | a lambda of one item, or its method name |  |  | an item's whole row, a Hash of :text, :icon, :right (a text, or parts [{ text:, icon:, color: }]), :right_color, :color, :disabled, :tooltip, :item (a game item shown as the game's menus show it), :faint, :label (a caption in the system color in a column before its text, see label_width:), :check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), :note and :note_color (a small text after its text, from the column note_at:, dim unless told), :badge and :badge_color (a count above 0 on a plate at its end, "9+" above 9, true a dot, gold unless told; its room kept while it shows nothing), and :value with :less and :more (a value at its right end that Left and Right step, see on_side; less: false or more: false dims that arrow and buzzes a step that way, see on_refuse), :cells (its texts in the list's columns, see cells:); a row { heading: "Online (2)" } heads the rows under it across the whole row and the cursor passes over it; an item that is such a Hash is its own row |
+| `row:` | a lambda of one item, or its method name |  |  | an item's whole row, a Hash of :text, :icon, :right (a text, or parts [{ text:, icon:, color: }]), :right_color, :color, :disabled, :tooltip, :item (a game item shown as the game's menus show it), :faint, :label (a caption in the system color in a column before its text, see label_width:), :check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), :note and :note_color (a small text after its text, from the column note_at:, dim unless told), :badge and :badge_color (a count above 0 on a plate at its end, "9+" above 9, true a dot, gold unless told; its room kept while it shows nothing), and :value with :less and :more (a value at its right end that Left and Right step, see on_side; less: false or more: false dims that arrow and buzzes a step that way, see on_refuse), :cells (its texts in the list's columns, see cells:); a row { heading: "Online (2)" } heads the rows under it across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row |
 | `cells:` | an Array |  |  | the widths of the columns the rows' cells: stand in, such as [52, 172, nil, 64], each in pixels or nil to share the room left; a cell is a text, { text:, color:, typo:, align: :start, :center or :end } or { icons: [...] }, each cut with "..." to its column; a cell's avatar: { character:, index:, face:, hue:, image:, shape:, size:, width:, height: } draws that avatar before its text, and the rows grow to the highest avatar and 2 px above and below it |
 | `describe:` | true, false | `false` |  | a row of a game item (its :item) shows the item's description as its tooltip, unless the row has a tooltip: of its own |
 | `escapes:` | true, false | `false` |  | the rows draw the game's text codes |
@@ -355,9 +356,9 @@ Written `list items, ...`.
 | `picture:` | a lambda of one item, or its method name |  |  | an item's picture: { file:, blur:, label:, badge: { text:, color: } }, blur: for a picture that spoils the story, marked Spoiler unless label: says otherwise, badge: a small text on a dark plate at its top left, such as Installed; a card shows it across its top, a row at its left; a row Hash takes picture: too |
 | `picture_width:` | a whole number | `96` |  | the width of a picture at a row's left, its height 16:9 of it; a row Hash takes picture_width: too |
 | `lines:` | a lambda of one item, or its method name |  |  | an item's lines under its text on a card or a row, such as ["by Ana", summary], on a card the last wrapped to two lines; a line is a text or { text:, color:, right: }, its right a text or parts [{ text:, icon:, color: }] at the line's end; a row Hash takes lines: too |
-| `on_button:` | { z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes |  |  | what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_every_screen_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting |
+| `on_button:` | { z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes |  |  | what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting |
 | `button_help:` | { z: "Filter" }: what each button of on_button: does, for the key help |  |  | what each button of on_button: does, which the key help names, such as { z: "Filter" }; nil leaves a button out, such as on a row it does nothing on |
-| `page_hotkeys:` | [:game_equip_previous_character, :game_equip_next_character]: the Game Hotkeys that step on_page |  |  | the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_equip_previous_character, :game_equip_next_character]; Q, W and the shoulders step it while the hotkeys follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting |
+| `page_hotkeys:` | [:game_previous_page, :game_next_page]: the Game Hotkeys that step on_page |  |  | the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_previous_page, :game_next_page]; Q, W and the shoulders step it while the keybinds follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting |
 | `highlight:` | a text |  | yes | a text drawn on the theme's primary color, its letters in their own color and outline, wherever it occurs, ignoring case, such as the words a search typed |
 
 | Event | Tells |

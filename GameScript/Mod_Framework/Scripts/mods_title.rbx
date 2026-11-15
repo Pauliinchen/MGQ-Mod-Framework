@@ -2,6 +2,7 @@
 #  mods_title.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Added Keybinds to the Mods box, which opens the Keybinds window
 #      Paulinchen  2026-11-07: Marked a greyed row of the Mods box with :disabled
 #                            - Opened the Mod List from List without a tab, and the Mod Configuration from Configuration
 #      Paulinchen  2026-11-06: Adopted through Adopt.adopt, since UI.adopt is gone
@@ -21,14 +22,14 @@
 module Mod_Framework
   module Mods
     # The title's Mods box: a window of the UI layer left of the title's commands, centered on them
-    # and sharing one cursor with them, with the heading Mods above Browser, List and Configuration,
-    # and the rows mods put into its list. Browser counts the updates, the framework's own included,
+    # and sharing one cursor with them, with the heading Mods above Browser, List, Configuration and
+    # Keybinds, and the rows mods put into its list. Browser counts the updates, the framework's own included,
     # and List shows a dot while a mod failed to load or a mod that is on misses a requirement or
     # does not work with another one on. Without the DLL there are no screens and no box, and the
     # mods' commands for it show nowhere.
     module Title
       # The heading, the names of the commands, and the troubles a mod can have.
-      TEXTS = { :heading => "Mods", :browser => "Browser", :list => "List", :config => "Configuration",
+      TEXTS = { :heading => "Mods", :browser => "Browser", :list => "List", :config => "Configuration", :keybinds => "Keybinds",
                 :failed => "%s did not load", :failed_before => "%s did not load last time", :needs => "%s needs %s", :conflicts => "%s conflicts with %s" }
 
       # The id a UI.patch names the box by.
@@ -173,13 +174,14 @@ module Mod_Framework
       end
 
       # Tells the box's commands: Browser with the count of the updates, greyed while the browser
-      # cannot open, List with its dot while a mod has trouble, and Configuration.
+      # cannot open, List with its dot while a mod has trouble, Configuration and Keybinds.
       #
       # @return [Array<Hash>] Each command {:id, :text, :disabled, :badge, :badge_color, :open}.
       def self.commands
         [{ :id => :mods_browser, :text => TEXTS[:browser], :disabled => !browser?, :badge => update_count, :open => lambda { Mod_Framework::Mods::Title.open_browser } },
          { :id => :mods_list, :text => TEXTS[:list], :badge => trouble?, :badge_color => :warning, :open => lambda { Mod_Framework::Mods::Title.open_mods } },
-         { :id => :mods_config, :text => TEXTS[:config], :open => lambda { Mod_Framework::Mods::Title.open_config } }]
+         { :id => :mods_config, :text => TEXTS[:config], :open => lambda { Mod_Framework::Mods::Title.open_config } },
+         { :id => :mods_keybinds, :text => TEXTS[:keybinds], :open => lambda { Mod_Framework::Mods::Title.open_keybinds } }]
       end
 
       # Tells a command's row: its text, its icon, whether it can be picked, and its badge.
@@ -239,6 +241,13 @@ module Mod_Framework
       # @return [Object, nil] The menu's handle, nil when it did not open.
       def self.open_config
         opening { Screen.open_config(true) }
+      end
+
+      # Opens the Keybinds window from the box; the box played the confirm sound.
+      #
+      # @return [Object, nil] The window's handle, nil when it did not open.
+      def self.open_keybinds
+        opening { Screen.open_keybinds(true) }
       end
 
       # Opens the mod browser from the box; the box played the confirm sound.

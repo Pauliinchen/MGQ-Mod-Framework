@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-15: Let a test boot as on another platform
+#                            - Let a test run the game's plugins after the mods load
 #      Paulinchen  2026-11-09: Took nil for the column of a root that stacks in none, as C# does
 #      Paulinchen  2026-11-08: Placed no root that does not show, as C# does
 #      Paulinchen  2026-11-07: Sized a root without a size to the places of what it holds, as C# does
@@ -322,8 +323,8 @@ end
 #
 # @param fake [FakeBridge] The DLL's side.
 # @param options [Hash] :dll (false for a copy without its DLL), :game (a Proc that defines more of
-#   the game before the mods load), :platform (where the game runs once the DLL opened, such as
-#   "joiplay").
+#   the game before the mods load), :plugins (a Proc that runs after the mods load, as the game's
+#   plugins do), :platform (where the game runs once the DLL opened, such as "joiplay").
 # @yield Runs as SceneManager.run.
 def boot_tree(fake, options = {}, &scenes)
   new_session
@@ -348,6 +349,7 @@ def boot_tree(fake, options = {}, &scenes)
   install_stub
   install_copy(STANDALONE, "0.1.0", :real => true, :dll => options[:dll])
   run_patch_loader
+  options[:plugins].call if options[:plugins]
   Mod_Framework.instance_variable_set(:@platform, options[:platform]) if options[:platform]
   whole_texts
   define_test_part

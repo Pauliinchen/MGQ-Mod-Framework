@@ -2,6 +2,9 @@
 #  parts_table_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Noted the parts of the Keybinds window
+#                            - Named the page Options > Keybinds
+#                            - Listed the parts of the Hotkeys window of the game's Options
 #      Paulinchen  2026-11-08: Named the looks the rows of a game list window take
 #      Paulinchen  2026-11-07: Pointed PARTS.md at the patch page of docs/ui in place of MODDER.md
 #                            - Listed the parts of the Mod List under its new name, and of the Mod Configuration
@@ -112,6 +115,11 @@ in_game_folder do
     note_screen("Mod Configuration", Mod_Framework::UI::Engine::Layer.tops.last)
     config.close
     frame
+    keybinds = Mod_Framework::Mods::Screen.open_keybinds
+    frame
+    note_screen("Keybinds", Mod_Framework::UI::Engine::Layer.tops.last)
+    keybinds.close
+    frame
     browser = Mod_Framework::Mods.open_browser
     frame
     note_screen("Mod browser", Mod_Framework::UI::Engine::Layer.tops.last)
@@ -119,10 +127,16 @@ in_game_folder do
     frame
     scene = Object.new
     def scene.end_mod_config; end
+    def scene.end_hotkeys_page; end
     options = Mod_Framework::ModConfig.open(scene, Window_Base.new(0, 120, 640, 360))
     frame
     note_screen("Options > Mods", Mod_Framework::UI::Engine::Layer.tops.last)
     options.close
+    frame
+    page = Mod_Framework::ModConfig.open_hotkeys(scene, Window_Base.new(0, 120, 640, 360), "row")
+    frame
+    note_screen("Options > Keybinds", Mod_Framework::UI::Engine::Layer.tops.last)
+    page.close
     frame
     title = Window_TitleCommand.new
     title.openness = 255

@@ -2,6 +2,7 @@
 #  layer_options_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Expected a mod's rows in their order without the Hotkeys caption
 #      Paulinchen  2026-11-14: Expected the layout in the waiting help
 #      Paulinchen  2026-11-07: Covered a mod's hotkey rows after its options under the Hotkeys caption
 #                            - Dropped cancel_to:, which the cancel rule replaces
@@ -19,8 +20,8 @@
 # into the save, on_change hears the row's key and value, and the help line tells the row picked; and
 # the remembered hotkeys of the mods that are on, which ask for the new key in a game window and
 # name the hotkey that has a refused key there; and the rows of the mod picked beside the list of
-# the mods, without their heading, its hotkey rows last under the Hotkeys caption, whose button row
-# on_press presses and whose rows tell when the focus comes onto them.
+# the mods, without their heading, in their order, whose button row on_press presses and whose
+# rows tell when the focus comes onto them.
 
 require_relative "layer_support"
 
@@ -231,9 +232,9 @@ in_game_folder do
     Graphics.update
     mods, rows = nodes_of(tree, "list").map { |node| ui::Engine::Tree.component(node) }
     window = ui::Engine::Layer.tops.last.mount.component
-    check("the mods list beside the rows of the mod picked, which show without their heading, its hotkey last under the Hotkeys caption",
+    check("the mods list beside the rows of the mod picked, which show without their heading in their order",
           [mods.rows.map { |row| row.is_a?(Hash) ? row[:text] : row }.grep(/Camp|Trap/), rows.rows.map { |row| row[:heading] || row[:text] }],
-          [["Camp Notes", "Trap Templates"], ["Size", "Clear Notes", "Hotkeys", "Open Notes"]])
+          [["Camp Notes", "Trap Templates"], ["Open Notes", "Size", "Clear Notes"]])
 
     # The cursor on another mod shows its rows at once.
     tell(tree, [[mods.node, "change", mods.rows.index { |row| (row.is_a?(Hash) ? row[:text] : row) == "Trap Templates" }]])
@@ -242,7 +243,7 @@ in_game_folder do
     # Back on Camp Notes, the focus on the rows and confirm on the button row presses it.
     tell(tree, [[mods.node, "change", mods.rows.index { |row| (row.is_a?(Hash) ? row[:text] : row) == "Camp Notes" }]])
     $sounds = []
-    tell(tree, [[rows.node, "focus"], [rows.node, "submit", 1]])
+    tell(tree, [[rows.node, "focus"], [rows.node, "submit", 2]])
     check("the focus on the rows tells on_enter, and confirm on the button row tells on_press its key with the confirm sound",
           [window.heard, $sounds], [[:enter, :camp_clear], [:ok]])
   end

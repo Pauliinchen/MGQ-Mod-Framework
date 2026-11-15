@@ -2,6 +2,8 @@
 #  controls.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Left the pick of the layout to the Layout row of the Keybinds page
+#                            - Left Reset Hotkeys to the Hotkeys page
 #      Paulinchen  2026-11-14: Named the key bound to a game hotkey inside its help places, and added Reset Hotkeys under Controls
 #                            - Created
 #
@@ -10,14 +12,14 @@
 module Mod_Framework
   module UI
     module Engine
-      # The layout of the keyboard on the game's buttons, which the player picks in the row Controls
-      # of Options > Mods: Classic, the game's own keys as its key settings (F1) bind them, or WASD,
+      # The layout of the keyboard on the game's buttons, which the player picks in the row Layout
+      # of the Keybinds page: Classic, the game's own keys as its key settings (F1) bind them, or WASD,
       # the fixed table of WASD_KEYS, where F1's keyboard keys count for nothing and its gamepad
       # buttons still do. Every reader of the game's Input follows through Buttons and Capture.
       #
       # A button held while the layout changes counts only once it was let go, so the press that
       # switched never acts again under the new layout. Without the DLL and on JoiPlay the layout is
-      # always Classic and the row does not show.
+      # always Classic and the row Layout does not show.
       module Controls
         # The setting that keeps the layout in the framework's settings.
         SETTING = "ui_controls"
@@ -26,14 +28,12 @@ module Mod_Framework
         CLASSIC = "classic"
         WASD = "wasd"
 
-        # The layouts' names in the row and the log.
+        # The layouts' names in the row Layout and the log.
         NAMES = { CLASSIC => "Classic", WASD => "WASD" }
 
-        # The Options > Mods row's key, name and help.
-        OPTION = :mf_ui_controls
-        OPTION_NAME = "Controls"
-        OPTION_HELP = "Classic: the game's keys, as its key settings set them. WASD: W A S D move, E confirms, " \
-                      "Esc cancels, 1 2 3 are the extra buttons. The arrows work in both."
+        # The help of the row Layout.
+        HELP = "Classic: the game's keys, as its key settings set them. WASD: W A S D move, E confirms, " \
+               "Esc cancels, 1 2 3 are the extra buttons. The arrows work in both."
 
         # The topic that tells C#'s input model the layout, InputModel.ControlsTopic in C#.
         TOPIC = "input.controls"
@@ -229,7 +229,6 @@ module Mod_Framework
           wrap_vocab
           log(name)
           log("F1's keyboard keys are not used in WASD; its pad buttons are") if wasd?
-          add_option
         end
 
         # Reads the layout the settings keep; a missing value is Classic, and so is one that names
@@ -325,24 +324,11 @@ module Mod_Framework
         end
         private_class_method :wrap_vocab
 
-        # Offers Controls as a row of Options > Mods, right under Mouse on Game Windows, and Reset
-        # Hotkeys right under it.
-        def self.add_option
-          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { NAMES.values },
-                               lambda { Mod_Framework::UI::Engine::Controls.name },
-                               lambda { |value| Mod_Framework::UI::Engine::Controls.pick(value) })
-          log(added ? "added Controls to Options > Mods" : "no Controls row in Options > Mods, see the options lines")
-          log("no Reset Hotkeys row in Options > Mods, see the options lines") unless Hotkeys.add_reset_row
-        end
-        private_class_method :add_option
-
-        # Takes the value the player picked in the row.
+        # Tells the help of the row Layout.
         #
-        # @param value [String] "Classic" or "WASD".
-        def self.pick(value)
-          which = NAMES.key(value)
-          title = Object.const_defined?(:Scene_Title) && Game.current_scene.is_a?(::Scene_Title)
-          switch(which, title ? "title Configuration" : "Options > Mods") if which
+        # @return [String] The help.
+        def self.help
+          HELP
         end
 
         Run.on_start("controls") { Mod_Framework::UI::Engine::Controls.start }

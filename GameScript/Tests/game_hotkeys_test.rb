@@ -2,38 +2,50 @@
 #  game_hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Moved the game's jobs by their one row each: Remove in two of its places, two screens' rows sharing
+#                              a key a section's row may not, and Skip and Shortcut on their own WASD keys Ctrl and F
+#                            - Picked WASD in the row Layout of the Keybinds page
+#                            - Read Reset Keybinds and the help of a use that cannot move with keybinds
+#                            - Took Reset Hotkeys from the Hotkeys page, and expected the plain help of a use that cannot move
 #      Paulinchen  2026-11-14: Created
 #
 #----------------------------------------------------------------
 
-# Covers game_hotkeys.rbx in a booted game against FakeTree, as a player moves the game's own uses:
-# each use follows its button and shows its keys by the layout; World Map bound to 7 opens the map
+# Covers game_hotkeys.rbx in a booted game against FakeTree, as a player moves the game's own jobs:
+# each row follows its buttons and shows its keys by the layout; World Map bound to 7 opens the map
 # from 7 and a pad's L but not from Q, while Q still pages a list; Hide Skill Type bound to 8 answers
-# 8 in the skills screen and the game's help names 8, a use of another menu screen shares 8 and one
-# of the map may not; Fullscreen moved to F7 answers over a framework window and F5 does nothing;
-# Q on World Map's row puts it back; in WASD Skip Messages bound to Z skips from Z, held? follows it,
-# a story tip names the WASD key, and Reset Hotkeys forgets the WASD keys alone; a use whose place
-# the game lacks keeps its button, logged, and its row only buzzes.
+# 8 in the skills screen and the game's help names 8, a row of another screen shares 8 and a row of
+# Menu may not; Remove bound to 9 takes off equipment and gems with 9, not Shift; Fullscreen moved to
+# F7 answers over a framework window and F5 does nothing; Q on World Map's row puts it back; in WASD
+# Skip holds Ctrl, which skips messages while 1 does not, Shortcut answers F while 2 does nothing, a
+# story tip names the WASD key, and Reset Keybinds puts both back on Ctrl and F and keeps the Classic
+# keys; a row whose places the game lacks keeps its button, logged, and its row only buzzes.
 
 require_relative "game_lists_support"
 
 # Windows' codes of the keys the test presses.
 KEY_Q = 0x51
 KEY_Z = 0x5A
+KEY_F = 0x46
+KEY_ONE = 0x31
+KEY_TWO = 0x32
 KEY_SEVEN = 0x37
 KEY_EIGHT = 0x38
+KEY_NINE = 0x39
 KEY_SHIFT = 0x10
+KEY_CTRL = 0x11
 KEY_F5 = 0x74
 KEY_F7 = 0x76
 
 # The guard's tip on map 5 as the game writes it.
 GUARD_TIP = "\\n<Guard>Try pressing Q or W when you're outside. It should display the world map and your current location."
 
-# The game's places the test runs: the map's world map and next party, a list's paging, the skills
-# screen's commands and their help, a message window's wait, its key names and its messages.
+# The game's places the test runs: the map's world map and party switch, a list's paging, the skills
+# screen's commands and their help, the equip slots and the gems taking off, a message window's
+# wait, its key names and its messages.
 HOTKEY_GAME = lambda do
   define_game_lists
-  [:NWConst, :Scene_Map, :Scene_Skill, :Window_SkillCommand, :ShowKey_Help, :Vocab, :Game_Message].each do |name|
+  [:NWConst, :Scene_Map, :Scene_Skill, :Window_SkillCommand, :Window_EquipSlot, :Window_EquipStone, :ShowKey_Help, :Vocab, :Game_Message].each do |name|
     Object.send(:remove_const, name) if Object.const_defined?(name)
   end
   Object.class_eval <<-RUBY
@@ -48,6 +60,12 @@ HOTKEY_GAME = lambda do
     end
     class Window_SkillCommand < Window_Selectable
       def process_handling; $done << :hidden if Input.trigger?(:A); end
+    end
+    class Window_EquipSlot < Window_Selectable
+      def process_handling; $done << :unequipped if Input.trigger?(:A); end
+    end
+    class Window_EquipStone < Window_Selectable
+      def process_handling; $done << :gem_out if Input.trigger?(:A); end
     end
     class Window_Message
       def wait(duration); $done << :skipped if Input.press?(:X); end
@@ -97,43 +115,50 @@ in_game_folder do
   tree = FakeTree.new
   dll = tree_dll(tree)
   dll.answer("input.controls") { |_layout| nil }
-  dll.answer("keys.names") { |codes| codes.map { |code| { KEY_SHIFT => "Shift", KEY_F5 => "F5", KEY_F7 => "F7" }[code] || code.chr } }
+  dll.answer("keys.names") { |codes| codes.map { |code| { KEY_SHIFT => "Shift", KEY_CTRL => "Ctrl", KEY_F5 => "F5", KEY_F7 => "F7" }[code] || code.chr } }
   boot_tree(dll, :game => HOTKEY_GAME) do
     hotkeys = Mod_Framework::Hotkeys
-    game = Mod_Framework::GameHotkeys
     map = Scene_Map.new
     $scene_now = map
     frame
 
-    check("each use follows its button and shows its keys",
-          [hotkeys.label(:game_map_world_map), hotkeys.label(:game_map_next_party), hotkeys.label(:game_equip_stat_rates), hotkeys.label(:game_game_window_fullscreen),
-           hotkeys.label(:game_map_next_party, :wasd)], ["Q", "S or D", "Ctrl", "F5", "2 or 3"])
+    check("each row follows its buttons and shows its keys, Shortcut on its own F in WASD",
+          [hotkeys.label(:game_world_map), hotkeys.label(:game_shortcut), hotkeys.label(:game_stat_rates), hotkeys.label(:game_fullscreen),
+           hotkeys.label(:game_shortcut, :wasd), hotkeys.label(:game_auto_mode, :wasd)], ["Q", "S or D", "Ctrl", "F5", "F", "Q"])
 
     # World Map bound to 7: Q opens no map, 7 does and so does a pad's L, and Q still pages a list.
-    hotkeys.bind(:game_map_world_map, KEY_SEVEN)
+    hotkeys.bind(:game_world_map, KEY_SEVEN)
     list = Window_Selectable.new(0, 0, 100, 100)
     by_q = with_keys([KEY_Q], [:L]) { map.update_draw_map; list.process_cursor_move }
     by_seven = with_keys([KEY_SEVEN]) { map.update_draw_map }
     by_pad = with_keys([], [:L]) { map.update_draw_map }
     check("World Map moved to 7 opens from 7 and a pad's L, while Q pages a list but opens no map, logged",
-          [by_q, by_seven, by_pad, $logged.grep(/hotkey 7 pressed: \[Game Hotkeys\] Map: World Map/).size], [[:paged], [:world_map], [:world_map], 1])
+          [by_q, by_seven, by_pad, $logged.grep(/hotkey 7 pressed: \[Game Hotkeys\] Movement: World Map/).size], [[:paged], [:world_map], [:world_map], 1])
 
     # Hide Skill Type bound to 8: 8 hides in the skills screen, Shift does not, and the game's help
     # there names 8.
     $scene_now = Scene_Skill.new
-    hotkeys.bind(:game_skills_hide_skill_type, KEY_EIGHT)
+    hotkeys.bind(:game_hide_skill_type, KEY_EIGHT)
     command = Window_SkillCommand.new(0, 0, 100, 100)
     by_shift = with_keys([KEY_SHIFT], [:A]) { command.process_handling }
     by_eight = with_keys([KEY_EIGHT]) { command.process_handling }
     check("Hide Skill Type moved to 8 hides from 8, not Shift, and the game's help names 8",
           [by_shift, by_eight, ShowKey_Help.stype_disable], [[], [:hidden], "8:Hide in Battle + Disable in Auto Mode"])
-    check("8 is free for a use of another menu screen and taken for one of the map",
-          [hotkeys.taken_keys(:game_equip_remove_equipment).key?(KEY_EIGHT), hotkeys.taken_keys(:game_map_next_party)[KEY_EIGHT]],
+    check("8 is free for a row of another screen and taken for a row of Menu",
+          [hotkeys.taken_keys(:game_gems_of_the_item).key?(KEY_EIGHT), hotkeys.taken_keys(:game_remove)[KEY_EIGHT]],
           [false, "[Game Hotkeys] Skills: Hide Skill Type"])
+
+    # Remove bound to 9 takes off the equipment and the gem with 9, and Shift does neither.
+    hotkeys.bind(:game_remove, KEY_NINE)
+    slot = Window_EquipSlot.new(0, 0, 100, 100)
+    stone = Window_EquipStone.new(0, 0, 100, 100)
+    by_shift = with_keys([KEY_SHIFT], [:A]) { slot.process_handling; stone.process_handling }
+    by_nine = with_keys([KEY_NINE]) { slot.process_handling; stone.process_handling }
+    check("Remove moved to 9 takes off the equipment and the gem with 9, not with Shift", [by_shift, by_nine], [[], [:unequipped, :gem_out]])
 
     # Fullscreen moved to F7 answers also while a framework window holds the game's buttons.
     $scene_now = map
-    hotkeys.bind(:game_game_window_fullscreen, KEY_F7)
+    hotkeys.bind(:game_fullscreen, KEY_F7)
     Mod_Framework::UI::Engine::Capture.start(:test_window)
     $done = []
     keys_frame([KEY_F7])
@@ -144,46 +169,53 @@ in_game_folder do
     check("Fullscreen moved to F7 answers from F7 over a framework window, and F5 does nothing", [by_f7, by_f5], [true, false])
 
     # Q on World Map's row puts it back on its button.
-    row = Mod_Framework::Options.rows.find { |each| each[:action] == :game_map_world_map }
+    row = Mod_Framework::Options.rows.find { |each| each[:action] == :game_world_map }
     own = row[:own_keys].call
     row[:on_change].call(KEY_Q)
     frame
     check("Q on World Map's row puts it back on its button, logged",
-          [own.include?(KEY_Q), hotkeys.label(:game_map_world_map), $logged.grep(/put \[Game Hotkeys\] Map: World Map back on its default \(Q\) in Classic/).size],
+          [own.include?(KEY_Q), hotkeys.label(:game_world_map), $logged.grep(/put \[Game Hotkeys\] Movement: World Map back on its default \(Q\) in Classic/).size],
           [true, "Q", 1])
 
-    # In WASD Skip Messages bound to Z skips from Z and held? follows it; the guard's tip names Q.
-    Mod_Framework::Options.rows.find { |each| each[:key] == :mf_ui_controls }[:on_change].call("WASD")
+    # In WASD Skip holds Ctrl: Ctrl skips and held? follows it, 1 does neither; Shortcut answers F
+    # and 2 does nothing; the guard's tip names Q.
+    Mod_Framework::HotkeysPage.rows(false).first[:on_change].call("WASD")
     frame
-    hotkeys.bind(:game_skip_messages, KEY_Z)
     message = Window_Message.new
     $done = []
-    keys_frame([KEY_Z])
-    held = hotkeys.held?(:game_skip_messages)
+    keys_frame([KEY_CTRL])
+    by_ctrl = hotkeys.held?(:game_skip_messages)
+    message.wait(1)
+    keys_frame([KEY_ONE], [:X])
+    by_one = hotkeys.held?(:game_skip_messages)
     message.wait(1)
     keys_frame([])
+    skipped = $done
+    by_f = with_keys([KEY_F]) { map.update_change_party }
+    by_two = with_keys([KEY_TWO], [:Y]) { map.update_change_party }
     tips = Game_Message.new
     tips.add(GUARD_TIP)
-    check("in WASD Skip Messages moved to Z skips from Z, held? follows it, and the guard's tip names Q",
-          [$done, held, tips.texts], [[:skipped], true, ["\\n<Guard>Try pressing Q when you're outside. It should display the world map and your current location."]])
+    check("in WASD Skip reads Ctrl, which skips while 1 does not, held? follows it, Shortcut answers F and 2 does nothing, and the guard's tip names Q",
+          [hotkeys.label(:game_skip_messages), skipped, by_ctrl, by_one, by_f, by_two, tips.texts],
+          ["Ctrl", [:skipped], true, false, [:next_party], [], ["\\n<Guard>Try pressing Q when you're outside. It should display the world map and your current location."]])
 
-    # Reset Hotkeys in WASD forgets the WASD keys alone.
-    reset_row = Mod_Framework::Options.rows.find { |each| each[:key] == :mf_reset_hotkeys }
-    hotkeys.reset(:wasd, "Options > Mods")
+    # Reset Keybinds in WASD puts Skip and Shortcut back on Ctrl and F and keeps Classic's keys.
+    hotkeys.bind(:game_skip_messages, KEY_Z)
+    hotkeys.bind(:game_shortcut, KEY_SEVEN)
+    reset_row = hotkeys.reset_row("Options > Keybinds")
+    hotkeys.reset(:wasd, "Options > Keybinds")
     frame
-    check("Reset Hotkeys forgets the keys bound in WASD and keeps Classic's, logged, its help by the layout",
-          [hotkeys.label(:game_skip_messages), hotkeys.label(:game_skills_hide_skill_type, :classic), $logged.grep(/hotkeys: reset 1 hotkeys in WASD \(Options > Mods\): \[Game Hotkeys\] Messages: Skip Messages Z -> 1/).size,
+    check("Reset Keybinds in WASD puts Skip and Shortcut back on Ctrl and F and keeps the Classic keys, logged, its help by the layout",
+          [hotkeys.label(:game_skip_messages), hotkeys.label(:game_shortcut), hotkeys.label(:game_hide_skill_type, :classic),
+           $logged.grep(/hotkeys: reset 2 hotkeys in WASD \(Options > Keybinds\): \[Game Hotkeys\] Movement: Shortcut 7 -> F, \[Game Hotkeys\] Dialogue: Skip Z -> Ctrl/).size,
            Mod_Framework::Options.help_text(reset_row)],
-          ["1", "8", 1, "Forgets the keys you bound in WASD; each hotkey takes its WASD key again. Your Classic keys stay."])
+          ["Ctrl", "F", "8", 1, "Forgets the keys you bound in WASD; each keybind takes its WASD key again. Your Classic keys stay."])
 
-    # Skill Details' place is the translation's, which this game lacks.
-    details = Mod_Framework::Options.rows.find { |each| each[:action] == :game_skills_skill_details }
-    check("a use whose places the game lacks keeps its button, logged, and its row tells why it cannot move",
-          [$logged.grep(/hotkeys: this game has no Window_SkillList#process_handling; Skills: Skill Details follows its button only/).size,
+    # State Info's places are the translation's, which this game lacks.
+    details = Mod_Framework::Options.rows.find { |each| each[:action] == :game_state_info }
+    check("a row whose places the game lacks keeps its button, logged, and its row tells why it cannot move",
+          [$logged.grep(/hotkeys: this game has no Window_SkillList#process_handling; Menu: State Info follows its button only/).size,
            details[:fixed].call, Mod_Framework::Options.help_text(details).lines.first.strip],
-          [1, "[Game Hotkeys] Skills: Skill Details cannot move in this game", "This game has no Skill Details to move."])
-    check("a screen's page lists its uses by name and its row tells how many are moved",
-          [game.page_rows("Map").map { |each| each[:name] }, game.moved_text("Skills"), game.screen_help("Map")],
-          [["Dash", "World Map", "Pocket Castle", "Next Party"], "", "Dash, World Map, Pocket Castle, Next Party."])
+          [1, "[Game Hotkeys] Menu: State Info cannot move in this game", "This keybind cannot move in this game."])
   end
 end

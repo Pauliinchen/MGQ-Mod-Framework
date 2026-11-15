@@ -2,6 +2,18 @@
 #  options_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Drew a key row's key dim while its :dim says so, and held a game hotkey's own WASD key as a default
+#                            - Showed the rows anew at once once the keys changed, such as after a switch of the layout
+#                            - Drew a note row as a dim line the cursor passes over
+#                            - Logged the held keys as the keybinds page
+#                            - Drew a thin line under each heading, so a heading reads apart from a row in the warning color
+#                            - Showed a row's list_name among headings, and named a heading's place in the warning
+#                            - Asked in the warning whether to take a key from every row that holds it, red only while it asks
+#                            - Warned of a key row put back on its default whose key a bound key holds, and of a later key that
+#                              takes the default's key, and saved it so
+#                            - Held a key row's new key until it is saved, with a warning for a key another hotkey holds, and kept the
+#                              held keys in C# until saved or dropped
+#                            - Showed the headings its rows hold in their order, and a mod's rows in their order without a caption
 #      Paulinchen  2026-11-14: Named the layout in a waiting row's help, refused a key WASD takes, took a row's own default keys
 #                              though another hotkey has them, let game hotkeys of two menu screens share a key, pressed a
 #                              button row through its :press and buzzed a key row that cannot move
@@ -39,19 +51,226 @@
 module Mod_Framework
   module UI
     module Engine
-      # The rows of Options > Mods (Options.rows) as a list, under a heading per mod, each mod's
-      # hotkey rows after its other rows under the caption Hotkeys, with a help line under it that
-      # tells the cursor row's help, as Mod Config Remake showed them. Up and
+      # The keys the player gave the key rows of an options list with :hold_keys, and the keys rows
+      # lost to them as the player confirmed the warning, which C#'s HeldHotkeys keeps in the order
+      # given until they are saved or dropped, so they outlast the list's part.
+      module HeldKeys
+        # The topics of C#'s HeldHotkeys, OptionsTopics.HoldTopic, HeldTopic, HoldersTopic,
+        # TakeTopic and DropTopic.
+        HOLD_TOPIC = "hotkeys.hold"
+        HELD_TOPIC = "hotkeys.held"
+        HOLDERS_TOPIC = "hotkeys.holders"
+        TAKE_TOPIC = "hotkeys.take"
+        DROP_TOPIC = "hotkeys.drop"
+
+        # How often the held keys changed, which an options list reads to show them anew.
+        @serial = 0
+
+        extend Logging
+
+        # What starts this script's lines in the log.
+        LOG_TAG = "keybinds page"
+
+        class << self
+          # @return [Integer] How often the held keys changed.
+          attr_reader :serial
+        end
+
+        # Holds a key for a key row in the place of what it held, or drops the row's change.
+        #
+        # @param row [Hash] The key row.
+        # @param code [Integer] Windows' code of the key, 0 to drop the change.
+        # @param own [Boolean] Whether the key is one of the row's own default keys.
+        def self.hold(row, code, own)
+          Mod_Framework.bridge.call(HOLD_TOPIC, [row[:key].to_s, code.to_i, claim_of(row, own).to_s])
+          @serial += 1
+        end
+
+        # Tells whether a key row has its default, as its key reads its default's name.
+        #
+        # @param row [Hash] The key row.
+        # @return [Boolean] Whether it has; false for a row that knows no default.
+        def self.on_default?(row)
+          return false unless row[:default_label].respond_to?(:call)
+
+          Options.value_text(row) == Options.text(row[:default_label])
+        end
+
+        # Names the rows that hold a key a key row wants, as the page shows them, held keys counted.
+        #
+        # @param row [Hash] The key row.
+        # @param code [Integer] Windows' code of the key.
+        # @param own [Boolean] Whether the key is one of the row's own default keys.
+        # @param rows [Array<Hash>] The rows of the list.
+        # @return [Array<Symbol>] The holders' keys, none for a free key or without the DLL.
+        def self.holders(row, code, own, rows)
+          return [] unless Mod_Framework.available?
+
+          Array(Mod_Framework.bridge.call(HOLDERS_TOPIC, [row[:key].to_s, code.to_i, claim_of(row, own).to_s, sent(rows)])).map { |key| key.to_sym }
+        end
+
+        # Takes a key for a key row from every row that holds it, as the player confirmed the warning:
+        # each holder's loss is held, then the row's key, or the row's change dropped when the key
+        # puts it back as saved.
+        #
+        # @param row [Hash] The key row.
+        # @param code [Integer] Windows' code of the key.
+        # @param own [Boolean] Whether the key is one of the row's own default keys.
+        # @param back [Boolean] Whether the key puts the row back as saved.
+        # @param rows [Array<Hash>] The rows of the list.
+        # @return [Array<Symbol>] The holders' keys.
+        def self.take(row, code, own, back, rows)
+          return [] unless Mod_Framework.available?
+
+          taken = Mod_Framework.bridge.call(TAKE_TOPIC, [row[:key].to_s, code.to_i, claim_of(row, own).to_s, back, sent(rows)])
+          @serial += 1
+          Array(taken).map { |key| key.to_sym }
+        end
+
+        # Lists the held keys in the order given.
+        #
+        # @return [Array<Hash>] Each {:key (the row's key), :code (0 for a row that lost its key),
+        #   :claim (:bound, :default or :none, see claim_of), :taker (the key of the row that took
+        #   the key of a row that lost it, nil for a key the player gave)}; none without the DLL.
+        def self.changes
+          return [] unless Mod_Framework.available?
+
+          Array(Mod_Framework.bridge.call(HELD_TOPIC)).map do |key, code, claim, taker|
+            { :key => key.to_sym, :code => code.to_i, :claim => claim.to_s.to_sym, :taker => taker && taker.to_sym }
+          end
+        end
+
+        # Tells whether a key is held.
+        #
+        # @return [Boolean] Whether one is.
+        def self.held?
+          !changes.empty?
+        end
+
+        # Drops every held key, logged with why.
+        #
+        # @param why [String] Why, such as "Cancel".
+        # @return [Integer] How many there were.
+        def self.drop(why)
+          return 0 unless Mod_Framework.available?
+
+          count = Mod_Framework.bridge.call(DROP_TOPIC).to_i
+          @serial += 1
+          log("dropped #{UI.counted(count, 'unsaved change')} in #{Controls.name} (#{why})") if count > 0
+          count
+        end
+
+        # Writes every held key in the order given, a row's loss of its key before the key the taker
+        # binds: a hotkey's loss through Hotkeys.unbind, any other row's by binding it no key.
+        #
+        # @param rows [Array<Hash>] The rows the keys were held for.
+        # @return [Integer] How many changes were written.
+        def self.save(rows)
+          held = changes
+          held.each do |change|
+            row = rows.find { |each| each[:key] == change[:key] }
+            next log("#{change[:key]} held a key but has no row now; not saved") unless row
+            next Options.bind(row, change[:code]) unless change[:code] == Hotkeys::UNBOUND
+
+            taker = rows.find { |each| each[:key] == change[:taker] }
+            lose(row, taker ? Options.text(taker[:name]).strip : change[:taker].to_s)
+          end
+          Mod_Framework.bridge.call(DROP_TOPIC)
+          @serial += 1
+          held.size
+        end
+
+        # Takes a row's key away as it lost it to another row.
+        #
+        # @param row [Hash] The key row.
+        # @param taker [String] The name of the row that took the key, for the log.
+        def self.lose(row, taker)
+          hotkey = row[:action] || row[:remembered]
+          return Hotkeys.unbind(hotkey, nil, taker) if hotkey
+
+          log("#{Options.text(row[:name]).strip} lost #{Options.value_text(row)} to #{taker} in #{Controls.name} and has no key")
+          Options.bind(row, Hotkeys::UNBOUND)
+        end
+        private_class_method :lose
+
+        # Tells whether a key row is a game hotkey's, which follows its buttons where another row
+        # has no key, as a game hotkey has no None.
+        #
+        # @param row [Hash] The key row.
+        # @return [Boolean] Whether it is.
+        def self.game?(row)
+          row[:action] && GameHotkeys.use(row[:action]) ? true : false
+        end
+
+        # Lists the key rows as C#'s HeldHotkeys reads them: each key, saved key, menu screen and
+        # whether the player bound it.
+        #
+        # @param rows [Array<Hash>] The rows of the list.
+        # @return [Array<Array>] The rows.
+        def self.sent(rows)
+          rows.select { |row| Options.key_row?(row) }.map { |row| [row[:key].to_s, saved_code(row), screen_of(row), !on_default?(row)] }
+        end
+        private_class_method :sent
+
+        # Tells how a held key holds its key against the other rows: a key the player bound, else the
+        # row's own default, which a game hotkey without a default key of its own holds as its buttons
+        # and so as no key.
+        #
+        # @param row [Hash] The key row.
+        # @param own [Boolean] Whether the key is one of the row's own default keys.
+        # @return [Symbol] :bound, :default or :none, as C#'s HeldHotkeys names them.
+        def self.claim_of(row, own)
+          return :bound unless own
+
+          game?(row) && Hotkeys.default_code(row[:action]) == Hotkeys::UNBOUND ? :none : :default
+        end
+        private_class_method :claim_of
+
+        # Reads the key a row holds saved.
+        #
+        # @param row [Hash] The key row.
+        # @return [Integer] Windows' code of the key, 0 for none.
+        def self.saved_code(row)
+          Options.current(row).to_i
+        end
+        private_class_method :saved_code
+
+        # Tells the menu screen of a row's game hotkey, whose key a game hotkey of another menu screen
+        # shares.
+        #
+        # @param row [Hash] The key row.
+        # @return [String, nil] The screen, nil for any other row.
+        def self.screen_of(row)
+          row[:action] ? GameHotkeys.menu_screen(GameHotkeys.use(row[:action])) : nil
+        end
+        private_class_method :screen_of
+      end
+
+      # The rows of Options > Mods (Options.rows) as a list, under a heading per mod, each heading with
+      # a thin line under it in the theme's edge color, with a help line under it that tells the cursor row's help, as Mod Config Remake showed them. Up and
       # Down move between the rows; Left, Right and a click on a value's arrows step a row's value;
       # confirm steps it on, presses a button row or has a key row wait for its next key. While a
       # key row waits, C#'s tree holds every other part from the keys and the pointer (KeyCapture):
       # a free key binds as it is let go, a cancel key and a gamepad's cancel keep the old key, and
       # a click outside the list ends the wait too.
       #
+      # With :hold_keys a key let go is held in HeldKeys instead of bound: the row draws in the
+      # warning color until the held keys are saved or dropped. A key other rows hold opens a
+      # question that names them and their places, the row in the error color while it shows:
+      # Confirm holds the key and the holders' loss of it, each drawn in the warning color, Cancel
+      # leaves the row as it was. Without :hold_keys a key another hotkey holds is refused.
+      #
       # Options: :rows (a block that lists the rows in place of those of Options > Mods, such as key
       # rows of hotkeys whose mods are not loaded; a key is refused when another of these rows has
-      # it), :mod (the name of the mod whose rows alone show, see Options.rows_of), :headings (false
-      # leaves out the heading of each mod), :only (a block of a row: only the rows it answers true
+      # it; a row { :heading => text, :size => :normal } heads the rows under it, its :place the place a
+      # warning names for them in place of the heading, a row { :note => text } draws one dim line that
+      # takes no cursor, and rows that hold a heading or a note show in their order, each by its
+      # :list_name or else its name without its mod's, without the headings of the mods; a key row's
+      # :dim, a block, draws its key in the dim text color while it answers true, unless the row is
+      # held or warned),
+      # :hold_keys (true holds the keys, see above), :untitled (the place a warning names for a row
+      # under no heading, such as "Base Game"), :mod (the name of the mod whose rows alone show, see Options.rows_of),
+      # :headings (false leaves out the heading of each mod), :only (a block of a row: only the rows it answers true
       # for show), :help_line (false leaves the help line out, for a screen that shows the help in a
       # window of its own through the help event), :help_window (a game window with set_text, such
       # as the Options screen's help window, which shows the help in place of the help line),
@@ -76,9 +295,6 @@ module Mod_Framework
         # The list's text when no row shows.
         EMPTY_TEXT = "None of your mods has options."
 
-        # The caption over a mod's hotkey rows.
-        HOTKEYS_CAPTION = "Hotkeys"
-
         # The frames between two reads of the rows' values while it shows, since a mod may change a
         # value elsewhere, such as Interface Positions once the player moved a box.
         VALUES_EVERY = 10
@@ -94,6 +310,24 @@ module Mod_Framework
 
         # Why a key another key row has is refused: the key and that row's name.
         TAKEN = "%s is already the key of %s."
+
+        # The warning as a key other rows hold is pressed: the key, each holder's name in its place,
+        # and their names again.
+        TAKEN_WARNING = "%s is already the key of %s.\r\nConfirm takes it from %s."
+
+        # How the warning names one holder: its name and its place.
+        HOLDER_IN = "%s in %s"
+
+        # What joins the holders' names in the warning.
+        HOLDERS_JOINED = " and "
+
+        # The warning's choices.
+        TAKE_TEXT = "Confirm"
+        KEEP_TEXT = "Cancel"
+
+        # The second line of a held row's help: its key saved, and its default where it has one.
+        HELD_HELP = "Not saved yet (was %s). Default: %s."
+        HELD_HELP_NO_DEFAULT = "Not saved yet (was %s)."
 
         # Why a key the game reads itself is refused: the key.
         GAME_KEY = "%s is one of the game's own keys."
@@ -165,10 +399,10 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:layout => :column, :gap => 4, :grow => 1, :rows => nil, :mod => nil, :headings => true, :only => nil, :help_line => true, :help_window => nil,
-                      :handler => nil, :empty_text => EMPTY_TEXT, :rows_shown => :fill, :patched_rows => nil, :help => nil)
+                      :handler => nil, :empty_text => EMPTY_TEXT, :rows_shown => :fill, :patched_rows => nil, :help => nil, :hold_keys => false, :untitled => nil)
         end
 
-        options :rows, :mod, :headings, :only, :help_window, :handler, :empty_text, :patched_rows, :help
+        options :rows, :mod, :headings, :only, :help_window, :handler, :empty_text, :patched_rows, :help, :hold_keys, :untitled
 
         # @return [List] The list of the rows.
         attr_reader :list
@@ -185,6 +419,7 @@ module Mod_Framework
         def initialize(options = {})
           super
           @waiting_row = nil
+          @pending = nil
           @inside = false
           build
           refresh
@@ -201,6 +436,9 @@ module Mod_Framework
           only = @options[:only]
           rows = rows.select { |row| only.call(row) } if only
           Array(@options[:patched_rows]).each { |patch| rows = patch.call(rows) }
+          @held = @options[:hold_keys] ? HeldKeys.changes : []
+          @held_serial = HeldKeys.serial
+          @keys_serial = Serials.serial(:keys)
           @list.rows = list_rows(rows)
           @shown_rows = rows
           @shown_values = values_of(rows)
@@ -208,13 +446,17 @@ module Mod_Framework
           self
         end
 
-        # Reads the rows' values every VALUES_EVERY frames while it shows, and shows the rows anew once
-        # one changed elsewhere; not while a key row waits for its key.
+        # Shows the rows anew at once once the keys or the held keys changed, such as after a switch
+        # of the layout, and reads the rows' values every VALUES_EVERY frames while it shows, since one
+        # may change elsewhere; not while a key row waits for its key.
         #
         # @return [Boolean] Always true, while it shows.
         def frame_tick
           @ticks = @ticks.to_i + 1
-          refresh if (@ticks % VALUES_EVERY).zero? && !@waiting_row && values_of(@shown_rows) != @shown_values
+          return true if @waiting_row
+
+          moved = Serials.serial(:keys) != @keys_serial || (@options[:hold_keys] && HeldKeys.serial != @held_serial)
+          refresh if moved || ((@ticks % VALUES_EVERY).zero? && values_of(@shown_rows) != @shown_values)
           true
         end
 
@@ -235,7 +477,7 @@ module Mod_Framework
           return unless @list
 
           case name
-          when :rows, :mod, :headings, :only, :patched_rows then refresh
+          when :rows, :mod, :headings, :only, :patched_rows, :hold_keys then refresh
           when :empty_text then @list.empty_text = @options[:empty_text]
           when :help_window
             @shown_help = nil
@@ -278,7 +520,10 @@ module Mod_Framework
             KeyCapture.kept(code, how)
             finish_wait
           end
-          @list.on(:released) { KeyCapture.finish(@list) }
+          @list.on(:released) do
+            KeyCapture.finish(@list)
+            warn_taken
+          end
           @list.on(:focus) { focus_moved(true) }
           @list.on(:blur) { focus_moved(false) }
         end
@@ -292,20 +537,28 @@ module Mod_Framework
           emit(inside ? :enter : :leave)
         end
 
-        # Turns the rows of Options > Mods into the list's: a heading per mod unless :headings is
-        # false, then its rows by their names without the mod's, each with its value, its hotkey rows
-        # last, under the caption Hotkeys only when other rows come before them.
+        # Turns the rows of Options > Mods into the list's: rows that hold a heading or a note in their
+        # order, a note as a dim line without a line under it, each other row by its :list_name or
+        # else its name without its mod's; else a heading per mod unless
+        # :headings is false, every heading with its line, then its rows in their order by their names without the mod's, each
+        # with its value.
         #
         # @param rows [Array<Hash>] The rows of Options > Mods.
         # @return [Array<Hash>] The list's rows.
         def list_rows(rows)
+          if rows.any? { |row| row[:heading] || row[:note] }
+            return rows.map do |row|
+              next { :heading => Options.text(row[:heading]), :size => row[:size], :line => true } if row[:heading]
+              next { :heading => Options.text(row[:note]), :size => :normal, :color => :dim } if row[:note]
+
+              list_row(row, row[:list_name] ? Options.text(row[:list_name]) : short_name(row))
+            end
+          end
+
           names = rows.map { |row| Options.text(row[:name]) }
           Options.groups(names).map do |group, members|
-            keys, others = members.partition { |place, _name| Options.key_row?(rows[place]) }
-            shown = others.map { |place, name| list_row(rows[place], name) }
-            shown << { :heading => HOTKEYS_CAPTION } unless others.empty? || keys.empty?
-            shown += keys.map { |place, name| list_row(rows[place], name) }
-            @options[:headings] == false ? shown : [{ :heading => group }] + shown
+            shown = members.map { |place, name| list_row(rows[place], name) }
+            @options[:headings] == false ? shown : [{ :heading => group, :line => true }] + shown
           end.flatten(1)
         end
 
@@ -327,8 +580,15 @@ module Mod_Framework
           if @waiting_row && (row.equal?(@waiting_row) || row[:key] == @waiting_row[:key])
             shown[:value] = WAITING_TEXT
             shown[:right_color] = :system
+          elsif @pending && row[:key] == @pending[:row][:key]
+            shown[:value] = pending_value
+            shown[:color] = :error
+          elsif held_of(row)
+            shown[:value] = shown_value(row)
+            shown[:color] = :warning
           elsif row[:sub] || Options.key_row?(row)
             shown[:value] = Options.value_text(row)
+            shown[:right_color] = :dim if row[:dim].respond_to?(:call) && row[:dim].call
           end
           shown
         end
@@ -350,14 +610,97 @@ module Mod_Framework
         # @return [String] The help, "" for no row.
         def cursor_help
           row = @list.row_at(@list.index)
-          row.is_a?(Hash) && row[:data] ? Options.help_text(row[:data]) : ""
+          return "" unless row.is_a?(Hash) && row[:data]
+
+          held_of(row[:data]) ? held_help(row[:data]) : Options.help_text(row[:data])
+        end
+
+        # Writes the help of a row whose key is held: its own, then that it is not saved yet.
+        #
+        # @param row [Hash] The row.
+        # @return [String] The help.
+        def held_help(row)
+          default = default_text(row)
+          line = default ? format(HELD_HELP, Options.value_text(row), default) : format(HELD_HELP_NO_DEFAULT, Options.value_text(row))
+          "#{Options.text(row[:help])}\r\n#{line}"
+        end
+
+        # Names the key a key row shows: its held key, a key of its default by the default's name, a
+        # key it lost as None or, for a row with an :input_label such as a game hotkey's, the input it
+        # follows then; else its saved key.
+        #
+        # @param row [Hash] The key row.
+        # @return [String] The key's name.
+        def shown_value(row)
+          held = held_of(row)
+          return Options.value_text(row) unless held
+          return key_text(row, held[:code], held[:claim]) unless held[:code] == Hotkeys::UNBOUND
+
+          (row[:input_label] ? Options.text(row[:input_label]) : nil) || Options::Keys.name(Hotkeys::UNBOUND)
+        end
+
+        # Names the key the row the warning asks about shows while it asks.
+        #
+        # @return [String] The key's name.
+        def pending_value
+          key_text(@pending[:row], @pending[:code], @pending[:own] ? :default : :bound)
+        end
+
+        # Names a key a row is given: a key of its default by the default's name, else the key.
+        #
+        # @param row [Hash] The key row.
+        # @param code [Integer] Windows' code of the key.
+        # @param claim [Symbol] How the row holds it, see HeldKeys.changes.
+        # @return [String] The key's name.
+        def key_text(row, code, claim)
+          (claim == :bound ? nil : default_text(row)) || Options::Keys.name(code)
+        end
+
+        # Finds a row's held key.
+        #
+        # @param row [Hash] The row.
+        # @return [Hash, nil] The held key, nil for none.
+        def held_of(row)
+          (@held || []).find { |change| change[:key] == row[:key] }
+        end
+
+        # Finds a row of the source by its key.
+        #
+        # @param key [Symbol] The key.
+        # @return [Hash, nil] The row, nil for none.
+        def source_row(key)
+          (@source || []).find { |row| row[:key] == key }
+        end
+
+        # Names the key a row has while the player bound none, from its :default_label.
+        #
+        # @param row [Hash] The row.
+        # @return [String, nil] The key's name, nil for a row that knows no default.
+        def default_text(row)
+          row[:default_label].respond_to?(:call) ? Options.text(row[:default_label]) : nil
+        end
+
+        # Names the place of a row for a warning: the :place of the heading over it, else that heading,
+        # else :untitled.
+        #
+        # @param row [Hash] The row.
+        # @return [String] The place.
+        def place_of(row)
+          heading = nil
+          (@source || []).each do |each|
+            # A rows: block may answer new copies of its rows on every refresh.
+            break if each.equal?(row) || (row[:key] && each[:key] == row[:key])
+
+            heading = each if each[:heading]
+          end
+          heading ? Options.text(heading[:place] || heading[:heading]) : @options[:untitled].to_s
         end
 
         # Writes what the waiting key row asks for, after a refusal why the key was refused.
         #
         # @return [String] The help.
         def wait_help
-          key = Options.value_text(@waiting_row)
+          key = shown_value(@waiting_row)
           return format(REFUSED_HELP, @refusal, key) if @refusal
 
           format(WAIT_HELP, short_name(@waiting_row), Controls.name, key)
@@ -412,16 +755,24 @@ module Mod_Framework
           emit(:change, row, Options.current(row))
         end
 
-        # Has a key row wait for its next key, the keys of the other key rows taken.
+        # Has a key row wait for its next key, the keys of the other key rows taken unless it holds
+        # the keys.
         #
         # @param row [Hash] The key row.
         def start_wait(row)
           UI.confirm_sound
           @waiting_row = row
           @refusal = nil
-          own = row[:own_keys].respond_to?(:call) ? Array(row[:own_keys].call) : []
-          KeyCapture.start(@list, taken_keys(row), row[:action] || row[:key], own)
+          KeyCapture.start(@list, @options[:hold_keys] ? {} : taken_keys(row), row[:action] || row[:key], own_keys(row))
           refresh
+        end
+
+        # Lists the keys that put a row back on its default, which it takes though another has them.
+        #
+        # @param row [Hash] The key row.
+        # @return [Array<Integer>] Windows' codes.
+        def own_keys(row)
+          row[:own_keys].respond_to?(:call) ? Array(row[:own_keys].call) : []
         end
 
         # Presses a button row through its own :press, which answers whether it did.
@@ -452,16 +803,89 @@ module Mod_Framework
           taken
         end
 
-        # Binds the key C#'s tree took for the waiting key row and tells change; the wait ends.
+        # Binds the key C#'s tree took for the waiting key row and tells change, or with :hold_keys
+        # holds it; the wait ends.
         #
         # @param code [Integer] Windows' code of the key.
         def take_key(code)
           row = @waiting_row
           return unless row
+          return hold(row, code) if @options[:hold_keys]
 
           Options.bind(row, code)
           finish_wait
           emit(:change, row, code)
+        end
+
+        # Holds the key C#'s tree took for the waiting key row: the row's saved key, or a key of its
+        # default while it has its default, drops its change. A key other rows hold waits for the
+        # warning, which opens once the key is let go, the row red meanwhile. The wait ends.
+        #
+        # @param row [Hash] The key row.
+        # @param code [Integer] Windows' code of the key.
+        def hold(row, code)
+          own = own_keys(row).include?(code)
+          back = code == Options.current(row).to_i || (own && HeldKeys.on_default?(row))
+          holders = HeldKeys.holders(row, code, own, @source || []).map { |key| source_row(key) }.compact
+          unless holders.empty?
+            @pending = { :row => row, :code => code, :own => own, :back => back, :holders => holders }
+            HeldKeys.log("#{held_line(row, code)}, which #{full_names(holders)} #{holders.size == 1 ? 'holds' : 'hold'}; warned")
+            return finish_wait
+          end
+
+          HeldKeys.hold(row, back ? 0 : code, own)
+          HeldKeys.log(back ? "#{Options.text(row[:name]).strip} back on its saved key, nothing to save" : "#{held_line(row, code)}, not saved yet")
+          finish_wait
+        end
+
+        # Opens the warning of a key other rows hold, once that key is let go: Confirm takes the key
+        # from them, Cancel leaves the row as it was; either way no row stays red.
+        def warn_taken
+          pending = @pending
+          return unless pending && !pending[:asked]
+
+          pending[:asked] = true
+          key = Options::Keys.name(pending[:code])
+          places = pending[:holders].map { |holder| format(HOLDER_IN, short_name(holder), place_of(holder)) }
+          names = pending[:holders].map { |holder| short_name(holder) }
+          text = format(TAKEN_WARNING, key, places.join(HOLDERS_JOINED), names.join(HOLDERS_JOINED))
+          asked = UI.confirm(text, :yes => TAKE_TEXT, :no => KEEP_TEXT, :lit => :yes) { |yes| answer_taken(pending, yes) }
+          answer_taken(pending, false, "the warning did not open; another question is open") unless asked
+        end
+
+        # Takes the key the warning asked about from its holders, or leaves the row as it was.
+        #
+        # @param pending [Hash] What the warning asked about.
+        # @param yes [Boolean] Whether the player answered Confirm.
+        # @param why [String] Why the key is not taken, for the log.
+        def answer_taken(pending, yes, why = "Cancel")
+          @pending = nil if @pending.equal?(pending)
+          row = pending[:row]
+          line = held_line(row, pending[:code])
+          if yes
+            HeldKeys.take(row, pending[:code], pending[:own], pending[:back], @source || [])
+            HeldKeys.log("#{line}, taken from #{full_names(pending[:holders])} (#{TAKE_TEXT}), not saved yet")
+          else
+            HeldKeys.log("#{line} dropped, #{full_names(pending[:holders])} #{pending[:holders].size == 1 ? 'keeps' : 'keep'} it (#{why})")
+          end
+          refresh unless disposed?
+        end
+
+        # Words the log line of a key given a row.
+        #
+        # @param row [Hash] The key row.
+        # @param code [Integer] Windows' code of the key.
+        # @return [String] The line's start.
+        def held_line(row, code)
+          "#{Options.text(row[:name]).strip} held on #{Options::Keys.name(code)} in #{Controls.name} (key code #{code})"
+        end
+
+        # Names rows by their full names, for the log.
+        #
+        # @param rows [Array<Hash>] The rows.
+        # @return [String] The names.
+        def full_names(rows)
+          rows.map { |row| Options.text(row[:name]).strip }.join(HOLDERS_JOINED)
         end
 
         # Tells why a key was refused in the help, and logs it.

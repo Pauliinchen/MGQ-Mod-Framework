@@ -2,7 +2,8 @@
 #  layer_game_hotkey_names_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Checked that in Classic a Game Hotkey that follows its button is named as the game's Button Explanation names it
+#      Paulinchen  2026-11-15: Named the Game Hotkeys by their fixed actions, Menu's Previous Page and Next Page stepping the page
+#                            - Checked that in Classic a Game Hotkey that follows its button is named as the game's Button Explanation names it
 #                            - Checked that at the title the key help names the keyboard's keys
 #                            - Checked that Show Only Favorites moved to 8 opens a select's menu by 8 and closes it by 8, not D
 #                            - Created
@@ -27,15 +28,15 @@ GEAR = <<-RUBY
       def render
         window "Gear", id: :camp_gear do
           paper id: :gear, on_page: ->(step) { self.did = did + [step] },
-                page_hotkeys: [:game_equip_previous_character, :game_equip_next_character],
-                on_button: { game_every_screen_show_only_favorites: -> { self.did = did + [:filter]; part(:gear_filter).open_menu } },
-                button_help: { game_every_screen_show_only_favorites: "Filter" } do
+                page_hotkeys: [:game_previous_page, :game_next_page],
+                on_button: { game_show_only_favorites: -> { self.did = did + [:filter]; part(:gear_filter).open_menu } },
+                button_help: { game_show_only_favorites: "Filter" } do
             button "Sword", id: :sword, on_click: -> {}
-            select placeholder: "Filter", id: :gear_filter, multi: true, button: :game_every_screen_show_only_favorites do
+            select placeholder: "Filter", id: :gear_filter, multi: true, button: :game_show_only_favorites do
               select_item "Usable", value: :usable
             end
           end
-          key_help entries: [{ hotkey: :game_every_screen_favorite, text: "Favorite" }]
+          key_help entries: [{ hotkey: :game_favorite, text: "Favorite" }]
         end
       end
     end
@@ -64,10 +65,10 @@ in_game_folder do
     component = ui::Engine::Layer.tops.last.mount.component
 
     # The paper names Show Only Favorites' button (Z) as its extra button, maps the hotkey to it,
-    # and carries the Equip paging hotkeys for its page step.
+    # and carries the paging hotkeys of Menu for its page step.
     check("the paper tells C# the button, its game hotkey and the page hotkeys",
           props.call(paper).values_at("extra_buttons", "button_hotkeys", "page_hotkeys"),
-          [["Z"], { "Z" => "game_every_screen_show_only_favorites" }, ["game_equip_previous_character", "game_equip_next_character"]])
+          [["Z"], { "Z" => "game_show_only_favorites" }, ["game_previous_page", "game_next_page"]])
 
     # A press of the button C# tells by its name reaches the on_button handler keyed by the hotkey.
     tell(tree, [[paper, "button", "Z"]])
@@ -85,8 +86,8 @@ in_game_folder do
           "3: Favorite  4: Filter")
 
     # Bound, each names its key, and a press of the button still reaches the handler (following a pad).
-    Mod_Framework::Hotkeys.bind(:game_every_screen_show_only_favorites, 0x38)
-    Mod_Framework::Hotkeys.bind(:game_every_screen_favorite, 0x39)
+    Mod_Framework::Hotkeys.bind(:game_show_only_favorites, 0x38)
+    Mod_Framework::Hotkeys.bind(:game_favorite, 0x39)
     frame
     Graphics.update
     check("the key help names a bound Game Hotkey by its key", help.line, "9: Favorite  8: Filter")
@@ -112,12 +113,12 @@ in_game_folder do
     $keys = nil
     frame
     check("moved to 8, 8 opens the select's menu, D leaves it open and 8 closes it, logged",
-          [opened, after_d, filter.menu_open?, $logged.grep(/hotkey 8 pressed: \[Game Hotkeys\] Every Screen: Show Only Favorites/).size > 0],
+          [opened, after_d, filter.menu_open?, $logged.grep(/hotkey 8 pressed: \[Game Hotkeys\] Menu: Show Only Favorites/).size > 0],
           [true, true, false, true])
 
     # At the title no save holds the Button Explanation, so a key help such as the Mod List's names
     # the keyboard's keys rather than the pad's numbers, and the game's names come back after it.
-    sort = ui::Engine::KeyHelp.new(:entries => [{ :button => :Y, :text => "Sort" }, { :hotkey => :game_party_formation_sort, :text => "Order" }])
+    sort = ui::Engine::KeyHelp.new(:entries => [{ :button => :Y, :text => "Sort" }, { :hotkey => :game_sort, :text => "Order" }])
     in_game = sort.line
     Object.class_eval("class Scene_Title < Scene_Base; end") unless defined?(Scene_Title)
     $scene_now = Scene_Title.new

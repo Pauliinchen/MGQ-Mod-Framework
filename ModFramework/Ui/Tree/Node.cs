@@ -1482,7 +1482,7 @@ internal sealed class Node
     /// <summary>
     /// Reads the game hotkeys that press a part's extra buttons, by button.
     /// </summary>
-    /// <param name="value">{ "Z" => "game_every_screen_show_only_favorites" }, nil for none.</param>
+    /// <param name="value">{ "Z" => "game_show_only_favorites" }, nil for none.</param>
     /// <returns>The hotkeys by button.</returns>
     private static IReadOnlyDictionary<UiExtraButton, string> ButtonHotkeysOf(RubyValue value)
     {

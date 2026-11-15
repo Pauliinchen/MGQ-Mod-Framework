@@ -2,7 +2,8 @@
 //  TreeKeysTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-15: Checked that a typing text field takes confirm as the gamepad's only while the plugged pad holds it
+//      Paulinchen  2026-11-15: Named the Game Hotkeys by their fixed actions
+//                            - Checked that a typing text field takes confirm as the gamepad's only while the plugged pad holds it
 //                            - Checked that a tap whose key message comes a frame late types
 //                            - Checked that in WASD the letters W, A, S and D type into a text field without moving the caret or the focus
 //                            - Checked that a Game Hotkey's key presses a part's extra button and steps its page
@@ -522,11 +523,11 @@ public sealed class TreeKeysTests
     public void ButtonHotkey_PressesTheButtonByTheHotkeysKey()
     {
         const int FavoriteKey = 0x38;
-        _tree.Frame(Hotkeys(("game_every_screen_show_only_favorites", FavoriteKey)));
+        _tree.Frame(Hotkeys(("game_show_only_favorites", FavoriteKey)));
         _tree.Frame(Adds(
             Node(1, null, "window", ("layer", true)),
             Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72), ("extra_buttons", new RubyArray { "Z" }),
-                 ("button_hotkeys", new RubyHash { { "Z", "game_every_screen_show_only_favorites" } }))));
+                 ("button_hotkeys", new RubyHash { { "Z", "game_show_only_favorites" } }))));
         _tree.Frame();
 
         Assert.Equal(["2 button Z"], Events(_tree.Key(FavoriteKey)));
@@ -538,12 +539,12 @@ public sealed class TreeKeysTests
         _tree.Input.Down.Clear();
 
         var following = new TreeHarness();
-        var map = new RubyHash { { "game_every_screen_show_only_favorites", new RubyArray { FavoriteKey, "it works only on Scene_Equip" } } };
+        var map = new RubyHash { { "game_show_only_favorites", new RubyArray { FavoriteKey, "it works only on Scene_Equip" } } };
         following.Frame(new RubyHash { { "hotkeys", map } });
         following.Frame(Adds(
             Node(1, null, "window", ("layer", true)),
             Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72), ("extra_buttons", new RubyArray { "Z" }),
-                 ("button_hotkeys", new RubyHash { { "Z", "game_every_screen_show_only_favorites" } }))));
+                 ("button_hotkeys", new RubyHash { { "Z", "game_show_only_favorites" } }))));
         following.Frame();
         Assert.Empty(Events(following.Key(FavoriteKey)));
     }
@@ -557,11 +558,11 @@ public sealed class TreeKeysTests
     public void PageHotkeys_StepThePageByTheHotkeysKeys()
     {
         const int PrevKey = 0x37, NextKey = 0x38;
-        _tree.Frame(Hotkeys(("game_equip_previous_character", PrevKey), ("game_equip_next_character", NextKey)));
+        _tree.Frame(Hotkeys(("game_previous_page", PrevKey), ("game_next_page", NextKey)));
         _tree.Frame(Adds(
             Node(1, null, "window", ("layer", true)),
             Node(2, 1, "box", ("pages", true), Measured(100, 72),
-                 ("page_hotkeys", new RubyArray { "game_equip_previous_character", "game_equip_next_character" })),
+                 ("page_hotkeys", new RubyArray { "game_previous_page", "game_next_page" })),
             Node(3, 2, "button", Measured(40, 20))));
         _tree.Frame(new RubyHash { { "focus", 3 } });
         _tree.Frame();

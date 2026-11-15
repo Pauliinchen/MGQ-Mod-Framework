@@ -127,8 +127,8 @@ end
 
 Offers stand in a framed box docked in the same corner, below the HUD parts there and before the
 toasts, which the player moves with Alt like any part. Each offer is a dense alert with its Accept
-and Decline buttons; the first offer's buttons name the Accept and Decline hotkeys ("Y: Accept",
-"N: Decline"), which answer it. The hotkeys are quiet while the notices hide, while a screen that
+and Decline buttons; the first offer's buttons name the Accept and Decline keybinds ("Y: Accept",
+"N: Decline"), which answer it. The keybinds are quiet while the notices hide, while a screen that
 holds the game's buttons or a question box is open and while anything types. The block is asked
 every frame while the notices show, so an offer stands while it is valid. A declined offer stays
 away while it stands; an accepted one up to ten seconds; an answered one fades out. Past five rows

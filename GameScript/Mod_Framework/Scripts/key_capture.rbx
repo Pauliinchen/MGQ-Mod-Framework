@@ -2,6 +2,7 @@
 #  key_capture.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Named the hotkey that has a key a keybind in the field's refusal and the log
 #      Paulinchen  2026-11-14: Took the keys that put a hotkey back on its default though another hotkey has them, refused a key
 #                              WASD takes, and logged a refusal with the layout
 #      Paulinchen  2026-11-05: Created
@@ -58,7 +59,7 @@ module Mod_Framework
         # @param owner [String] Whose the key is, see the module.
         # @param taker [String, nil] The hotkey that has the key, nil for any other owner.
         def self.refused(code, owner, taker)
-          whose = taker ? "the hotkey #{taker}" : OWNERS[owner.to_s] || owner.to_s
+          whose = taker ? "the keybind #{taker}" : OWNERS[owner.to_s] || owner.to_s
           log("#{@hotkey.inspect} refused #{Options::Keys.name(code)} in #{Controls.name} (key code #{code}): #{whose}")
         end
 
@@ -102,7 +103,7 @@ module Mod_Framework
         WAITING_TEXT = "Press a key . . ."
 
         # Why a key another hotkey has is refused: the key and that hotkey's name.
-        TAKEN_TEXT = "%s is the hotkey of %s"
+        TAKEN_TEXT = "%s is the keybind of %s"
 
         # Why a key the game reads itself is refused: the key.
         GAME_TEXT = "%s is one of the game's own keys"

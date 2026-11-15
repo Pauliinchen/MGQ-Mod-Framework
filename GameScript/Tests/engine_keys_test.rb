@@ -2,6 +2,8 @@
 #  engine_keys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Moved Engine Fullscreen by its fixed action
+#                            - Read the rows of Game Window from the rows of Options > Mods, as the screen pages went
 #      Paulinchen  2026-11-14: Created
 #
 #----------------------------------------------------------------
@@ -37,9 +39,9 @@ in_game_folder do
   boot_tree(dll, :game => ENGINE_GAME) do
     hotkeys = Mod_Framework::Hotkeys
     frame
-    rows = Mod_Framework::GameHotkeys.page_rows("Game Window")
+    rows = Mod_Framework::Options.rows.select { |row| row[:name].to_s.start_with?("[Game Hotkeys] Game Window: ") }
     check("untouched, the DLL hears nothing, and the engine's rows show their own keys",
-          [told, $logged.grep(/engine keys: none moved/).size, rows.map { |row| row[:name] }[2..-1], rows.map { |row| row[:label].call }[2..-1]],
+          [told, $logged.grep(/engine keys: none moved/).size, rows.map { |row| row[:name].sub("[Game Hotkeys] Game Window: ", "") }[2..-1], rows.map { |row| row[:label].call }[2..-1]],
           [[], 1, ["Key Settings", "Frame Rate", "Back to Title", "Engine Fullscreen"], ["F1", "F2", "F12", "Alt+Enter"]])
 
     # Back to Title moved to F7: the DLL is told, and F7 held keeps the game's buttons idle.
@@ -56,7 +58,7 @@ in_game_folder do
           [[0, 0, KEY_F7, 0, false], false, true, 1, 1])
 
     # Engine Fullscreen moved to F9 goes back by Alt+Enter on its row.
-    hotkeys.bind(:game_game_window_engine_fullscreen, KEY_F9)
+    hotkeys.bind(:game_engine_fullscreen, KEY_F9)
     frame
     moved = told.last
     own = rows[5][:own_keys].call

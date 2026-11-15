@@ -5,8 +5,8 @@
 # Options
 
 `Mod_Framework::Options` adds the rows of your mod to Options > Mods in the game's Options. The
-player picks a mod on the left, and its rows show on the right, its hotkeys after them under
-"Hotkeys". A row joins its mod by the name in brackets its name starts with, "[Camp Notes] ...".
+player picks a mod on the left, and its rows show on the right; its keybinds are on the Keybinds
+page. A row joins its mod by the name in brackets its name starts with, "[Camp Notes] ...".
 
 ## Examples
 
@@ -41,9 +41,10 @@ end
 ### At the title
 
 The title's Mods box opens the Mod Configuration, laid out as Options > Mods, before any save is
-loaded. It shows the framework and the Framework and Title mods with their hotkeys and the rows
-kept with `Options.keep`, since no save holds the others there, and the Default mods that are on
-with their hotkeys alone. A row of `Options.add` shows only in the game.
+loaded. It shows the framework and the Framework and Title mods with the rows kept with
+`Options.keep`, since no save holds the others there. A row of `Options.add` shows only in the
+game. Every keybind, those of the Default mods that are on among them, is in the Keybinds window
+of the title's Mods box, as the game's Options show them on *Options > Keybinds*.
 
 ### A row greyed out
 
@@ -63,10 +64,10 @@ end
 The framework keeps the interface of Mod Config Remake and the Mod Config Menu, so a mod made for
 them works unchanged: its rows inserted into `NWConst::Config::MOD_CONTENTS` show in Options > Mods.
 `ModConfigRemake::Keys` is there only while the DLL works, so check `defined?(ModConfigRemake::Keys)`
-before a hotkey row.
+before a keybind row.
 
 <!-- nav -->
 ---
 
-← [Mod](mod.md) · [All components](README.md) · [Hotkeys](hotkeys.md) →
+← [Mod](mod.md) · [All components](README.md) · [Keybinds](hotkeys.md) →
 <!-- /nav -->

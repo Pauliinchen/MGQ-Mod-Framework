@@ -35,6 +35,19 @@ Types: `Mod_Framework::Mods::ModsConfiguration`, `list`, `options_list`, `stack`
 
 Exposed values: none.
 
+## Keybinds
+
+`UI.patch "#mf_keybinds"`
+
+| Id | Type |
+|---|---|
+| `#mf_keybinds` | window |
+| `#mf_hotkeys_rows` | options_list |
+
+Types: `Mod_Framework::HotkeysPage`, `Mod_Framework::KeybindsWindow`, `options_list`, `window`.
+
+Exposed values: none.
+
 ## Mod browser
 
 `UI.patch "#mf_browser"`
@@ -72,6 +85,19 @@ Exposed values: none.
 | `#mf_mod_options_list` | options_list |
 
 Types: `Mod_Framework::ModOptions`, `list`, `options_list`, `stack`, `window`.
+
+Exposed values: none.
+
+## Options > Keybinds
+
+`UI.patch "#mf_hotkeys"`
+
+| Id | Type |
+|---|---|
+| `#mf_hotkeys` | window |
+| `#mf_hotkeys_rows` | options_list |
+
+Types: `Mod_Framework::HotkeysPage`, `Mod_Framework::HotkeysWindow`, `options_list`, `window`.
 
 Exposed values: none.
 

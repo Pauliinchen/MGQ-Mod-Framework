@@ -6,8 +6,8 @@
 
 `UI.confirm` asks the player a yes or no question in the question box, a small dialog above every
 other screen. "No" is lit first, so a press of confirm out of habit never says yes. Left and Right
-move the focus between the choices, confirm answers the lit choice, the Accept hotkey (Y) answers yes, and the Decline
-hotkey (N) and cancel answer no. The box names those keys as the player bound them. One question
+move the focus between the choices, confirm answers the lit choice, the Accept keybind (Y) answers yes, and the Decline
+keybind (N) and cancel answer no. The box names those keys as the player bound them. One question
 shows at a time: while one is open, `UI.confirm` answers false and asks nothing. A change of the
 scene answers no.
 
@@ -74,8 +74,8 @@ end
 | `lit:` | `:no`, `:yes` | `:no` | the choice lit as the box opens |
 | `id:` | a Symbol | `:confirm_box` | the box's place id, under which the player's Alt-moved place is kept |
 
-**Keys:** Left and Right move the light; confirm answers the lit choice; the Accept hotkey answers
-yes; the Decline hotkey, cancel and Numpad 0 answer no; every other hotkey is quiet while it is open
+**Keys:** Left and Right move the light; confirm answers the lit choice; the Accept keybind answers
+yes; the Decline keybind, cancel and Numpad 0 answer no; every other keybind is quiet while it is open
 
 **Pad:** the d-pad moves the light; A answers it; B answers no
 

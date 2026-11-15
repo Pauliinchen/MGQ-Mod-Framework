@@ -2,6 +2,7 @@
 #  hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Expected the remembered rows with the folders of their mods
 #      Paulinchen  2026-11-14: Expected the remembered line with the keys of both layouts
 #      Paulinchen  2026-11-08: Covered the remembered hotkeys forgotten once their mod loads without them
 #      Paulinchen  2026-11-07: Typed through the framework's text box in place of a flag of another mod
@@ -227,10 +228,10 @@ in_game_folder do
     frame
     check("without Mod Config Remake the key rows go into the framework's own Mod Config", row("[Sample] Open")[:keybind], true)
     hotkeys = Mod_Framework::Hotkeys
-    check("a hotkey its loaded mod no longer defines is forgotten with its key bound for later, logged, and a mod not loaded keeps its own",
-          [$files[INI].keys.grep(/sample_dropped/), hotkeys.remembered_rows.map { |entry| entry[:name] },
+    check("a hotkey its loaded mod no longer defines is forgotten with its key bound for later, logged, and a mod not loaded keeps its own with its folder",
+          [$files[INI].keys.grep(/sample_dropped/), hotkeys.remembered_rows.map { |entry| [entry[:name], entry[:mod]] },
            $logged.grep(/forgot \[Sample\] Dropped \(sample_dropped\) of Sample_Hotkeys/).size],
-          [[], ["[Map Display] Open"], 1])
+          [[], [["[Map Display] Open", "Map_Display"]], 1])
     eval(CAP_MOD, TOPLEVEL_BINDING, "Patch/Level_Cap.rb")
     frame
     check("a hotkey of a mod in Patch is remembered with its mod, key, default, name and help",

@@ -5,10 +5,10 @@
 # Options list
 
 `options_list` shows the options rows mods add with `Mod_Framework::Options`, as Options > Mods
-shows them, also inside the game's own Options: a heading per mod, each row with its value, a mod's
-hotkey rows after its other rows, under a small "Hotkeys" caption when it has other rows, and a help
-line under them that tells the row under the cursor. Left and Right step a value, confirm
-steps it on, and a hotkey row waits for its key as a [hotkey field](hotkey_field.md) does. Every
+shows them, also inside the game's own Options: a heading per mod, each row with its value in the
+order the mod added them, and a help line under them that tells the row under the cursor. Each
+heading has a thin line under it across the list, in the theme's edge color, so it reads apart from
+a row in the warning color. Left and Right step a value, confirm steps it on, and a keybind row waits for its key as a [hotkey field](hotkey_field.md) does. Every
 change is kept at once.
 
 ## Examples
@@ -36,24 +36,23 @@ rows; `only:` keeps the rows its lambda answers true for.
 
 <!-- example: options_list-beside-mods -->
 ```ruby
+options = Mod_Framework::Options.rows.reject { |row| Mod_Framework::Options.key_row?(row) }
 stack row: true do
-  list Mod_Framework::Options.mods, bind: :picked, submit_to: :mod_rows, id: :mods, width: 200
-  options_list mod: picked, headings: false, id: :mod_rows, width: :fill
+  list Mod_Framework::Options.mods(options), bind: :picked, submit_to: :mod_rows, id: :mods, width: 200
+  options_list mod: picked, headings: false, only: ->(row) { !Mod_Framework::Options.key_row?(row) }, id: :mod_rows, width: :fill
 end
 ```
 ![The mods with options on the left, the rows of the mod picked on the right](images/options_list-beside-mods.png)
 
-This is how the game's Options > Mods shows them: `Mod_Framework::Options.mods` lists the mods that
-have rows that show, the framework's own first, and the rows of the mod the cursor points at show
-on the right at once, without their heading (`headings: false`). Confirm or Right goes into the
+This is how the game's Options > Mods shows them: a mod's options alone, as its keybinds are on the
+Keybinds page. `Mod_Framework::Options.mods` lists the mods that have rows that show among the rows
+it is given, the framework's own first; given the rows without the keybinds, it leaves out a mod with
+keybinds alone. The rows of the mod the cursor points at show on the right at once, without their
+heading (`headings: false`), and `only:` leaves their keybinds out. Confirm or Right goes into the
 rows, cancel comes back to the mod, and Left on a row without a value does too. `on_enter` and
 `on_leave` tell when the focus comes onto the rows and leaves them; `help:` is what the help line
-says while the rows lack the focus, such as "The options and hotkeys of Camp Notes. Confirm to
-change them.", the help of the row under the cursor without it.
-
-A mod's hotkey rows come after its other rows under the caption Hotkeys, whichever the mod defined
-first, here and in the game's Options > Mods. A group of hotkeys only, such as Mod Framework Hotkeys,
-starts with its hotkey rows, without the caption.
+says while the rows lack the focus, such as "The options of Camp Notes. Confirm to change
+them.", the help of the row under the cursor without it.
 
 ### Button rows
 
@@ -70,17 +69,36 @@ options_list mod: "Camp Notes", on_press: ->(key) { key == :camp_clear && clear_
 A row without a value (`sub: false`), as mods made for the Mod Config Menu add, is a button row:
 confirm on it tells `on_press` its key with the confirm sound; an answer of false, or no
 `on_press`, buzzes. A button row with a `press:` lambda of its own presses through it instead,
-in every options list and at the title too, as the framework's *Reset Hotkeys* does.
+in every options list and at the title too, as the framework's *Reset Keybinds* does.
 
 ### Rows of your own
 
 ```ruby
-options_list rows: -> { Mod_Framework::GameHotkeys.page_rows("Map") }, headings: false
+options_list rows: -> { [{ heading: "Party Sheet", size: :normal }] + party_sheet_hotkeys }, hold_keys: true, untitled: "Base Game"
 ```
 
-`rows:` shows the rows a lambda answers in place of those of Options > Mods, such as the game
-hotkeys of one screen, as the *Game Hotkeys* pages show them. A key a hotkey row of them waits
-for is still judged against every hotkey's key.
+`rows:` shows the rows a lambda answers in place of those of Options > Mods. A row `{ heading:
+"Party Sheet" }` heads the rows under it, in the small font unless `size: :normal`; while the rows
+hold a heading they show in their order, each by its `list_name:` or else its name without its
+mod's, and the list adds no headings of its own. A heading's `place:` is the place a warning names
+for its rows in place of the heading, as the Keybinds page's screen headings ("Map") name "Base
+Game". A key a keybind row of them waits for is still judged against every keybind's key.
+
+A row `{ note: "A mod's keybinds show here once it has run once." }` draws one line in the dim text
+color that the cursor passes over, as the last line of the title's Keybinds window; a list whose
+last rows are such lines shows them as its cursor reaches its last row.
+
+`hold_keys: true` holds a key the player gives a keybind row instead of binding it, as the Keybinds
+page does: the row shows the key in the warning color and nothing counts it yet. A key another row
+has opens a warning that names that row and its place, the heading over it (its `place:` where it
+has one) or `untitled:` for a row under none ("7 is already the key of Map: World Map in Base
+Game. Confirm takes it from Map: World Map."), with Confirm and Cancel; the row shows the key in the error color while it asks. Confirm
+holds the key, and the other row's loss of it: a keybind shows None, a game keybind its buttons, both
+in the warning color. Cancel, the cancel key or Numpad 0 leave the row as it was. The held keys
+outlast the list: `Mod_Framework::UI::Engine::HeldKeys.save(rows)` writes them in the order given,
+each loss before the key that took it, and `HeldKeys.drop(why)` forgets them; `HeldKeys.held?`
+tells whether any is held. The help of a held row reads "Not saved yet (was Q). Default: Q.". The
+refusals of the framework's, the game's and the WASD keys stay.
 
 ### Hearing a change
 
@@ -94,19 +112,19 @@ options_list mod: "Trap Templates", help_line: false,
 `on_change` gets the row's key and its value now. Read a value anywhere with
 `Mod_Framework::Options.value(:trap_message_time)`.
 
-### The hotkeys of mods not loaded
+### The keybinds of mods not loaded
 
 <!-- example: options_list-hotkeys -->
 ```ruby
 options_list hotkeys: :remembered, only: ->(row) { Mod_Framework::Options.key_row?(row) }, height: 220
 ```
-![The hotkeys of the framework and the mods under a heading per mod](images/options_list-hotkeys.png)
+![The keybinds of the framework and the mods under a heading per mod](images/options_list-hotkeys.png)
 
-`hotkeys: :remembered` adds a row for every hotkey the framework remembers from an earlier game for
+`hotkeys: :remembered` adds a row for every keybind the framework remembers from an earlier game for
 a mod that is on but not loaded now, such as a Default mod at the title, as the title's Mod
-Configuration does; here `only:` keeps the hotkey rows alone, grouped by mod. Confirm on a row
+Configuration does; here `only:` keeps the keybind rows alone, grouped by mod. Confirm on a row
 waits for a key, as a [hotkey field](hotkey_field.md) does, and the help says "Press the new key
-for Chat in Classic. Esc keeps F5."; a key another hotkey has is refused with the buzzer and "F5 is already the
+for Chat in Classic. Esc keeps F5."; a key another keybind has is refused with the buzzer and "F5 is already the
 key of [Level Cap] Open. Press another key, or Esc to keep F5."; Esc, Numpad 0, the pad's B or a
 click outside keeps the old key; while a row waits nothing else acts. A key bound for a mod not
 loaded applies once the mod loads.
@@ -154,7 +172,7 @@ too, asked each time the help line shows it.
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
 
 <!-- generated: options_list -->
-The options rows mods add with Mod_Framework::Options, as Options > Mods shows them: under a heading per mod, each with its value, a mod's hotkey rows after its other rows, under a small Hotkeys caption when it has other rows, and a help line under them that tells the row under the cursor.
+The options rows mods add with Mod_Framework::Options, as Options > Mods shows them: under a heading per mod, each with its value, in their order, and a help line under them that tells the row under the cursor.
 
 Written `options_list ...`.
 
@@ -163,20 +181,22 @@ Written `options_list ...`.
 | `mod:` | a text |  |  | the mod whose rows it shows, by the name in brackets its rows start with, such as "Camp Notes", with the indented rows under them, or "Global" for the rows of no mod, as Options.rows_of reads them; every mod's by default |
 | `headings:` | true, false | `true` |  | false leaves out the heading over each mod's rows, such as beside a list of the mods |
 | `only:` | a lambda of one item, or its method name |  |  | a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug } |
-| `rows:` | a lambda without arguments answering rows as those of Options > Mods |  |  | the rows it shows in place of those of Options > Mods, such as one screen's game hotkeys; its rows' keys are judged against every hotkey's |
-| `hotkeys:` | `:remembered` |  |  | :remembered adds a hotkey row for every hotkey remembered from an earlier game of the mods that are on and not loaded now, such as the Default mods' at the title, as the title's Mod Configuration shows them |
+| `rows:` | a lambda without arguments answering rows as those of Options > Mods |  |  | the rows it shows in place of those of Options > Mods, such as every keybind's; its rows' keys are judged against every keybind's; a row { heading: "Party Sheet", size: :normal } heads the rows under it, its place: the place a warning names for them in place of the heading, a row { note: "..." } draws one dim line that takes no cursor, and rows that hold a heading or a note show in their order, each by its list_name: or else its name without its mod's, without the headings of the mods |
+| `hold_keys:` | true, false | `false` |  | true holds a keybind row's new key until Mod_Framework::UI::Engine::HeldKeys saves or drops it: the row draws in the warning color, and a key another row holds opens a warning instead of a refusal, whose Confirm holds the key and that row's loss of it |
+| `untitled:` | a text |  |  | the place a warning names for a row under no heading of rows:, such as "Base Game" |
+| `hotkeys:` | `:remembered` |  |  | :remembered adds a keybind row for every keybind remembered from an earlier game of the mods that are on and not loaded now, such as the Default mods' at the title, as the title's Mod Configuration shows them |
 | `help_line:` | true, false | `true` |  | the help line under the rows |
 | `help_window:` | a game window that shows a text with set_text, such as the scene's help window |  |  | a game window that shows the row's help in place of the help line, such as the help window of the game's Options |
 | `empty:` | a text |  |  | what it says without rows |
 
 | Event | Tells |
 |---|---|
-| `on_change` | the key of the row the player changed and its value now, a hotkey row's key code |
+| `on_change` | the key of the row the player changed and its value now, a keybind row's key code |
 | `on_press` | the key of a button row the player confirmed; answering false buzzes, and without on_press a button row buzzes |
 | `on_enter` | nothing; the focus came onto its rows |
 | `on_leave` | nothing; the focus left its rows |
 
-**Keys:** Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; confirm steps a value on, presses a button row or has a hotkey row wait for its key, as hotkey_field does: the help says "Press the new key for Chat in Classic. Esc keeps F5.", a key another hotkey has is refused with the buzzer and the help names that hotkey, and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts
+**Keys:** Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; confirm steps a value on, presses a button row or has a keybind row wait for its key, as hotkey_field does: the help says "Press the new key for Chat in Classic. Esc keeps F5.", a key another keybind has is refused with the buzzer and the help names that keybind (with hold_keys: a warning asks, Confirm or Cancel), and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts
 
 **Pad:** as the keys; B keeps a waiting row's key
 

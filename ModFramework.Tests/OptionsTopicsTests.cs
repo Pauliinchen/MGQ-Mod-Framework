@@ -2,6 +2,9 @@
 //  OptionsTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Took a key from every row that holds it only as the warning is confirmed
+//                            - Judged a key put back on its default against a bound key, and a later key against it
+//                            - Held the keys of the Hotkeys page in the order given, each with the row that holds its key
 //      Paulinchen  2026-11-14: Judged the keys of a key row by the WASD layout and by Classic
 //                            - Judged a key by the layout a hotkey names
 //                            - Judged the keys WASD gives a game button that Classic does not as the WASD keys
@@ -103,4 +106,83 @@ public sealed class OptionsTopicsTests
         layout = ButtonAssignment.Default;
         Assert.Equal(new RubyArray { "framework", "game", "bind", "bind", "bind", "game", "framework", "keep", "keep", "bind", "bind", "game" }, Judged());
     }
+
+    /// <summary>
+    /// Asserts that the Hotkeys page takes a key only as the player confirms the warning: 8 on Pocket
+    /// Castle is held by a skills hotkey's saved 8, and taking it holds the skills hotkey's loss
+    /// before Pocket Castle's 8; an equip hotkey's 8 then meets Pocket Castle's held 8, not the skills
+    /// hotkey, as two menu screens never show at once. A free 9 on Next Party is held alone, and World
+    /// Map taking it drops Next Party's change, as Next Party has no key saved. A bound key takes a
+    /// key two defaults share from both; dropping every change tells how many there were.
+    /// </summary>
+    [Fact]
+    public void HotkeysPage_TakesAKeyFromEveryRowThatHoldsItOnlyAsConfirmed()
+    {
+        var ui = new UiContext();
+        OptionsTopics.Register(ui.Context, () => ButtonAssignment.Default, () => ButtonAssignment.Default);
+        RubyArray rows = Rows(("world_map", 0x37), ("pocket_castle", 0), ("next_party", 0), ("chat", 0x54));
+        rows.Add(new RubyArray { "skills", 0x38, "Skills", true });
+        rows.Add(new RubyArray { "equip", 0, "Equip", true });
+        rows.Add(new RubyArray { "map_open", 0x4C, RubyNil.Value, false });
+        rows.Add(new RubyArray { "party_print", 0x4C, RubyNil.Value, false });
+        RubyValue Holders(string id, int code) => ui.Value(OptionsTopics.HoldersTopic, new RubyArray { id, code, "bound", rows });
+        RubyValue Take(string id, int code) => ui.Value(OptionsTopics.TakeTopic, new RubyArray { id, code, "bound", false, rows });
+
+        Assert.Equal(new RubyArray { "skills" }, Holders("pocket_castle", 0x38));
+        Assert.Equal(new RubyArray(), ui.Value(OptionsTopics.HeldTopic));
+        Assert.Equal(new RubyArray { "skills" }, Take("pocket_castle", 0x38));
+        Assert.Equal(new RubyArray { "pocket_castle" }, Holders("equip", 0x38));
+
+        Assert.Equal(new RubyArray(), Holders("next_party", 0x39));
+        ui.Value(OptionsTopics.HoldTopic, new RubyArray { "next_party", 0x39, "bound" });
+        Assert.Equal(new RubyArray { "next_party" }, Take("world_map", 0x39));
+        Assert.Equal(new RubyArray { "map_open", "party_print" }, Take("chat", 0x4C));
+
+        Assert.Equal(
+            new RubyArray
+            {
+                new RubyArray { "skills", 0, "none", "pocket_castle" },
+                new RubyArray { "pocket_castle", 0x38, "bound", RubyNil.Value },
+                new RubyArray { "world_map", 0x39, "bound", RubyNil.Value },
+                new RubyArray { "map_open", 0, "none", "chat" },
+                new RubyArray { "party_print", 0, "none", "chat" },
+                new RubyArray { "chat", 0x4C, "bound", RubyNil.Value },
+            },
+            ui.Value(OptionsTopics.HeldTopic));
+        Assert.Equal((RubyValue)6, ui.Value(OptionsTopics.DropTopic));
+        Assert.Equal(new RubyArray(), ui.Value(OptionsTopics.HeldTopic));
+    }
+
+    /// <summary>
+    /// Asserts that a row put back on its default meets a bound key by the holder rule (a
+    /// regression): Dash back on its default T is held by Chat's bound T and takes it once confirmed,
+    /// while a game hotkey back on its buttons holds no key and two defaults share a key, as World
+    /// Map back on its default L beside Map Open's default L. Chat given its saved T again takes it
+    /// back from Dash's held default and drops its own change, so Dash keeps the loss.
+    /// </summary>
+    [Fact]
+    public void HotkeysPage_JudgesARowBackOnItsDefaultByTheHolderRule()
+    {
+        var ui = new UiContext();
+        OptionsTopics.Register(ui.Context, () => ButtonAssignment.Default, () => ButtonAssignment.Default);
+        RubyArray rows = Rows(("chat", 0x54), ("dash", 0x51), ("world_map", 0x51));
+        rows.Add(new RubyArray { "map_open", 0x4C, RubyNil.Value, false });
+        rows.Add(new RubyArray { "equip", 0, "Equip", true });
+        RubyValue Holders(string id, int code, string claim) => ui.Value(OptionsTopics.HoldersTopic, new RubyArray { id, code, claim, rows });
+
+        Assert.Equal(
+            (new RubyArray { "chat" }, new RubyArray(), new RubyArray()),
+            (Holders("dash", 0x54, "default"), Holders("equip", 0x54, "none"), Holders("world_map", 0x4C, "default")));
+        ui.Value(OptionsTopics.TakeTopic, new RubyArray { "dash", 0x54, "default", false, rows });
+        Assert.Equal(new RubyArray { "dash" }, ui.Value(OptionsTopics.TakeTopic, new RubyArray { "chat", 0x54, "bound", true, rows }));
+        Assert.Equal(new RubyArray { new RubyArray { "dash", 0, "none", "chat" } }, ui.Value(OptionsTopics.HeldTopic));
+    }
+
+    /// <summary>
+    /// Writes key rows of the Hotkeys page that are no game hotkey of a menu screen, each on a key the
+    /// player bound.
+    /// </summary>
+    /// <param name="rows">Each row's key and saved code.</param>
+    /// <returns>The rows as the scripts send them.</returns>
+    private static RubyArray Rows(params (string Id, int Saved)[] rows) => new(rows.Select(row => (RubyValue)new RubyArray { row.Id, row.Saved, RubyNil.Value, true }));
 }

@@ -2,7 +2,8 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Cast the shadows of a hud, a popover and a temporary drawer by the look
+#      Paulinchen  2026-11-15: Gave options_list hold_keys:, untitled: and headings among its rows:, without the Hotkeys caption
+#                            - Cast the shadows of a hud, a popover and a temporary drawer by the look
 #                            - Kept the game hotkey a select's button: names, so its menu closes by the hotkey's key while it is bound
 #                            - Told that a moved game hotkey's key steps a page and presses a button in place of the keyboard's own
 #                            - Named the look's fade frames as the default of a hud's motion_frames:
@@ -216,17 +217,17 @@ module Mod_Framework
         # The params of a part that takes the game's extra buttons.
         BUTTONS = {
           :on_button => { :type => :buttons,
-                          :doc => "what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_every_screen_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting" },
+                          :doc => "what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting" },
           :button_help => { :type => :button_texts, :doc => "what each button of on_button: does, which the key help names, such as { z: \"Filter\" }; nil leaves a button out, such as on a row it does nothing on" },
           :page_hotkeys => { :type => :page_hotkeys,
-                             :doc => "the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_equip_previous_character, :game_equip_next_character]; Q, W and the shoulders step it while the hotkeys follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting" }
+                             :doc => "the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_previous_page, :game_next_page]; Q, W and the shoulders step it while the keybinds follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting" }
         }
 
         # The params of a window and a dialog besides ROOT.
         WINDOW = {
           :width => { :type => :size, :values => [:fill, :content, :screen], :default => :content, :doc => "pixels; :screen for the screen's whole width" },
           :height => { :type => :size, :values => [:fill, :content, :screen], :default => :content, :doc => "pixels; :screen for the screen's whole height" },
-          :hotkey => { :type => :hotkey, :doc => "a hotkey of Mod_Framework::Hotkeys that closes it again, with the reason :hotkey; by default the hotkey its component class declares with hotkey :name, which opens it too" },
+          :hotkey => { :type => :hotkey, :doc => "a keybind of Mod_Framework::Hotkeys that closes it again, with the reason :hotkey; by default the keybind its component class declares with hotkey :name, which opens it too" },
           :shoulders => { :values => [:tabs_or_page, :tabs], :default => :tabs_or_page,
                           :doc => "what a gamepad's shoulders do: :tabs_or_page steps the tabs in view, else on_page, else the focused list's page; :tabs only steps the tabs" },
           :title => { :kind => :live, :type => :text, :doc => "the title bar's text" },
@@ -1298,8 +1299,8 @@ module Mod_Framework
                                                        :doc => "its look, which the theme draws in its color: :filled a plate in it, :outlined its edge in it, :text its text in it; each lights while the pointer, a press or the focus is on it" },
                                          :color => { :type => :color, :doc => "its color, a color name of its theme's palette or one a mod added" },
                                          :text_color => { :type => :color, :doc => "its text's color, which wins over the theme's, such as the text on a :filled plate" },
-                                         :hotkey => { :type => :hotkey, :doc => "a hotkey of Mod_Framework::Hotkeys that presses it; quiet while anything types, while a window above holds the game's buttons, while it is hidden, off the hotkey's scenes, and where a screen uses the game's button its key is bound to" },
-                                         :show_key => { :type => :bool, :default => false, :doc => "draws its hotkey's key before its text, \"Y: Accept\", anew after the player binds another" },
+                                         :hotkey => { :type => :hotkey, :doc => "a keybind of Mod_Framework::Hotkeys that presses it; quiet while anything types, while a window above holds the game's buttons, while it is hidden, off the keybind's scenes, and where a screen uses the game's button its key is bound to" },
+                                         :show_key => { :type => :bool, :default => false, :doc => "draws its keybind's key before its text, \"Y: Accept\", anew after the player binds another" },
                                          :icon => { :kind => :live, :type => :icon, :doc => "an icon drawn before its text" },
                                          :badge => { :type => :count, :values => [true, false],
                                                      :doc => "a count at its end on a dark plate, such as the filters picked: \"9+\" above 9 and nothing at 0, or a dot for true; it keeps its room at 0, so the button never changes its width" },
@@ -1307,7 +1308,7 @@ module Mod_Framework
                                          :size => { :values => [:small, :medium, :large], :default => :medium,
                                                     :doc => "its size, as MudBlazor's: :small in the small font with less room around it, such as beside a list's row; :large in the large font with more room" } },
                             :events => { :click => "nothing; it was pressed. on_click: :close closes the root with the reason :button, on_click: :submit sends the form it lies in" },
-                            :keys => "confirm presses it, and so does its hotkey; the keys skip a button without on_click and one whose on_click is :close, :back or :forward, as those repeat a key",
+                            :keys => "confirm presses it, and so does its keybind; the keys skip a button without on_click and one whose on_click is :close, :back or :forward, as those repeat a key",
                             :pad => "A presses it", :mouse => "a click presses it",
                             :make => lambda { |options| Button.new(options) },
                             :options => lambda do |params|
@@ -1358,7 +1359,7 @@ module Mod_Framework
 
         Declarations.define(:text_field,
                             :summary => "A field the player types into, with the chat's text input: Shift, Caps Lock, AltGr, accented letters and " \
-                                        "Ctrl+V work, and the game's buttons and every mod's hotkeys stay quiet while it types.", :args => [:label], :labelled => true,
+                                        "Ctrl+V work, and the game's buttons and every mod's keybinds stay quiet while it types.", :args => [:label], :labelled => true,
                             :params => INPUT_LABEL.merge(:bind => { :kind => :bind, :doc => "a state that holds its text, both ways" },
                                          :placeholder => { :kind => :live, :type => :text, :doc => "a dim text it shows while it is empty, also while the player types, such as \"Search\"" },
                                          :password => { :type => :bool, :default => false, :doc => "shows a * for each character" },
@@ -1425,16 +1426,25 @@ module Mod_Framework
 
         Declarations.define(:options_list,
                             :summary => "The options rows mods add with Mod_Framework::Options, as Options > Mods shows them: under a heading per mod, " \
-                                        "each with its value, a mod's hotkey rows after its other rows, under a small Hotkeys caption when it has other rows, " \
-                                        "and a help line under them that tells the row under the cursor.",
+                                        "each with its value, in their order, and a help line under them that tells the row under the cursor.",
                             :params => { :mod => { :type => :text,
                                                    :doc => "the mod whose rows it shows, by the name in brackets its rows start with, such as \"Camp Notes\", with the indented rows under them, " \
                                                            "or \"Global\" for the rows of no mod, as Options.rows_of reads them; every mod's by default" },
                                          :headings => { :type => :bool, :default => true, :doc => "false leaves out the heading over each mod's rows, such as beside a list of the mods" },
                                          :only => { :kind => :item, :doc => "a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug }" },
-                                         :rows => { :type => :option_rows, :doc => "the rows it shows in place of those of Options > Mods, such as one screen's game hotkeys; its rows' keys are judged against every hotkey's" },
+                                         :rows => { :type => :option_rows,
+                                                    :doc => "the rows it shows in place of those of Options > Mods, such as every keybind's; its rows' keys are judged against every keybind's; " \
+                                                            "a row { heading: \"Party Sheet\", size: :normal } heads the rows under it, its place: the place a warning names for them " \
+                                                            "in place of the heading, a row { note: \"...\" } draws one dim line that takes no cursor, " \
+                                                            "and rows that hold a heading or a note show in their order, each by its list_name: or else its name " \
+                                                            "without its mod's, without the headings of the mods" },
+                                         :hold_keys => { :type => :bool, :default => false,
+                                                         :doc => "true holds a keybind row's new key until Mod_Framework::UI::Engine::HeldKeys saves or drops it: the row draws in the " \
+                                                                 "warning color, and a key another row holds opens a warning instead of a refusal, whose Confirm holds the key and " \
+                                                                 "that row's loss of it" },
+                                         :untitled => { :type => :text, :doc => "the place a warning names for a row under no heading of rows:, such as \"Base Game\"" },
                                          :hotkeys => { :values => [:remembered],
-                                                       :doc => ":remembered adds a hotkey row for every hotkey remembered from an earlier game of the mods that are on and not loaded now, " \
+                                                       :doc => ":remembered adds a keybind row for every keybind remembered from an earlier game of the mods that are on and not loaded now, " \
                                                                "such as the Default mods' at the title, as the title's Mod Configuration shows them" },
                                          :help_line => { :type => :bool, :default => true, :doc => "the help line under the rows" },
                                          :help_window => { :type => :text_window,
@@ -1444,19 +1454,20 @@ module Mod_Framework
                                                     :doc => "what the help line or help_window: tells while the rows lack the focus, such as what the list of the mods beside them does; " \
                                                             "the help of the row under the cursor by default" },
                                          :patched_rows => { :hidden => true, :doc => "the blocks of UI.patch's rows, each run in turn on the rows it shows; only UI.patch gives them" } },
-                            :events => { :change => "the key of the row the player changed and its value now, a hotkey row's key code",
+                            :events => { :change => "the key of the row the player changed and its value now, a keybind row's key code",
                                          :press => "the key of a button row the player confirmed; answering false buzzes, and without on_press a button row buzzes",
                                          :enter => "nothing; the focus came onto its rows", :leave => "nothing; the focus left its rows" },
                             :keys => "Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; " \
                                      "confirm steps a value on, presses a button row or " \
-                                     "has a hotkey row wait for its key, as hotkey_field does: the help says \"Press the new key for Chat in Classic. Esc keeps F5.\", " \
-                                     "a key another hotkey has is refused with the buzzer and the help names that hotkey, and Esc or Numpad 0 keeps the " \
-                                     "old key; while a row waits nothing else acts",
+                                     "has a keybind row wait for its key, as hotkey_field does: the help says \"Press the new key for Chat in Classic. Esc keeps F5.\", " \
+                                     "a key another keybind has is refused with the buzzer and the help names that keybind (with hold_keys: a warning asks, Confirm or Cancel), " \
+                                     "and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts",
                             :pad => "as the keys; B keeps a waiting row's key", :mouse => "a click on a value's arrows steps it; a click on a row picks it; a click outside a waiting row keeps its key",
                             :make => lambda { |options| OptionsList.new(options) },
                             :options => lambda do |params|
                               options = common(params).merge(:only => options_filter(params), :mod => params[:mod] && params[:mod].to_s, :headings => params[:headings] != false,
-                                                             :help_line => params[:help_line] != false, :help_window => params[:help_window], :help => params[:help] && params[:help].to_s)
+                                                             :help_line => params[:help_line] != false, :help_window => params[:help_window], :help => params[:help] && params[:help].to_s,
+                                                             :hold_keys => params[:hold_keys] == true, :untitled => params[:untitled] && params[:untitled].to_s)
                               options[:rows] = REMEMBERED_HOTKEYS if params[:hotkeys] == :remembered
                               options[:rows] = params[:rows] if params[:rows].respond_to?(:call)
                               options[:empty_text] = params[:empty].to_s if params[:empty]
@@ -1473,15 +1484,15 @@ module Mod_Framework
                             :follow => lambda { |part| part.engine.refresh })
 
         Declarations.define(:hotkey_field,
-                            :summary => "A field the player presses to bind one of the hotkeys mods define to another key, as Options > Mods does: " \
-                                        "the hotkey's name at its start and its key at its end.", :args => [:hotkey], :labelled => true,
-                            :params => INPUT_LABEL.merge(:hotkey => { :type => :hotkey, :required => true, :doc => "the hotkey it binds, as Mod_Framework::Hotkeys.define named it" },
-                                                         :text => { :kind => :live, :type => :text, :doc => "the name at its start; the hotkey's own name without its group by default" }),
+                            :summary => "A field the player presses to bind one of the keybinds mods define to another key, as Options > Mods does: " \
+                                        "the keybind's name at its start and its key at its end.", :args => [:hotkey], :labelled => true,
+                            :params => INPUT_LABEL.merge(:hotkey => { :type => :hotkey, :required => true, :doc => "the keybind it binds, as Mod_Framework::Hotkeys.define named it" },
+                                                         :text => { :kind => :live, :type => :text, :doc => "the name at its start; the keybind's own name without its group by default" }),
                             :events => { :change => "the name of the key the player bound, such as \"F5\"" },
                             :keys => "confirm waits for one key: a free key binds as it is let go, unless another key was held with it; Esc, Numpad 0 " \
                                      "or a key bound to cancel keeps the old key; a key one of the game's buttons, the game, the framework or " \
-                                     "another hotkey has is refused with the buzzer, the field says why and waits on; while it waits, every " \
-                                     "other key and every hotkey stays quiet",
+                                     "another keybind has is refused with the buzzer, the field says why and waits on; while it waits, every " \
+                                     "other key and every keybind stays quiet",
                             :pad => "A waits for a key; B keeps the old one", :mouse => "a click waits for a key; a click outside it keeps the old one",
                             :make => lambda { |options| HotkeyField.new(options) },
                             :options => lambda do |params|
@@ -1586,7 +1597,7 @@ module Mod_Framework
                                                            ":badge and :badge_color (a count above 0 on a plate at its end, \"9+\" above 9, true a dot, gold unless told; its room kept while it shows nothing), " \
                                                            "and :value with :less and :more (a value at its right end that Left and Right step, see on_side; less: false or more: false dims that arrow " \
                                                            "and buzzes a step that way, see on_refuse), :cells (its texts in the list's columns, see cells:); a row { heading: \"Online (2)\" } heads the rows under it " \
-                                                           "across the whole row and the cursor passes over it; an item that is such a Hash is its own row" },
+                                                           "across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row" },
                                          :cells => { :type => :array,
                                                      :doc => "the widths of the columns the rows' cells: stand in, such as [52, 172, nil, 64], each in pixels or nil to share the room left; " \
                                                              "a cell is a text, { text:, color:, typo:, align: :start, :center or :end } or { icons: [...] }, each cut with \"...\" to its column; " \
@@ -1620,7 +1631,7 @@ module Mod_Framework
                                          :follow_pointer => { :type => :bool, :default => false, :hidden => true,
                                                               :doc => "the cursor follows the pointer, as the rows of a menu do; only the framework's own menus take it" },
                                          :move_hotkeys => { :type => :bool, :default => false, :hidden => true,
-                                                            :doc => "with reorder:, the framework's hotkeys Move Up and Move Down (I and K) move the cursor's row too; only the framework's own mod list takes them" },
+                                                            :doc => "with reorder:, the framework's keybinds Move Up and Move Down (I and K) move the cursor's row too; only the framework's own mod list takes them" },
                                          :group => { :kind => :item, :doc => "an item's group, which reorder: keeps it within; by default the heading row above it" },
                                          :look => { :values => [:rows, :cards], :default => :rows,
                                                     :doc => ":cards shows each item as a card on a dark plate: its picture across its top, its text, then its lines" },
@@ -1723,9 +1734,9 @@ module Mod_Framework
         Declarations.define(:key_help,
                             :summary => "A line that names keys as the player bound them and what they do, as the game's key help does: \"X or Numpad 0: close\".",
                             :params => { :entries => { :type => :array, :default => [],
-                                                       :doc => "each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a hotkey, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as \"Q/W\"" },
+                                                       :doc => "each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a keybind, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as \"Q/W\"" },
                                          :auto => { :type => :bool, :default => true,
-                                                    :doc => "adds the hotkeys and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them" } },
+                                                    :doc => "adds the keybinds and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them" } },
                             :keys => "none", :mouse => "none",
                             :make => lambda { |options| KeyHelp.new(options) },
                             :options => lambda { |params| common(params).merge(:entries => Array(params[:entries])) },
