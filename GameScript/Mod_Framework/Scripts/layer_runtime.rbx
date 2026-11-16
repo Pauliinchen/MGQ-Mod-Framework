@@ -2,7 +2,8 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Opened a context menu without the mark of a context menu, which no menu reads any more
+#      Paulinchen  2026-11-16: Took an option set at once from a tween still easing it
+#                            - Opened a context menu without the mark of a context menu, which no menu reads any more
 #                            - Rendered the components that read own_size again once their root's size changed, and told its on_resize
 #      Paulinchen  2026-11-15: Drew a popover and a drawer over the rest in the look of the part they lie in
 #                            - Followed the key help names of the game hotkeys as a key help shows them
@@ -1404,7 +1405,9 @@ module Mod_Framework
         end
         private_class_method :read_live
 
-        # Sets the engine's options that changed, and puts back the defaults of those left out.
+        # Sets the engine's options that changed, and puts back the defaults of those left out; an option
+        # set at once takes it from a tween still easing it, such as the height of a hud passing through
+        # shapes in a drag, which would land on its old target over the new value.
         #
         # @param part [Part] The part.
         # @param options [Hash] The options now.
@@ -1415,9 +1418,16 @@ module Mod_Framework
           options.each do |key, value|
             next if old.key?(key) && same_option?(old[key], value)
 
-            key == :height && eases_height?(part, old[key], value) ? engine.animate({ :height => value }, :frames => Theme.frames(:slide, HEIGHT_FRAMES, engine.theme_value)) : engine.__send__("#{key}=", value)
+            if key == :height && eases_height?(part, old[key], value)
+              engine.animate({ :height => value }, :frames => Theme.frames(:slide, HEIGHT_FRAMES, engine.theme_value))
+            else
+              Tween.give_up(engine, [key])
+              engine.__send__("#{key}=", value)
+            end
           end
-          old.each_key { |key| engine.__send__("#{key}=", engine.class.defaults[key]) unless options.key?(key) }
+          left = old.keys - options.keys
+          Tween.give_up(engine, left)
+          left.each { |key| engine.__send__("#{key}=", engine.class.defaults[key]) }
           part.options = options
         ensure
           @applying = false

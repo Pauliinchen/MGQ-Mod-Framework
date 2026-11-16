@@ -2,6 +2,7 @@
 #  animation.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Took properties set at once from the tweens on them
 #      Paulinchen  2026-11-15: Timed tweens, pulses and entrances by the look and handed the toasts their pace as the row turns
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
@@ -153,6 +154,17 @@ module Mod_Framework
         # @param tween [Tween] The tween.
         def self.drop(tween)
           @tweens.delete(tween)
+        end
+
+        # Takes properties of a component set at once from the tweens that wait or run on them, which
+        # would otherwise move them on to their own targets.
+        #
+        # @param component [Component] The component.
+        # @param names [Array<Symbol>] The properties.
+        def self.give_up(component, names)
+          return if @tweens.empty? || names.empty?
+
+          @tweens.dup.each { |tween| tween.give_up(names) if tween.component.equal?(component) }
         end
 
         # Groups tweens that run together: done once every one of them is.
