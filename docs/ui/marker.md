@@ -7,12 +7,14 @@
 `marker` points at a map character or a tile while it lies off the screen: an arrow at the
 screen's edge, 14 pixels in, along the line from the player, with a text on a plate beside it,
 inside the screen. Once the target comes onto the screen the marker fades out, and it fades back in
-as the target leaves it. It slides in from the edge as it fades in, keeps clear of a hud docked at
-the top, and never takes the keys or the pointer. Show the component whose `render` describes it
-with `UI.show`, one marker per target.
+as the target leaves it. It slides in from the edge as it fades in, keeps clear of every hud docked
+along an edge, a strip at the top or a bar at the left alike, and never takes the keys or the
+pointer. Show the component whose `render` describes it with `UI.show`, one marker per target.
 
-Its `margin:` is the room it keeps from the screen's edges, 3.5 units (14 pixels) by default, each
-side its own as `[top, right, bottom, left]`.
+Its `margin:` is the room it keeps from the edges of the room the docked huds leave free
+(`UI.free_rect`, the whole screen while none shows), 3.5 units (14 pixels) by default, each side its
+own as `[top, right, bottom, left]`. A marker toward the left beside a bar 66 pixels wide at the
+left edge lies 80 pixels in.
 
 ## Examples
 

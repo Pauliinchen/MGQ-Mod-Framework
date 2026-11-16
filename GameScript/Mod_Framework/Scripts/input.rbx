@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-16: Left a button a game hotkey answers in its place out of the buttons the game uses
+#                            - Added UI.place, where a root of the calling mod lies
+#                            - Added UI.free_rect, the room the docks leave free
 #      Paulinchen  2026-11-14: Read the game's buttons through the layout the player picked in Controls, and answered them to the game in WASD
 #                            - Named and took the cancel keys of the layout in use
 #                            - Answered a button inside the places of a game hotkey bound to a key from that key, and F5 and F6
@@ -1485,6 +1487,27 @@ module Mod_Framework
     # @return [Integer] The pixels, 0 while none shows there.
     def self.room(zone)
       Engine::Layout.room(zone)
+    end
+
+    # Tells where a window, a dialog or a hud of the calling mod lies, such as a bar the player may
+    # move to any edge, for a window of the mod that opens beside it: where it lies while it shows,
+    # where it lay last while it hides or after it closed. A root of another mod is none.
+    #
+    # @param id [Symbol, String] The root's id:.
+    # @return [Array, nil] [x, y, width, height, edge, shown]: edge the edge it is docked along
+    #   (:top, :bottom, :left or :right), nil for one docked along none; shown whether it shows now;
+    #   nil before it was first placed and for a root of another mod.
+    def self.place(id)
+      Engine::Layout.place(Engine::Layout.place_key(Engine::Errors.mod(caller), id))
+    end
+
+    # Tells the room the parts docked along the edges of the screen leave free, such as a bar of a
+    # mod the player moved to the left edge: the screen less the band each claims, where the zones
+    # stack, for a window of a mod whose default place keeps clear of every dock.
+    #
+    # @return [Array<Integer>] [x, y, width, height], the whole screen while none shows.
+    def self.free_rect
+      Engine::Layout.free_rect
     end
 
     # Once the game runs with the DLL, the frame's tick follows Input.update and Input is wrapped.

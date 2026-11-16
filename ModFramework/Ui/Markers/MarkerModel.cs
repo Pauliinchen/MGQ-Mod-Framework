@@ -2,6 +2,7 @@
 //  MarkerModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Kept a marker inside the room the docks leave free on every edge, not only below the strips at the top
 //      Paulinchen  2026-11-11: Left the triangle's rows out of a marker's place, which draws the arrow's rows shifted
 //                            - Laid out an arrow by its angle alone at the one size of a marker's triangle
 //      Paulinchen  2026-11-09: Kept a marker's own margin from each edge of the screen
@@ -39,8 +40,9 @@ internal sealed record MarkerPicture(int Left, int Top, int Width, int Height, i
 internal static class MarkerModel
 {
     /// <summary>
-    /// Places a marker: [from x, from y, to x, to y, screen width, screen height, room at the top,
-    /// margin at the top, the right, the bottom and the left, plate width]; answers [x, y, the angle stepped, picture left, top, width, height,
+    /// Places a marker: [from x, from y, to x, to y, the left, top, width and height of the room the
+    /// docks leave free (the screen while none shows), margin at the top, the right, the bottom and
+    /// the left, plate width]; answers [x, y, the angle stepped, picture left, top, width, height,
     /// plate x, plate y, slide x, slide y], nil for two equal spots; the marker draws the triangle of
     /// <see cref="ArrowTopic"/> at its angle.
     /// </summary>
@@ -109,19 +111,20 @@ internal static class MarkerModel
     }
 
     /// <summary>
-    /// Tells the rect a marker's center stays in: the screen less its margin on each side, and less
-    /// the room docked at the top.
+    /// Tells the rect a marker's center stays in: the room the docks leave free less its margin on
+    /// each side.
     /// </summary>
-    /// <param name="width">The screen's width.</param>
-    /// <param name="height">The screen's height.</param>
-    /// <param name="topRoom">The pixels docked at the top.</param>
+    /// <param name="x">The free room's left.</param>
+    /// <param name="y">Its top.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
     /// <param name="top">The margin at the top.</param>
     /// <param name="right">The margin at the right.</param>
     /// <param name="bottom">The margin at the bottom.</param>
     /// <param name="left">The margin at the left.</param>
     /// <returns>Left, top, right and bottom.</returns>
-    public static (int Left, int Top, int Right, int Bottom) EdgeRect(int width, int height, int topRoom, int top = Margin, int right = Margin, int bottom = Margin, int left = Margin) =>
-        (left, top + topRoom, width - right, height - bottom);
+    public static (int Left, int Top, int Right, int Bottom) EdgeRect(int x, int y, int width, int height, int top = Margin, int right = Margin, int bottom = Margin, int left = Margin) =>
+        (x + left, y + top, x + width - right, y + height - bottom);
 
     /// <summary>
     /// Finds where a marker sits and which way it points: where the line from one spot of the
@@ -247,14 +250,14 @@ internal static class MarkerModel
     private static RubyValue Place(RubyArray request)
     {
         int Int(int place) => request[place].AsInt();
-        (int X, int Y, int Angle)? point = Point(Int(0), Int(1), Int(2), Int(3), EdgeRect(Int(4), Int(5), Int(6), Int(7), Int(8), Int(9), Int(10)));
+        (int X, int Y, int Angle)? point = Point(Int(0), Int(1), Int(2), Int(3), EdgeRect(Int(4), Int(5), Int(6), Int(7), Int(8), Int(9), Int(10), Int(11)));
         if (point is not { } at)
         {
             return RubyNil.Value;
         }
 
         int angle = StepAngle(at.Angle);
-        MarkerPicture picture = Picture(angle, Int(11));
+        MarkerPicture picture = Picture(angle, Int(12));
         return new RubyArray
         {
             at.X, at.Y, angle, picture.Left, picture.Top, picture.Width, picture.Height, picture.PlateX, picture.PlateY, picture.SlideX, picture.SlideY,

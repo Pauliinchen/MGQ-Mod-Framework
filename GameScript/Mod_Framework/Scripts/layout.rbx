@@ -3,6 +3,13 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-16: Handed C# the sizes a box snaps to while the player resizes it
+#                            - Handed C# the edges a docked box may be moved to, kept the edge it lies along and tinted its band
+#                              while Alt is held
+#                            - Handed C# the zone a box stacks in, which keeps it while the player only resizes it
+#                            - Added place, where a root of a mod lies, along which edge and whether it shows
+#                            - Added free_rect, the room the docks leave free
+#                            - Moved the arranging hint to the screen's top while the box under the pointer or being dragged lies
+#                              under its place at the bottom
 #      Paulinchen  2026-11-09: Freed the overlay's screen-sized picture when the screen's size changes
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
 #                            - Kept every place under its mod, with no ids kept apart
@@ -82,6 +89,10 @@ module Mod_Framework
         # Color of the light wash over the box under the mouse or being dragged.
         WASH = Color.new(255, 255, 255, 36)
 
+        # The opacity of the tint of a docked box's band while Alt is held, a quarter of the
+        # theme's primary color.
+        BAND_ALPHA = 64
+
         # Side of the grip drawn into a resizable box's bottom right corner while Alt is held.
         GRIP = 10
 
@@ -158,6 +169,12 @@ module Mod_Framework
         # Whether a drag runs, as C# said.
         @dragging = false
 
+        # The edge each docked box lies along, as C# said, by the boxes' ids.
+        @edges = {}
+
+        # The last place place told of each root, by its place key, for when it closed.
+        @places = {}
+
         # The box under the mouse or being dragged, as C# said.
         @hot = nil
 
@@ -173,6 +190,15 @@ module Mod_Framework
         # @return [Integer] The pixels, 0 while none shows there.
         def self.docked_room(dock)
           Tree.docked_room(dock)
+        end
+
+        # Tells the room the roots docked along the edges of the screen leave free, where the zones
+        # stack: the whole screen while none shows.
+        #
+        # @return [Array<Integer>] [x, y, width, height].
+        def self.free_rect
+          free = Tree.free_rect
+          free ? free.dup : [0, 0, screen_width, screen_height]
         end
 
         # Tells the pixels the shown, unmoved parts of a zone take from the zone's edge, for a mod
@@ -202,7 +228,8 @@ module Mod_Framework
         #   height], a nil side or none for the screen's), :resizable (true, :width, :height or false;
         #   true by default), :movable (true by default), :stores (false keeps its place only while
         #   the game runs; true by default), :edge (the edge of the screen it lies along, whose list
-        #   of sizes it snaps to).
+        #   of sizes it snaps to), :edges (the edges a box docked at its own length may be moved to),
+        #   :zone (the zone it stacks in, which it keeps while the player only resizes it).
         # @return [Boolean] Whether the player moved or resized it before.
         def self.register(id, name, options = {})
           id = id.to_sym
@@ -224,6 +251,7 @@ module Mod_Framework
           answer = Mod_Framework.bridge.call(REGISTER, request)
           turned(id, answer[1]) if answer.is_a?(Array)
           @moved[id] = answer.is_a?(Array) && answer[0] == true
+          @edges[id] = answer[2] if answer.is_a?(Array) && answer[2] && options[:edges]
         rescue => e
           log_once([:register, id], "#{name} was not made arrangeable: #{Logging.failure(e)}")
           false
@@ -237,6 +265,8 @@ module Mod_Framework
         def self.register_extras(options)
           extras = {}
           extras["edge"] = options[:edge].to_s if options[:edge]
+          extras["edges"] = options[:edges].map { |edge| edge.to_s } if options[:edges] && options[:edge]
+          extras["zone"] = options[:zone].to_s if options[:zone]
           extras
         end
         private_class_method :register_extras
@@ -282,6 +312,32 @@ module Mod_Framework
         rescue => e
           log_once([:rect, id], "place of #{id} FAILED: #{Logging.failure(e)}")
           default
+        end
+
+        # Tells the edge a docked box lies along now, which the player may have moved it to.
+        #
+        # @param id [Symbol] The box.
+        # @return [Symbol, nil] :top, :bottom, :left or :right; nil for a box C# keeps no edge of.
+        def self.edge_of(id)
+          edge = @edges[id.to_sym]
+          edge && edge.to_sym
+        end
+
+        # Tells where a root lies: while it shows, where it is; while it hides or after it closed,
+        # where it lay last; and the edge it is docked along.
+        #
+        # @param key [String] The root's place key, its mod and id, see place_key.
+        # @return [Array, nil] [x, y, width, height, edge (:top, :bottom, :left, :right or nil),
+        #   whether it shows]; nil before it was first placed.
+        def self.place(key)
+          root = Tree.roots.find { |each| each.respond_to?(:place_key) && each.place_key.to_s == key && each.open? }
+          if root && root.rect
+            edge = root.edge && (edge_of(key) || root.edge.to_sym)
+            @places[key] = [root.rect.x, root.rect.y, root.rect.width, root.rect.height, edge]
+            return @places[key] + [root.visible? && !root.crowded?]
+          end
+          kept = @places[key]
+          kept ? kept + [false] : nil
         end
 
         # Tells whether a box lies where the player left it rather than at its default.
@@ -354,6 +410,7 @@ module Mod_Framework
           id = id.to_sym
           @stored.delete(id)
           @moved[id] = false
+          @edges.delete(id)
           Settings.forget(SETTING_PREFIX + id.to_s)
           Mod_Framework.bridge.call(RESET, [id.to_s])
           log("put #{name_of(id)} back (#{why})")
@@ -434,6 +491,7 @@ module Mod_Framework
             text ? Settings.store(SETTING_PREFIX + id, text) : Settings.forget(SETTING_PREFIX + id)
             @moved[id.to_sym] = !text.nil?
           end
+          (event["edges"] || {}).each { |id, edge| @edges[id.to_sym] = edge }
           @dragging = event["dragging"] if event.key?("dragging")
           @hot = event["hot"] && event["hot"].to_sym if event.key?("hot")
           Array(event["log"]).each { |line| log(line) }
@@ -472,12 +530,13 @@ module Mod_Framework
 
         # Draws the outlines of the boxes shown while Alt is held, if they changed: every box framed,
         # the one under the mouse or being dragged washed, a grip in each resizable box's corner, its
-        # name at its top left, and the hint at the screen's bottom.
+        # name at its top left, and the hint at the screen's bottom, or at its top while the washed
+        # box lies under the hint's place at the bottom.
         #
         # @param offers [Array<Offer>] The boxes to outline, none while Alt is let go.
         # @param hot [Symbol, nil] The box C# says is under the mouse or being dragged.
         def self.draw(offers, hot)
-          shown = offers.empty? ? nil : [offers.map { |offer| [offer.id, offer.rect.x, offer.rect.y, offer.rect.width, offer.rect.height] }.sort_by { |row| row[0].to_s },
+          shown = offers.empty? ? nil : [offers.map { |offer| [offer.id, offer.rect.x, offer.rect.y, offer.rect.width, offer.rect.height, @edges[offer.id]] }.sort_by { |row| row[0].to_s },
                                          hot, Theme.serial]
           return if shown == @shown && (shown.nil? || (@overlay && !@overlay.disposed?))
 
@@ -488,15 +547,51 @@ module Mod_Framework
           bitmap = sprite.bitmap
           bitmap.clear
           sprite.visible = true
+          offers.each { |offer| draw_band(bitmap, offer) }
           offers.sort_by { |offer| offer.z }.each { |offer| draw_outline(bitmap, offer, offer.id == hot) }
           style = Style
           style.use_font(bitmap, style::SMALL_SIZE, style::TEXT)
-          style.draw_plated(bitmap, 0, bitmap.height - HINT_HEIGHT - style::PAD, bitmap.width, HINT_HEIGHT, HINT)
+          style.draw_plated(bitmap, 0, hint_top(bitmap.height, offers, hot), bitmap.width, HINT_HEIGHT, HINT)
+        end
+
+        # Tells where the hint's plate lies: at the screen's bottom, or at its top while the box under
+        # the pointer or being dragged lies under the plate's place at the bottom, such as a bar
+        # docked there.
+        #
+        # @param height [Integer] The screen's height.
+        # @param offers [Array<Offer>] The boxes outlined.
+        # @param hot [Symbol, nil] The box under the pointer or being dragged.
+        # @return [Integer] The plate's top.
+        def self.hint_top(height, offers, hot)
+          bottom = height - HINT_HEIGHT - Style::PAD
+          box = offers.find { |offer| offer.id == hot }
+          covers = box && box.rect.y < bottom + HINT_HEIGHT && box.rect.y + box.rect.height > bottom
+          covers ? Style::PAD : bottom
         end
 
         # Hides the overlay, if there is one.
         def self.hide_overlay
           @overlay.visible = false if @overlay && !@overlay.disposed?
+        end
+
+        # Tints the band a docked box claims, from the screen's edge to its inner side along the
+        # whole edge, so the player sees which edge it holds.
+        #
+        # @param bitmap [Bitmap] The overlay's picture.
+        # @param offer [Offer] The box.
+        def self.draw_band(bitmap, offer)
+          edge = @edges[offer.id]
+          return unless edge
+
+          rect = offer.rect
+          band = case edge.to_s
+                 when "top" then [0, 0, bitmap.width, rect.y + rect.height]
+                 when "bottom" then [0, rect.y, bitmap.width, bitmap.height - rect.y]
+                 when "left" then [0, 0, rect.x + rect.width, bitmap.height]
+                 else [rect.x, 0, bitmap.width - rect.x, bitmap.height]
+                 end
+          primary = Colors.color_of(:primary) || OUTLINE
+          bitmap.fill_rect(band[0], band[1], band[2], band[3], Color.new(primary.red, primary.green, primary.blue, BAND_ALPHA))
         end
 
         # Draws one box's outline, see draw.

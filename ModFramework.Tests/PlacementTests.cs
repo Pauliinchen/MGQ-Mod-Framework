@@ -2,6 +2,10 @@
 //  PlacementTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Checked a box docked at its own length that claims its band, slides along its edge and moves to an
+//                              edge whose sizes hold it, the zones keeping out of its band
+//                            - Checked a box of a zone that keeps its zone while the player only resizes it and leaves it once moved
+//                            - Checked the room the docks leave free, at the bottom and beside a box docked at the left
 //      Paulinchen  2026-11-09: Checked the huds of a named column stacked newest first, a leaving one holding its place
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-06: Checked that notices lower than their least height keep their own height
@@ -14,9 +18,11 @@
 //
 //----------------------------------------------------------------
 
+using System.Collections.Generic;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Ui;
+using MGQParadox.ModFramework.Ui.Layout;
 using static MGQParadox.ModFramework.Tests.TreeHarness;
 
 namespace MGQParadox.ModFramework.Tests;
@@ -33,6 +39,121 @@ public sealed class PlacementTests
     /// The tree run tick by tick.
     /// </summary>
     private readonly TreeHarness _tree = new();
+
+    /// <summary>
+    /// Each node's place as the reports told it last.
+    /// </summary>
+    private readonly Dictionary<int, int[]> _places = [];
+
+    /// <summary>
+    /// The room of each zone as the reports told it last.
+    /// </summary>
+    private readonly Dictionary<string, int> _rooms = [];
+
+    /// <summary>
+    /// The room the docks leave free as the reports told it last.
+    /// </summary>
+    private int[] _free = [];
+
+    /// <summary>
+    /// Asserts that a box docked at its own length lies in the middle of the bottom edge and claims
+    /// the band of its height along the whole edge, the bottom left zone stacking above it; that a
+    /// move toward the left edge slides it along the bottom as far as the screen goes while the left
+    /// edge lists no size of it; and that once the player gave it a size the left edge lists, a move
+    /// there lays it against the left edge at the pointer's height, where it claims its width and
+    /// the zone and the room the docks leave free start beside it. A box of that zone the player only widens keeps its zone, its left
+    /// side toward the screen's edge fixed, so a drag there moves it, and moved it leaves its zone.
+    /// </summary>
+    [Fact]
+    public void DockedBox_ClaimsItsBandAndMovesToAnEdgeThatHoldsItsSize()
+    {
+        RubyArray wide = [500, 32, "10x1 side"];
+        RubyArray tall = [66, 300, "2x5 stacked"];
+        _tree.Ui.Value(LayoutModel.RegisterTopic, new RubyArray { "bar", "Bar", 0, 0, 0, 0, "both", true, RubyNil.Value, 640, 480, true,
+                                                                 new RubyHash { { "edge", "bottom" }, { "edges", new RubyArray { "top", "bottom", "left", "right" } } } });
+        _tree.Ui.Value(LayoutModel.SizesTopic, new RubyArray { "bar", new RubyHash { { "bottom", new RubyArray { wide, tall } }, { "left", new RubyArray { tall } } } });
+        _tree.Ui.Value(LayoutModel.RegisterTopic, new RubyArray { "notes", "Notes", 0, 0, 0, 0, "width", true, RubyNil.Value, 640, 480, true, new RubyHash { { "zone", "bottom_left" } } });
+        Track(_tree.Frame(Adds(
+            Node(1, null, "box", ("size", Pair(500, 32)), ("edge", "bottom"), ("edges", new RubyArray { "top", "bottom", "left", "right" }), ("layout_id", "bar"),
+                 ("movable", true), ("resizable", true)),
+            Node(2, null, "box", ("size", Pair(100, 30)), ("dock", "bottom_left"), ("layout_id", "notes"), ("movable", true), ("resizable", "width")))));
+
+        Assert.Equal([70, 448, 500, 32], _places[1]);
+        Assert.Equal([8, 410, 100, 30], _places[2]);
+        Assert.Equal([0, 0, 640, 448], _free);
+
+        AltDrag("bar", (300, 460), (5, 300));
+        Assert.Equal([0, 448, 500, 32], _places[1]);
+
+        AltDrag("bar", (495, 450), (61, 182));
+        Assert.Equal([0, 180, 66, 300], _places[1]);
+        Assert.Equal([8, 142, 100, 30], _places[2]);
+
+        AltDrag("bar", (30, 300), (3, 300));
+        Assert.Equal([0, 150, 66, 300], _places[1]);
+        Assert.Equal([74, 442, 100, 30], _places[2]);
+        Assert.Equal([66, 0, 574, 480], _free);
+
+        AltDrag("notes", (170, 450), (230, 450), 2);
+        Assert.Equal([74, 442, 160, 30], _places[2]);
+        Assert.Equal(38, _rooms["bottom_left"]);
+
+        AltDrag("notes", (75, 450), (175, 350), 2);
+        Assert.Equal([174, 342, 160, 30], _places[2]);
+        Assert.Equal(0, _rooms["bottom_left"]);
+    }
+
+    /// <summary>
+    /// Notes the places a report tells.
+    /// </summary>
+    /// <param name="report">The tree's report.</param>
+    private void Track(RubyHash report)
+    {
+        if (report.TryGetValue("rects", out RubyValue? rects) && !rects.IsNil)
+        {
+            foreach (KeyValuePair<RubyValue, RubyValue> pair in rects.AsHash())
+            {
+                _places[pair.Key.AsInt()] = [.. pair.Value.AsArray().Select(value => value.AsInt())];
+            }
+        }
+
+        if (report.TryGetValue("docks", out RubyValue? docks) && !docks.IsNil)
+        {
+            foreach (KeyValuePair<RubyValue, RubyValue> pair in docks.AsHash())
+            {
+                _rooms[pair.Key.AsText()] = pair.Value.AsInt();
+            }
+
+            _free = [.. report["free"].AsArray().Select(value => value.AsInt())];
+        }
+    }
+
+    /// <summary>
+    /// Drags a node arranged as a box with Alt held from one point to another and lets go, each
+    /// frame offering it where the tree placed it last, then waits out the double click.
+    /// </summary>
+    /// <param name="id">The box's place id.</param>
+    /// <param name="from">Where the press goes down.</param>
+    /// <param name="to">Where the button is let go.</param>
+    /// <param name="node">The node.</param>
+    private void AltDrag(string id, (int X, int Y) from, (int X, int Y) to, int node = 1)
+    {
+        RubyArray Offered() => [new RubyArray { id, _places[node][0], _places[node][1], _places[node][2], _places[node][3], 1 }];
+        _tree.Input.Down.Add(LayoutModel.AltKey);
+        _tree.Point(from.X, from.Y);
+        Track(_tree.Frame(offers: Offered()));
+        _tree.Input.Down.Add(LeftButton);
+        Track(_tree.Frame(offers: Offered()));
+        _tree.Point(to.X, to.Y);
+        Track(_tree.Frame(offers: Offered()));
+        _tree.Input.Down.Remove(LeftButton);
+        Track(_tree.Frame(offers: Offered()));
+        _tree.Input.Down.Clear();
+        for (int frame = 0; frame <= LayoutModel.DoubleClickTicks; frame++)
+        {
+            Track(_tree.Frame());
+        }
+    }
 
     /// <summary>
     /// Asserts that HUD parts of two mods in one zone stack by their order and then the load order of

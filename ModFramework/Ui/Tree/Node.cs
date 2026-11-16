@@ -2,6 +2,7 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Added the edges a root docked at its own length may be moved to
 //      Paulinchen  2026-11-15: Added the game hotkeys that press a part's extra buttons and step its page
 //                            - Added whether a part takes a right click itself
 //      Paulinchen  2026-11-14: Added whether a part reads the number row's digits itself
@@ -706,6 +707,13 @@ internal sealed class Node
     public string? Edge { get; private set; }
 
     /// <summary>
+    /// Gets the edges a root docked along an edge may be moved to, which docks it at its own length
+    /// and keeps it docked as the player moves it; null for a strip that takes its edge's whole
+    /// length.
+    /// </summary>
+    public string[]? Edges { get; private set; }
+
+    /// <summary>
     /// Gets the place of a root's mod in the load order, which orders the roots of a zone with the
     /// same order.
     /// </summary>
@@ -1384,6 +1392,7 @@ internal sealed class Node
             case "dock_order": DockOrder = value.AsInt(); break;
             case "anchor": Anchor = NameOf(name, value, Docks.Names); break;
             case "edge": Edge = NameOf(name, value, Docks.Edges); break;
+            case "edges": Edges = value.IsNil ? null : [.. value.AsArray().Select(each => NameOf(name, each, Docks.Edges)!)]; break;
             case "load_order": LoadOrder = value.AsInt(); break;
             case "gives_room": GivesRoom = value.AsBool(); break;
             case "beside": (BesideNode, BesideRect) = BesideOf(value); break;

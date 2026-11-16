@@ -5,6 +5,8 @@
 #      Paulinchen  2026-11-16: Checked that a docked bar listing its sizes takes no least size below them
 #                            - Checked a hud that reads its own size: it renders again once per size it snaps to, never for a move,
 #                              hears on_resize, and hands its sizes to C# as it opens and once they change
+#                            - Checked UI.place of a docked bar: its place and edge as C# moves it, shown and hidden, none for another mod
+#                            - Checked UI.free_rect: the whole screen before C# tells one, then the room beside a bar at the left
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #                            - Checked that UI.arranging? tells a mod whether the boxes are arranged
 #      Paulinchen  2026-11-04: Kept a few flows of a box the player arranges and checked each outcome on its own
@@ -180,10 +182,24 @@ in_game_folder do
   SceneManager.run
 end
 
-# A mod's leader hud that grows in steps: it reads its own size, which C# snaps to its steps.
+# A mod's leader hud that grows in steps: it reads its own size, which C# snaps to its steps; and
+# its bar docked at its own size, which the player may move to any edge.
 SIZED_HUD = <<-RUBY
   module Camp_Sized
     UI = Mod_Framework::UI
+
+    def self.place(id)
+      UI.place(id)
+    end
+
+    class Bar < UI::Component
+      def render
+        hud dock: :bottom, edges: [:top, :bottom, :left, :right], id: :camp_bar, width: 300, hide_while: -> { $bar_hidden },
+            sizes: ->(edge) { [:left, :right].include?(edge) ? [[66, 300]] : [[300, 32], [66, 300]] } do
+          text "Map  Notes"
+        end
+      end
+    end
 
     class Leader < UI::Component
       state :turn, 0
@@ -241,5 +257,30 @@ in_game_folder do
     leader.mount.component.turn = 2
     shown.call
     check("the steps handed to C# after the list changed, once", sizes.drop(1), [["Camp_Sized/camp_leader", { "" => [[170, 0, nil], [204, 0, nil]] }]])
+
+    # The bar tells its mod where it lies and its edge; C# moving it to the left edge tells the
+    # new edge; hidden it keeps its place, not shown; another mod learns nothing of it.
+    check("the bar's place before it shows", Camp_Sized.place(:camp_bar), nil)
+    check("the room the docks leave before C# tells one", ui.free_rect, [0, 0, 640, 480])
+    ui.show(Camp_Sized::Bar)
+    shown.call
+    bar = ui::Engine::Layer.tops.last.root.engine
+    check("the bar docked along the bottom at its own length, its edges in C#'s tree, with no least size below its sizes",
+          tree.nodes[bar.node][:props].values_at("edge", "edges", "min"), ["bottom", %w[top bottom left right], nil])
+    tree.rects[bar.node] = [170, 448, 300, 32]
+    shown.call
+    check("the bar's place at the bottom", Camp_Sized.place(:camp_bar), [170, 448, 300, 32, :bottom, true])
+    tree.rects[bar.node] = [0, 90, 66, 300]
+    fake.post("ui.layout", "edges" => { "Camp_Sized/camp_bar" => "left" })
+    shown.call
+    check("the bar's place once moved to the left edge", Camp_Sized.place(:camp_bar), [0, 90, 66, 300, :left, true])
+    tree.post("free", [66, 0, 574, 480])
+    shown.call
+    check("the room the docks leave beside the bar at the left", ui.free_rect, [66, 0, 574, 480])
+    $bar_hidden = true
+    shown.call
+    check("the bar's place while it hides", Camp_Sized.place(:camp_bar), [0, 90, 66, 300, :left, false])
+    load_mod("Patch/Other_Mod.rb", "module Other_Mod; def self.bar; Mod_Framework::UI.place(:camp_bar); end; end")
+    check("the bar's place asked by another mod", Other_Mod.bar, nil)
   end
 end

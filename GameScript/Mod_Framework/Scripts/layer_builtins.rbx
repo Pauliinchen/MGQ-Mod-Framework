@@ -6,6 +6,7 @@
 #      Paulinchen  2026-11-16: Passed inert: on to every part
 #                            - Gave a window, a dialog and a hud sizes:, the sizes the player's resize snaps to
 #                            - Told a window's, a dialog's and a hud's on_resize of each new size they take
+#                            - Gave a hud edges:, which docks it at its own length and lets the player move it to those edges
 #      Paulinchen  2026-11-15: Told a part's on_right_click of a right click on it
 #                            - Gave options_list hold_keys:, untitled: and headings among its rows:, without the Hotkeys caption
 #                            - Cast the shadows of a hud, a popover and a temporary drawer by the look
@@ -911,6 +912,11 @@ module Mod_Framework
                             :params => ROOT.merge(:anchor => { :values => ZONES, :default => :top_left,
                                                                :doc => "the zone of the screen it stacks in with the other parts there, by order: and then the load order of their mods" },
                                                   :dock => { :values => EDGES, :doc => "the edge of the screen it takes the whole length of, such as a boss strip; the zones keep clear of it" },
+                                                  :edges => { :type => :symbols,
+                                                              :doc => "with dock:, the edges the player may move it to with Alt: it docks at its own size, in the middle of its edge or where the player left it, " \
+                                                                      "and claims the band of its height (at the top or bottom) or width along the whole edge, which the zones keep clear of; " \
+                                                                      "it moves to another of these edges once the pointer lies 8 px nearer it and that edge's sizes: hold its size, and never floats free; " \
+                                                                      "while Alt is held its band shows tinted" },
                                                   :order => { :type => :int, :default => 0, :doc => "its place in its zone's stack, lower nearer the edge; notices are 100" },
                                                   :column => { :type => :id,
                                                                :doc => "the name of a column UI.column defined, which it joins as it shows: the column stacks its huds down from its spot, the newest on top, " \

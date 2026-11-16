@@ -2,6 +2,8 @@
 //  Docks.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Docked a root shorter than its edge at its own length and spot along it, claiming the band along the whole edge
+//                            - Told the room the edge docks leave free
 //      Paulinchen  2026-11-09: Stacked the roots of a named column down from its spot, the newest first
 //      Paulinchen  2026-11-05: Laid a root over the left or right edge inside a part, as high as the part, as a drawer
 //                              lies over what it opens beside
@@ -187,9 +189,10 @@ internal static class Docks
     /// <param name="docked">The roots.</param>
     /// <param name="width">The screen's width.</param>
     /// <param name="height">The screen's height.</param>
-    /// <returns>Each root's place in the order given, which roots hide for want of room, and each
-    /// zone's room in pixels from its edge.</returns>
-    public static (LayoutRect[] Places, bool[] Crowded, Dictionary<string, int> Rooms) Place(IReadOnlyList<Docked> docked, int width, int height)
+    /// <returns>Each root's place in the order given, which roots hide for want of room, each
+    /// zone's room in pixels from its edge, and the room the edge docks leave free, where the zones
+    /// stack.</returns>
+    public static (LayoutRect[] Places, bool[] Crowded, Dictionary<string, int> Rooms, LayoutRect Free) Place(IReadOnlyList<Docked> docked, int width, int height)
     {
         ArgumentNullException.ThrowIfNull(docked);
         var places = new LayoutRect[docked.Count];
@@ -217,7 +220,7 @@ internal static class Docks
             rooms[zone] = RoomOf(zone, shown, places, area, width, height, rooms[Top]);
         }
 
-        return (places, crowded, rooms);
+        return (places, crowded, rooms, area);
     }
 
     /// <summary>
@@ -297,8 +300,9 @@ internal static class Docks
         : rect.Y >= 0 && rect.Y + rect.Height <= height;
 
     /// <summary>
-    /// Places the roots docked along the edges, each the whole length of the room left, and tells
-    /// the room they leave.
+    /// Places the roots docked along the edges, each the whole length of the room left, or one
+    /// shorter than its edge at its own length, at its spot along the room or in its middle, and
+    /// tells the room they leave: each takes a band of its thickness along the whole edge.
     /// </summary>
     /// <param name="docked">The roots.</param>
     /// <param name="order">Their indices in order.</param>
@@ -312,7 +316,8 @@ internal static class Docks
             foreach (int index in order.Where(index => docked[index].Edge == edge))
             {
                 LayoutRect rect = docked[index].Rect;
-                int across = edge is "top" or "bottom" ? Math.Min(rect.Height, area.Height) : Math.Min(rect.Width, area.Width);
+                bool flat = edge is "top" or "bottom";
+                int across = flat ? Math.Min(rect.Height, area.Height) : Math.Min(rect.Width, area.Width);
                 (places[index], area) = edge switch
                 {
                     "top" => (new LayoutRect(area.X, area.Y, area.Width, across), area with { Y = area.Y + across, Height = area.Height - across }),
@@ -320,10 +325,32 @@ internal static class Docks
                     "left" => (new LayoutRect(area.X, area.Y, across, area.Height), area with { X = area.X + across, Width = area.Width - across }),
                     _ => (new LayoutRect(area.X + area.Width - across, area.Y, across, area.Height), area with { Width = area.Width - across }),
                 };
+                if (docked[index].Short)
+                {
+                    places[index] = Shortened(places[index], rect, flat, docked[index].Along);
+                }
             }
         }
 
         return area;
+    }
+
+    /// <summary>
+    /// Shortens a docked root's band to the root's own length: at its spot along the band, kept
+    /// within it, or in the band's middle.
+    /// </summary>
+    /// <param name="band">The band it claims.</param>
+    /// <param name="rect">Its size.</param>
+    /// <param name="flat">Whether it lies along the top or the bottom.</param>
+    /// <param name="along">Where it starts along the edge, null for the middle.</param>
+    /// <returns>Its place.</returns>
+    private static LayoutRect Shortened(LayoutRect band, LayoutRect rect, bool flat, int? along)
+    {
+        int length = Math.Min(flat ? rect.Width : rect.Height, flat ? band.Width : band.Height);
+        int start = flat ? band.X : band.Y;
+        int room = (flat ? band.Width : band.Height) - length;
+        int at = start + Math.Clamp((along ?? (start + (room / 2))) - start, 0, room);
+        return flat ? band with { X = at, Width = length } : band with { Y = at, Height = length };
     }
 
     /// <summary>
@@ -446,7 +473,10 @@ internal static class Docks
 /// <param name="Rect">Its size, its place unused.</param>
 /// <param name="GivesRoom">Whether it shrinks to its least height before a root of its zone hides.</param>
 /// <param name="LeastHeight">Its least height.</param>
-internal readonly record struct Docked(string Zone, string? Edge, int Order, int LoadOrder, long Opened, LayoutRect Rect, bool GivesRoom = false, int LeastHeight = 0);
+/// <param name="Short">Whether it docks at its own length along its edge rather than the whole length.</param>
+/// <param name="Along">Where a short one starts along its edge, null for the middle.</param>
+internal readonly record struct Docked(string Zone, string? Edge, int Order, int LoadOrder, long Opened, LayoutRect Rect, bool GivesRoom = false, int LeastHeight = 0,
+                                       bool Short = false, int? Along = null);
 
 /// <summary>
 /// A named column of roots: the spot its newest root lies at, the pixels between two of its roots

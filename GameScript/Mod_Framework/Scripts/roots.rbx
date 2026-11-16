@@ -4,6 +4,10 @@
 #  Changelog:
 #      Paulinchen  2026-11-16: Handed the layout the sizes a root snaps to while the player resizes it, again once they change
 #                            - Told resize with a root's width and height as it takes its first place and each time its size changes
+#                            - Docked a root with :edges at its own length along its edge, which the player moves along it and to
+#                              another of those edges
+#                            - Told the layout the zone a root stacks in, which keeps it while the player only resizes it
+#                            - Told whether a root hides for want of room in its zone
 #      Paulinchen  2026-11-15: Drew a root that opens from a part in that part's look unless it names its own theme
 #                            - Kept a root's three depths in one constant that a popup steps by
 #                            - Drew a root's shadow right under it by its elevation in the look it draws in
@@ -149,7 +153,10 @@ module Mod_Framework
       # hides it in every scene but those. :dock gives it
       # a default place stacked in a zone of the screen (:dock_order first, then :load_order),
       # :gives_room lets it shrink to its least height before a root of a full zone hides, :anchor
-      # puts it alone at a zone and :edge along an edge of the screen, taking its whole length.
+      # puts it alone at a zone and :edge along an edge of the screen, taking its whole length; with
+      # :edges (the edges the player may move it to) it docks at its own length, in the middle of
+      # its edge or where the player left it along it, claims the band of its thickness along the
+      # whole edge and never leaves an edge as the player moves it.
       # :column ([name, x, y, gap, align] of Placement) stacks it in a named column, where it keeps
       # its place while it fades out, hidden or closed, and slides from the column's side.
       # :beside puts it beside a component, a game window, a place [x, y, width, height] or an object
@@ -192,7 +199,7 @@ module Mod_Framework
                      :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :anchor => nil, :edge => nil,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
                      :stores_place => true, :joined => false, :opened_from => nil, :enter_motion => :fade, :leave_motion => nil, :motion_frames => nil,
-                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil }
+                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :edges => nil }
 
         # The depths a root's pictures take, lowest first: its shadow, its picture and its parts.
         DEPTHS = 3
@@ -208,7 +215,7 @@ module Mod_Framework
                       :z => ["z"], :id => ["layout_id", "focus_key"], :close_outside => ["close_outside"], :dock => ["dock"], :dock_order => ["dock_order"],
                       :mouse => ["mouse", "mouse_parts"], :place_name => ["layout_id"], :anchor => ["anchor"], :edge => ["edge"], :load_order => ["load_order"],
                       :gives_room => ["gives_room"], :beside_side => ["side"], :beside_flip => ["flip"], :beside_start => ["line_up"],
-                      :place_key => ["layout_id"], :joined => ["joined"], :column => ["column"] }
+                      :place_key => ["layout_id"], :joined => ["joined"], :column => ["column"], :edges => ["edges"] }
 
         # The zones of the screen a root docks or lies alone at, Docks.Names in C#.
         DOCKS = [:top_left, :top, :top_right, :left, :center, :right, :bottom_left, :bottom, :bottom_right]
@@ -570,6 +577,7 @@ module Mod_Framework
           props["dock_order"] = @options[:dock_order].to_i
           props["anchor"] = zone_name(:anchor, DOCKS)
           props["edge"] = zone_name(:edge, EDGES)
+          props["edges"] = edges_names
           props["load_order"] = @options[:load_order].to_i
           props["gives_room"] = @options[:gives_room] ? true : false
           props["beside"] = @beside_sent
@@ -617,6 +625,13 @@ module Mod_Framework
         # @return [#bitmap, nil] The picture, nil before it showed.
         def base_surface
           @base
+        end
+
+        # Tells whether it hides because its zone has no room left for it.
+        #
+        # @return [Boolean] Whether it does.
+        def crowded?
+          @crowded ? true : false
         end
 
         # Hides it or shows it again as C#'s tree tells whether its zone has room left for it; the
@@ -876,6 +891,16 @@ module Mod_Framework
         # @return [String, nil] The dock's name, nil for none.
         def dock_name
           zone_name(:dock, DOCKS)
+        end
+
+        # Tells the edges a root docked at its own length may be moved to, as C# names them.
+        #
+        # @return [Array<String>, nil] The edges, nil for a root that is none.
+        def edges_names
+          edges = @options[:edges]
+          return nil if edges.nil? || @options[:edge].nil?
+
+          Array(edges).map { |edge| UI.choice(edge, EDGES, @options[:edge], "edges").to_s }.uniq
         end
 
         # Tells a zone, an edge or a side of an option as C# names it, logging one it does not know
@@ -1681,7 +1706,8 @@ module Mod_Framework
 
           Layout.register(id, layout_name, :min_size => UI.size(least_size), :max_size => UI.size(@options[:max_size]),
                                            :resizable => RESIZES.key(resize_option), :movable => @options[:movable] ? true : false,
-                                           :stores => @options[:stores_place] != false, :edge => @options[:edge])
+                                           :stores => @options[:stores_place] != false, :edge => @options[:edge], :edges => edges_names,
+                                           :zone => @options[:edge] ? nil : dock_name)
           Layout.sizes(id, @options[:sizes]) if @options[:sizes]
           true
         end

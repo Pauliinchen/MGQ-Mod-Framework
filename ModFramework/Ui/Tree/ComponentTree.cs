@@ -2,6 +2,9 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Docked a root with edges at its own length, on the edge and at the spot the player left it, never leaving its dock
+//                            - Kept a root of a zone in its zone at the size the player gave it while they only resized it
+//                            - Told the room the docks leave free, where the zones stack
 //      Paulinchen  2026-11-15: Knew the button_hotkeys and page_hotkeys properties
 //                            - Knew the right_clicks property and told the right_click event
 //      Paulinchen  2026-11-14: Told a text field the focus reaches by W, A, S or D that it waits for typing
@@ -204,7 +207,8 @@ internal sealed partial class ComponentTree : IUiModel
     /// buttons that came a tick after the key the tree took them from, "order" => [root ids from the
     /// bottom to the top], "over" => the root under the pointer or nil, "tooltip" => [id, x, y] at
     /// the pointer, [id, x, y, true] under a component a key focused, or nil, "docks" => {dock =>
-    /// the pixels its shown roots at their default places take from its edge}}. The events are click,
+    /// the pixels its shown roots at their default places take from its edge}, "free" => [x, y,
+    /// width, height] of the screen less the bands of the roots docked along its edges}. The events are click,
     /// change (row), submit (row, or none for a text field's confirm from a gamepad; row and the list
     /// to a part that takes the submit of a list inside it that does not), close ("outside"
     /// for a click outside a root that closes on one, "hotkey" for its declared hotkey, else none), focus,
@@ -431,6 +435,11 @@ internal sealed partial class ComponentTree : IUiModel
     /// Whether the room of a dock changed since the last report.
     /// </summary>
     private bool _docksChanged;
+
+    /// <summary>
+    /// The room the roots docked along the edges leave, as last laid out and told.
+    /// </summary>
+    private LayoutRect? _free;
 
     /// <summary>
     /// Whether a root hid or showed again for want of room since the last report.
@@ -1259,7 +1268,14 @@ internal sealed partial class ComponentTree : IUiModel
                 stackedAt.Add(placed.Count);
                 stacked.Add(new Stacked(column, open.Id, rect));
             }
-            else if ((open.Dock is not null || open.Edge is not null) && !(arranged is not null && open.Movable))
+            else if (open.Edge is not null && open.Edges is not null)
+            {
+                string edge = (Arranges(open) ? _layout?.EdgeOf(open.LayoutId!) : null) ?? open.Edge;
+                int? along = arranged is { } at ? (edge is "top" or "bottom" ? at.X : at.Y) : null;
+                dockedAt.Add(placed.Count);
+                docked.Add(new Docked(Docks.Top, edge, open.DockOrder, open.LoadOrder, open.Id, rect, Short: true, Along: along));
+            }
+            else if ((open.Dock is not null || open.Edge is not null) && !(arranged is not null && open.Movable && !(open.Dock is not null && _layout!.KeepsZone(open.LayoutId!))))
             {
                 dockedAt.Add(placed.Count);
                 docked.Add(new Docked(open.Dock ?? Docks.Top, open.Edge, open.DockOrder, open.LoadOrder, open.Id, rect, open.GivesRoom, open.MinHeight + open.Margin.Vertical));
@@ -1268,7 +1284,12 @@ internal sealed partial class ComponentTree : IUiModel
             placed.Add((open, rect, dirty));
         }
 
-        (LayoutRect[] places, bool[] crowded, Dictionary<string, int> rooms) = Docks.Place(docked, width, height);
+        (LayoutRect[] places, bool[] crowded, Dictionary<string, int> rooms, LayoutRect free) = Docks.Place(docked, width, height);
+        if (_free != free)
+        {
+            _free = free;
+            _docksChanged = true;
+        }
         var crowdedNow = new HashSet<Node>();
         for (int index = 0; index < dockedAt.Count; index++)
         {
@@ -2075,6 +2096,7 @@ internal sealed partial class ComponentTree : IUiModel
             }
 
             report["docks"] = docks;
+            report["free"] = _free is { } free ? free.ToValue() : RubyNil.Value;
             _docksChanged = false;
         }
 

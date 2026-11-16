@@ -92,6 +92,32 @@ end
 ```
 ![A strip along the top edge](images/hud-strip.png)
 
+### A bar docked at its own size
+
+```ruby
+hud dock: :bottom, edges: [:top, :bottom, :left, :right], id: :camp_bar, width: 300 do
+  stack row: true do
+    button "Map", on_click: -> { open_map }
+    button "Notes", on_click: -> { open_notes }
+  end
+end
+```
+
+With `edges:` a HUD given `dock:` docks at its own size instead of taking its edge's whole length:
+in the middle of its edge, or where the player left it along the edge. It still claims the band of
+its height (at the top or the bottom) or its width (at the left or the right) along the whole edge,
+so the HUD parts of every zone, the notices among them, keep out of that band, as they keep out of
+a strip.
+
+- The player moves it with Alt along its edge, and to another edge `edges:` names once the pointer
+  lies 8 px nearer that edge than its own; there it lies at the pointer's place along the edge. It
+  never floats free of an edge.
+- Its side on the screen's edge does not resize; its other sides and corners do.
+- With [sizes](#sizes-that-snap) whose lambda takes the edge, each edge has its own list, and the
+  HUD moves only to an edge whose list holds its size: `sizes: ->(edge) { edge == :left ? [[66, 300]] : [[300, 32], [66, 300]] }`.
+- While Alt is held, its band shows tinted in the look's primary color.
+- It keeps its edge, the offset along it and its size under your mod's name and its `id:`.
+
 ### Sizes that snap
 
 ```ruby
@@ -311,6 +337,7 @@ Opened by `UI.show`.
 | `z:` | a whole number |  |  | which root lies above which within the band of its layer, 0 by default |
 | `anchor:` | `:top_left`, `:top`, `:top_right`, `:left`, `:center`, `:right`, `:bottom_left`, `:bottom`, `:bottom_right` | `:top_left` |  | the zone of the screen it stacks in with the other parts there, by order: and then the load order of their mods |
 | `dock:` | `:left`, `:right`, `:top`, `:bottom` |  |  | the edge of the screen it takes the whole length of, such as a boss strip; the zones keep clear of it |
+| `edges:` | a Symbol or an Array of Symbols |  |  | with dock:, the edges the player may move it to with Alt: it docks at its own size, in the middle of its edge or where the player left it, and claims the band of its height (at the top or bottom) or width along the whole edge, which the zones keep clear of; it moves to another of these edges once the pointer lies 8 px nearer it and that edge's sizes: hold its size, and never floats free; while Alt is held its band shows tinted |
 | `order:` | a whole number | `0` |  | its place in its zone's stack, lower nearer the edge; notices are 100 |
 | `column:` | a Symbol or a text |  |  | the name of a column UI.column defined, which it joins as it shows: the column stacks its huds down from its spot, the newest on top, and one that leaves keeps its place until its leave: ends; anchor:, dock: and at: give way, and it does not move with Alt; a name no UI.column defined leaves it at its own place, logged |
 | `layer:` | `:hud`, `:over`, `:notices` | `:hud` |  | :hud lies under the game's windows, :over above them, :notices above every window and dialog with the notices, such as a notice of your own; in a zone too full for its parts, a hud in :notices shrinks to its min_size: first |

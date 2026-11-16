@@ -2,6 +2,7 @@
 #  layer_marker_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Checked that a marker asks C# for its place in the room the docks leave free
 #      Paulinchen  2026-11-11: Checked that a marker draws its triangle from the arrow of its angle, moved into its picture
 #      Paulinchen  2026-11-06: Let the compass needle point right, as an arrow takes no angle
 #                            - Called the engine's classes by their names under UI::Engine
@@ -101,8 +102,8 @@ in_game_folder do
     2.times { frame }
     marker = ui::Engine::Layer.tops.last.root.engine
     check("the marker at the edge toward the shrine [shows, its place]", [marker.visible?, marker.at], [true, [615, 213]])
-    check("the line it asked C# for [from, to, margin]", places.last.values_at(0, 1, 2, 3, 7), [320, 224, 900, 224, 14])
-    check("its plate holds the text", places.last[8] > 0, true)
+    check("the line it asked C# for [from, to, the room the docks leave free, margin]", places.last.values_at(0, 1, 2, 3, 4, 5, 6, 7, 8), [320, 224, 900, 224, 0, 0, 640, 480, 14])
+    check("its plate holds the text", places.last[12] > 0, true)
     Graphics.update
     check("its triangle drawn from the arrow C# laid out for its angle, moved to its place in the marker's picture [the arrow asked, the rows]",
           [arrows.last, marker.base_surface.bitmap.fills.first(2).map { |each| each[0, 4] }], [[0], [[6, 6, 3, 1], [7, 6, 1, 1]]])

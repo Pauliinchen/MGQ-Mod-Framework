@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Docked a hud with edges: at its own length, moved by the player along its edge and to those edges
 #      Paulinchen  2026-11-15: Told the layer the part a popover or a drawer over the rest lies in
 #      Paulinchen  2026-11-09: Moved the shown huds of a column defined anew, and let a hud refused for an unknown column join once it is defined
 #                            - Added UI.column, a named column of huds stacked down from a spot, and put a hud in the column it names
@@ -169,7 +170,7 @@ module Mod_Framework
 
           column = part.node.type == :hud && params[:column] ? column_place(part, params[:column]) : nil
           return { :column => column, :movable => false, :resizable => false } if column
-          return { :edge => params[:dock] } if params[:dock]
+          return { :edge => params[:dock], :edges => part.node.type == :hud ? params[:edges] : nil } if params[:dock]
 
           covered = covered_window(params[:cover])
           return { :over => covered } if covered

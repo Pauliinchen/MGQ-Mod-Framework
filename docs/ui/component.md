@@ -410,12 +410,33 @@ part with Alt and the mouse unless it says `movable: false`; it keeps its place 
 name and its `id:`. `UI.arranging?` tells whether the player arranges the parts now, such as for a
 HUD that names itself only then: `text "Party HP", visible: -> { UI.arranging? }`. A root with
 `resizable:` and `sizes:` shows only the sizes you list while the player drags its edge, jumping to
-the nearest, see [Sizes that snap](hud.md#sizes-that-snap).
+the nearest, see [Sizes that snap](hud.md#sizes-that-snap). A HUD with `dock:` and `edges:` docks at
+its own size and moves only along and between those edges, see
+[A bar docked at its own size](hud.md#a-bar-docked-at-its-own-size). A HUD of a zone that the player
+only resizes keeps its zone: it stays stacked there with the others and `UI.room` counts its new
+size; its sides toward the screen's edges, such as the left and the top of one at the top left, do
+not resize there, so a drag on them moves it. Once moved, it lies where the player put it and
+gives the zone no room. While Alt is held, the hint at the screen's bottom moves to its top while
+the part under the pointer or being dragged lies under it, such as a bar docked at the bottom.
 
 `UI.column :battle_left, at: [8, 88], gap: 8, align: :left` defines a named column once, as the mod
 loads: each HUD given `column: :battle_left` stacks there, the newest on top, each by the height
 its layout gives it, and the player does not move it. [A column of boxes](hud.md#a-column-of-boxes)
 shows it.
+
+`UI.place(:camp_bar)` tells where a window, dialog or HUD of your mod lies, by its `id:`, as
+`[x, y, width, height, edge, shown]`: `edge` is the edge it is docked along (`:top`, `:bottom`,
+`:left` or `:right`, nil for none), which the player may have moved it to, and `shown` whether it
+shows now. While it hides, and after it closed, it tells where it lay last; it is nil before the
+root first had a place, and for a root of another mod. A window of yours that opens beside a bar the
+player moves to any edge reads it, such as `beside: UI.place(:camp_bar)[0, 4]`.
+
+`UI.free_rect` tells `[x, y, width, height]` of the room the parts docked along the edges of the
+screen leave free: the screen less the band each claims, strips and bars docked at their own size
+alike, where the zones stack; the whole screen while none shows. A window whose default place keeps
+clear of every dock reads it as it opens, such as
+`at: [UI.free_rect[0] + 40, UI.free_rect[1] + 32]`. `UI.room(zone)` still tells what the parts of
+one zone take.
 
 `opener_size` tells a dialog the `[width, height]` of the window whose handler or render opened it,
 or nil before that window has a place, such as for a list that shows more rows in a taller window:

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-16: Took the sizes a root snaps to, as the layout in C# does
+#                            - Took nil for the edges a docked root may be moved to
 #      Paulinchen  2026-11-15: Let a test boot as on another platform
 #                            - Let a test run the game's plugins after the mods load
 #      Paulinchen  2026-11-09: Took nil for the column of a root that stacks in none, as C# does
@@ -57,7 +58,7 @@ class FakeTree
   KNOWN = File.read(File.expand_path("../../ModFramework/Ui/Tree/Node.cs", __dir__)).scan(/case "(\w+)":/).flatten
 
   # The properties C# takes nil for.
-  NILABLE = %w[at size min max measured text font layout_id index width height focus_key cancel_to max_share move_span up_to dock anchor edge beside capture column]
+  NILABLE = %w[at size min max measured text font layout_id index width height focus_key cancel_to max_share move_span up_to dock anchor edge edges beside capture column]
 
   # @return [Array<Array>] Each property refused, as its node and its name.
   attr_reader :refused

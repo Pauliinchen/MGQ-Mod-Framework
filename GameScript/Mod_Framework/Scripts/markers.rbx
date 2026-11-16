@@ -2,6 +2,7 @@
 #  markers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Kept a marker clear of the parts docked along every edge, in the room the docks leave free
 #      Paulinchen  2026-11-11: Drew a marker's triangle from the arrow of its angle, so its place carries no rows
 #                            - Removed an arrow's :triangle, which no caller set, so C# alone keeps its size
 #      Paulinchen  2026-11-07: Wrote the plain text of a bubble by contrast with its fill only under contrast
@@ -51,7 +52,8 @@ module Mod_Framework
         #
         # @param from [Array<Integer>] Where the line starts on the screen.
         # @param to [Array<Integer>] Where it points.
-        # @param margin [Array<Integer>] Pixels the marker keeps from each edge of the screen: top,
+        # @param margin [Array<Integer>] Pixels the marker keeps from each edge of the room the docks
+        #   leave free (the screen while none shows): top,
         #   right, bottom and left.
         # @param plate_width [Integer] Its plate's width.
         # @return [Array, nil] x, y, the angle stepped, the picture's left, top, width and height, the
@@ -59,7 +61,7 @@ module Mod_Framework
         def self.place(from, to, margin, plate_width)
           return nil unless Mod_Framework.available?
 
-          Mod_Framework.bridge.call(PLACE, [from[0], from[1], to[0], to[1], Graphics.width, Graphics.height, Layout.docked_room(:top)] + margin + [plate_width])
+          Mod_Framework.bridge.call(PLACE, [from[0], from[1], to[0], to[1]] + Layout.free_rect + margin + [plate_width])
         end
 
         # Fills the rows of a triangle: the outline's in OUTLINE, the fill's in a color.
@@ -299,8 +301,9 @@ module Mod_Framework
       # An arrow at the screen's edge toward a character, or a tile ([x, y]), while it is off the
       # screen, with :text on a plate inside the screen; on the screen it fades out. The line starts
       # at :from (the player unless told), keeps :margin (14 pixels, or [top, right, bottom, left])
-      # from the screen's edges and clear of the strips docked at the top; C#'s tree takes no margin
-      # of it, as it places itself by :at. Its angle steps by 10 degrees, and it slides in as it fades in.
+      # from the edges of the room the parts docked along the screen's edges leave free; C#'s tree
+      # takes no margin of it, as it places itself by :at. Its angle steps by 10 degrees, and it
+      # slides in as it fades in.
       class Marker < Box
         # Pixels from a character's feet up to the middle of its tile.
         HALF_TILE = 16

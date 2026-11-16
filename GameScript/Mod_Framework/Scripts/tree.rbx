@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Kept the room the roots docked along the edges leave free, as C# laid it out last
 #      Paulinchen  2026-11-14: Asked C# for one step of cancel after a right click on a context menu without choices
 #      Paulinchen  2026-11-09: Took how much of a component's padding gave way at its place
 #                            - Ended a root's fade out at once when told, its pictures freed and its column's place given up
@@ -253,6 +254,10 @@ module Mod_Framework
 
         # The room each dock takes as C# last told it, by the dock's name.
         @docks = {}
+
+        # The room the roots docked along the edges leave free as C# last told it, [x, y, width,
+        # height], nil before it told one.
+        @free = nil
 
         # The room the roots that follow a map character took this frame, by the tile and the side, so
         # those following one tile stack in the order they opened.
@@ -591,6 +596,7 @@ module Mod_Framework
           @clashes = report["clashes"] if report["clashes"]
           Array(report["quiet"]).each { |action, why, clash| Hotkeys.quiet_in_tree(action, why, clash) }
           @docks = report["docks"] if report["docks"]
+          @free = report["free"] if report.key?("free")
           crowd(report["crowded"]) if report.key?("crowded")
           Tick.play(report)
           Array(report["events"]).each { |event| deliver(event) }
@@ -760,6 +766,14 @@ module Mod_Framework
         # @return [Integer] The pixels, 0 for none.
         def self.docked_room(dock)
           @docks[dock.to_s].to_i
+        end
+
+        # Tells the room the roots docked along the edges of the screen leave free, as C# laid it
+        # out last: where the zones stack.
+        #
+        # @return [Array<Integer>, nil] [x, y, width, height], nil before C# laid one out.
+        def self.free_rect
+          @free
         end
 
         # Hides the docked roots C#'s tree finds no room for in their zone and shows the others again.
