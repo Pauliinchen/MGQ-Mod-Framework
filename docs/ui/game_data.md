@@ -50,6 +50,24 @@ text UI::Game.item_name(gem), color: UI::Game.item_color(gem)
 lines info[:lines], size: :tiny
 ```
 
+### What the leader's gear, abilities, job and race add up to
+
+```ruby
+applied = UI::Game.applied_effects(UI::Game.leader)
+groups = applied[:effects].group_by { |category, _text, _formula, _times| category }.map do |category, entries|
+  { label: category, lines: entries.map { |_category, text, formula, times| { text: times > 1 ? "#{text} ×#{times}" : text, tooltip: formula } } }
+end
+lines groups, columns: :room
+```
+
+`applied_effects` adds up what everything a character has gives, as the game's battles combine it:
+the same kind from several sources added up, multiplied or the highest counting, each named as the
+game names it on equipment. `:effects` come by category, HP, MP and SP first, then the rest and the
+skill chains; `:boosts` by element, skill type, weapon, skill, critical and counter. A total of
+several sources carries its formula, such as "Every skill 90% × Dagger 572% = 514.8%", and a kind
+the game applies one by one its count. `:skill_types` lists the skill types the character can use,
+each with whether it is sealed. Without the framework's DLL it answers nil.
+
 ### A game screen to look at
 
 Granberia's Status screen before she joins, built from the game's data. With one character Q and W
@@ -144,6 +162,7 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `favorite_icon` | the star of a favorite |
 | `favorite_text(on)` | the game's words of marking an item a favorite, or with `true` of taking the mark away |
 | `empty_socket_icon` | the icon of a socket without a gem |
+| `applied_effects(actor)` | what a character's job, race, gear, gems, abilities and states add up to: `{ skill_types:, effects:, boosts: }`, see [What the leader's gear, abilities, job and race add up to](#what-the-leaders-gear-abilities-job-and-race-add-up-to) |
 | `stat_rows(actor, params: ..., rates: ...)` | a character's stats as `stat_grid` rows, the parameters, then the rates |
 | `actor_title(actor)` | a character's name and level, such as `"Luka  Lv 42"` |
 | `slot_name(actor, slot)` | a slot's name, such as `"Weapon"` |
