@@ -36,6 +36,14 @@ progress value: 90, size: :large
 ```
 ![Three bars, thin to thick](images/progress-sizes.png)
 
+`font_size:` draws its texts in any whole pixel size and wins over `size:`'s font, such as the HP of
+the party leader in a box the player made large. The bar is as high as its texts need, 24 pixels up
+to a 20 pixel font and 4 more than the font past that.
+
+```ruby
+progress value: 189, max: 252, label: "HP", value_text: "189 / 252", font_size: 22
+```
+
 ### Colors
 
 `color:` fills it in one color, the theme's primary color without it, and `colors:` runs two from
@@ -108,6 +116,7 @@ Written `progress ...`.
 | `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  | yes | its fill's color; the theme's primary color by default |
 | `colors:` | an Array |  |  | two colors its fill runs between from left to right, or with vertical: true two or three from top to bottom |
 | `size:` | `:small`, `:medium`, `:large` |  |  | the font of its texts, tiny, small or normal, and without texts its height, 4, 8 or 12 pixels; without size: 12 pixels and the small font |
+| `font_size:` | a whole number |  |  | the size of its texts in pixels, any whole size, such as 20 for the HP of a large box; it wins over size:'s font, and the bar grows with it |
 | `label:` | a text |  | yes | a text inside it at its left, such as "HP" |
 | `value_text:` | a text |  | yes | a text inside it at its right, such as "189 / 252" |
 | `text:` | a text, or an Array of ever shorter texts |  | yes | a text in its middle, or an Array of ever shorter texts of which the first that fits shows |

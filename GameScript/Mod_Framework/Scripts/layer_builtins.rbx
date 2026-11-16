@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-11-18: Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
 #      Paulinchen  2026-11-16: Passed inert: on to every part
+#                            - Gave a text font_size:, its size in any whole pixels
 #                            - Gave a window, a dialog and a hud sizes:, the sizes the player's resize snaps to
 #                            - Told a window's, a dialog's and a hud's on_resize of each new size they take
 #                            - Gave a hud edges:, which docks it at its own length and lets the player move it to those edges
@@ -319,6 +320,14 @@ module Mod_Framework
         # @return [Integer] The pixels.
         def self.typo_size(typo)
           Theme.typo_size(typo) || Style.const_get(TYPO_SIZE[typo])
+        end
+
+        # Tells the pixels a text draws in: its font_size:, at least one, else its typo:'s size.
+        #
+        # @param params [Hash] The text's params.
+        # @return [Integer] The pixels.
+        def self.text_px(params)
+          params[:font_size] ? [params[:font_size], 1].max : typo_size(params[:typo] || :body1)
         end
 
         # Tells the pixels of units of spacing in the player's preset.
@@ -1236,6 +1245,8 @@ module Mod_Framework
                             :params => { :text => { :kind => :live, :type => :texts,
                                                     :doc => "what it says, or an Array of ever shorter texts of which the first that fits its line shows, picked by its pixels; the whole text then becomes its tooltip" },
                                          :typo => { :values => TYPO_SIZE.keys, :default => :body1, :doc => "its size and weight" },
+                                         :font_size => { :type => :int,
+                                                         :doc => "its size in pixels, any whole size, such as 24 for a name in a large box; it wins over typo:'s size, and its lines grow with it" },
                                          :color => { :kind => :live, :type => :color, :doc => "its color" },
                                          :align => { :values => [:start, :center, :end], :doc => "where its lines sit in its width, and it across its stack" },
                                          :wrap => { :type => :bool, :default => false, :doc => "breaks into lines that fit" },
@@ -1255,7 +1266,7 @@ module Mod_Framework
                             :options => lambda do |params|
                               texts = params[:text].is_a?(Array) ? params[:text] : [params[:text]]
                               options = common(params).merge(:text => texts.first.to_s, :shorter => texts.size > 1 ? texts.drop(1).map { |each| each.to_s } : nil,
-                                                             :font_size => typo_size(params[:typo] || :body1), :body => params[:typo].nil?,
+                                                             :font_size => text_px(params), :body => params[:typo].nil? && params[:font_size].nil?,
                                                              :color => color(params[:color]), :wrap => params[:wrap] == true || !params[:most_lines].nil?,
                                                              :escapes => params[:escapes] == true, :plate => params[:plate] ? :text : false)
                               options[:align] = params[:align] if params[:align]

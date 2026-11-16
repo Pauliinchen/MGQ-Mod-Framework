@@ -2,6 +2,7 @@
 #  layer_builtins_hud.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
 #                            - Took a progress bar's border: from the params every built-in takes and removed framed:, which border: :theme,
 #                              border_width: 2 draws
@@ -54,6 +55,7 @@ module Mod_Framework
           text = params[:text]
           options[:text] = text.is_a?(Array) ? text.map { |each| each.to_s } : text.to_s unless text.nil?
           height, font = PROGRESS_SIZES[params[:size]]
+          font = [params[:font_size], 1].max if params[:font_size]
           options[:font_size] = font if font
           texts = [params[:label], params[:value_text]] + Array(text)
           options[:height] = height if height && !options[:height] && texts.all? { |each| each.to_s.empty? }
@@ -70,6 +72,8 @@ module Mod_Framework
                                          :colors => { :type => :array, :doc => "two colors its fill runs between from left to right, or with vertical: true two or three from top to bottom" },
                                          :size => { :values => PROGRESS_SIZES.keys,
                                                     :doc => "the font of its texts, tiny, small or normal, and without texts its height, 4, 8 or 12 pixels; without size: 12 pixels and the small font" },
+                                         :font_size => { :type => :int,
+                                                         :doc => "the size of its texts in pixels, any whole size, such as 20 for the HP of a large box; it wins over size:'s font, and the bar grows with it" },
                                          :label => { :kind => :live, :type => :text, :doc => "a text inside it at its left, such as \"HP\"" },
                                          :value_text => { :kind => :live, :type => :text, :doc => "a text inside it at its right, such as \"189 / 252\"" },
                                          :text => { :kind => :live, :type => :texts, :doc => "a text in its middle, or an Array of ever shorter texts of which the first that fits shows" },

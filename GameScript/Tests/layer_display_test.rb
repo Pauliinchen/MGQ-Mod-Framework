@@ -2,6 +2,7 @@
 #  layer_display_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Covered a name and a bar's texts in pixel sizes larger than any typo
 #      Paulinchen  2026-11-07: Checked that the socket's tooltip lies at the window's left where the right has no room
 #      Paulinchen  2026-11-06: Checked that the socket's tooltip at its right clears the window's frame and shows its lines whole
 #                            - Called the engine's classes by their names under UI::Engine
@@ -16,11 +17,26 @@
 
 # Covers the display parts of the UI layer (design v2 section 5.4) in a booted game against
 # FakeTree, through a mod's party card: the character's art cut to fill its room from the top, a
-# click on it that picks the character, the rules that part the card, the camp's icons, and a
-# socket's tooltip at its right, beyond the window's frame and as wide as its lines.
+# click on it that picks the character, the rules that part the card, the camp's icons, a
+# socket's tooltip at its right, beyond the window's frame and as wide as its lines, and a name and
+# an HP bar's texts drawn in pixel sizes.
 
 require_relative "layer_support"
 require_relative "equip_support"
+
+# A picture that notes the font size each text was last drawn in.
+class Bitmap
+  # Notes a text drawn with its place and its font size.
+  def draw_text(x, y, width, _height, text, align = 0)
+    @texts << [landing(x, width, text, align), y, text]
+    (@sizes ||= {})[text] = @font.size
+  end
+
+  # @return [Hash{String => Integer}] The font size by text.
+  def sizes
+    @sizes || {}
+  end
+end
 
 CARD = <<-RUBY
   module Party_Card
@@ -48,6 +64,8 @@ CARD = <<-RUBY
           tooltip side: :right, content: -> { text "Ruby"; text "ATK +120", typo: :caption } do
             button "Socket 1", on_click: -> {}
           end
+          text "Luka", font_size: 26
+          progress value: 189, max: 252, label: "HP", font_size: 22, width: 200
           text "\\\\C[2]Hot\\\\C[0] stew tonight", escapes: true, plate: true, align: :center, most_lines: :fill
         end
       end
@@ -123,6 +141,19 @@ in_game_folder do
           tree.nodes[box.node][:props]["at"][0] + box.rect.width, Graphics.width - window.width - ui::Engine::Tooltip::FOCUS_GAP)
     ui::Engine::Tooltip.hide
     frame
+
+    # The name in 26 pixels, larger than any typo:, stands on a line as high as it needs, and the HP
+    # bar draws its texts in 22 pixels and grows with them.
+    name = ui::Engine::Tree.component(nodes_of(tree, "label").find { |node| ui::Engine::Tree.component(node).text == "Luka" })
+    hp = ui::Engine::Tree.component(nodes_of(tree, "gauge").last)
+    inner = name.root.content_rect
+    tree.rects[name.node] = [inner.x, inner.y, 200, 30]
+    tree.rects[hp.node] = [inner.x, inner.y + 30, 200, 26]
+    frame
+    Graphics.update
+    sizes = name.surface.bitmap.sizes
+    check("the name's font and line, and the HP bar's font and height [name px, line, HP px, bar height]",
+          [sizes["Luka"], tree.nodes[name.node][:props]["row_height"], sizes["HP"], hp.measure[1]], [26, 30, 22, 26])
 
     # The camp's line draws the game's color codes on a plate, wrapped into the room it gets.
     line = ui::Engine::Tree.component(nodes_of(tree, "label").last).instance_variable_get(:@options)

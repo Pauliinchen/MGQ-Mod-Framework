@@ -2,6 +2,7 @@
 #  components.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Made the line of a font in pixels larger than the game's line as high as the font needs
 #      Paulinchen  2026-11-07: Moved the components into one file per family, keeping the parts they share
 #                            - Removed ItemBlock, which nothing used any more
 #                            - Put a part at the end of a header's title row, after room that pushes it there unless it is compact
@@ -231,6 +232,9 @@ module Mod_Framework
     # The height of a line in the tiny font.
     TINY_LINE_HEIGHT = 16
 
+    # The pixels a line is higher than a font in pixels too large for the game's line height.
+    LINE_ROOM = 4
+
     # Finds the pixels of a font size.
     #
     # @param size [Symbol, Integer, nil] :tiny, :small, :normal, :large, :game (the game's own, which
@@ -251,11 +255,13 @@ module Mod_Framework
     end
 
     # Finds the height of a line of text in a font size: the tiny and the small font's own, the
-    # game's line height for the others.
+    # game's line height for the others, and LINE_ROOM more than a font in pixels too large for it.
     #
     # @param size [Symbol, Integer, nil] The font size, see font_px.
     # @return [Integer] The pixels.
     def self.line_height_of(size)
+      return [LINE_HEIGHT, size + LINE_ROOM].max if size.is_a?(Integer)
+
       { :tiny => TINY_LINE_HEIGHT, :small => SMALL_LINE_HEIGHT }[size] || LINE_HEIGHT
     end
 

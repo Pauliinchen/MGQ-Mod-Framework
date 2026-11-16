@@ -19,6 +19,16 @@ text "Last saved a minute ago", typo: :caption
 ```
 ![Texts in each size](images/text-typo.png)
 
+### Any size in pixels
+
+```ruby
+text "Luka", font_size: 26
+```
+
+`font_size:` draws it in any whole pixel size, larger than `typo: :h6` or between two typos, such as
+the leader's name in a box the player made large. It wins over `typo:`'s size, and its lines are as
+high as the font needs: 24 pixels up to a 20 pixel font, 4 more than the font past that.
+
 ### Colors
 
 <!-- example: text-color -->
@@ -128,6 +138,7 @@ Written `text text, ...`.
 |---|---|---|---|---|
 | `text:` | a text, or an Array of ever shorter texts |  | yes | what it says, or an Array of ever shorter texts of which the first that fits its line shows, picked by its pixels; the whole text then becomes its tooltip |
 | `typo:` | `:h6`, `:subtitle1`, `:subtitle2`, `:body1`, `:body2`, `:caption`, `:overline` | `:body1` |  | its size and weight |
+| `font_size:` | a whole number |  |  | its size in pixels, any whole size, such as 24 for a name in a large box; it wins over typo:'s size, and its lines grow with it |
 | `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  | yes | its color |
 | `align:` | `:start`, `:center`, `:end` |  |  | where its lines sit in its width, and it across its stack |
 | `wrap:` | true, false | `false` |  | breaks into lines that fit |
