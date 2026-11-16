@@ -2,6 +2,7 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Took no floating least size for a box that lists its sizes
 #      Paulinchen  2026-11-15: Opened a popup a root's depths above the popup or root it opens from
 #                            - Drew a tooltip's box in the look of the part it shows for through the part it belongs to
 #                            - Cast the shadows of windows, dialogs and tooltips by the look
@@ -619,11 +620,12 @@ module Mod_Framework
         end
 
         # Tells its least size: its own, or as a floating box FLOATING_MIN; a box that follows a
-        # character, such as a name over a head, is as large as what it holds.
+        # character, such as a name over a head, is as large as what it holds, and so is one that
+        # lists its sizes, which may be smaller than FLOATING_MIN.
         #
         # @return [Array, nil] Its width and height.
         def least_size
-          @options[:min_size] || (root? && @options[:follow].nil? ? FLOATING_MIN : nil)
+          @options[:min_size] || (root? && @options[:follow].nil? && @options[:sizes].nil? ? FLOATING_MIN : nil)
         end
       end
 

@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Rendered the components that read own_size again once their root's size changed, and told its on_resize
 #      Paulinchen  2026-11-15: Drew a popover and a drawer over the rest in the look of the part they lie in
 #                            - Followed the key help names of the game hotkeys as a key help shows them
 #                            - Eased a part of a hud to its new height at the pace of the look
@@ -169,6 +170,9 @@ module Mod_Framework
 
           # @return [Array] The last answer of each of its watches.
           attr_accessor :watched
+
+          # @return [Boolean] Whether it read the size of its root, so it renders again once that changes.
+          attr_accessor :sized
         end
 
         # A built-in in the tree: the node, the engine's part made for it and the parts it holds.
@@ -421,6 +425,32 @@ module Mod_Framework
         def self.opener_of(component)
           mount = component.__send__(:__mount)
           mount && mount.top ? mount.top.opener : nil
+        end
+
+        # Tells the size of the root a component lies in and marks the component as one that renders
+        # again once that size changes.
+        #
+        # @param component [UI::Component] The component.
+        # @return [Array<Integer>, nil] The root's width and height, nil before it has a place.
+        def self.own_size(component)
+          mount = component.__send__(:__mount)
+          return nil unless mount
+
+          mount.sized = true
+          root = mount.top && mount.top.root
+          rect = root && root.engine.rect
+          rect ? [rect.width, rect.height] : nil
+        end
+
+        # Follows a root whose size changed: every component of it that read own_size renders again
+        # at the end of the frame, and its on_resize hears the size.
+        #
+        # @param part [Part] The root's part.
+        # @param size [Array<Integer>] Its width and height.
+        def self.root_resized(part, size)
+          top = part.top
+          each_mount(top.mount) { |mount| mark_dirty(mount.component) if mount.sized } if top && top.mount
+          dispatch(part, :on_resize, [size])
         end
 
         # Runs a block once the next frame of the layer rendered what changed, such as a pulse of

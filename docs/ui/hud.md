@@ -92,6 +92,30 @@ end
 ```
 ![A strip along the top edge](images/hud-strip.png)
 
+### Sizes that snap
+
+```ruby
+hud anchor: :top_left, id: :camp_leader, resizable: :width, sizes: [170, 204, 240] do
+  text "Luka  Lv 30"
+end
+```
+
+With `sizes:` the player's Alt drag shows only the sizes you list: the box jumps, while the edge is
+dragged, to the listed size nearest the pointer, and it never shows a size between them. Each size
+is `[width, height]` or `[width, height, :name]`; with `resizable: :width` plain widths, as here,
+which leave the height to what the box holds, and with `resizable: :height` plain heights.
+
+- A side alone picks the size nearest on its own axis; a corner picks the one nearest in both sides
+  together. The size shown stays until another lies more than 8 px nearer, so the box does not
+  flicker at the half-way point.
+- The side across from the dragged one stays where it is; on the other axis the middle stays, or a
+  side on the screen's edge stays there.
+- A size larger than the screen is left out. A kept size snaps too, as the game starts, the screen
+  changes or the list changes: one with a name to that name's size while the list holds it, else to
+  the nearest.
+- A lambda is read at each render, so the list may follow what the mod knows, such as
+  `sizes: -> { party_box_shown? ? [170, 204] : [170, 204, 240] }`; a changed list counts at once.
+
 ### A height that eases
 
 <!-- example: hud-ease -->
@@ -291,6 +315,7 @@ Opened by `UI.show`.
 | `column:` | a Symbol or a text |  |  | the name of a column UI.column defined, which it joins as it shows: the column stacks its huds down from its spot, the newest on top, and one that leaves keeps its place until its leave: ends; anchor:, dock: and at: give way, and it does not move with Alt; a name no UI.column defined leaves it at its own place, logged |
 | `layer:` | `:hud`, `:over`, `:notices` | `:hud` |  | :hud lies under the game's windows, :over above them, :notices above every window and dialog with the notices, such as a notice of your own; in a zone too full for its parts, a hud in :notices shrinks to its min_size: first |
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
+| `sizes:` | an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock: |  |  | with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is read at each render, and with dock: and edges: it is asked once for each edge, which it takes |
 | `hide_while:` | a lambda answering true while it hides, true, false, or :top_message |  |  | asked every frame: while it answers true it fades out without closing, keeps its place and frees its room in its zone; :top_message hides it while the game's message shows at the top of the screen |
 | `mouse:` | `:parts`, `:all`, `:none` | `:parts` |  | :parts takes the pointer only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel, such as a long text, and lets it through elsewhere, :all on all of it, :none nowhere, such as a line of info |
 | `fade:` | true, false | `true` |  | it comes and goes by enter: and leave: as it shows and hides; false shows and hides it at once |
@@ -307,6 +332,7 @@ Opened by `UI.show`.
 |---|---|
 | `on_open` | once it shows |
 | `on_close` | why it closed: :cancel, :button, :hotkey, :script, :scene, :outside or the gate's answer |
+| `on_resize` | its new size, [width, height], as it takes its first place and each time the player's drag or a snap to its sizes: changes it |
 
 **Keys:** none: cancel, the arrows and confirm stay the game's, also after a click on its buttons
 

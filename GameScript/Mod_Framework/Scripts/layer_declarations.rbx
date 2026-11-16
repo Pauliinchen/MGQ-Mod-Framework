@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-16: Added inert: to the params every built-in takes
+#                            - Added the param type of a root's sizes, an Array or a lambda of the edge
 #      Paulinchen  2026-11-15: Added on_right_click: to the params every built-in takes
 #                            - Called a hotkey a keybind in the text of its type
 #                            - Took a Game Hotkey where on_button: names a game button, and added the page_hotkeys param type
@@ -194,6 +195,7 @@ module Mod_Framework
               if value.is_a?(Proc)
                 return if (live? || [:gate, :choices, :while, :wheel_choices, :wheel_choice, :menu_items, :option_rows].include?(@type)) && value.arity <= 0
                 return if @type == :completions && value.arity == 1
+                return if @type == :sizes && value.arity <= 1
 
                 fail_with(@type == :completions ? "#{@name}: takes a lambda of the word typed, such as ->(word) { ... }" :
                           (live? ? "#{@name}: takes a lambda without arguments" : "#{@name}: takes no lambda#{@own ? OWN_LAMBDA : ''}"))
@@ -227,6 +229,7 @@ module Mod_Framework
             when :scenes then "scene classes or patterns of their names"
             when :pair then "[width, height]"
             when :point then "[x, y]"
+            when :sizes then "an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock:"
             when :selector then "a selector, such as \"#gear_compare_score\", or a game window's class name, such as \"Window_Gold\""
             when :target then "a selector, such as \"#slots\", or :pointer"
             when :array then "an Array"
@@ -312,6 +315,9 @@ module Mod_Framework
               fail_with("#{@name}: takes [width, height], not #{Declarations.show(value)}") unless value.is_a?(Array) && value.size == 2
             when :point
               fail_with("#{@name}: takes [x, y], not #{Declarations.show(value)}") unless value.is_a?(Array) && value.size == 2 && value.all? { |each| each.is_a?(Integer) }
+            when :sizes
+              fits = value.is_a?(Array) && value.all? { |each| each.is_a?(Integer) || (each.is_a?(Array) && [2, 3].include?(each.size) && each[0, 2].all? { |side| side.is_a?(Integer) }) }
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
             when :selector, :target
               fits = value.is_a?(String) || (@type == :target && value == :pointer)
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits

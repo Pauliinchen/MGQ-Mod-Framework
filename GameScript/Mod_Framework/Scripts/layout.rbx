@@ -2,6 +2,7 @@
 #  layout.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Handed C# the sizes a box snaps to while the player resizes it
 #      Paulinchen  2026-11-09: Freed the overlay's screen-sized picture when the screen's size changes
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
 #                            - Kept every place under its mod, with no ids kept apart
@@ -126,6 +127,9 @@ module Mod_Framework
         # Puts a box back, LayoutModel.ResetTopic.
         RESET = "ui.layout.reset"
 
+        # Hands C# the sizes a box snaps to, LayoutModel.SizesTopic.
+        SIZES = "ui.layout.sizes"
+
         # The layout's event, LayoutModel.EventTopic.
         EVENT = "ui.layout"
 
@@ -197,7 +201,8 @@ module Mod_Framework
         # @param options [Hash] :min_size ([width, height], MIN_SIZE by default), :max_size ([width,
         #   height], a nil side or none for the screen's), :resizable (true, :width, :height or false;
         #   true by default), :movable (true by default), :stores (false keeps its place only while
-        #   the game runs; true by default).
+        #   the game runs; true by default), :edge (the edge of the screen it lies along, whose list
+        #   of sizes it snaps to).
         # @return [Boolean] Whether the player moved or resized it before.
         def self.register(id, name, options = {})
           id = id.to_sym
@@ -213,13 +218,43 @@ module Mod_Framework
           min = sides(options[:min_size], MIN_SIZE)
           max = sides(options[:max_size], [0, 0])
           stores = options[:stores] != false
-          answer = Mod_Framework.bridge.call(REGISTER, [id.to_s, name.to_s, min[0], min[1], max[0], max[1], resize, movable, stores ? stored_text(id) : nil,
-                                                        screen_width, screen_height, stores])
+          request = [id.to_s, name.to_s, min[0], min[1], max[0], max[1], resize, movable, stores ? stored_text(id) : nil, screen_width, screen_height, stores]
+          extras = register_extras(options)
+          request << extras unless extras.empty?
+          answer = Mod_Framework.bridge.call(REGISTER, request)
           turned(id, answer[1]) if answer.is_a?(Array)
           @moved[id] = answer.is_a?(Array) && answer[0] == true
         rescue => e
           log_once([:register, id], "#{name} was not made arrangeable: #{Logging.failure(e)}")
           false
+        end
+
+        # Tells C# what a box registers beyond its sizes and how it moves, see
+        # LayoutModel.RegisterTopic.
+        #
+        # @param options [Hash] The options of register.
+        # @return [Hash{String => Object}] The extras, empty for none.
+        def self.register_extras(options)
+          extras = {}
+          extras["edge"] = options[:edge].to_s if options[:edge]
+          extras
+        end
+        private_class_method :register_extras
+
+        # Hands C# the sizes a box snaps to while the player resizes it: the drag shows only these,
+        # nearest the pointer first, and a kept size snaps to them too.
+        #
+        # @param id [Symbol] The box.
+        # @param lists [Hash{String => Array}, nil] The sizes by the edge they apply on ("" for a box
+        #   along no edge), each [width, height, name or nil], a side of 0 left free; nil for none.
+        def self.sizes(id, lists)
+          return unless Mod_Framework.available?
+
+          Mod_Framework.bridge.call(SIZES, [id.to_s, lists])
+          nil
+        rescue => e
+          log_once([:sizes, id], "sizes of #{name_of(id.to_sym)} FAILED: #{Logging.failure(e)}")
+          nil
         end
 
         # Tells where a box draws, as C# answers: where it is being dragged, else where the player left

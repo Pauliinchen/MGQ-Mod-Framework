@@ -2,6 +2,7 @@
 //  LayoutModelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Checked a box that snaps live to the sizes its mod lists and keeps a listed size by its name
 //      Paulinchen  2026-11-07: Replaced the replay of the scripts' layout with one flow of a box moved and put back
 //                            - Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-04: Rewrote the checks as flow tests of the drags, the tick and the places kept
@@ -130,6 +131,54 @@ public sealed class LayoutModelTests
     }
 
     /// <summary>
+    /// Asserts that a box with listed sizes shows only those while it is resized: a drag of its right
+    /// edge jumps to the nearest width, keeping its left edge and its middle height, and stays there
+    /// until another size lies more than 8 px nearer; a corner drag reaches a size of both sides and
+    /// keeps the opposite corner; the size is kept by its name, which follows the list as it
+    /// changes, and a name the list lost falls to the nearest size.
+    /// </summary>
+    [Fact]
+    public void SizeSteps_SnapLiveToTheNearestListedSize()
+    {
+        Register("bar", 0, 0, 0, 0, "both", true, RubyNil.Value);
+        Sizes("bar", [(500, 32, "wide"), (292, 60, "rows"), (150, 132, "square")]);
+        var at = new LayoutRect(70, 200, 500, 32);
+
+        Next(true, true, (566, 215), Offer("bar", at), true);
+        int[] rows = Moved(Next(true, true, (366, 215), Offer("bar", at)), "bar");
+        List<(string Topic, RubyValue Payload)> held = Next(true, true, (285, 215), Offer("bar", at));
+        int[] square = Moved(Next(true, true, (276, 215), Offer("bar", at)), "bar");
+        Next(true, true, (366, 215), Offer("bar", at));
+        string kept = Stored(Next(true, false, (366, 215), Offer("bar", at)), "bar");
+
+        Assert.Equal([70, 186, 292, 60], rows);
+        Assert.DoesNotContain(held, item => item.Payload.AsHash().ContainsKey("rects"));
+        Assert.Equal([70, 150, 150, 132], square);
+        Assert.EndsWith(",292,60,rows", kept);
+
+        for (int frame = 0; frame <= LayoutModel.DoubleClickTicks; frame++)
+        {
+            Next(false, false, (0, 0), []);
+        }
+
+        var shown = new LayoutRect(70, 186, 292, 60);
+        Next(true, true, (71, 187), Offer("bar", shown), true);
+        int[] corner = Moved(Next(true, true, (213, 115), Offer("bar", shown)), "bar");
+        string cornerKept = Stored(Next(true, false, (213, 115), Offer("bar", shown)), "bar");
+
+        Assert.Equal([212, 114, 150, 132], corner);
+        Assert.EndsWith(",150,132,square", cornerKept);
+
+        Sizes("bar", [(500, 32, "wide"), (160, 140, "square")]);
+        LayoutRect? renamed = _layout.Arranged("bar", 640, 480);
+        Sizes("bar", [(500, 32, "wide"), (170, 150, "tall")]);
+        LayoutRect? nearest = _layout.Arranged("bar", 640, 480);
+
+        Assert.Equal((160, 140), (renamed!.Value.Width, renamed.Value.Height));
+        Assert.Equal((170, 150), (nearest!.Value.Width, nearest.Value.Height));
+    }
+
+    /// <summary>
     /// Asserts that the frame's tick reads Alt, the left button and the pointer from the input model:
     /// with the game behind another window nothing starts, Alt and a press over a box start a drag,
     /// and Alt held outlines the boxes shown with the one under the mouse, says nothing while that
@@ -233,6 +282,35 @@ public sealed class LayoutModelTests
     /// <param name="events">The events.</param>
     /// <returns>The event.</returns>
     private static RubyHash Layout(List<(string Topic, RubyValue Payload)> events) => events.Single(item => item.Topic == LayoutModel.EventTopic).Payload.AsHash();
+
+    /// <summary>
+    /// Finds where a frame's events moved a box.
+    /// </summary>
+    /// <param name="events">The frame's events.</param>
+    /// <param name="id">The box.</param>
+    /// <returns>Its place, empty when none moved it.</returns>
+    private static int[] Moved(List<(string Topic, RubyValue Payload)> events, string id) =>
+        [.. events.Where(item => item.Payload.AsHash().ContainsKey("rects")).SelectMany(item => item.Payload.AsHash()["rects"].AsHash()[id].AsArray()).Select(value => value.AsInt())];
+
+    /// <summary>
+    /// Finds the place a frame's events keep for a box in the settings.
+    /// </summary>
+    /// <param name="events">The frame's events.</param>
+    /// <param name="id">The box.</param>
+    /// <returns>The place's text, empty when none was kept.</returns>
+    private static string Stored(List<(string Topic, RubyValue Payload)> events, string id) =>
+        events.Select(item => item.Payload.AsHash()).Where(change => change.ContainsKey("store")).Select(change => change["store"].AsHash()[id].AsText()).FirstOrDefault() ?? string.Empty;
+
+    /// <summary>
+    /// Hands the layout the sizes a box along no edge snaps to.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <param name="sizes">The sizes, each its width, height and name.</param>
+    private void Sizes(string id, (int Width, int Height, string Name)[] sizes)
+    {
+        var list = new RubyArray(sizes.Select(size => (RubyValue)new RubyArray { size.Width, size.Height, size.Name }));
+        _ui.Value(LayoutModel.SizesTopic, new RubyArray { id, new RubyHash { { string.Empty, list } } });
+    }
 
     /// <summary>
     /// Registers a box as the scripts do.

@@ -199,6 +199,31 @@ end
 A component's own params take plain values, never a lambda: give it the actor and read the value
 inside its `render`.
 
+### Its own size
+
+`own_size` tells the `[width, height]` of the window, dialog or HUD the component lies in as it is
+laid out, nil before it has a place. A component that reads it renders again once that size
+changes: as the root takes its first place, and once for each size the player's Alt drag snaps to
+(see [Sizes that snap](hud.md#sizes-that-snap)), never for a move or every frame. The root's
+`on_resize` hears each new size too.
+
+```ruby
+module Camp_Leader
+  UI = Mod_Framework::UI
+
+  # The leader's box, whose line grows longer once the player made the box wider.
+  class LeaderBox < UI::Component
+    def render
+      hud anchor: :top_left, id: :camp_leader, resizable: :width, sizes: [170, 240],
+          on_resize: ->(size) { @width = size[0] } do
+        wide = own_size && own_size[0] >= 240
+        text wide ? "Luka  Lv 30  HP 900 / 900" : "Luka"
+      end
+    end
+  end
+end
+```
+
 ### Keeping what a render makes
 
 A lambda written in `render` is a new object on every render, so a part that takes it, such as a
@@ -383,7 +408,9 @@ unless `anchor:` names another of the nine zones, `dock:` gives it an edge, or `
 next to another part. [Window](window.md) and [HUD](hud.md) show each. The player moves every top
 part with Alt and the mouse unless it says `movable: false`; it keeps its place under your mod's
 name and its `id:`. `UI.arranging?` tells whether the player arranges the parts now, such as for a
-HUD that names itself only then: `text "Party HP", visible: -> { UI.arranging? }`.
+HUD that names itself only then: `text "Party HP", visible: -> { UI.arranging? }`. A root with
+`resizable:` and `sizes:` shows only the sizes you list while the player drags its edge, jumping to
+the nearest, see [Sizes that snap](hud.md#sizes-that-snap).
 
 `UI.column :battle_left, at: [8, 88], gap: 8, align: :left` defines a named column once, as the mod
 loads: each HUD given `column: :battle_left` stacks there, the newest on top, each by the height

@@ -2,6 +2,7 @@
 //  LayoutModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Snapped a resized box live to the nearest of the sizes its mod lists, and a kept size too
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-04: Kept a place as its zone and the offset from the zone's point, so it stays in its corner
 //                              at another screen size, and turned an older place in pixels into one once
@@ -62,7 +63,25 @@ internal readonly record struct LayoutRect(int X, int Y, int Width, int Height)
 /// <param name="Dy">The offset downward.</param>
 /// <param name="Width">The width.</param>
 /// <param name="Height">The height.</param>
-internal readonly record struct StoredPlace(string Zone, int Dx, int Dy, int Width, int Height);
+/// <param name="Name">The name of the listed size it was left at, null for none.</param>
+internal readonly record struct StoredPlace(string Zone, int Dx, int Dy, int Width, int Height, string? Name = null);
+
+/// <summary>
+/// A size a box snaps to while the player resizes it, as its mod lists it.
+/// </summary>
+/// <param name="Width">The width, 0 for a plain height that leaves the width free.</param>
+/// <param name="Height">The height, 0 for a plain width that leaves the height free.</param>
+/// <param name="Name">Its name for the log and the settings, null for none.</param>
+internal readonly record struct SizeStep(int Width, int Height, string? Name)
+{
+    /// <summary>
+    /// Tells whether a size is this one: its listed sides equal.
+    /// </summary>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <returns>Whether it is.</returns>
+    public bool Fits(int width, int height) => (Width == 0 || Width == width) && (Height == 0 || Height == height);
+}
 
 /// <summary>
 /// How a box resizes: both ways, in width alone, in height alone, or not at all. A side that does
@@ -102,11 +121,24 @@ internal sealed class LayoutModel : IUiModel
     /// <summary>
     /// Makes a box arrangeable: [id, name, least width, least height, most width, most height (0 for
     /// the screen), "both", "width", "height" or "none", whether it moves, its place in the settings
-    /// or nil, and optionally the screen's width and height and whether its place goes into the
-    /// settings], answering [whether the player moved or resized it, the place turned from pixels
-    /// into its zone and offset for the settings or nil].
+    /// or nil, and optionally the screen's width and height, whether its place goes into the
+    /// settings and {"edge" => the edge it lies along}], answering [whether the player moved or
+    /// resized it, the place turned from pixels into its zone and offset for the settings or nil].
     /// </summary>
     public const string RegisterTopic = "ui.layout.register";
+
+    /// <summary>
+    /// Hands the sizes a box snaps to while the player resizes it: [id, {edge => [[width, height,
+    /// name or nil], ...]} or nil for none], the edge "" for the list of a box along no edge; a
+    /// width or a height of 0 leaves that side free. Answers nil.
+    /// </summary>
+    public const string SizesTopic = "ui.layout.sizes";
+
+    /// <summary>
+    /// Pixels by which another listed size must lie nearer the pointer before a drag leaves the size
+    /// it shows, so the box does not flicker between two sizes at the half-way point.
+    /// </summary>
+    public const int SnapHold = 8;
 
     /// <summary>
     /// Tells where a box draws: [id, x, y, width, height of its default, the screen's width and
@@ -184,6 +216,16 @@ internal sealed class LayoutModel : IUiModel
     private readonly Dictionary<string, LayoutRect> _defaults = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The sizes each box snaps to, by the boxes' ids, then by the edge they apply on ("" along none).
+    /// </summary>
+    private readonly Dictionary<string, Dictionary<string, SizeStep[]>> _sizes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The kept sizes already logged as snapped to a listed one, so each is logged once.
+    /// </summary>
+    private readonly HashSet<string> _snapsLogged = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The screen's width.
     /// </summary>
     private int _screenWidth = 640;
@@ -229,7 +271,9 @@ internal sealed class LayoutModel : IUiModel
             RubyArray args = request.AsArray();
             string id = args[0].AsText();
             bool stores = args.Count <= 11 || args[11].AsBool();
-            _boxes[id] = new Box(args[1].AsText(), args[2].AsInt(), args[3].AsInt(), args[4].AsInt(), args[5].AsInt(), ResizeOf(args[6].AsText()), args[7].AsBool(), stores);
+            RubyHash extras = args.Count > 12 && !args[12].IsNil ? args[12].AsHash() : new RubyHash();
+            string? edge = extras.TryGetValue("edge", out RubyValue? given) && !given.IsNil ? given.AsText() : null;
+            _boxes[id] = new Box(args[1].AsText(), args[2].AsInt(), args[3].AsInt(), args[4].AsInt(), args[5].AsInt(), ResizeOf(args[6].AsText()), args[7].AsBool(), stores, edge);
             if (args.Count > 10)
             {
                 (_screenWidth, _screenHeight) = (args[9].AsInt(), args[10].AsInt());
@@ -237,6 +281,21 @@ internal sealed class LayoutModel : IUiModel
 
             RubyValue turned = Keep(id, args[8]);
             return new RubyArray { Moved(id), turned };
+        });
+        context.Register(SizesTopic, (_, request) =>
+        {
+            RubyArray args = request.AsArray();
+            string id = args[0].AsText();
+            if (args[1].IsNil)
+            {
+                _sizes.Remove(id);
+            }
+            else
+            {
+                _sizes[id] = ListsOf(args[1].AsHash());
+            }
+
+            return RubyNil.Value;
         });
         context.Register(RectTopic, (_, request) =>
         {
@@ -284,7 +343,16 @@ internal sealed class LayoutModel : IUiModel
     /// <returns>The place as dragged or kept, null while the box sits where it starts or the part
     /// it was left beside does not show.</returns>
     public LayoutRect? Arranged(string id, int screenWidth, int screenHeight) =>
-        _drag?.Id == id ? _drag.Rect : _stored.GetValueOrDefault(id) is { } place ? Resolve(place, Target(id), screenWidth, screenHeight) : null;
+        _drag?.Id == id ? _drag.Rect
+        : _stored.GetValueOrDefault(id) is { } place && Resolve(place, Target(id), screenWidth, screenHeight) is { } rect ? KeptSize(id, rect, place.Name, screenWidth, screenHeight)
+        : null;
+
+    /// <summary>
+    /// Tells the edge of the screen a box lies along now, whose list of sizes it snaps to.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <returns>The edge, null for none.</returns>
+    public string? EdgeOf(string id) => _boxes.TryGetValue(id, out Box? box) ? box.Edge : null;
 
     /// <summary>
     /// Tells a box beside a part where that part lies, which its place counts from.
@@ -346,31 +414,32 @@ internal sealed class LayoutModel : IUiModel
     }
 
     /// <summary>
-    /// Writes a stored place as the settings keep it.
+    /// Writes a stored place as the settings keep it, the name of its listed size last.
     /// </summary>
     /// <param name="place">The place.</param>
-    /// <returns>Such as "top_right,-8,8,200,120".</returns>
+    /// <returns>Such as "top_right,-8,8,200,120" or "bottom,0,-8,150,132,5x2 stacked".</returns>
     public static string TextOf(StoredPlace place) =>
-        string.Create(CultureInfo.InvariantCulture, $"{place.Zone},{place.Dx},{place.Dy},{place.Width},{place.Height}");
+        string.Create(CultureInfo.InvariantCulture, $"{place.Zone},{place.Dx},{place.Dy},{place.Width},{place.Height}{(place.Name is null ? string.Empty : "," + place.Name)}");
 
     /// <summary>
     /// Reads the place a setting keeps as its zone and offset: a zone's name and four whole numbers
-    /// split by commas.
+    /// split by commas, and the name of its listed size if it has one.
     /// </summary>
     /// <param name="text">The text, such as "top_right,-8,8,200,120".</param>
     /// <returns>The place, null for a text that names none.</returns>
     public static StoredPlace? ParseStored(string? text)
     {
         string[] parts = Fields(text);
-        if (parts.Length != 5)
+        if (parts.Length is not 5 and not 6)
         {
             return null;
         }
 
         string zone = parts[0].Trim();
-        int[]? numbers = Wholes(parts[1..]);
+        int[]? numbers = Wholes(parts[1..5]);
         bool named = zone == BesideZone || Array.IndexOf(Docks.Names, zone) >= 0;
-        return numbers is not null && named ? new StoredPlace(zone, numbers[0], numbers[1], numbers[2], numbers[3]) : null;
+        string? size = parts.Length == 6 && parts[5].Trim().Length > 0 ? parts[5].Trim() : null;
+        return numbers is not null && named ? new StoredPlace(zone, numbers[0], numbers[1], numbers[2], numbers[3], size) : null;
     }
 
     /// <summary>
@@ -670,8 +739,10 @@ internal sealed class LayoutModel : IUiModel
         }
 
         LayoutRect fallback = _defaults.TryGetValue(id, out LayoutRect given) ? given : default;
-        LayoutRect? kept = _stored.GetValueOrDefault(id) is { } stored ? Resolve(stored, Target(id), _screenWidth, _screenHeight) : null;
-        return Fit(BoxOf(id, LayoutResize.Both), kept ?? fallback, fallback, _screenWidth, _screenHeight);
+        StoredPlace? stored = _stored.GetValueOrDefault(id);
+        LayoutRect? kept = stored is { } place ? Resolve(place, Target(id), _screenWidth, _screenHeight) : null;
+        LayoutRect fitted = Fit(BoxOf(id, LayoutResize.Both), kept ?? fallback, fallback, _screenWidth, _screenHeight);
+        return kept is null ? fitted : KeptSize(id, fitted, stored!.Value.Name, _screenWidth, _screenHeight);
     }
 
     /// <summary>
@@ -754,9 +825,150 @@ internal sealed class LayoutModel : IUiModel
             return OnScreen(origin with { X = origin.X + dx, Y = origin.Y + dy }, _screenWidth, _screenHeight);
         }
 
+        if (StepsOf(drag.Id, _screenWidth, _screenHeight) is { Length: > 0 } steps)
+        {
+            int freeWidth = sides.Left ? origin.Width - dx : sides.Right ? origin.Width + dx : origin.Width;
+            int freeHeight = sides.Top ? origin.Height - dy : sides.Bottom ? origin.Height + dy : origin.Height;
+            return Sized(origin, Nearest(steps, freeWidth, freeHeight, sides, drag.Rect), sides, _screenWidth, _screenHeight);
+        }
+
         (int x1, int x2) = Span(origin.X, origin.X + origin.Width, sides.Left ? dx : 0, sides.Right ? dx : 0, box.MinWidth, box.MaxWidth, _screenWidth);
         (int y1, int y2) = Span(origin.Y, origin.Y + origin.Height, sides.Top ? dy : 0, sides.Bottom ? dy : 0, box.MinHeight, box.MaxHeight, _screenHeight);
         return new LayoutRect(x1, y1, x2 - x1, y2 - y1);
+    }
+
+    /// <summary>
+    /// Finds the listed size a drag shows: the one nearest the size the pointer would give, by the
+    /// length on the dragged side's axis for a side alone (of two equally near, the one nearer the
+    /// size shown on the other axis) or by the sum of both differences for a corner; the size shown
+    /// stays until another lies nearer by more than <see cref="SnapHold"/>.
+    /// </summary>
+    /// <param name="steps">The sizes listed, none larger than the screen.</param>
+    /// <param name="freeWidth">The width the pointer would give.</param>
+    /// <param name="freeHeight">The height the pointer would give.</param>
+    /// <param name="sides">The sides the drag moves.</param>
+    /// <param name="shown">The place the box shows now.</param>
+    /// <returns>The size.</returns>
+    private static SizeStep Nearest(SizeStep[] steps, int freeWidth, int freeHeight, Sides sides, LayoutRect shown)
+    {
+        bool across = sides.Left || sides.Right;
+        bool down = sides.Top || sides.Bottom;
+        int Distance(SizeStep step) => (across && step.Width > 0 ? Math.Abs(step.Width - freeWidth) : 0) + (down && step.Height > 0 ? Math.Abs(step.Height - freeHeight) : 0);
+        int Aside(SizeStep step) => (!across && step.Width > 0 ? Math.Abs(step.Width - shown.Width) : 0) + (!down && step.Height > 0 ? Math.Abs(step.Height - shown.Height) : 0);
+        SizeStep best = steps.OrderBy(Distance).ThenBy(Aside).First();
+        SizeStep? now = steps.Cast<SizeStep?>().FirstOrDefault(step => step!.Value.Fits(shown.Width, shown.Height));
+        return now is { } kept && Distance(kept) - Distance(best) <= SnapHold ? kept : best;
+    }
+
+    /// <summary>
+    /// Gives a place a listed size: the side across from a dragged side stays, and on an axis no
+    /// dragged side lies on the middle stays, unless a side lies on the screen's edge, which stays
+    /// there; the place is then kept on the screen.
+    /// </summary>
+    /// <param name="origin">The place before.</param>
+    /// <param name="step">The size; a side of 0 keeps the place's.</param>
+    /// <param name="sides">The sides dragged.</param>
+    /// <param name="screenWidth">The screen's width.</param>
+    /// <param name="screenHeight">The screen's height.</param>
+    /// <returns>The place at that size.</returns>
+    private static LayoutRect Sized(LayoutRect origin, SizeStep step, Sides sides, int screenWidth, int screenHeight)
+    {
+        int width = step.Width > 0 ? step.Width : origin.Width;
+        int height = step.Height > 0 ? step.Height : origin.Height;
+        int x = Along(origin.X, origin.Width, width, sides.Left, sides.Right, screenWidth);
+        int y = Along(origin.Y, origin.Height, height, sides.Top, sides.Bottom, screenHeight);
+        return OnScreen(new LayoutRect(x, y, width, height), screenWidth, screenHeight);
+    }
+
+    /// <summary>
+    /// Tells where a span of a new length starts: its end stays while its start is dragged, its start
+    /// while its end is, else a start or an end on the screen's edge stays there and otherwise the
+    /// middle stays.
+    /// </summary>
+    /// <param name="start">Where the span started.</param>
+    /// <param name="length">Its length before.</param>
+    /// <param name="size">Its new length.</param>
+    /// <param name="startDragged">Whether its start is dragged.</param>
+    /// <param name="endDragged">Whether its end is dragged.</param>
+    /// <param name="limit">Where the screen ends.</param>
+    /// <returns>Where it starts.</returns>
+    private static int Along(int start, int length, int size, bool startDragged, bool endDragged, int limit) =>
+        startDragged ? start + length - size
+        : endDragged ? start
+        : start <= 0 ? 0
+        : start + length >= limit ? limit - size
+        : start + ((length - size) / 2);
+
+    /// <summary>
+    /// Lists the sizes a box snaps to on the edge it lies along, or its list for no edge, those
+    /// larger than the screen left out.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <param name="screenWidth">The screen's width.</param>
+    /// <param name="screenHeight">The screen's height.</param>
+    /// <returns>The sizes, null when its mod lists none.</returns>
+    private SizeStep[]? StepsOf(string id, int screenWidth, int screenHeight)
+    {
+        if (!_sizes.TryGetValue(id, out Dictionary<string, SizeStep[]>? lists))
+        {
+            return null;
+        }
+
+        SizeStep[]? steps = lists.GetValueOrDefault(EdgeOf(id) ?? string.Empty) ?? lists.GetValueOrDefault(string.Empty);
+        return steps?.Where(step => step.Width <= screenWidth && step.Height <= screenHeight).ToArray();
+    }
+
+    /// <summary>
+    /// Snaps a kept size to the list of sizes its box snaps to: the size of the kept name while the
+    /// list still holds it, else the size itself while listed, else the nearest by the sum of the
+    /// differences of its listed sides; the first snap of each kept size is logged.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <param name="rect">Its kept place.</param>
+    /// <param name="name">The name of the listed size it was left at, null for none.</param>
+    /// <param name="screenWidth">The screen's width.</param>
+    /// <param name="screenHeight">The screen's height.</param>
+    /// <returns>The place at the size it shows.</returns>
+    private LayoutRect KeptSize(string id, LayoutRect rect, string? name, int screenWidth, int screenHeight)
+    {
+        if (StepsOf(id, screenWidth, screenHeight) is not { Length: > 0 } steps)
+        {
+            return rect;
+        }
+
+        SizeStep step = steps.Cast<SizeStep?>().FirstOrDefault(each => name is not null && each!.Value.Name == name)
+                        ?? steps.Cast<SizeStep?>().FirstOrDefault(each => each!.Value.Fits(rect.Width, rect.Height))
+                        ?? steps.OrderBy(each => (each.Width > 0 ? Math.Abs(each.Width - rect.Width) : 0) + (each.Height > 0 ? Math.Abs(each.Height - rect.Height) : 0)).First();
+        LayoutRect sized = OnScreen(rect with { Width = step.Width > 0 ? step.Width : rect.Width, Height = step.Height > 0 ? step.Height : rect.Height }, screenWidth, screenHeight);
+        if (sized.Width != rect.Width || sized.Height != rect.Height)
+        {
+            string from = name is null ? string.Empty : " (" + name + ")";
+            string to = step.Name is null ? string.Empty : " (" + step.Name + ")";
+            string line = string.Create(CultureInfo.InvariantCulture, $"kept size of {NameOf(id)} {rect.Width}x{rect.Height}{from} is not listed, showing {sized.Width}x{sized.Height}{to}");
+            if (_snapsLogged.Add(id + "|" + line))
+            {
+                _host.Post(EventTopic, new RubyHash { { "log", new RubyArray { line } } });
+            }
+        }
+
+        return sized;
+    }
+
+    /// <summary>
+    /// Reads the lists of sizes a mod hands over.
+    /// </summary>
+    /// <param name="lists">{edge => [[width, height, name or nil], ...]}.</param>
+    /// <returns>The lists by edge.</returns>
+    private static Dictionary<string, SizeStep[]> ListsOf(RubyHash lists)
+    {
+        var read = new Dictionary<string, SizeStep[]>(StringComparer.Ordinal);
+        foreach (KeyValuePair<RubyValue, RubyValue> pair in lists)
+        {
+            read[pair.Key.IsNil ? string.Empty : pair.Key.AsText()] = [.. pair.Value.AsArray().Select(item => item.AsArray()).Select(item =>
+                new SizeStep(Math.Max(item[0].AsInt(), 0), Math.Max(item[1].AsInt(), 0), item.Count > 2 && !item[2].IsNil ? item[2].AsText() : null))];
+        }
+
+        return read;
     }
 
     /// <summary>
@@ -774,7 +986,8 @@ internal sealed class LayoutModel : IUiModel
         }
 
         LayoutRect rect = drag.Rect;
-        StoredPlace place = StoredOf(rect, Target(drag.Id), _screenWidth, _screenHeight);
+        string? size = StepsOf(drag.Id, _screenWidth, _screenHeight)?.Cast<SizeStep?>().FirstOrDefault(step => step!.Value.Fits(rect.Width, rect.Height))?.Name;
+        StoredPlace place = StoredOf(rect, Target(drag.Id), _screenWidth, _screenHeight) with { Name = size };
         _stored[drag.Id] = place;
         _lastClick = null;
         if (BoxOf(drag.Id, LayoutResize.None).Stores)
@@ -783,7 +996,9 @@ internal sealed class LayoutModel : IUiModel
         }
 
         Changed(change, "rects", drag.Id, Place(drag.Id).ToValue());
-        Logged(change, string.Create(CultureInfo.InvariantCulture, $"{(drag.Sides.Any ? "resized" : "moved")} {NameOf(drag.Id)} to {rect.X},{rect.Y} at {rect.Width}x{rect.Height}"));
+        string named = size is null ? string.Empty : " (" + size + ")";
+        string edge = EdgeOf(drag.Id) is { } along ? " on the " + along + " edge" : string.Empty;
+        Logged(change, string.Create(CultureInfo.InvariantCulture, $"{(drag.Sides.Any ? "resized" : "moved")} {NameOf(drag.Id)} to {rect.X},{rect.Y} at {rect.Width}x{rect.Height}{named}{edge}"));
     }
 
     /// <summary>
@@ -865,7 +1080,8 @@ internal sealed class LayoutModel : IUiModel
     /// <param name="Resize">How it resizes.</param>
     /// <param name="Movable">Whether a drag inside it moves it.</param>
     /// <param name="Stores">Whether its place goes into the settings rather than lasting only while the game runs.</param>
-    internal sealed record Box(string Name, int MinWidth, int MinHeight, int MaxWidth, int MaxHeight, LayoutResize Resize, bool Movable, bool Stores)
+    /// <param name="Edge">The edge of the screen it lies along, one of <see cref="Docks.Edges"/>; null for none.</param>
+    internal sealed record Box(string Name, int MinWidth, int MinHeight, int MaxWidth, int MaxHeight, LayoutResize Resize, bool Movable, bool Stores, string? Edge = null)
     {
         /// <summary>Gets whether a drag changes its width.</summary>
         public bool ResizesWidth => Resize is LayoutResize.Both or LayoutResize.Width;

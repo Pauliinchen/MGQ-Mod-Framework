@@ -2,6 +2,7 @@
 #  tree_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Took the sizes a root snaps to, as the layout in C# does
 #      Paulinchen  2026-11-15: Let a test boot as on another platform
 #                            - Let a test run the game's plugins after the mods load
 #      Paulinchen  2026-11-09: Took nil for the column of a root that stacks in none, as C# does
@@ -302,6 +303,7 @@ def tree_dll(tree)
     places
   end
   fake.answer("ui.layout.register") { |request| $registered << request; false }
+  fake.answer("ui.layout.sizes") { |_request| nil }
   fake.answer("ui.layout.rect") { |request| request[1, 4] + [false] }
   fake.answer("ui.tree.reset") { |_request| tree.resets += 1; nil }
   fake.answer("ui.tree.layout") { |changes| tree.apply(changes); tree.report }

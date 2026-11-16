@@ -2,6 +2,7 @@
 #  layer_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Added own_size, the size of the root the component lies in, which renders it again as it changes
 #      Paulinchen  2026-11-15: Let a hotkey open the component on one of its tabs with tab:
 #      Paulinchen  2026-11-09: Added opener_size, the size of the window that opened the component's own
 #                            - Added memo, which keeps what a render made while its keys stay the same
@@ -109,7 +110,8 @@ module Mod_Framework
       include Engine::Scopes[""]
 
       # The methods every component has, which no markup name, param or state may hide.
-      OWN = [:render, :setup, :mounted, :unmounted, :children, :children?, :emit, :close, :toast, :bubble, :back, :forward, :part, :memo, :component, :markup_owner]
+      OWN = [:render, :setup, :mounted, :unmounted, :children, :children?, :emit, :close, :toast, :bubble, :back, :forward, :part, :memo, :component, :markup_owner,
+             :own_size]
 
       # What a declaration without a default holds.
       NONE = Object.new.freeze
@@ -501,6 +503,15 @@ module Mod_Framework
       def opener_size
         opener = Engine::Layer.opener_of(self)
         opener && opener.rect ? [opener.rect.width, opener.rect.height] : nil
+      end
+
+      # Tells the size of the window, dialog or hud the component lies in as it is laid out, such as
+      # a hud that shows more once the player made it wider; the component renders again once that
+      # size changes, once per size the player's drag snaps to, never every frame.
+      #
+      # @return [Array<Integer>, nil] Its width and height, nil before it has a place.
+      def own_size
+        Engine::Layer.own_size(self)
       end
 
       # Tells what a block answers, worked out anew only once one of the keys differs from the render

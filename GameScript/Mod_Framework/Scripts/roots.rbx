@@ -2,6 +2,8 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Handed the layout the sizes a root snaps to while the player resizes it, again once they change
+#                            - Told resize with a root's width and height as it takes its first place and each time its size changes
 #      Paulinchen  2026-11-15: Drew a root that opens from a part in that part's look unless it names its own theme
 #                            - Kept a root's three depths in one constant that a popup steps by
 #                            - Drew a root's shadow right under it by its elevation in the look it draws in
@@ -177,9 +179,11 @@ module Mod_Framework
       # it over, never as it opens or as another root closes. While
       # another root holds the game's buttons above it, its buttons keep their look but take no click.
       # :elevation, which markup never takes, is the level of its shadow: 0 none, 1 a window, 2 a
-      # popover, 3 a dialog, each as deep as the look it draws in holds.
+      # popover, 3 a dialog, each as deep as the look it draws in holds. :sizes lists the sizes a
+      # resizable one snaps to while the player resizes it, by the edge they apply on, see
+      # Layout.sizes.
       #
-      # Events: open, close (why), gone.
+      # Events: open, close (why), gone, resize (width, height).
       module Root
         # The options every root takes, with their defaults.
         DEFAULTS = { :center => false, :closable => false, :keep => false, :movable => false, :resizable => false, :captures => false, :z => 1000,
@@ -188,7 +192,7 @@ module Mod_Framework
                      :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :anchor => nil, :edge => nil,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
                      :stores_place => true, :joined => false, :opened_from => nil, :enter_motion => :fade, :leave_motion => nil, :motion_frames => nil,
-                     :column => nil, :elevation => 0, :owner => nil }
+                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil }
 
         # The depths a root's pictures take, lowest first: its shadow, its picture and its parts.
         DEPTHS = 3
@@ -514,6 +518,19 @@ module Mod_Framework
           @held_under = held
           Tree.set(self, "held_under" => held)
           @look_dirty = true
+        end
+
+        # Takes the place C# gave it and tells resize with its width and height as it takes its first
+        # place and each time its size changes, never for a move alone.
+        #
+        # @param rect [Array<Integer>] Its left, top, width and height on the screen.
+        def placed(rect)
+          before = @rect
+          super
+          return unless root?
+          return if before && before.width == @rect.width && before.height == @rect.height
+
+          emit(:resize, @rect.width, @rect.height)
         end
 
         # Fades it out a frame after it closed with :fade, where it lay, and frees its pictures once it
@@ -1513,6 +1530,7 @@ module Mod_Framework
 
           holds_buttons? ? Capture.start(self) : Capture.stop(self) if name == :visible || name == :captures
           rearrange if [:movable, :resizable, :id, :title].include?(name)
+          Layout.sizes(place_id, @options[:sizes]) if name == :sizes && @registered
           Hotkeys.attach(@options[:hotkey], self) if name == :hotkey && @options[:hotkey]
         end
         private :changed
@@ -1663,7 +1681,8 @@ module Mod_Framework
 
           Layout.register(id, layout_name, :min_size => UI.size(least_size), :max_size => UI.size(@options[:max_size]),
                                            :resizable => RESIZES.key(resize_option), :movable => @options[:movable] ? true : false,
-                                           :stores => @options[:stores_place] != false)
+                                           :stores => @options[:stores_place] != false, :edge => @options[:edge])
+          Layout.sizes(id, @options[:sizes]) if @options[:sizes]
           true
         end
 

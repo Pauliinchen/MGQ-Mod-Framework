@@ -2,6 +2,9 @@
 #  layout_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Checked that a docked bar listing its sizes takes no least size below them
+#                            - Checked a hud that reads its own size: it renders again once per size it snaps to, never for a move,
+#                              hears on_resize, and hands its sizes to C# as it opens and once they change
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #                            - Checked that UI.arranging? tells a mod whether the boxes are arranged
 #      Paulinchen  2026-11-04: Kept a few flows of a box the player arranges and checked each outcome on its own
@@ -21,9 +24,9 @@
 # Covers layout.rbx in a booted game against FakeBridge, which plays C#'s LayoutModel (whose rules
 # ModFramework.Tests covers): a box registered, placed where C# answers, handed over at the tick,
 # dragged while Alt is held and kept in the ini, the Interface Positions row, F12, and nothing
-# without the DLL.
+# without the DLL; and against FakeTree a mod's hud that reads its own size as the player resizes it.
 
-require_relative "boot_support"
+require_relative "layer_support"
 
 STANDALONE = "Patch/Mod_Framework"
 INI = "Patch/Mod_Framework/Mod_Framework.ini"
@@ -175,4 +178,68 @@ in_game_folder do
     check("F12 drops the drag and the boxes offered", [layout.arranging?, Mod_Framework::UI.arranging?, ticks.last["layout"]], [false, false, nil])
   end
   SceneManager.run
+end
+
+# A mod's leader hud that grows in steps: it reads its own size, which C# snaps to its steps.
+SIZED_HUD = <<-RUBY
+  module Camp_Sized
+    UI = Mod_Framework::UI
+
+    class Leader < UI::Component
+      state :turn, 0
+
+      def render
+        $sized_renders << own_size
+        hud anchor: :top_left, id: :camp_leader, resizable: :width, sizes: -> { $leader_steps }, on_resize: ->(size) { $resized << size } do
+          text own_size && own_size[0] >= 240 ? "Luka  Lv 30  HP 900 / 900" : "Luka"
+        end
+      end
+    end
+  end
+RUBY
+
+in_game_folder do
+  tree = FakeTree.new
+  fake = tree_dll(tree)
+  sizes = []
+  fake.answer("ui.layout.sizes") { |request| sizes << request; nil }
+  boot_tree(fake) do
+    ui = Mod_Framework::UI
+    load_mod("Patch/Camp_Sized.rb", SIZED_HUD)
+    $sized_renders = []
+    $resized = []
+    $leader_steps = [170, 204, 240]
+    shown = lambda { Graphics.update; Input.update; Graphics.update }
+
+    # Shown, it renders without a size, then once more as it takes its first place, which its
+    # on_resize hears; its steps went to C# as it opened, plain widths with the height free.
+    ui.show(Camp_Sized::Leader)
+    shown.call
+    leader = ui::Engine::Layer.tops.last
+    first = leader.root.engine.rect
+    check("the renders as it shows: without a size, then at its first place", $sized_renders, [nil, [first.width, first.height]])
+    check("on_resize hears its first size", $resized, [[first.width, first.height]])
+    check("its steps go to C# as it opens", sizes, [["Camp_Sized/camp_leader", { "" => [[170, 0, nil], [204, 0, nil], [240, 0, nil]] }]])
+
+    # The player's drag snaps it to 240 wide: it renders once at that size and shows its long
+    # line; a move alone renders nothing.
+    $sized_renders.clear
+    tree.rects[leader.root.engine.node] = [8, 8, 240, 60]
+    shown.call
+    shown.call
+    check("the renders once it snapped to 240 wide", $sized_renders, [[240, 60]])
+    check("the line it shows at 240 wide, cut to its row", leader.root.engine.base_surface.bitmap.texts.map { |text| text[2] }, ["Luka  Lv..."])
+    tree.rects[leader.root.engine.node] = [20, 8, 240, 60]
+    shown.call
+    check("the renders after a move alone", $sized_renders, [[240, 60]])
+    check("on_resize after the snap and the move", $resized.last(2), [[first.width, first.height], [240, 60]])
+
+    # A list the lambda answers anew goes to C# at its next render; an unchanged one does not.
+    $leader_steps = [170, 204]
+    leader.mount.component.turn = 1
+    shown.call
+    leader.mount.component.turn = 2
+    shown.call
+    check("the steps handed to C# after the list changed, once", sizes.drop(1), [["Camp_Sized/camp_leader", { "" => [[170, 0, nil], [204, 0, nil]] }]])
+  end
 end

@@ -4,6 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-11-18: Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
 #      Paulinchen  2026-11-16: Passed inert: on to every part
+#                            - Gave a window, a dialog and a hud sizes:, the sizes the player's resize snaps to
+#                            - Told a window's, a dialog's and a hud's on_resize of each new size they take
 #      Paulinchen  2026-11-15: Told a part's on_right_click of a right click on it
 #                            - Gave options_list hold_keys:, untitled: and headings among its rows:, without the Hotkeys caption
 #                            - Cast the shadows of a hud, a popover and a temporary drawer by the look
@@ -226,6 +228,11 @@ module Mod_Framework
                              :doc => "the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_previous_page, :game_next_page]; Q, W and the shoulders step it while the keybinds follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting" }
         }
 
+        # What sizes: of a window, a dialog and a hud says.
+        SIZES_DOC = "with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width " \
+                    "and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is " \
+                    "read at each render, and with dock: and edges: it is asked once for each edge, which it takes"
+
         # The params of a window and a dialog besides ROOT.
         WINDOW = {
           :width => { :type => :size, :values => [:fill, :content, :screen], :default => :content, :doc => "pixels; :screen for the screen's whole width" },
@@ -236,6 +243,7 @@ module Mod_Framework
           :title => { :kind => :live, :type => :text, :doc => "the title bar's text" },
           :closable => { :type => :bool, :default => true, :doc => "the game's cancel key and Numpad 0 close it" },
           :resizable => { :values => [false, true, :width, :height], :default => false, :doc => "the player resizes it with Alt" },
+          :sizes => { :type => :sizes, :doc => SIZES_DOC },
           :close_outside => { :type => :bool, :default => false, :doc => "a click outside closes it" },
           :captures => { :values => [true, false, :typing], :default => true,
                          :doc => "it holds the game's buttons while open; :typing only while a text field inside it types, such as a chat whose log stays on the screen while the player walks" },
@@ -284,7 +292,10 @@ module Mod_Framework
         SUBMIT_EVENT = { :submit => "a list inside it without on_submit: picked an item, nearest first: the item" }
 
         # The events of a window and a dialog.
-        WINDOW_EVENTS = ROOT_EVENTS.merge(PAGE_EVENT).merge(SUBMIT_EVENT).merge(:cancel => "cancel reached it, told why: :cancel for the cancel key, Numpad 0, a gamepad's B or a right click, :outside for a click outside with close_outside:; a handler that takes no value works too; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs")
+        # The event of a root whose size changes.
+        RESIZE_EVENT = { :resize => "its new size, [width, height], as it takes its first place and each time the player's drag or a snap to its sizes: changes it" }
+
+        WINDOW_EVENTS = ROOT_EVENTS.merge(RESIZE_EVENT).merge(PAGE_EVENT).merge(SUBMIT_EVENT).merge(:cancel => "cancel reached it, told why: :cancel for the cancel key, Numpad 0, a gamepad's B or a right click, :outside for a click outside with close_outside:; a handler that takes no value works too; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs")
 
         # Tells the engine's color of a color param: a color name stays a name, which the part finds
         # in the palette of its theme as it draws, and a game text color stays its number.
@@ -440,7 +451,39 @@ module Mod_Framework
           options[:width] = Graphics.width if params[:width] == :screen
           options[:height] = Graphics.height if params[:height] == :screen
           options.update(:captures => false, :joined => true) if params[:join]
+          options[:sizes] = size_lists(params) if params[:sizes]
           options
+        end
+
+        # Turns a root's sizes: into the lists the layout snaps to, by the edge they apply on, "" for
+        # a root along no edge; a lambda that takes an edge is asked once for each edge the root may
+        # lie along.
+        #
+        # @param params [Hash] The root's params.
+        # @return [Hash{String => Array}] The lists, each size [width, height, name or nil].
+        def self.size_lists(params)
+          given = params[:sizes]
+          edges = Array(params[:edges] || params[:dock]).map { |edge| edge.to_sym }
+          return { "" => size_list(given, params[:resizable]) } unless given.respond_to?(:call)
+          return { "" => size_list(given.arity == 0 ? given.call : given.call(nil), params[:resizable]) } if given.arity == 0 || edges.empty?
+
+          lists = {}
+          edges.each { |edge| lists[edge.to_s] = size_list(given.call(edge), params[:resizable]) }
+          lists
+        end
+
+        # Turns one list of sizes into the layout's: [width, height, name or nil] each, a plain number
+        # a width, or a height with resizable: :height, its other side 0 and so free.
+        #
+        # @param list [Array] The sizes, each [width, height], [width, height, name] or a number.
+        # @param resizable [Object] The root's resizable:.
+        # @return [Array<Array>] The sizes.
+        def self.size_list(list, resizable)
+          Array(list).map do |size|
+            next(resizable == :height ? [0, size.to_i, nil] : [size.to_i, 0, nil]) if size.is_a?(Numeric)
+
+            [size[0].to_i, size[1].to_i, size[2].nil? ? nil : size[2].to_s]
+          end
         end
 
         # Tells the scenes a HUD hides in: the title and the game over.
@@ -733,6 +776,7 @@ module Mod_Framework
         def self.wire_root(part)
           part.engine.on(:open) { Layer.dispatch(part, :on_open, []) }
           part.engine.on(:close) { |why| Layer.root_closed(part, why) }
+          part.engine.on(:resize) { |width, height| Layer.root_resized(part, [width, height]) }
           wire_page(part)
           wire_submit(part)
         end
@@ -853,6 +897,7 @@ module Mod_Framework
                                        :frame => params[:frame] != false, :enter_motion => params[:enter] || :fade, :leave_motion => params[:leave],
                                        :motion_frames => params[:motion_frames], :elevation => 1)
           options.merge!(:hidden_in => hud_scenes, :aside => true, :keep => true)
+          options[:sizes] = size_lists(params) if params[:sizes]
           return options if params[:follow].nil?
 
           options.merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top],
@@ -874,6 +919,7 @@ module Mod_Framework
                                                   :layer => { :values => [:hud, :over, :notices], :default => :hud,
                                                               :doc => ":hud lies under the game's windows, :over above them, :notices above every window and dialog with the notices, such as a notice of your own; "                                                                       "in a zone too full for its parts, a hud in :notices shrinks to its min_size: first" },
                                                   :resizable => { :values => [false, true, :width, :height], :default => false, :doc => "the player resizes it with Alt" },
+                                                  :sizes => { :type => :sizes, :doc => SIZES_DOC },
                                                   :hide_while => { :type => :while,
                                                                    :doc => "asked every frame: while it answers true it fades out without closing, keeps its place and frees its room in its zone; :top_message hides it while the game's message shows at the top of the screen" },
                                                   :mouse => { :values => HUD_MOUSE.keys, :default => :parts,
@@ -888,7 +934,7 @@ module Mod_Framework
                                                                               "the look's fade frames by default, 12 in the built-in looks" },
                                                   :frame => { :type => :bool, :default => true,
                                                               :doc => "false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert" }).merge(FOLLOW),
-                            :events => ROOT_EVENTS, :keys => "none: cancel, the arrows and confirm stay the game's, also after a click on its buttons",
+                            :events => ROOT_EVENTS.merge(RESIZE_EVENT), :keys => "none: cancel, the arrows and confirm stay the game's, also after a click on its buttons",
                             :mouse => "as mouse: says: clicks on its buttons, while the pointer passes through the rest; Alt-drag moves it",
                             :make => lambda { |options| Box.new(options) },
                             :options => lambda { |params| hud(params) },

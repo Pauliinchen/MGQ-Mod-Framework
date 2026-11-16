@@ -69,6 +69,18 @@ end
 ```
 ![A window as high as the screen](images/window-screen.png)
 
+### Sizes that snap
+
+```ruby
+window "Camp notes", resizable: true, sizes: [[240, 160, :small], [320, 240, :medium], [400, 320, :large]] do
+  list notes, bind: :note
+end
+```
+
+With `sizes:` the player's Alt drag of an edge or a corner jumps to the listed size nearest the
+pointer and shows no size between them; the window keeps the name of the size it was left at. Any
+root takes it, a [HUD](hud.md#sizes-that-snap) too, which tells the rules.
+
 ### Without a frame
 
 <!-- example: window-frameless -->
@@ -229,6 +241,7 @@ Opened by `UI.open`.
 | `title:` | a text |  | yes | the title bar's text |
 | `closable:` | true, false | `true` |  | the game's cancel key and Numpad 0 close it |
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
+| `sizes:` | an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock: |  |  | with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is read at each render, and with dock: and edges: it is asked once for each edge, which it takes |
 | `close_outside:` | true, false | `false` |  | a click outside closes it |
 | `captures:` | `true`, `false`, `:typing` | `true` |  | it holds the game's buttons while open; :typing only while a text field inside it types, such as a chat whose log stays on the screen while the player walks |
 | `menu:` | true, false | `false` |  | opened outside the game's menu, it opens in a menu scene of its own over the blurred map, which waits behind it, and the game goes back as it closes; opened in a menu it opens in place |
@@ -245,6 +258,7 @@ Opened by `UI.open`.
 |---|---|
 | `on_open` | once it shows |
 | `on_close` | why it closed: :cancel, :button, :hotkey, :script, :scene, :outside or the gate's answer |
+| `on_resize` | its new size, [width, height], as it takes its first place and each time the player's drag or a snap to its sizes: changes it |
 | `on_page` | Q or W, or a gamepad's shoulder without tabs in view, reached it from the focus upward: -1 for the page before, 1 for the next |
 | `on_submit` | a list inside it without on_submit: picked an item, nearest first: the item |
 | `on_cancel` | cancel reached it, told why: :cancel for the cancel key, Numpad 0, a gamepad's B or a right click, :outside for a click outside with close_outside:; a handler that takes no value works too; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs |
