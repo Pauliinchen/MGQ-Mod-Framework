@@ -2,6 +2,9 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Opened a popup a root's depths above the popup or root it opens from
+#                            - Drew a tooltip's box in the look of the part it shows for through the part it belongs to
+#                            - Cast the shadows of windows, dialogs and tooltips by the look
 #      Paulinchen  2026-11-09: Freed a tooltip's old picture only once its sprite shows the new one
 #                            - Made a window's own look anew only when its background, border or border width changes
 #                            - Drew a box's background and border by its params, the theme's back and frame by default, and let its padding replace its room
@@ -51,12 +54,13 @@ module Mod_Framework
         # Room between the window's edge and what it holds, the game's own window padding.
         PADDING = 12
 
-        # Tells the defaults of the options: closable, holding the buttons, below the floating boxes.
+        # Tells the defaults of the options: closable, holding the buttons, below the floating boxes,
+        # casting a window's shadow.
         #
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:z => 200, :closable => true, :captures => true, :min_size => [96, 48], :title => nil, :icon => nil, :icon_file => nil, :back_opacity => nil,
-                      :frame => true)
+                      :frame => true, :elevation => 1)
         end
 
         # Tells which properties of C#'s tree each option sets, the title row's room among them.
@@ -215,14 +219,16 @@ module Mod_Framework
         # the popups open, such as a menu over a select's list, and above the root it opens from
         # should that lie higher still.
         #
+        # It steps by Root::DEPTHS, so its shadow never lies under the parts of the root below it.
+        #
         # @param opener [Component, nil] The part it opens from, nil for none.
         # @return [Integer] The depth.
         def self.depth(opener)
           band = BANDS[:popups]
           open = Tree.roots.map { |root| root.respond_to?(:z) ? root.z.to_i : 0 }.select { |z| band.include?(z) }
-          above = open.empty? ? band.first : UI.within(open.max + 1, band.first, band.last)
+          above = open.empty? ? band.first : UI.within(open.max + Root::DEPTHS, band.first, band.last)
           root = opener.respond_to?(:root) && opener.root
-          root ? [above, root.z.to_i + 1].max : above
+          root ? [above, root.z.to_i + Root::DEPTHS].max : above
         end
 
         # Tells the top left of a root on the screen.
@@ -243,11 +249,11 @@ module Mod_Framework
         # The component's kind in C#'s tree.
         KIND = "dialog"
 
-        # Tells the defaults of the options: centered, above the boxes.
+        # Tells the defaults of the options: centered, above the boxes, casting a dialog's shadow.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:z => 1040, :center => true)
+          super.merge(:z => 1040, :center => true, :elevation => 3)
         end
 
         # Tells that the roots below it take no input while it shows.
@@ -653,6 +659,9 @@ module Mod_Framework
         # How opaque the box's background and frame draw, about 85 %; its text and icons stay whole.
         PLATE_OPACITY = 217
 
+        # The elevation of a tooltip's shadow, a popover's.
+        ELEVATION = 2
+
         # The component whose tooltip shows, nil for none.
         @shown = nil
 
@@ -719,6 +728,7 @@ module Mod_Framework
         # Hides the tooltip.
         def self.hide
           @sprite.visible = false if @sprite && !@sprite.disposed?
+          @shadow.show(false) if @shadow
           box = @box
           @box = nil
           @shown = nil
@@ -809,11 +819,33 @@ module Mod_Framework
           # once the sprite shows the new.
           old.dispose if old && !old.disposed?
           @sprite.x, @sprite.y = place(spot, width, height)
-          @sprite.z = Z[:tooltips]
+          @sprite.z = Z[:tooltips] + 1
           @sprite.visible = true
+          cast_shadow(component, width, height)
           @shown = component
         end
         private_class_method :show_text
+
+        # Shows the shadow of the text's box right under it, as deep as the look of the component
+        # holds a popover's, or frees it where the look holds none; the look of the game's own
+        # windows draws none.
+        #
+        # @param component [Component] The component, whose theme the box wears.
+        # @param width [Integer] The box's width.
+        # @param height [Integer] The box's height.
+        def self.cast_shadow(component, width, height)
+          theme = component.theme_value
+          depth = theme == Theme::GAME_WINDOWS ? 0 : Theme.shadow_depth(theme, ELEVATION)
+          if depth <= 0
+            @shadow.dispose if @shadow
+            @shadow = nil
+            return
+          end
+
+          @shadow ||= ShadowSprite.new(nil)
+          @shadow.place(@sprite.x, @sprite.y, width, height, depth, Z[:tooltips], nil, Component::OPAQUE, true)
+        end
+        private_class_method :cast_shadow
 
         # Shows a floating box a block fills.
         #
@@ -821,7 +853,7 @@ module Mod_Framework
         # @param block [#call] The block, which gets the box.
         # @param spot [Array<Integer>] Where it goes, see place.
         def self.show_box(component, block, spot)
-          box = TipBox.new(spot, :theme => component.theme_value, :log => component.log_target)
+          box = TipBox.new(spot, :owner => component, :log => component.log_target)
           block.call(box)
           box.fit
           @box = box.open
@@ -864,7 +896,7 @@ module Mod_Framework
         # @param spot [Array<Integer>] Where it goes, see Tooltip.place.
         # @param options [Hash] Its options.
         def initialize(spot, options = {})
-          super({ :z => Z[:tooltips], :mouse => false, :at => Tooltip.place(spot, 0, 0) }.merge(options))
+          super({ :z => Z[:tooltips], :mouse => false, :at => Tooltip.place(spot, 0, 0), :elevation => Tooltip::ELEVATION }.merge(options))
           @spot = spot
           @target = nil
         end

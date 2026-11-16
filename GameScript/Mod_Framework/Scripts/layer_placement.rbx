@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Told the layer the part a popover or a drawer over the rest lies in
 #      Paulinchen  2026-11-09: Moved the shown huds of a column defined anew, and let a hud refused for an unknown column join once it is defined
 #                            - Added UI.column, a named column of huds stacked down from a spot, and put a hud in the column it names
 #                            - Placed a root at the spot its live at: answers now
@@ -302,7 +303,7 @@ module Mod_Framework
         end
 
         # Tells the engine part of the nearest part a part lies in, which a popover at the pointer
-        # closes and moves with.
+        # closes and moves with, and whose look a popover or a drawer over the rest draws in.
         #
         # @param part [Layer::Part] The part.
         # @return [Component, nil] The engine part, nil for none.
@@ -311,7 +312,6 @@ module Mod_Framework
           around = around.parent until around.nil? || around.is_a?(Layer::Part)
           around && around.engine
         end
-        private_class_method :holder
 
         # Takes a popover's close: its on_close, its bound state turned false and the focus back on
         # its target.

@@ -2,7 +2,9 @@
 #  dropdown.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Closed the open menu by the key of the game hotkey its :button names while that hotkey is bound
+#      Paulinchen  2026-11-15: Drew the menu in the look of the dropdown it opens from, also as that look changes
+#                            - Cast the shadow of a popover under the menu
+#                            - Closed the open menu by the key of the game hotkey its :button names while that hotkey is bound
 #      Paulinchen  2026-11-11: Removed the filter a steered list took from the entries that are on, which the layer turned off
 #      Paulinchen  2026-11-09: Let a select's padding replace the room around its text, the arrow's room staying
 #      Paulinchen  2026-11-07: Read a greyed entry from :disabled
@@ -300,13 +302,13 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:closable => true, :captures => true, :z => Z[:popups])
+          super.merge(:closable => true, :captures => true, :z => Z[:popups], :elevation => 2)
         end
 
         # @return [List] The entries.
         attr_reader :list
 
-        # Makes the menu below a Dropdown, in its theme, as wide as its columns and on the screen, the
+        # Makes the menu below a Dropdown, in its look, as wide as its columns and on the screen, the
         # key focus on its first entry.
         #
         # @param dropdown [Dropdown] The Dropdown, laid out.
@@ -321,7 +323,7 @@ module Mod_Framework
           shown = UI.within(lines, 1, [(Graphics.height - rect.y - rect.height - 2 * ROOM) / LINE_HEIGHT, 1].max)
           width = steered ? steered.width : across * cell - List::CELL_GAP + 2 * ROOM + (shown < lines ? Style::SCROLLBAR_WIDTH + List::BAR_GAP : 0)
           left = steered ? steered.x : rect.x
-          super(:at => [UI.within(left, 0, [Graphics.width - width, 0].max), rect.y + rect.height], :width => width, :theme => dropdown.theme_value,
+          super(:at => [UI.within(left, 0, [Graphics.width - width, 0].max), rect.y + rect.height], :width => width,
                 :log => dropdown.log_target, :z => Popup.depth(dropdown), :opened_from => dropdown)
           @fresh = true
           @held = dropdown.button && GameHotkeys.part_says?(dropdown.button, :press?)

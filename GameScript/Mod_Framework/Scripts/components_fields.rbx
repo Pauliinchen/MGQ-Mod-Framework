@@ -2,7 +2,9 @@
 #  components_fields.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Logged what gave a text field's text: Enter typed, a key bound to confirm or a gamepad's confirm
+#      Paulinchen  2026-11-15: Drew the completions and the letter pad in the look of their text field
+#                            - Cast the shadow of a popover under the completions
+#                            - Logged what gave a text field's text: Enter typed, a key bound to confirm or a gamepad's confirm
 #                            - Read the key that wakes a resting text field from the one pair C# sends
 #      Paulinchen  2026-11-14: Let a text field the focus reaches by W, A, S or D wait for typing, and start with the key that woke it
 #      Paulinchen  2026-11-11: Removed the filter a steered list took from a text field's text, which nothing used
@@ -1145,7 +1147,7 @@ module Mod_Framework
         #
         # @param field [TextField] The field.
         def initialize(field)
-          super(:z => Z[:typing], :frame => true, :captures => false, :closable => false)
+          super(:z => Z[:typing], :frame => true, :captures => false, :closable => false, :elevation => 2, :owner => field)
           @field = field
           @list = add_list(:pointer_only => true, :quiet => true, :most_rows => TextField::MOST_COMPLETIONS)
           @list.on(:submit) { |_row, index| field.take_completion(index) }
@@ -1209,7 +1211,7 @@ module Mod_Framework
         # @param field [TextField] The field.
         def initialize(field)
           caption = field.caption
-          super(:title => caption.empty? ? TEXTS[:title] : caption, :width => WIDTH, :id => :mf_letter_pad)
+          super(:title => caption.empty? ? TEXTS[:title] : caption, :width => WIDTH, :id => :mf_letter_pad, :owner => field)
           @field = field
           @typed = field.text.to_s
           @pages = Game.letter_pages

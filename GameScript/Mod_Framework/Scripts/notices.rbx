@@ -2,6 +2,7 @@
 #  notices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Faded an answered offer's row over the look's fade frames as it starts
 #      Paulinchen  2026-11-09: Kept C# ticking for a toast queued in the frame in which the last toast went
 #                            - Placed each toast by its bottom edge in a stack that grows up and by its top edge in one that grows
 #                              down, whatever its corner or spot
@@ -473,7 +474,8 @@ module Mod_Framework
           end
           answer = { :mark => mark_of(offer), :group => offer[:group], :left => ACCEPT_HOLD }
           accept ? @accepted[offer[:key]] = answer : @declined[offer[:key]] = answer
-          @fading << { :text => offer[:text].to_s, :color => offer[:color], :group => offer[:group], :left => Style::FADE_FRAMES }
+          frames = Theme.frames(:fade)
+          @fading << { :text => offer[:text].to_s, :color => offer[:color], :group => offer[:group], :left => frames, :frames => frames }
           @first = nil if offer.equal?(@first)
           @answered = Key.frame
           log("offer #{offer[:key]} #{accept ? 'accepted' : 'declined'}: #{offer[:text]}")
@@ -710,7 +712,7 @@ module Mod_Framework
 
           @fading.each_with_index do |row, place|
             part = place < SHOWN ? root.find(FADING_IDS[place]) : nil
-            part.opacity = Component::OPAQUE * [row[:left], 0].max / Style::FADE_FRAMES if part
+            part.opacity = Component::OPAQUE * [row[:left], 0].max / row[:frames] if part
           end
         end
         private_class_method :fade_rows

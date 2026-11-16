@@ -2,6 +2,7 @@
 #  wheel.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Faded a wheel over its look's fade frames
 #      Paulinchen  2026-11-09: Took whether it leaves at once as the second argument of close, as every root does
 #      Paulinchen  2026-11-07: Read typing from UI.typing?
 #                            - Read a greyed choice from :disabled
@@ -487,7 +488,7 @@ module Mod_Framework
           @sprite.y = viewport ? y - viewport.rect.y + viewport.oy : y
           @sprite.z = viewport ? Z[:wheels] : Z[:open_wheel]
           @sprite.visible = true
-          @opacity = fades? ? Motion.step_towards(@opacity.to_f, Component::OPAQUE.to_f, Component::OPAQUE.to_f / Style::FADE_FRAMES) : Component::OPAQUE.to_f
+          @opacity = fades? ? Motion.step_towards(@opacity.to_f, Component::OPAQUE.to_f, Component::OPAQUE.to_f / Theme.frames(:fade, nil, theme_value)) : Component::OPAQUE.to_f
           @sprite.opacity = @opacity.round
           drawn = [@selected, choices, asked[1], Theme.serial, Wheel.places(choices.size)]
           return if drawn == @drawn
@@ -503,7 +504,7 @@ module Mod_Framework
           return false if @open || @sprite.nil? || @sprite.disposed?
           return hide_now if away?
 
-          @opacity = Motion.step_towards(@opacity.to_f, 0.0, Component::OPAQUE.to_f / Style::FADE_FRAMES)
+          @opacity = Motion.step_towards(@opacity.to_f, 0.0, Component::OPAQUE.to_f / Theme.frames(:fade, nil, theme_value))
           @sprite.opacity = @opacity.round
           return true if @opacity > 0
 

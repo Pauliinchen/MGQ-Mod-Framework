@@ -2,6 +2,7 @@
 //  NoticeQueue.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Slid, faded and made room for the toasts at the pace of the look, at once while the Animations row is Off
 //      Paulinchen  2026-11-09: Gave each toast its own seconds from the moment it shows on a clock that always runs
 //                            - Faded an ending toast out while it travels up the screen
 //                            - Kept the toasts of the stacks mods define, each by its own rules
@@ -74,22 +75,29 @@ internal sealed class NoticeQueue : IUiModel
     public const string ClockTopic = "notices.clock";
 
     /// <summary>
+    /// The topic of the toasts' pace: [fade, slide], the player's look's fade and slide against
+    /// Monarch's in percent, [0, 0] while the Animations row is Off. Answers nil.
+    /// </summary>
+    public const string MotionTopic = "notices.motion";
+
+    /// <summary>
     /// The most toasts a stack holds; past it the stack's oldest waiting one is dropped.
     /// </summary>
     public const int Most = 32;
 
     /// <summary>
-    /// Seconds a new toast slides in over.
+    /// Seconds a new toast slides in over in the built-in looks.
     /// </summary>
     public const double SlideSeconds = 0.25;
 
     /// <summary>
-    /// Seconds a toast fades out and travels up over once its time ended, while the others close its gap.
+    /// Seconds a toast fades out and travels up over once its time ended, while the others close its
+    /// gap, in the built-in looks.
     /// </summary>
     public const double FadeSeconds = 1.0;
 
     /// <summary>
-    /// Seconds the other toasts take to make room for a new one.
+    /// Seconds the other toasts take to make room for a new one in the built-in looks.
     /// </summary>
     public const double MoveSeconds = 0.2;
 
@@ -188,6 +196,11 @@ internal sealed class NoticeQueue : IUiModel
     private long _lastShown;
 
     /// <summary>
+    /// The seconds the toasts slide, fade and make room over now, as the look's pace scales them.
+    /// </summary>
+    private Pace _pace = new(SlideSeconds, FadeSeconds, MoveSeconds);
+
+    /// <summary>
     /// Creates the queue with the general stack at the top left.
     /// </summary>
     /// <param name="clock">Tells the seconds passed since some fixed moment.</param>
@@ -223,6 +236,22 @@ internal sealed class NoticeQueue : IUiModel
         context.Register(DropTopic, (_, request) => queue.Drop(request.IsNil ? null : request.AsText()));
         context.Register(DropGroupTopic, (_, request) => queue.DropGroup(request.AsText()));
         context.Register(ClockTopic, (_, _) => queue.Clock());
+        context.Register(MotionTopic, (_, request) => queue.SetMotion(request.AsArray()));
+    }
+
+    /// <summary>
+    /// Takes the toasts' pace: the slide and the room made scale by the slide's percent, the fade by
+    /// the fade's; at 0 a toast shows whole at its place at once and goes at once when its time ends.
+    /// A toast's time on the screen stays.
+    /// </summary>
+    /// <param name="request">[fade, slide] in percent.</param>
+    /// <returns>Nil.</returns>
+    public RubyValue SetMotion(RubyArray request)
+    {
+        double fade = Math.Max(request[0].AsInt(), 0) / 100.0;
+        double slide = Math.Max(request[1].AsInt(), 0) / 100.0;
+        _pace = new Pace(SlideSeconds * slide, FadeSeconds * fade, MoveSeconds * slide);
+        return RubyNil.Value;
     }
 
     /// <summary>
@@ -263,7 +292,7 @@ internal sealed class NoticeQueue : IUiModel
 
         double seconds = toast[1].IsNil ? stack.Seconds : Math.Max(toast[1].AsLong() / 1000.0, 0);
         string? key = toast[2].IsNil ? null : toast[2].AsText();
-        var added = new Toast(toast[0].AsLong(), seconds, key, toast[3].IsNil ? null : toast[3].AsText(), name ?? General, toast[4].AsInt(), toast[5].AsInt());
+        var added = new Toast(this, toast[0].AsLong(), seconds, key, toast[3].IsNil ? null : toast[3].AsText(), name ?? General, toast[4].AsInt(), toast[5].AsInt());
         int replaced = key is null ? -1 : _toasts.FindIndex(each => each.Key == key && each.Stack == added.Stack);
         if (replaced < 0)
         {
@@ -445,6 +474,14 @@ internal sealed class NoticeQueue : IUiModel
     private static double EaseOut(double share) => 1 - Math.Pow(1 - Math.Clamp(share, 0, 1), 3);
 
     /// <summary>
+    /// Tells the share of a movement's time passed, the whole of it for a movement that takes no time.
+    /// </summary>
+    /// <param name="passed">The seconds passed.</param>
+    /// <param name="over">The seconds it takes.</param>
+    /// <returns>The share, 0 to 1.</returns>
+    private static double Share(double passed, double over) => over > 0 ? Math.Clamp(passed / over, 0, 1) : 1;
+
+    /// <summary>
     /// Eases a share of a movement in and out: slow at its start and its end.
     /// </summary>
     /// <param name="share">The share of its time passed, 0 to 1.</param>
@@ -456,8 +493,17 @@ internal sealed class NoticeQueue : IUiModel
     }
 
     /// <summary>
+    /// The seconds the toasts slide in, fade out and make room over.
+    /// </summary>
+    /// <param name="Slide">The seconds a new toast slides in over.</param>
+    /// <param name="Fade">The seconds an ending toast fades out over.</param>
+    /// <param name="Move">The seconds the others make room over.</param>
+    private readonly record struct Pace(double Slide, double Fade, double Move);
+
+    /// <summary>
     /// A toast queued.
     /// </summary>
+    /// <param name="queue">The queue, whose pace it moves at.</param>
     /// <param name="id">The scripts' id of it.</param>
     /// <param name="seconds">The seconds it shows.</param>
     /// <param name="key">Its key, null for none.</param>
@@ -465,7 +511,7 @@ internal sealed class NoticeQueue : IUiModel
     /// <param name="stack">The name of its stack.</param>
     /// <param name="width">Its box's width.</param>
     /// <param name="height">Its box's height.</param>
-    private sealed class Toast(long id, double seconds, string? key, string? group, string stack, int width, int height)
+    private sealed class Toast(NoticeQueue queue, long id, double seconds, string? key, string? group, string stack, int width, int height)
     {
         /// <summary>Gets the scripts' id of it.</summary>
         public long Id { get; } = id;
@@ -486,7 +532,7 @@ internal sealed class NoticeQueue : IUiModel
         public long Place { get; private set; }
 
         /// <summary>Gets whether it faded out whole.</summary>
-        public bool Faded => _left <= -FadeSeconds;
+        public bool Faded => _left <= -queue._pace.Fade;
 
         /// <summary>Gets the pixels right of its place at the stack's start it shows at now.</summary>
         public int X { get; private set; }
@@ -499,13 +545,13 @@ internal sealed class NoticeQueue : IUiModel
         /// others make room, and shrinking as it fades, so they close its gap.
         /// </summary>
         /// <remarks>The gap closes slowly at first, so a toast moving in covers little of one still opaque.</remarks>
-        public double Space => (height + Docks.Gap) * EaseOut(_age / MoveSeconds) * (1 - Fading);
+        public double Space => (height + Docks.Gap) * EaseOut(Share(_age, queue._pace.Move)) * (1 - Fading);
 
         /// <summary>Gets how opaque it shows: rising as it slides in, falling as it fades out.</summary>
-        public int Opacity => (int)Math.Round(Opaque * Math.Min(Math.Min(_age / SlideSeconds, 1), Math.Clamp(1 + _left / FadeSeconds, 0, 1)));
+        public int Opacity => (int)Math.Round(Opaque * Math.Min(Share(_age, queue._pace.Slide), _left > 0 ? 1 : 1 - Share(-_left, queue._pace.Fade)));
 
         /// <summary>Gets the share of its fade made, eased, 0 while it does not fade.</summary>
-        private double Fading => EaseInOut(-_left / FadeSeconds);
+        private double Fading => _left > 0 ? 0 : EaseInOut(Share(-_left, queue._pace.Fade));
 
         /// <summary>Its seconds left; below zero it fades.</summary>
         private double _left = seconds;
@@ -525,7 +571,7 @@ internal sealed class NoticeQueue : IUiModel
                 return;
             }
 
-            (Shown, Place, X, Y, _age) = (true, other.Place, other.X, other.Y, SlideSeconds);
+            (Shown, Place, X, Y, _age) = (true, other.Place, other.X, other.Y, Math.Max(queue._pace.Slide, queue._pace.Move));
         }
 
         /// <summary>
@@ -541,7 +587,7 @@ internal sealed class NoticeQueue : IUiModel
         /// <param name="rules">Its stack's rules.</param>
         /// <param name="distance">The pixels from the stack's start along it.</param>
         public void MoveTo(ToastStack rules, double distance) =>
-            (X, Y) = rules.Offset(distance, 1 - EaseOut(_age / SlideSeconds), Fading, width, height);
+            (X, Y) = rules.Offset(distance, 1 - EaseOut(Share(_age, queue._pace.Slide)), Fading, width, height);
 
         /// <summary>
         /// Counts the wall-clock time of a tick off it.

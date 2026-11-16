@@ -2,6 +2,8 @@
 //  ThemeTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Checked a mod preset's description and sizes, and that a preset that starts from it takes no description
+//                            - Checked whether a preset sets its motion itself
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-06: Dropped the animated colors at a frame, which the scripts work out now
 //      Paulinchen  2026-11-05: Checked a color name that follows a role, and the animated colors at a frame
@@ -27,8 +29,10 @@ public sealed class ThemeTopicsTests
     /// color in some presets; that a wrong preset, role or color name and a name taken already are
     /// refused with the nearest right name or the mod that took it; that a color name may follow a
     /// role in each preset; that the player's pick of a
-    /// preset that is gone falls back to the first; that a preset holds its own roles, the rest from
-    /// its chain, the roles that follow another, and each color name as the nearest preset names it;
+    /// preset that is gone falls back to the first; that a preset holds its own roles, description and
+    /// sizes, the rest from its chain, the roles that follow another, and each color name as the
+    /// nearest preset names it; that a preset that starts from it takes its sizes but no description
+    /// and does not set its motion itself;
     /// that the game's own look leaves its surfaces to the game; and that a button's variants draw
     /// in the preset's colors.
     /// </summary>
@@ -46,6 +50,12 @@ public sealed class ThemeTopicsTests
 
         RubyHash moonlight = Preset("Moonlight", "Legacy", ("back", new RubyArray { 20, 16, 40, 235 }));
         ((RubyHash)moonlight["palette"]).Add("primary", "#B08CFF");
+        moonlight["description"] = "Night blue with a violet edge.";
+        moonlight["typography"] = new RubyHash { { "body1", 20 } };
+        moonlight["spacing"] = 5;
+        moonlight["rows"] = new RubyArray { 26, 22 };
+        moonlight["motion"] = new RubyArray { 6, 4 };
+        moonlight["elevation"] = new RubyArray { 0, 0, 1, 2 };
         Assert.True(ui.Value(ThemeTopics.PresetTopic, moonlight).IsNil);
         Assert.Equal("Dusk starts from Legazy, which is no preset; did you mean Legacy?", ui.Value(ThemeTopics.PresetTopic, Preset("Dusk", "Legazy")).AsText());
         Assert.Equal("Dusk sets primery, which is no palette role; did you mean primary?", ui.Value(ThemeTopics.PresetTopic, Preset("Dusk", "Monarch", ("primery", Rgb(1, 2, 3)))).AsText());
@@ -67,6 +77,13 @@ public sealed class ThemeTopicsTests
         Assert.Equal(new RubyArray { "Monarch", "Starlight is no preset now, so the look is Monarch." }, ui.Value(ThemeTopics.PickTopic, "Starlight"));
 
         RubyHash held = ui.Value(ThemeTopics.ResolveTopic, "Moonlight").AsHash();
+        Assert.Equal("Night blue with a violet edge.", held["description"].AsText());
+        Assert.Equal(new RubyArray { 20, 5, new RubyArray { 26, 22 }, new RubyArray { 6, 4 }, new RubyArray { 0, 0, 1, 2 } },
+            new RubyArray { held["typography"].AsHash()["body1"], held["spacing"], held["rows"], held["motion"], held["elevation"] });
+        Assert.True(ui.Value(ThemeTopics.PresetTopic, Preset("Moonrise", "Moonlight")).IsNil);
+        RubyHash moonrise = ui.Value(ThemeTopics.ResolveTopic, "Moonrise").AsHash();
+        Assert.Equal(new RubyArray { RubyNil.Value, new RubyArray { 6, 4 }, false, true },
+            new RubyArray { moonrise["description"], moonrise["motion"], moonrise["own_motion"], held["own_motion"] });
         RubyHash palette = held["palette"].AsHash();
         Assert.Equal(new RubyArray { 20, 16, 40, 235 }, palette["back"]);
         Assert.Equal(Rgb(140, 140, 140), palette["edge"]);

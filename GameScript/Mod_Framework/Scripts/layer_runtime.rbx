@@ -2,7 +2,9 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Followed the key help names of the game hotkeys as a key help shows them
+#      Paulinchen  2026-11-15: Drew a popover and a drawer over the rest in the look of the part they lie in
+#                            - Followed the key help names of the game hotkeys as a key help shows them
+#                            - Eased a part of a hud to its new height at the pace of the look
 #      Paulinchen  2026-11-14: Told a handler with an optional value what its event tells on Ruby 1.9.2 too
 #                            - Took a right click on a part whose context menu has no choices as cancel, one step
 #      Paulinchen  2026-11-09: Took a root that leaves off at once when told to hide at once
@@ -1174,6 +1176,7 @@ module Mod_Framework
           read = read_params(part)
           part.options = Placement.apply(part, with_class_hotkey(part, spec[:options].call(read)), read)
           part.engine = spec[:make].call(part.options)
+          part.engine.owner = Placement.holder(part) if detached?(part)
           follow_pulse(part, read)
           follow_links(part)
           part.engine.layer_part = true unless spec[:kept]
@@ -1381,7 +1384,7 @@ module Mod_Framework
           options.each do |key, value|
             next if old.key?(key) && same_option?(old[key], value)
 
-            key == :height && eases_height?(part, old[key], value) ? engine.animate({ :height => value }, :frames => HEIGHT_FRAMES) : engine.__send__("#{key}=", value)
+            key == :height && eases_height?(part, old[key], value) ? engine.animate({ :height => value }, :frames => Theme.frames(:slide, HEIGHT_FRAMES, engine.theme_value)) : engine.__send__("#{key}=", value)
           end
           old.each_key { |key| engine.__send__("#{key}=", engine.class.defaults[key]) unless options.key?(key) }
           part.options = options
@@ -1409,7 +1412,8 @@ module Mod_Framework
         end
         private_class_method :same_option?
 
-        # The frames over which a part of a hud eases to its new height.
+        # The frames over which a part of a hud eases to its new height in the built-in looks, which
+        # another look scales.
         HEIGHT_FRAMES = 10
 
         # Tells whether a part eases to a new height instead of taking it at once: a part of a hud,

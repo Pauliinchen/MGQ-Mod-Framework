@@ -2,6 +2,8 @@
 //  ThemeTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Took and told a preset's description
+//                            - Told whether a preset sets its motion itself
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-06: Dropped the colors of an animated name at a frame, which the scripts work out now
 //      Paulinchen  2026-11-05: Added animated color names, a color name that follows another, and the colors of an
@@ -23,9 +25,9 @@ namespace MGQParadox.ModFramework.Topics;
 internal static class ThemeTopics
 {
     /// <summary>
-    /// The topic that adds a preset: {"name", "from", "palette" => {role => color}, "typography" =>
-    /// {name => pixels}, "spacing", "rows" => [normal, dense], "motion" => [fade, slide],
-    /// "elevation" => [pixels], "game", "mod"} answers nil once added, else why not.
+    /// The topic that adds a preset: {"name", "from", "palette" => {role => color}, "description",
+    /// "typography" => {name => pixels}, "spacing", "rows" => [normal, dense], "motion" => [fade,
+    /// slide], "elevation" => [pixels], "game", "mod"} answers nil once added, else why not.
     /// </summary>
     public const string PresetTopic = "ui.theme.preset";
 
@@ -50,7 +52,8 @@ internal static class ThemeTopics
 
     /// <summary>
     /// The topic that tells what a preset holds: its name answers {"name", "game", "palette",
-    /// "colors", "typography", "spacing", "rows", "motion", "elevation"}, or nil for no preset.
+    /// "colors", "typography", "spacing", "rows", "motion", "elevation", "description" (nil for
+    /// none), "own_motion"}, or nil for no preset.
     /// </summary>
     public const string ResolveTopic = "ui.theme.resolve";
 
@@ -117,6 +120,7 @@ internal static class ThemeTopics
             Rows = request["rows"] is RubyArray rows ? (rows[0].AsInt(), rows[1].AsInt()) : null,
             Motion = request["motion"] is RubyArray motion ? (motion[0].AsInt(), motion[1].AsInt()) : null,
             Elevation = request["elevation"] is RubyArray depths ? [.. Ints(depths)] : null,
+            Description = request["description"].IsNil ? null : request["description"].AsText(),
         };
     }
 
@@ -290,6 +294,8 @@ internal static class ThemeTopics
             { "rows", new RubyArray { resolved.Rows.Normal, resolved.Rows.Dense } },
             { "motion", new RubyArray { resolved.Motion.Fade, resolved.Motion.Slide } },
             { "elevation", elevation },
+            { "description", resolved.Description },
+            { "own_motion", resolved.OwnMotion },
         };
     }
 

@@ -2,6 +2,8 @@
 #  layer_theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Let UI.preset take a description, which Interface Look's help shows
+#                            - Let UI.preset set the typography, spacing, rows, motion and shadow depths of a look
 #      Paulinchen  2026-11-07: Let a pulse take two colors or more, as a slide does
 #      Paulinchen  2026-11-06: Checked the colors and the speed of a slide or a pulse here instead of in C#
 #                            - Added UI.color_now, the color a name has in the player's look now
@@ -30,7 +32,19 @@ module Mod_Framework
         LOG_TAG = "UI"
 
         # The keys UI.preset takes.
-        PRESET_KEYS = [:from, :palette]
+        PRESET_KEYS = [:from, :palette, :description, :typography, :spacing, :rows, :motion, :elevation]
+
+        # The refusal of each size UI.preset takes, raised for a value that does not fit.
+        SIZE_REFUSALS = {
+          :typography => "UI.preset takes typography: as a Hash of sizes in pixels, each at least 1, such as { body1: 20, caption: 14 }",
+          :spacing => "UI.preset takes spacing: as a whole number of pixels, at least 1, such as 4",
+          :rows => "UI.preset takes rows: as [normal, dense], two heights in pixels of at least 1, the dense one no higher, such as [24, 20]",
+          :motion => "UI.preset takes motion: as [fade, slide], two counts of frames of at least 1, such as [12, 8]",
+          :elevation => "UI.preset takes elevation: as four shadow depths in pixels by level, the first 0 and the others at least 0, such as [0, 1, 2, 4]"
+        }
+
+        # The most letters of a preset's description.
+        MOST_DESCRIPTION = 80
 
         # The keys an animated UI.color takes.
         EFFECT_KEYS = [:slide, :pulse, :speed]
@@ -63,17 +77,23 @@ module Mod_Framework
         # Adds a mod's preset to the player's list.
         #
         # @param name [String] Its name.
-        # @param options [Hash] :from, the preset it starts from; :palette, the roles it sets.
+        # @param options [Hash] :from, the preset it starts from; :palette, the roles it sets;
+        #   :description, the line Interface Look's help shows for it; and the sizes of
+        #   SIZE_REFUSALS.
         # @param trace [Array<String>] Where the mod called it.
         # @raise [MarkupError] A key or a value does not fit.
         def self.preset(name, options, trace)
           unknown = options.keys - PRESET_KEYS
           unless unknown.empty?
             near = Declarations.nearest(unknown.first, PRESET_KEYS)
-            refuse("UI.preset takes no #{unknown.first}:#{near ? "; did you mean #{near}:?" : "; it takes from: and palette:"}", trace)
+            refuse("UI.preset takes no #{unknown.first}:#{near ? "; did you mean #{near}:?" : "; it takes #{key_list}"}", trace)
           end
           refuse("UI.preset #{name.inspect} needs from:, the preset it starts from, such as \"Legacy\"", trace) if options[:from].nil?
           refuse("UI.preset takes palette: as a Hash such as { primary: \"#B08CFF\" }", trace) unless options[:palette].nil? || options[:palette].is_a?(Hash)
+          unless options[:description].nil? || one_line?(options[:description])
+            refuse("UI.preset takes description: as one line of text up to #{MOST_DESCRIPTION} letters, such as \"Night blue with a violet edge.\"", trace)
+          end
+          SIZE_REFUSALS.each { |key, refusal| refuse(refusal, trace) unless options[key].nil? || size_fits?(key, options[key]) }
 
           given = [:preset, name, options, nil, Errors.mod(trace)]
           return keep(given) unless Theme.with_model?
@@ -81,6 +101,62 @@ module Mod_Framework
           refused = add(given)
           refuse(refused, trace) if refused
         end
+
+        # Lists the keys UI.preset takes as its refusal names them, such as "from:, palette: and rows:".
+        #
+        # @return [String] The keys.
+        def self.key_list
+          keys = PRESET_KEYS.map { |key| "#{key}:" }
+          "#{keys[0...-1].join(', ')} and #{keys.last}"
+        end
+        private_class_method :key_list
+
+        # Tells whether a size UI.preset takes fits: its shape and its lower limits, since C# takes
+        # any whole number and checks the typography names itself.
+        #
+        # @param key [Symbol] A key of SIZE_REFUSALS.
+        # @param value [Object] What the mod gave.
+        # @return [Boolean] Whether it fits.
+        def self.size_fits?(key, value)
+          case key
+          when :typography then value.is_a?(Hash) && value.all? { |typo, size| (typo.is_a?(Symbol) || typo.is_a?(String)) && whole?(size, 1) }
+          when :spacing then whole?(value, 1)
+          when :rows then counts?(value, 2, 1) && value[1] <= value[0]
+          when :motion then counts?(value, 2, 1)
+          else counts?(value, 4, 0) && value[0] == 0
+          end
+        end
+        private_class_method :size_fits?
+
+        # Tells whether a value is a whole number no lower than a bound.
+        #
+        # @param value [Object] The value.
+        # @param least [Integer] The bound.
+        # @return [Boolean] Whether it is.
+        def self.whole?(value, least)
+          value.is_a?(Integer) && value >= least
+        end
+        private_class_method :whole?
+
+        # Tells whether a value is an Array of a count of whole numbers, each no lower than a bound.
+        #
+        # @param value [Object] The value.
+        # @param count [Integer] How many it holds.
+        # @param least [Integer] The bound.
+        # @return [Boolean] Whether it is.
+        def self.counts?(value, count, least)
+          value.is_a?(Array) && value.size == count && value.all? { |each| whole?(each, least) }
+        end
+        private_class_method :counts?
+
+        # Tells whether a preset's description is one line of 1 to MOST_DESCRIPTION letters.
+        #
+        # @param text [Object] The description.
+        # @return [Boolean] Whether it is.
+        def self.one_line?(text)
+          text.is_a?(String) && !text.empty? && text.size <= MOST_DESCRIPTION && text !~ /[\r\n]/
+        end
+        private_class_method :one_line?
 
         # Adds a mod's color name: plain, with its own color in some presets, or animated.
         #
@@ -132,7 +208,7 @@ module Mod_Framework
         # @return [String, nil] Why it was refused, nil once added.
         def self.add(given)
           kind, name, value, presets, mod = given
-          return Theme.add_preset(name, value[:from], value[:palette], mod) if kind == :preset
+          return Theme.add_preset(name, value, mod) if kind == :preset
           return Colors.add_lambda(name, value, mod) if value.is_a?(Proc)
 
           value.is_a?(Hash) ? Colors.add_moving(name, value, mod) : Theme.add_color(name, value, presets, mod)
@@ -318,8 +394,16 @@ module Mod_Framework
     # started waits and is added once it starts.
     #
     # @param name [String] Its name, such as "Moonlight".
-    # @param options [Hash] from: (the preset it starts from, such as "Legacy") and palette: (the
-    #   roles it sets, such as { primary: "#B08CFF", back: [20, 16, 40, 235] }).
+    # @param options [Hash] from: (the preset it starts from, such as "Legacy"), palette: (the
+    #   roles it sets, such as { primary: "#B08CFF", back: [20, 16, 40, 235] }), description:
+    #   (one line of up to 80 letters that Interface Look's help shows, its own alone),
+    #   typography: (sizes in pixels by name, such as { body1: 20 }), spacing: (the pixels of a
+    #   unit), rows: ([normal, dense] heights), motion: ([fade, slide] frames: the fade count drives
+    #   every fade, a HUD's enter: and leave:, markers and a toast's fading out, the slide count a
+    #   part easing in from beside its place, page turns, a HUD part's height and a toast's sliding
+    #   in) and elevation: (four shadow depths by level: parts inside a window, windows, popovers,
+    #   dialogs; the first 0); each left out comes from the preset it starts from, but for
+    #   description:.
     # @raise [Engine::MarkupError] It was refused, with the reason and the nearest right name.
     def self.preset(name, options = {})
       Engine::Looks.preset(name, options, caller)

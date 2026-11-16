@@ -2,7 +2,11 @@
 #  roots.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Left a covered game window alone once its scene disposed it
+#      Paulinchen  2026-11-15: Drew a root that opens from a part in that part's look unless it names its own theme
+#                            - Kept a root's three depths in one constant that a popup steps by
+#                            - Drew a root's shadow right under it by its elevation in the look it draws in
+#                            - Left a covered game window alone once its scene disposed it
+#                            - Timed a root's coming and going by its look's fade frames unless it gives its own
 #      Paulinchen  2026-11-14: Told the cancel blocks why: :cancel, or :outside for a click outside
 #      Paulinchen  2026-11-09: Stacked a root in a named column, kept its place there while it fades out and slid it from the column's side
 #                            - Faded a root out or in where a slide left it, and slid on from there
@@ -137,7 +141,7 @@ module Mod_Framework
       # :enter_motion is how it comes and :leave_motion how it goes, as it opens, closes, hides or
       # shows again: :fade, :slide (from beyond the screen's edge at its zone while it fades) or
       # :move (that slide without fading); :leave_motion is :enter_motion's unless given. Each takes
-      # :motion_frames frames, one number or [in, out], Style::FADE_FRAMES by default, counted from
+      # :motion_frames frames, one number or [in, out], the look's fade frames by default, counted from
       # the frame it starts.
       # :hidden_in and :hide_while hide it in some scenes or states without closing it, and :shown_in
       # hides it in every scene but those. :dock gives it
@@ -153,7 +157,9 @@ module Mod_Framework
       # does not show and closes once that is gone. :opened_from makes it a popup of a component it
       # opened from, such as a menu: it closes once that component no longer shows and its spot, :at
       # or a place it lies beside, moves as far as that component's root moves, such as by an
-      # Alt-drag. :place_key names the
+      # Alt-drag. :owner names the part a root belongs to without closing or moving with it, such
+      # as the field of its completions. A root of :opened_from or :owner that names no :theme draws
+      # in that part's look, its colors, its shadow and its pace. :place_key names the
       # setting its place is kept under, and :stores_place => false keeps a place only while the game
       # runs. :under_windows draws a floating one under the game's windows, above the scene's pictures
       # and the screen's tone and flash, hidden while the game shows a CG (Game.cutscene?),
@@ -170,6 +176,8 @@ module Mod_Framework
       # one cursor with a game window beside it, which takes the focus only when that window hands
       # it over, never as it opens or as another root closes. While
       # another root holds the game's buttons above it, its buttons keep their look but take no click.
+      # :elevation, which markup never takes, is the level of its shadow: 0 none, 1 a window, 2 a
+      # popover, 3 a dialog, each as deep as the look it draws in holds.
       #
       # Events: open, close (why), gone.
       module Root
@@ -180,7 +188,10 @@ module Mod_Framework
                      :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :anchor => nil, :edge => nil,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
                      :stores_place => true, :joined => false, :opened_from => nil, :enter_motion => :fade, :leave_motion => nil, :motion_frames => nil,
-                     :column => nil }
+                     :column => nil, :elevation => 0, :owner => nil }
+
+        # The depths a root's pictures take, lowest first: its shadow, its picture and its parts.
+        DEPTHS = 3
 
         # How a root comes and goes: fading, sliding while it fades, or sliding alone.
         MOTIONS = [:fade, :slide, :move]
@@ -379,6 +390,17 @@ module Mod_Framework
         # @return [Boolean] Whether it is visible.
         def visible?
           super && !@hidden
+        end
+
+        # Tells the theme it draws in: its own, else its parent's, else that of the part it opens
+        # from or belongs to (:opened_from, :owner), else the player's preset.
+        #
+        # @return [Boolean, Symbol, String, Theme::Preset] The theme, see Component#theme_value.
+        def theme_value
+          return super if @parent || !@options[:theme].nil?
+
+          from = @options[:opened_from] || @options[:owner]
+          from ? from.theme_value : true
         end
 
         # Tells whether it is open.
@@ -663,6 +685,7 @@ module Mod_Framework
           super
           @base.dispose if @base
           @base = nil
+          release_shadow
         end
 
         private
@@ -914,6 +937,7 @@ module Mod_Framework
           base.place(@rect.x, @rect.y, @rect.width, @rect.height, depth, nil, shift, opacity)
           base.show(opacity > 0)
           base.update if update
+          place_shadow(base, depth - 1, shift, opacity)
           surfaces = (@placed_surfaces ||= [])
           surfaces.clear
           surfaces << base
@@ -921,11 +945,54 @@ module Mod_Framework
           surfaces
         end
 
-        # Tells the depth its pictures lie at now: its own and its place among the roots of its depth.
+        # Tells the depth its pictures lie at now: its own and its place among the roots of its depth,
+        # DEPTHS apart for its shadow under it and its parts above it, so its shadow never lies under
+        # its own depth.
         #
         # @return [Integer] The depth.
         def depth_now
-          depth_base + 2 * @rank.to_i
+          depth_base + DEPTHS * @rank.to_i + 1
+        end
+
+        # Places its shadow right under its picture, made as its depth turns above 0 and freed as it
+        # turns 0; it shows while its picture shows whole.
+        #
+        # @param base [#ready?, #viewport] Its picture, placed.
+        # @param z [Integer] The shadow's depth among the pictures.
+        # @param shift [Array<Integer>] How far its picture is drawn from its place.
+        # @param opacity [Integer] How opaque it draws.
+        def place_shadow(base, z, shift, opacity)
+          depth = shadow_depth
+          return release_shadow if depth <= 0
+
+          @shadow ||= ShadowSprite.new(base.viewport)
+          @shadow.place(@rect.x, @rect.y, @rect.width, @rect.height, depth, z, shift, opacity, opacity > 0 && base.ready?)
+        end
+
+        # Tells how deep its shadow lies: the depth its elevation takes in the look it draws in, 0
+        # without a frame, with a background or a border of its own, joined to a game window or in
+        # the look of the game's own windows, which draw none. Asked every frame, so it asks the
+        # look only once the look or its theme changed.
+        #
+        # @return [Integer] The pixels.
+        def shadow_depth
+          level = @options[:elevation].to_i
+          theme = theme_value
+          return 0 if level <= 0 || !@options[:frame] || !@options[:background].nil? || !@options[:border].nil? || @options[:joined] || theme == Theme::GAME_WINDOWS
+
+          unless @shadow_serial == Theme.serial && @shadow_theme.equal?(theme) && @shadow_level == level
+            @shadow_serial = Theme.serial
+            @shadow_theme = theme
+            @shadow_level = level
+            @shadow_depth = Theme.shadow_depth(theme, level)
+          end
+          @shadow_depth
+        end
+
+        # Frees its shadow.
+        def release_shadow
+          @shadow.dispose if @shadow
+          @shadow = nil
         end
 
         # Tells open once, the first frame it shows.
@@ -1015,7 +1082,7 @@ module Mod_Framework
         def frames_of(way)
           given = @options[:motion_frames]
           frames = given.is_a?(Array) ? given[way == :in ? 0 : 1] : given
-          frames.is_a?(Integer) && frames > 0 ? frames : Style::FADE_FRAMES
+          frames.is_a?(Integer) && frames > 0 ? frames : Theme.frames(:fade, nil, theme_value)
         end
 
         # Tells how it comes or goes: :fade, :slide or :move.
@@ -1183,6 +1250,7 @@ module Mod_Framework
         # Hides its pictures, which it keeps.
         def hide_surfaces
           @base.show(false) if @base
+          @shadow.show(false) if @shadow
           place_parts(self, false, 0, nil, false, NO_SURFACES)
         end
 

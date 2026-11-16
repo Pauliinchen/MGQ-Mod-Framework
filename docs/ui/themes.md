@@ -26,9 +26,10 @@ window "Inn", width: 260, theme: "Monarch" do
   end
 end
 ```
-![The window in Monarch: maroon with a gold edge](images/themes-monarch.png)
+![The window in Monarch: maroon with a gold edge and a thin shadow down and right](images/themes-monarch.png)
 
-Maroon with a gold edge in a black rim, its filled buttons a muted gold.
+Maroon with a gold edge in a black rim, its filled buttons a muted gold. Its windows, popovers and
+dialogs cast a shadow down and right.
 
 ### Legacy
 
@@ -45,7 +46,7 @@ end
 ```
 ![The window in Legacy: black glass with a grey edge](images/themes-legacy.png)
 
-Black glass with a grey edge, its filled buttons light blue.
+Black glass with a grey edge, its filled buttons light blue. It casts no shadows.
 
 ### Game's Default
 
@@ -62,17 +63,36 @@ end
 ```
 ![The window in Game's Default: the game's own window](images/themes-game.png)
 
-The game's own window skin in its Window Color.
+The game's own window skin in its Window Color. It casts no shadows.
 
 ## A preset of your own
 
-`UI.preset` adds a preset to the player's Interface Look row. `from:` names the preset it starts
-from, and `palette:` sets the colors it changes; everything else it takes from `from:`. Call it
+`UI.preset` adds a preset to the player's Interface Look row. It is one line in your own script:
+you copy no file of the framework and build nothing, since the framework's DLL ships built. Call it
 once, as your mod loads:
 
 ```ruby
-UI.preset "Moonlight", from: "Legacy", palette: { primary: "#B08CFF", back: [20, 16, 40, 235] }
+UI.preset "Moonlight", from: "Legacy", description: "Night blue with a violet edge.",
+          palette: { primary: "#B08CFF", back: [20, 16, 40, 235] }
 ```
+
+`from:` names the preset it starts from. Every key you leave out takes that preset's value, but
+for `description:`, which belongs to one preset alone:
+
+| Key | Takes | What it sets | Left out |
+|---|---|---|---|
+| `from:` | a preset's name, such as `"Legacy"` | the preset it starts from | needed |
+| `palette:` | roles and their colors, see below | its colors | the colors of `from:` |
+| `description:` | one line of up to 80 letters, such as `"Night blue with a violet edge."` | the line Interface Look's help shows for it | none |
+| `typography:` | sizes in pixels by name, each at least 1, such as `{ body1: 20, caption: 14 }` | the size of each `typo:`: `h6`, `subtitle1`, `subtitle2`, `body1`, `body2`, `caption`, `overline` | the sizes of `from:` |
+| `spacing:` | pixels, at least 1, such as `4` | one unit of `margin:`, `padding:` and `spacing:` | the unit of `from:`, 4 in the built-in looks |
+| `rows:` | `[normal, dense]`, heights in pixels of at least 1, the dense one no higher, such as `[24, 20]` | the row heights; a list or table with `dense: true` takes the dense one | the heights of `from:` |
+| `motion:` | `[fade, slide]`, frames of at least 1, such as `[12, 8]` | how fast its parts move, see [Motion](#motion) | the frames of `from:`, 12 and 8 in the built-in looks |
+| `elevation:` | four depths in pixels by level, the first 0, such as `[0, 1, 2, 4]` | its shadows, see [Shadows](#shadows); the first is for parts inside a window, which draw no shadow | the depths of `from:` |
+
+A key or a value that does not fit is refused with your mod's file and line, and so is a preset
+name another mod gave first. A typography name the framework does not know is refused too. The
+sizes follow the player's look: a window pinned to your preset keeps the player's sizes.
 
 A palette sets roles, each `"#RRGGBB"`, `[r, g, b]` or `[r, g, b, a]`:
 
@@ -85,7 +105,65 @@ A palette sets roles, each `"#RRGGBB"`, `[r, g, b]` or `[r, g, b, a]`:
 | `back`, `plate`, `picked`, `field`, `heading`, `edge`, `track`, `rim`, `title`, `well`, `tab` | the boxes: the window's back, plates, the row picked, fields, headings, the edge, tracks, the rim, titles, wells and tabs |
 
 A preset that starts from Game's Default takes the boxes and `primary` and `tertiary` from the game's
-window unless it sets them. A preset name another mod gave first is refused.
+window unless it sets them.
+
+### Its line in Interface Look's help
+
+The help of the Interface Look row names the look in use with its `description:`, then the other
+looks in the row's order. A look without a description shows its name alone. With Monarch picked
+and Moonlight added:
+
+```
+Monarch: Maroon with a gold edge in a black rim.
+Other looks: Legacy, Game's Default, Moonlight.
+```
+
+The help follows the row: once the player picks another look, it names that one.
+
+### Without the DLL
+
+`UI.preset` and `UI.color` need the framework's DLL. One given before the DLL starts waits and is
+added once it starts, so your mod need not load after the framework. When the DLL does not start
+(it is missing, fails or is another build than the framework's scripts), no mod window, box or field
+opens, the Interface Look row is not offered and the game's own windows wear Monarch.
+
+## Motion
+
+Every fade and slide of the framework takes its frames from the look's `motion: [fade, slide]`,
+12 and 8 in the built-in looks:
+
+| Count | What moves by it |
+|---|---|
+| fade | a HUD or a marker as it comes and goes, with a HUD's `enter:` and `leave:` (`:fade`, `:slide` and `:move` alike, since a HUD slides over the frames it fades); a window as it hides and shows again; a wheel; a `pulse:`; an answered offer's row; a toast fading out |
+| slide | a part easing in from beside its place (`enter_from`), a page turn of `slides`, a HUD part easing to a new height, a toast sliding in and the others making room |
+
+A page turn, a height and a toast keep their own pace in the built-in looks and speed up or slow
+down by the look's count against Monarch's. A toast's time on the screen stays the same.
+
+- A HUD's `motion_frames:` wins over the look.
+- A window pinned to a look moves at that look's pace when the look sets `motion:` itself, else at
+  the player's look's.
+- The player's Animations row Off lands every motion at once, toasts too.
+
+## Shadows
+
+A part casts a shadow down and right of its box, black at about a third, as deep as the look's
+`elevation:` says for its level. Under the box nothing changes, so a see-through back shows what
+lies under it as before. The shadow fades and slides with its part.
+
+| Level | Parts | Monarch |
+|---|---|---|
+| 0 | every part inside a window: paper, cards, tabs, expansion panels, a `:persistent` or `:mini` drawer | none, always |
+| 1 | a window, a HUD with its frame | 1 px |
+| 2 | a popover, a `:temporary` drawer, the list of a `select` and of a text field's completions, a tooltip | 2 px |
+| 3 | a dialog, a menu, the question, message and number boxes | 4 px |
+
+Legacy and Game's Default cast no shadows. These cast none in any look:
+
+- a HUD with `frame: false`, a toast, a bubble, a marker and a wheel;
+- a part with a `background:` or `border:` of its own, such as a plate that fades to nothing at
+  one side;
+- a window with `join:`, a part of `theme: :game` and the game's own windows.
 
 ## Colors and icons of your own
 
@@ -143,6 +221,11 @@ window "Iliasville", theme: "Legacy" do
   text "Luka's home village."
 end
 ```
+
+A pinned window takes that look's colors and shadows: one pinned to Legacy stays flat while the
+player picked Monarch. A popover, a `:temporary` drawer, a menu, a `select`'s list, a text field's
+completions or a tooltip that opens from a part of the window draws in the window's look too,
+unless it names its own `theme:`.
 
 `theme: :game` draws a part as the game's own windows look now: in the game's window skin, or in
 the player's look while Look on Game Windows is On. Another mod's windows and the framework's

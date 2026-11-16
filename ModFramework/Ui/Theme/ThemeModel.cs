@@ -2,6 +2,8 @@
 //  ThemeModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Kept a preset's description, which no preset that starts from it takes
+//                            - Told whether a preset sets its motion itself
 //      Paulinchen  2026-11-06: Kept an animated color name as the colors it moves through, which the scripts move
 //      Paulinchen  2026-11-05: Added animated color names that slide or pulse, a color name that follows another, and
 //                              the basic colors and the rainbow as built-in names
@@ -324,7 +326,7 @@ internal sealed class ThemeModel
     /// <summary>
     /// Works out what a preset holds along its chain: each value from the nearest preset that sets
     /// it, a derived role from the role it follows, and each color name in this preset or the
-    /// nearest one it starts from that names one, else its own color.
+    /// nearest one it starts from that names one, else its own color; its description is its own.
     /// </summary>
     /// <param name="name">The preset's name.</param>
     /// <returns>What it holds, null for no preset of that name.</returns>
@@ -402,7 +404,9 @@ internal sealed class ThemeModel
             First(chain, each => each.Spec.Spacing) ?? 4,
             First(chain, each => each.Spec.Rows) ?? (24, 20),
             First(chain, each => each.Spec.Motion) ?? (12, 8),
-            chain.Select(each => each.Spec.Elevation).FirstOrDefault(each => each is not null) ?? []);
+            chain.Select(each => each.Spec.Elevation).FirstOrDefault(each => each is not null) ?? [],
+            preset.Spec.Description,
+            preset.Spec.Motion is not null);
     }
 
     /// <summary>
@@ -828,6 +832,12 @@ internal sealed record PresetSpec(string Name, string? From, IReadOnlyDictionary
     /// starts from.
     /// </summary>
     public int[]? Elevation { get; init; }
+
+    /// <summary>
+    /// Gets the line that tells the player what it looks like, null for none; a preset that starts
+    /// from it never takes it.
+    /// </summary>
+    public string? Description { get; init; }
 }
 
 /// <summary>
@@ -842,6 +852,9 @@ internal sealed record PresetSpec(string Name, string? From, IReadOnlyDictionary
 /// <param name="Rows">The heights of a normal and a dense row.</param>
 /// <param name="Motion">The frames of a fade and of a slide.</param>
 /// <param name="Elevation">The shadow's depth of each elevation.</param>
+/// <param name="Description">The line that tells the player what it looks like, its own alone; null for none.</param>
+/// <param name="OwnMotion">Whether it sets its motion itself rather than taking it from its chain, which a window
+/// pinned to it moves at.</param>
 internal sealed record Resolved(
     string Name,
     bool Game,
@@ -851,7 +864,9 @@ internal sealed record Resolved(
     int Spacing,
     (int Normal, int Dense) Rows,
     (int Fade, int Slide) Motion,
-    int[] Elevation);
+    int[] Elevation,
+    string? Description,
+    bool OwnMotion);
 
 /// <summary>
 /// A button's color as the scripts give it: a role or a color name, or a color.

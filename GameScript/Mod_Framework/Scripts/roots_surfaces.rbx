@@ -2,6 +2,9 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Drew a box's shadow on strips of its own beside it, down and right by its depth
+#                            - Told the viewport a surface lies on
+#                            - Made a shadow's strips anew where the game freed them, as an F12 reset does
 #      Paulinchen  2026-11-09: Freed a tilemap left on a viewport the game frees where RGSS cannot move it onto another
 #                            - Noted the tilemaps on a viewport too, which move onto the hidden one as the game frees it
 #                            - Made no objects on a frame of a window whose look and padding stay the same
@@ -352,6 +355,13 @@ module Mod_Framework
           @sprite.bitmap
         end
 
+        # Tells the viewport its sprite lies on.
+        #
+        # @return [Viewport, nil] The viewport, nil for the screen.
+        def viewport
+          @sprite.viewport
+        end
+
         # Puts it at a place, with a new picture when its size changed, drawn shifted from there and
         # showing only what lies inside a clip.
         #
@@ -455,6 +465,13 @@ module Mod_Framework
           @untoned ||= Tone.new(0, 0, 0, 0)
         end
 
+        # Tells whether its sprite was freed, by itself or by the game.
+        #
+        # @return [Boolean] Whether it was.
+        def disposed?
+          @sprite.disposed?
+        end
+
         # Frees its sprite and picture.
         def dispose
           ViewportSprites.remove(@sprite.viewport, self) unless @sprite.disposed?
@@ -487,6 +504,154 @@ module Mod_Framework
           @sprite.bitmap = lost.bitmap
           @sprite.visible = lost.visible
           lost.dispose unless lost.disposed?
+        end
+      end
+
+      # The shadow of a box: black where the box moved by its depth would lie outside the box, down
+      # and right of it, on strips of their own beside the box, so a see-through box shows what lies
+      # under it as before and a large window costs a few small pictures, not one of its size.
+      class ShadowSprite
+        # How opaque a shadow draws, about a third.
+        ALPHA = 80
+
+        # How far a shadow lies from its box, right and down, in depths.
+        SHIFT = [1, 1]
+
+        # How far a shadow reaches past its box on every side, in depths.
+        SPREAD = 0
+
+        # The least depth whose outermost row and column draw at half the alpha, softening its edge.
+        SOFT_FROM = 2
+
+        # Makes a shadow that shows nothing until placed.
+        #
+        # @param viewport [Viewport, nil] The viewport its strips lie on, nil for the screen.
+        def initialize(viewport)
+          @viewport = viewport
+          @strips = []
+          @surfaces = []
+        end
+
+        # Tells the strips of a shadow, each [left, top, width, height] from the box's top left: the
+        # box moved and grown by SHIFT and SPREAD, less the box.
+        #
+        # @param width [Integer] The box's width.
+        # @param height [Integer] The box's height.
+        # @param depth [Integer] The shadow's depth in pixels.
+        # @return [Array<Array<Integer>>] The strips.
+        def self.strips(width, height, depth)
+          left, top, right, bottom = bounds(width, height, depth)
+          strips = []
+          strips << [left, top, right - left, -top] if top < 0
+          strips << [left, height, right - left, bottom - height] if bottom > height
+          upper = [top, 0].max
+          lower = [bottom, height].min
+          strips << [left, upper, -left, lower - upper] if left < 0
+          strips << [width, upper, right - width, lower - upper] if right > width
+          strips.select { |strip| strip[2] > 0 && strip[3] > 0 }
+        end
+
+        # Tells the edges of a whole shadow from its box's top left.
+        #
+        # @param width [Integer] The box's width.
+        # @param height [Integer] The box's height.
+        # @param depth [Integer] The shadow's depth in pixels.
+        # @return [Array<Integer>] Its left, top, right and bottom.
+        def self.bounds(width, height, depth)
+          spread = SPREAD * depth
+          left = SHIFT[0] * depth - spread
+          top = SHIFT[1] * depth - spread
+          [left, top, left + width + 2 * spread, top + height + 2 * spread]
+        end
+
+        # Places it beside a box, with new strips when the box's size or the depth changed, setting
+        # only what changed, since this runs every frame.
+        #
+        # @param x [Integer] The box's left on the screen.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param depth [Integer] The shadow's depth in pixels, above 0.
+        # @param z [Integer] Its depth among the pictures, right under the box's.
+        # @param shift [Array<Integer>, nil] How far the box is drawn from its place, nil for not at all.
+        # @param opacity [Integer] How opaque the box draws, 0 to 255.
+        # @param shown [Boolean] Whether it shows.
+        def place(x, y, width, height, depth, z, shift, opacity, shown)
+          forget_freed
+          lay_out(width, height, depth) unless width == @width && height == @height && depth == @depth
+          @surfaces.each_with_index do |surface, index|
+            strip = @strips[index]
+            surface.place(x + strip[0], y + strip[1], strip[2], strip[3], z, nil, shift, opacity)
+            paint(surface, strip) if surface.dirty
+            surface.show(shown)
+          end
+        end
+
+        # Shows or hides it.
+        #
+        # @param on [Boolean] Whether it shows.
+        def show(on)
+          @surfaces.each { |surface| surface.show(on) unless surface.disposed? }
+        end
+
+        # Frees its sprites and pictures.
+        def dispose
+          @surfaces.each(&:dispose)
+          @surfaces.clear
+        end
+
+        private
+
+        # Drops its strips once one of them was freed outside it, as at an F12 reset, so the next
+        # placing makes them anew.
+        def forget_freed
+          return unless @surfaces.any? { |surface| surface.disposed? }
+
+          dispose
+          @width = nil
+        end
+
+        # Makes its strips for a box's size and a depth, one sprite each, every one drawn anew.
+        #
+        # @param width [Integer] The box's width.
+        # @param height [Integer] Its height.
+        # @param depth [Integer] The shadow's depth in pixels.
+        def lay_out(width, height, depth)
+          @width = width
+          @height = height
+          @depth = depth
+          @strips = ShadowSprite.strips(width, height, depth)
+          @edges = ShadowSprite.bounds(width, height, depth)
+          @surfaces << SpriteSurface.new(nil, @viewport) while @surfaces.size < @strips.size
+          @surfaces.pop.dispose while @surfaces.size > @strips.size
+          @surfaces.each { |surface| surface.dirty = true }
+        end
+
+        # Draws a strip: black at ALPHA, and from SOFT_FROM on at half of it where the strip holds the
+        # shadow's outermost column or row outside the box.
+        #
+        # @param surface [SpriteSurface] The strip's picture.
+        # @param strip [Array<Integer>] The strip, see strips.
+        def paint(surface, strip)
+          picture = surface.bitmap
+          picture.fill_rect(0, 0, picture.width, picture.height, Color.new(0, 0, 0, ALPHA))
+          soften(picture, strip) if @depth >= SOFT_FROM
+          surface.dirty = false
+        end
+
+        # Draws the shadow's outermost columns and rows outside the box at half the alpha, where they
+        # cross a strip.
+        #
+        # @param picture [Bitmap] The strip's picture.
+        # @param strip [Array<Integer>] The strip, see strips.
+        def soften(picture, strip)
+          half = Color.new(0, 0, 0, ALPHA / 2)
+          left, top, right, bottom = @edges
+          x, y, width, height = strip
+          picture.fill_rect(right - 1 - x, 0, 1, height, half) if right > @width && right - 1 >= x && right - 1 < x + width
+          picture.fill_rect(left - x, 0, 1, height, half) if left < 0 && left >= x && left < x + width
+          picture.fill_rect(0, bottom - 1 - y, width, 1, half) if bottom > @height && bottom - 1 >= y && bottom - 1 < y + height
+          picture.fill_rect(0, top - y, width, 1, half) if top < 0 && top >= y && top < y + height
         end
       end
 
@@ -664,6 +829,13 @@ module Mod_Framework
         # @return [Bitmap] The window's contents.
         def bitmap
           @frame.contents
+        end
+
+        # Tells the viewport its window lies on: none, a framework window lies on the screen.
+        #
+        # @return [nil] Always nil.
+        def viewport
+          nil
         end
 
         # Tells where its picture starts where its components are laid out: inside the window's

@@ -2,6 +2,7 @@
 #  containers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Turned the pages of slides at the pace of the look unless they give their own frames
 #      Paulinchen  2026-11-11: Removed add_page, which nothing called
 #      Paulinchen  2026-11-09: Let a grid hand the focus on past its first and last lines
 #                            - Added CenteredColumn, a column in the middle of its room at a most width with gutters at its sides
@@ -355,12 +356,15 @@ module Mod_Framework
         # The component's kind in C#'s tree.
         KIND = "slides"
 
-        # Tells the defaults of the options: one page in view, sliding over 14 frames, easing out and
-        # fading, moved by the keys.
+        # The frames a page turn takes in the built-in looks, which another look scales.
+        PAGE_FRAMES = 14
+
+        # Tells the defaults of the options: one page in view, sliding over the look's page frames
+        # (see PAGE_FRAMES), easing out and fading, moved by the keys.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:shown => 1, :index => 0, :frames => 14, :easing => :ease_out, :fade => true, :keys => true, :cancel_back => true)
+          super.merge(:shown => 1, :index => 0, :frames => nil, :easing => :ease_out, :fade => true, :keys => true, :cancel_back => true)
         end
 
         # Tells which properties of C#'s tree each option sets.
@@ -445,7 +449,8 @@ module Mod_Framework
           return self if place == index && !sliding?
 
           turning = sliding? && (place - @position) * (index - @position) < 0
-          frames = turning ? [@tween.frame, 1].max : [((place - @position).abs * @options[:frames].to_i).ceil, 1].max
+          page = @options[:frames] || Theme.frames(:slide, PAGE_FRAMES, theme_value)
+          frames = turning ? [@tween.frame, 1].max : [((place - @position).abs * page.to_i).ceil, 1].max
           @options[:index] = place
           settle(true)
           Tree.set(self, "slide_back" => slides_back?)

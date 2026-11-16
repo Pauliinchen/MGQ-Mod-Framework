@@ -2,6 +2,8 @@
 #  layer_theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Checked a mod preset's description in the request C# gets and in Interface Look's help
+#                            - Checked every size a mod preset sets in the request C# gets, and the refusal of rows a modder meets
 #      Paulinchen  2026-11-07: Checked the text C# picks for a bubble's fill on a bubble with contrast
 #      Paulinchen  2026-11-06: Removed the check of an old color name
 #                            - Called the engine's classes by their names under UI::Engine
@@ -14,7 +16,7 @@
 # Covers theming in the UI layer (design section 8) in a booted game against FakeTree and C#'s
 # theme topics as a stand-in answers them: a mod's preset and color name handed to C#, the
 # player's pick of an earlier session coming back once its mod adds it, the pick in the Interface
-# Look row, color names drawn in the theme of the part, the primary, secondary and tertiary colors
+# Look row and its help, color names drawn in the theme of the part, the primary, secondary and tertiary colors
 # with the dark and light texts and the game's window colors they follow in the game's own look, a
 # subtree theme, a mod's defaults for its own buttons only, a button's own text color, the text of a
 # speech bubble with contrast on its fill, and the refusals a modder meets.
@@ -26,7 +28,8 @@ LOOKS = <<-RUBY
   module Moon_Looks
     UI = Mod_Framework::UI
 
-    UI.preset "Moonlight", from: "Legacy", palette: { primary: "#B08CFF", back: [20, 16, 40, 235] }
+    UI.preset "Moonlight", from: "Legacy", palette: { primary: "#B08CFF", back: [20, 16, 40, 235] }, description: "Night blue with a violet edge.",
+              typography: { body1: 20 }, spacing: 5, rows: [26, 22], motion: [6, 4], elevation: [0, 0, 1, 2]
     UI.color :quest, "#FFC040", "Legacy" => "#FFD878"
     UI.defaults :button, variant: :outlined
 
@@ -76,9 +79,10 @@ TABLES = {
                  "colors" => { "quest" => [255, 192, 64, 255] }, "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] },
   "Legacy" => { "name" => "Legacy", "game" => false, "palette" => { "back" => [0, 0, 0, 170], "text" => [255, 255, 255, 255], "primary" => [160, 200, 255, 255] },
                 "colors" => { "quest" => [255, 216, 120, 255] }, "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] },
-  "Moonlight" => { "name" => "Moonlight", "game" => false,
+  "Moonlight" => { "name" => "Moonlight", "game" => false, "description" => "Night blue with a violet edge.",
                    "palette" => { "back" => [20, 16, 40, 235], "text" => [255, 255, 255, 255], "primary" => [176, 140, 255, 255], "tertiary" => [96, 208, 176, 255] },
-                   "colors" => { "quest" => [255, 216, 120, 255] }, "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] },
+                   "colors" => { "quest" => [255, 216, 120, 255] }, "typography" => { "body1" => 20 }, "spacing" => 5, "rows" => [26, 22],
+                   "motion" => [6, 4], "elevation" => [0, 0, 1, 2] },
   "Game's Default" => { "name" => "Game's Default", "game" => true, "palette" => { "text" => [255, 255, 255, 255] },
                         "colors" => { "quest" => [255, 192, 64, 255] }, "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] }
 }
@@ -130,6 +134,12 @@ class Bitmap
   end
 end
 
+# The game's options with Options > Mods holding no rows, where the Interface Look row goes.
+OPTIONS_GAME = lambda do
+  Object.send(:remove_const, :NWConst) if Object.const_defined?(:NWConst)
+  Object.class_eval("module NWConst; module Config; CONTENTS = [{ :key => :return }]; DATA = {}; DATA_TEXT = {}; DEFAULT = {}; MOD_CONTENTS = [{ :key => :return }]; end; end")
+end
+
 # Lists an engine part and every part inside it.
 #
 # @param part [Object] The engine part.
@@ -140,7 +150,7 @@ end
 
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(theme_topics(tree_dll(tree))) do
+  boot_tree(theme_topics(tree_dll(tree)), :game => OPTIONS_GAME) do
     ui = Mod_Framework::UI
     engine = ui::Engine
     $looks = []
@@ -154,9 +164,11 @@ in_game_folder do
     # the color name carries its color in Legacy.
     moonlight = $sent.find { |each| each["name"] == "Moonlight" }
     quest = $sent.find { |each| each["name"] == "quest" }
-    check("the framework's presets reach C# first, then the mod's with its palette and its mod",
-          [$sent.map { |each| each["name"] }.first(4), moonlight.values_at("from", "palette", "mod")],
-          [["Monarch", "Legacy", "Game's Default", "Moonlight"], ["Legacy", { "primary" => "#B08CFF", "back" => [20, 16, 40, 235] }, "Moon Looks"]])
+    check("the framework's presets reach C# first, then the mod's with each key as given, the keys as texts, and its mod",
+          [$sent.map { |each| each["name"] }.first(4), moonlight.reject { |key, _value| key == "name" }],
+          [["Monarch", "Legacy", "Game's Default", "Moonlight"],
+           { "from" => "Legacy", "palette" => { "primary" => "#B08CFF", "back" => [20, 16, 40, 235] }, "description" => "Night blue with a violet edge.",
+             "typography" => { "body1" => 20 }, "spacing" => 5, "rows" => [26, 22], "motion" => [6, 4], "elevation" => [0, 0, 1, 2], "mod" => "Moon Looks" }])
     check("the color name carries its own color and its color in Legacy", quest.values_at("value", "presets"), ["#FFC040", { "Legacy" => "#FFD878" }])
 
     # The player picked the mod's preset in an earlier session; it comes back once the mod adds it,
@@ -165,6 +177,9 @@ in_game_folder do
     theme = engine::Theme
     check("the player's pick of the mod's preset comes back once the mod adds it", [theme.current.name, ui::Engine::Style::BACK.to_a], ["Moonlight", [20, 16, 40, 235]])
     check("the Interface Look row offers the mod's preset after the framework's", theme.names, ["Monarch", "Legacy", "Game's Default", "Moonlight"])
+    look_row = Mod_Framework::Options.rows.find { |row| row[:key] == theme::OPTION }
+    check("Interface Look's help names the look in use with its description, then the other looks",
+          Mod_Framework::Options.help_text(look_row), "Moonlight: Night blue with a violet edge.\nOther looks: Monarch, Legacy, Game's Default.")
     theme.choose("Legacy")
     frame
     check("picking another sets the box colors in place and keeps the pick", [ui::Engine::Style::BACK.to_a, $files[SETTINGS]["ui_preset"]], [[0, 0, 0, 170], "Legacy"])
@@ -249,6 +264,9 @@ in_game_folder do
     check("a misspelt preset in theme: names the preset",
           refusal.call("class Other_Looks::Dusk < Mod_Framework::UI::Component; def render; paper(theme: 'Legazy') { }; end; end; Other_Looks::Dusk.new.render")[/did you mean "Legacy"\?/],
           "did you mean \"Legacy\"?")
+    check("rows: with the dense row higher than the normal one is refused at the call, naming the line",
+          refusal.call("Mod_Framework::UI.preset 'Dusk', from: 'Legacy', rows: [20, 24]"),
+          "UI.preset takes rows: as [normal, dense], two heights in pixels of at least 1, the dense one no higher, such as [24, 20] (Other_Looks.rb:1)")
     check("a color name another mod added first is refused at the call, naming that mod and the line",
           refusal.call("Mod_Framework::UI.color :quest, '#000000'"),
           "The color name quest is added already, by Moon Looks; prefix rare names with your mod, such as other_looks_quest. (Other_Looks.rb:1)")

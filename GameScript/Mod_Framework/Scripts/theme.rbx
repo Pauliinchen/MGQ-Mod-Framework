@@ -2,6 +2,13 @@
 #  theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Gave the look without the DLL the roles Monarch leaves to C#, such as ally
+#      Paulinchen  2026-11-15: Told the depth of a part's shadow by the look it draws in
+#                            - Moved the built-in looks into theme_presets.rbx
+#                            - Worked out every look in C# and kept Monarch as written without the DLL
+#                            - Showed the look in use with its description and the other looks in the help of Interface Look
+#                            - Sent C# every size a mod's preset sets
+#                            - Timed the fades and slides by the look and handed C# the pace of the toasts
 #      Paulinchen  2026-11-09: Calmed Monarch's success green, which every look takes
 #                            - Let a window that paints a look of its own wear it after each dress
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
@@ -55,11 +62,8 @@ module Mod_Framework
       #
       # C# keeps the presets, the framework's and those mods add, with the color names mods add, and
       # works out what each holds along the presets it starts from (ThemeModel); this module hands
-      # them over and draws with what C# answers.
-      #
-      # The theme needs no DLL: without it the game's windows wear Monarch, Look on Game Windows is
-      # On and the game keeps its own window color, none of which the player can change there, since
-      # the settings come through the DLL.
+      # them over and draws with what C# answers. The built-in looks live in theme_presets.rbx; a mod
+      # adds its own with UI.preset (docs/ui/themes.md).
       #
       # It must never interrupt the game, so every entry point rescues.
       module Theme
@@ -72,48 +76,25 @@ module Mod_Framework
         # as red, green, blue and alpha (with the game's own look on its chain the box colors it leaves
         # out come from the game's window, see colors_of); every color name it holds, by name; the
         # sizes of its typography names; whether the game's own look lies on its chain; the pixels of
-        # a unit of spacing; and the heights of a normal and a dense row.
-        Preset = Struct.new(:name, :colors, :roles, :typography, :game, :spacing, :rows)
-
-        # The name of the look that follows the game's window and its window color.
-        GAME_LOOK = "Game's Default"
+        # a unit of spacing; the heights of a normal and a dense row; the line that tells the player
+        # what it looks like, nil for none; the frames of a fade and of a slide; the shadow depths by
+        # level; and whether it sets its motion itself rather than taking it from its chain.
+        Preset = Struct.new(:name, :colors, :roles, :typography, :game, :spacing, :rows, :description, :motion, :elevation, :own_motion)
 
         # The theme of a part that wears what the game's own windows wear, as theme: :game names it.
         GAME_WINDOWS = :game
-
-        # The presets the framework adds, in the order the player's row offers them: Monarch, maroon
-        # with a gold edge in a black rim, which holds every value the others start from: its primary
-        # a muted gold, its secondary gold and its tertiary rose, and black and white as the texts a
-        # filled part picks from; Legacy, black glass with a grey edge, its primary its heading's
-        # blue and its tertiary teal; and the game's own look, whose primary and tertiary are the
-        # game's heading and edge.
-        BUILT_INS = [
-          { "name" => "Monarch", "from" => nil,
-            "palette" => { "back" => [36, 10, 14, 235], "plate" => [36, 10, 14, 200], "picked" => [120, 36, 52, 235], "field" => [20, 6, 8, 255],
-                           "heading" => [240, 204, 130, 255], "edge" => [200, 164, 96, 230], "track" => [84, 50, 38, 240], "rim" => [0, 0, 0, 255],
-                           "title" => [255, 224, 140, 255], "well" => [36, 10, 14, 235], "tab" => [100, 78, 40, 235], "text" => [255, 255, 255, 255],
-                           "dim" => [176, 176, 176, 255], "success" => [92, 184, 92, 255], "warning" => [255, 224, 96, 255], "error" => [255, 96, 96, 255],
-                           "gold" => [255, 200, 64, 255], "own" => [255, 225, 110, 255],
-                           "primary" => [200, 160, 80, 255], "secondary" => [255, 200, 64, 255], "tertiary" => [214, 112, 128, 255],
-                           "text_dark" => [0, 0, 0, 255], "text_light" => [255, 255, 255, 255] },
-            "typography" => { "h6" => 20, "subtitle1" => 18, "subtitle2" => 16, "body1" => 18, "body2" => 16, "caption" => 14, "overline" => 14 },
-            "spacing" => 4, "rows" => [24, 20], "motion" => [12, 8], "elevation" => [0, 1, 2, 4] },
-          { "name" => "Legacy", "from" => "Monarch",
-            "palette" => { "back" => [0, 0, 0, 170], "plate" => [0, 0, 0, 150], "picked" => [48, 96, 176, 220], "field" => [12, 16, 28, 255],
-                           "heading" => [160, 200, 255, 255], "edge" => [140, 140, 140, 220], "track" => [48, 48, 48, 200], "rim" => [0, 0, 0, 0],
-                           "title" => [255, 255, 255, 255], "well" => [0, 0, 0, 220], "tab" => [64, 64, 64, 170],
-                           "primary" => [160, 200, 255, 255], "secondary" => [255, 200, 64, 255], "tertiary" => [96, 208, 176, 255] } },
-          { "name" => GAME_LOOK, "from" => "Monarch", "game" => true }
-        ]
-
-        # The roles besides the box colors that the game's own look takes from the game, as
-        # ThemeModel.GameGiven, for the presets worked out without the DLL.
-        GAME_GIVEN = ["primary", "tertiary"]
 
         # Style's colors a preset sets, by their color names.
         CONSTANTS = { "back" => :BACK, "plate" => :PLATE, "picked" => :PICKED, "field" => :FIELD, "heading" => :HEADING, "edge" => :EDGE, "track" => :TRACK,
                       "rim" => :RIM, "title" => :TITLE, "well" => :WELL, "tab" => :TAB, "text" => :TEXT, "dim" => :DIM, "success" => :GOOD,
                       "warning" => :WARN, "error" => :BAD, "gold" => :GOLD, "own" => :OWN }
+
+        # The roles that take another role's color unless the look sets them, as ThemeModel.Derived
+        # in C#.
+        #
+        # Monarch leaves some of them out, so the look without the DLL needs them too.
+        FOLLOWS = { "primary" => "heading", "info" => "heading", "system" => "heading", "secondary" => "gold", "tertiary" => "edge",
+                    "ally" => "success", "default" => "text" }
 
         # The topics of ThemeModel in C#.
         PRESET_TOPIC = "ui.theme.preset"
@@ -123,6 +104,9 @@ module Mod_Framework
         RESOLVE_TOPIC = "ui.theme.resolve"
         LOOK_TOPIC = "ui.theme.look"
         GAME_TOPIC = "ui.theme.game"
+
+        # The topic of NoticeQueue in C# that takes the pace of the toasts.
+        TOAST_MOTION_TOPIC = "notices.motion"
 
         # Who adds the framework's presets, for C#'s refusals.
         FRAMEWORK = "Mod Framework"
@@ -136,10 +120,8 @@ module Mod_Framework
         # The Options > Mods row's name.
         OPTION_NAME = "Interface Look"
 
-        # The Options > Mods row's help.
-        OPTION_HELP = "The look of the windows and boxes of mods built on the Mod Framework: Monarch is maroon " \
-                      "with a gold edge, Legacy black glass, Game's Default the game's window in its Window Color; " \
-                      "after them come the looks mods add."
+        # What the second line of the Options > Mods row's help starts with, before the looks not in use.
+        OTHER_LOOKS = "Other looks: "
 
         # The setting that keeps whether the game's windows wear the look, 1 or 0.
         GAME_WINDOWS_SETTING = "ui_game_windows"
@@ -220,8 +202,8 @@ module Mod_Framework
         # The looks of a button's variants, by preset, variant and color.
         @looks = {}
 
-        # The framework's presets as made without the DLL, by name.
-        @local = {}
+        # Monarch as written, the look without the DLL; nil until asked.
+        @fallback = nil
 
         # Counts every change of the colors, which whoever keeps a picture drawn in them compares.
         @serial = 0
@@ -250,11 +232,14 @@ module Mod_Framework
         # The game's look as a palette, worked out for the window color it holds: [tone, palette].
         @game_palette = nil
 
+        # The pace C# last had for the toasts, [fade, slide] in percent; nil until handed.
+        @toast_motion = nil
+
         # Lists the presets' names, in the order Options > Mods cycles them.
         #
         # @return [Array<String>] The names.
         def self.names
-          return BUILT_INS.map { |each| each["name"] } unless with_model?
+          return [fallback.name] unless with_model?
 
           listed[0]
         end
@@ -302,14 +287,17 @@ module Mod_Framework
         # Adds a mod's preset: C# checks it and keeps it.
         #
         # @param name [String] Its name.
-        # @param from [String] The preset it starts from.
-        # @param palette [Hash{Symbol => Object}] The roles it sets, each a color.
+        # @param options [Hash] What UI.preset takes: :from, the preset it starts from; :palette, the
+        #   roles it sets, each a color; :description, the line that tells what it looks like; and
+        #   :typography, :spacing, :rows, :motion and :elevation, its sizes.
         # @param mod [String] The mod that adds it.
         # @return [String, nil] Why it was refused, nil once added.
-        def self.add_preset(name, from, palette, mod)
+        def self.add_preset(name, options, mod)
           return "presets need the Mod Framework's DLL, which did not start" unless with_model?
 
-          request = { "name" => name.to_s, "from" => from.to_s, "palette" => texts(palette), "mod" => mod.to_s }
+          request = { "name" => name.to_s, "from" => options[:from].to_s, "palette" => texts(options[:palette]), "mod" => mod.to_s }
+          request["typography"] = Hash[options[:typography].map { |typo, size| [typo.to_s, size] }] if options[:typography]
+          [:description, :spacing, :rows, :motion, :elevation].each { |key| request[key.to_s] = options[key] unless options[key].nil? }
           added(ask(PRESET_TOPIC, request), "the preset #{name} of #{mod}")
         end
 
@@ -396,25 +384,20 @@ module Mod_Framework
           CONSTANTS.each { |role, constant| colors[constant] = palette[role] if palette[role] }
           roles = {}
           palette.merge(table["colors"] || {}).each { |name, rgba| roles[name.to_sym] = rgba }
-          Preset.new(table["name"], colors, roles, table["typography"] || {}, table["game"] == true, table["spacing"], table["rows"])
+          Preset.new(table["name"], colors, roles, table["typography"] || {}, table["game"] == true, table["spacing"], table["rows"], table["description"],
+                     table["motion"], table["elevation"], table["own_motion"] == true)
         end
 
-        # Makes one of the framework's presets without the DLL, which the theme runs without: each
-        # role from the nearest preset that sets it, and with the game's own look on the way the box
-        # colors from the game. The presets mods add and the color names need C#.
+        # Tells the look in use without the DLL, and where C# answers nothing: the first built-in
+        # look as written, which starts from no other, with each role it leaves out in the color of
+        # the role it follows.
         #
-        # @param name [String, nil] The preset's name, the first for an unknown one.
         # @return [Preset] The preset.
-        def self.local_preset(name = nil)
-          spec = BUILT_INS.find { |each| each["name"].downcase == name.to_s.strip.downcase } || BUILT_INS.first
-          @local[spec["name"]] ||= begin
-            chain = [spec]
-            chain.unshift(BUILT_INS.find { |each| each["name"] == chain.first["from"] }) while chain.first["from"]
-            table = chain.inject("palette" => {}) do |all, each|
-              palette = each["game"] ? all["palette"].reject { |role, _rgba| (CONSTANTS[role] && Palette::ROLES.include?(CONSTANTS[role])) || GAME_GIVEN.include?(role) } : all["palette"]
-              all.merge(each).merge("palette" => palette.merge(each["palette"] || {}), "game" => all["game"] || each["game"])
-            end
-            preset_from(table.merge("name" => spec["name"]))
+        def self.fallback
+          @fallback ||= begin
+            monarch = BUILT_INS.first
+            followed = Hash[FOLLOWS.map { |role, follows| [role, monarch["palette"][follows]] }]
+            preset_from(monarch.merge("palette" => followed.merge(monarch["palette"])))
           end
         end
 
@@ -439,7 +422,7 @@ module Mod_Framework
         #
         # @return [Preset] The preset.
         def self.current
-          @preset || local_preset(nil)
+          @preset || fallback
         end
 
         # Tells whether the game's own look is in use, which leaves the windows to the game.
@@ -478,12 +461,12 @@ module Mod_Framework
         end
 
         # Finds a preset by its name, ignoring case, as C# works it out, anew for the game's own look
-        # once the window color changed; Monarch without the DLL.
+        # once the window color changed; Monarch as written without the DLL.
         #
         # @param name [String, nil] The name.
         # @return [Preset] The preset, the first for an unknown name.
         def self.find(name)
-          return local_preset(name) unless with_model?
+          return fallback unless with_model?
 
           key = name.to_s.strip.downcase
           found = @found[key]
@@ -495,13 +478,17 @@ module Mod_Framework
         # in the box colors of the game's window now.
         #
         # @param name [String, nil] The name.
-        # @return [Preset] The preset, the first for an unknown name.
+        # @return [Preset] The preset, the first for an unknown name; Monarch as written when C#
+        #   answers nothing.
         def self.worked_out(name)
           picked, refusal = ask(PICK_TOPIC, name.to_s.strip.empty? ? nil : name.to_s.strip)
           log_once([:pick, name.to_s], refusal) if refusal
           table = picked && ask(RESOLVE_TOPIC, picked)
           table = ask(RESOLVE_TOPIC, picked) if table && table["game"] && hand_game_colors
-          table ? preset_from(table) : local_preset(name)
+          return preset_from(table) if table
+
+          log_once([:resolve, name.to_s], "C# worked out no look for #{name.to_s.inspect}, so it is #{fallback.name} as written")
+          fallback
         end
 
         # Hands C# the box colors of the game's window in its window color once that changed, and
@@ -533,6 +520,7 @@ module Mod_Framework
           set_roles(preset)
           Serials.bump(:theme) if defined?(Serials)
           log("interface look #{preset.name} (#{why})")
+          hand_toast_motion
         rescue => e
           log("interface look #{name} FAILED: #{e.class}: #{e.message}")
         end
@@ -589,6 +577,64 @@ module Mod_Framework
         # @return [Array<Integer>] The two heights.
         def self.rows
           current.rows || [UI::LINE_HEIGHT, UI::SMALL_LINE_HEIGHT]
+        end
+
+        # Tells the frames a fade or a slide takes, read as a motion starts: the look's own count, or a
+        # count of the built-in looks scaled by the look's against Monarch's.
+        #
+        # @param kind [Symbol] :fade or :slide.
+        # @param base [Integer, nil] A count of frames in the built-in looks, such as a page turn's 14;
+        #   nil for the look's count itself.
+        # @param theme [Object] The theme of the part that moves, as preset_of takes it; see motion_of.
+        # @return [Integer] The frames, at least 1.
+        def self.frames(kind, base = nil, theme = nil)
+          at = kind == :fade ? 0 : 1
+          now = motion_of(theme)[at]
+          return now unless base
+
+          monarch = BUILT_INS.first["motion"][at]
+          [(base * now + monarch / 2) / monarch, 1].max
+        end
+
+        # Tells the frames of a fade and of a slide a part moves at: those of the look it is pinned to
+        # where that look sets them itself, else the player's look's; Monarch's for a look that holds
+        # none.
+        #
+        # @param theme [Object] The part's theme, nil or true for the player's look.
+        # @return [Array<Integer>] The frames of a fade and of a slide.
+        def self.motion_of(theme)
+          pinned = theme.nil? || theme == true ? nil : preset_of(theme)
+          preset = pinned && pinned.own_motion ? pinned : current
+          preset.motion || BUILT_INS.first["motion"]
+        end
+
+        # Tells how deep the shadow of a part of an elevation lies: the depth the look it draws in
+        # holds for that level, 0 where the look holds none, as Legacy's.
+        #
+        # @param theme [Object] The part's theme, as preset_of takes it.
+        # @param level [Integer] Its elevation: 1 a window, 2 a popover, 3 a dialog.
+        # @return [Integer] The pixels.
+        def self.shadow_depth(theme, level)
+          depths = preset_of(theme).elevation
+          depth = depths && depths[level]
+          depth.is_a?(Integer) && depth > 0 ? depth : 0
+        end
+
+        # Hands C# the pace of the toasts once it changed: the player's look's fade and slide against
+        # Monarch's in percent, or none while the Animations row is Off.
+        def self.hand_toast_motion
+          return unless Mod_Framework.available? && Mod_Framework.bridge.has?(TOAST_MOTION_TOPIC)
+
+          monarch = BUILT_INS.first["motion"]
+          now = motion_of(nil)
+          pace = Animations.on? ? [(100.0 * now[0] / monarch[0]).round, (100.0 * now[1] / monarch[1]).round] : [0, 0]
+          return if pace == @toast_motion
+
+          @toast_motion = pace
+          Mod_Framework.bridge.call(TOAST_MOTION_TOPIC, pace)
+          log("the toasts move at #{pace[0]} % of Monarch's fade and #{pace[1]} % of its slide")
+        rescue => e
+          log_once(:toast_motion, "handing the toasts their pace FAILED: #{e.class}: #{e.message}")
         end
 
         # Tells the look of a button's variant in a color, as C# works it out, in a palette's preset:
@@ -1034,11 +1080,23 @@ module Mod_Framework
         # save, which both need the DLL, since it keeps the settings.
         def self.start_settings
           follow_window_color
+          hand_toast_motion
 
-          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { names }, lambda { current.name }, lambda { |name| choose(name) })
+          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, lambda { option_help }, lambda { names }, lambda { current.name }, lambda { |name| choose(name) })
           Options.keep(GAME_WINDOWS_OPTION, Options::GROUP + GAME_WINDOWS_OPTION_NAME, GAME_WINDOWS_OPTION_HELP, lambda { [ON, OFF] },
                        lambda { game_windows? ? ON : OFF }, lambda { |value| dress_game_windows(value == ON) })
           log(added ? "added the interface look to Options > Mods" : "no interface look in Options > Mods, see the options lines")
+        end
+
+        # Writes the Options > Mods row's help: the look in use with its description, then the other
+        # looks in the row's order.
+        #
+        # @return [String] The help, two lines.
+        def self.option_help
+          look = current
+          others = names.reject { |name| name == look.name }
+          first = look.description ? "#{look.name}: #{look.description}" : "#{look.name}."
+          others.empty? ? first : "#{first}\n#{OTHER_LOOKS}#{others.join(', ')}."
         end
 
         # Keeps the window color the player sets in the game's options apart and puts it back whenever

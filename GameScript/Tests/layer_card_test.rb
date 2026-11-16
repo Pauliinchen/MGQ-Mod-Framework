@@ -2,6 +2,7 @@
 #  layer_card_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Picked the game's own look as C# works it out, which the theme no longer does without the DLL
 #      Paulinchen  2026-11-09: Covered the game's window color staying off a window's own skin
 #                            - Covered a card's padding inside its frame, a card without a frame on a fading background and a text with a border
 #                            - Covered a window that wears a skin painted in its own background and border
@@ -49,9 +50,26 @@ CAMP_CARDS = <<-RUBY
   end
 RUBY
 
+# Adds C#'s theme topics for Monarch, as written, and the game's own look, which leaves the box
+# colors to the game's window.
+#
+# @param fake [FakeBridge] The DLL's side.
+# @return [FakeBridge] The same.
+def two_looks(fake)
+  fake.answer("ui.theme.preset") { |_request| nil }
+  fake.answer("ui.theme.game") { |_colors| nil }
+  fake.answer("ui.theme.look") { |_request| nil }
+  fake.answer("ui.theme.names") { |_request| [["Monarch", "Game's Default"], []] }
+  fake.answer("ui.theme.pick") { |name| [name == "Game's Default" ? name : "Monarch", nil] }
+  fake.answer("ui.theme.resolve") do |name|
+    name == "Monarch" ? Mod_Framework::UI::Engine::Theme::BUILT_INS.first : { "name" => name, "game" => true, "palette" => { "text" => [255, 255, 255, 255] }, "colors" => {} }
+  end
+  fake
+end
+
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree)) do
+  boot_tree(two_looks(tree_dll(tree))) do
     ui = Mod_Framework::UI
     load_mod("Patch/Camp_Cards.rb", CAMP_CARDS)
     frame

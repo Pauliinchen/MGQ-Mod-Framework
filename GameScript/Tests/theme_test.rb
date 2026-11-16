@@ -2,6 +2,8 @@
 #  theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Checked the roles Monarch leaves to C# without the DLL
+#      Paulinchen  2026-11-15: Answered the looks as C# works them out, which the theme no longer does without the DLL
 #      Paulinchen  2026-11-07: Checked a plugin's Options > Default that leaves the window's tone alone
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #      Paulinchen  2026-11-05: Dropped the game's windows left to an older MGQ Online
@@ -64,6 +66,30 @@ def theme_dll
   fake
 end
 
+# Adds C#'s theme topics for the framework's looks: each look handed over is kept, a pick of no
+# look takes the first, and a look holds its own palette over that of the look it starts from,
+# while the game's own look leaves the box colors to the game's window.
+#
+# @param fake [FakeBridge] The DLL's side.
+# @return [FakeBridge] The same.
+def theme_topics(fake)
+  looks = []
+  fake.answer("ui.theme.preset") { |request| looks << request; nil }
+  fake.answer("ui.theme.names") { |_request| [looks.map { |each| each["name"] }, []] }
+  fake.answer("ui.theme.game") { |_colors| nil }
+  fake.answer("ui.theme.pick") do |name|
+    look = looks.find { |each| each["name"].casecmp(name.to_s).zero? }
+    look ? [look["name"], nil] : [looks.first["name"], name && "#{name} is no preset now."]
+  end
+  fake.answer("ui.theme.resolve") do |name|
+    look = looks.find { |each| each["name"] == name }
+    from = looks.find { |each| each["name"] == look["from"] }
+    palette = look["game"] ? {} : (from ? from["palette"] : {}).merge(look["palette"] || {})
+    { "name" => name, "game" => look["game"] == true, "palette" => palette, "colors" => {}, "typography" => {}, "spacing" => 4, "rows" => [24, 20] }
+  end
+  fake
+end
+
 # Mod Config Remake, which reads the value of a row a mod keeps.
 module ModConfigRemake; def self.mod_stored?(entry); entry[:mod_stored] ? true : false; end; end
 
@@ -84,6 +110,8 @@ in_game_folder do
   $game_system.conf = { :tone_r => 10, :tone_g => -20, :tone_b => 30 }
   Graphics.update
   check("without the DLL no ini is read or written", fake.calls.map { |call| call[0] }.grep(/\Aini\./), [])
+  check("without the DLL a role Monarch leaves out takes the color of the role it follows [ally, info, default]",
+        [:ally, :info, :default].map { |name| Mod_Framework::UI.color_now(name).to_a }, [[92, 184, 92, 255], [240, 204, 130, 255], [255, 255, 255, 255]])
 end
 
 # The player picks the presets and the game's look, the windows each look dresses, and the window
@@ -91,7 +119,7 @@ end
 in_game_folder do
   $files = {}
   $logged = []
-  boot_theme(theme_dll)
+  boot_theme(theme_topics(theme_dll))
   theme = Mod_Framework::UI::Engine::Theme
   style = Mod_Framework::UI::Engine::Style
 

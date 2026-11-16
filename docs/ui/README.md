@@ -71,12 +71,12 @@ The calls beyond the parts, each on a page of its own:
 <!-- grid -->
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><a href="window.md"><img src="images/window-plain.png" width="172" height="84" alt="Window"></a><br><a href="window.md"><b>Window</b></a><br><code>window</code></td>
+<td align="center" valign="top" width="33%"><a href="window.md"><img src="images/window-plain.png" width="173" height="85" alt="Window"></a><br><a href="window.md"><b>Window</b></a><br><code>window</code></td>
 <td align="center" valign="top" width="33%"><a href="dialog.md"><img src="images/dialog-over.gif" width="200" height="87" alt="Dialog"></a><br><a href="dialog.md"><b>Dialog</b></a><br><code>dialog</code></td>
-<td align="center" valign="top" width="33%"><a href="hud.md"><img src="images/hud-corner.png" width="104" height="48" alt="HUD"></a><br><a href="hud.md"><b>HUD</b></a><br><code>hud</code></td>
+<td align="center" valign="top" width="33%"><a href="hud.md"><img src="images/hud-corner.png" width="105" height="49" alt="HUD"></a><br><a href="hud.md"><b>HUD</b></a><br><code>hud</code></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="popover.md"><img src="images/popover-beside.gif" width="200" height="107" alt="Popover"></a><br><a href="popover.md"><b>Popover</b></a><br><code>popover</code></td>
+<td align="center" valign="top" width="33%"><a href="popover.md"><img src="images/popover-beside.gif" width="200" height="106" alt="Popover"></a><br><a href="popover.md"><b>Popover</b></a><br><code>popover</code></td>
 <td align="center" valign="top" width="33%"><a href="wheel.md"><img src="images/wheel-ring.gif" width="100" height="120" alt="Wheel"></a><br><a href="wheel.md"><b>Wheel</b></a><br><code>wheel</code>, choices around the player that the arrows point at</td>
 </tr>
 </table>
@@ -164,7 +164,7 @@ The calls beyond the parts, each on a page of its own:
 <tr>
 <td align="center" valign="top" width="33%"><a href="button.md"><img src="images/button-variants.png" width="156" height="36" alt="Button"></a><br><a href="button.md"><b>Button</b></a><br><code>button</code></td>
 <td align="center" valign="top" width="33%"><a href="text_field.md"><img src="images/text_field-bind.png" width="83" height="60" alt="Text field"></a><br><a href="text_field.md"><b>Text field</b></a><br><code>text_field</code></td>
-<td align="center" valign="top" width="33%"><a href="autocomplete.md"><img src="images/autocomplete-member.png" width="104" height="100" alt="Autocomplete"></a><br><a href="autocomplete.md"><b>Autocomplete</b></a><br><code>autocomplete</code>, a text field with the matches of what is typed under it</td>
+<td align="center" valign="top" width="33%"><a href="autocomplete.md"><img src="images/autocomplete-member.png" width="106" height="102" alt="Autocomplete"></a><br><a href="autocomplete.md"><b>Autocomplete</b></a><br><code>autocomplete</code>, a text field with the matches of what is typed under it</td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="numeric_field.md"><img src="images/numeric_field-bind.png" width="92" height="64" alt="Numeric field"></a><br><a href="numeric_field.md"><b>Numeric field</b></a><br><code>numeric_field</code>, a number typed, or stepped within its bounds by its arrows, and <code>UI.number</code></td>
@@ -220,7 +220,7 @@ The calls beyond the parts, each on a page of its own:
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="icon.md"><img src="images/icon-head.png" width="200" height="55" alt="Icon"></a><br><a href="icon.md"><b>Icon</b></a><br><code>icon</code>, an icon on its own, such as a mark in a head</td>
-<td align="center" valign="top" width="33%"><a href="avatar.md"><img src="images/avatar-leader-box.png" width="134" height="80" alt="Avatar"></a><br><a href="avatar.md"><b>Avatar</b></a><br><code>avatar</code>, a character's face or map sprite in a circle or a square</td>
+<td align="center" valign="top" width="33%"><a href="avatar.md"><img src="images/avatar-leader-box.png" width="135" height="81" alt="Avatar"></a><br><a href="avatar.md"><b>Avatar</b></a><br><code>avatar</code>, a character's face or map sprite in a circle or a square</td>
 <td align="center" valign="top" width="33%"><a href="badge.md"><img src="images/badge-count.png" width="80" height="44" alt="Badge"></a><br><a href="badge.md"><b>Badge</b></a><br><code>badge</code>, a count, a short text or a dot over the corner of the parts it holds</td>
 </tr>
 <tr>
@@ -231,7 +231,7 @@ The calls beyond the parts, each on a page of its own:
 <tr>
 <td align="center" valign="top" width="33%"><a href="progress.md"><img src="images/progress-value.png" width="200" height="23" alt="Progress"></a><br><a href="progress.md"><b>Progress</b></a><br><code>progress</code></td>
 <td align="center" valign="top" width="33%"><a href="arrow.md"><img src="images/arrow-colors.png" width="93" height="31" alt="Arrow"></a><br><a href="arrow.md"><b>Arrow</b></a><br><code>arrow</code></td>
-<td align="center" valign="top" width="33%"><a href="tooltip.md"><img src="images/tooltip-text.gif" width="200" height="56" alt="Tooltip"></a><br><a href="tooltip.md"><b>Tooltip</b></a><br><code>tooltip</code></td>
+<td align="center" valign="top" width="33%"><a href="tooltip.md"><img src="images/tooltip-text.gif" width="200" height="57" alt="Tooltip"></a><br><a href="tooltip.md"><b>Tooltip</b></a><br><code>tooltip</code></td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="key_help.md"><img src="images/key_help-close.png" width="156" height="28" alt="Key help"></a><br><a href="key_help.md"><b>Key help</b></a><br><code>key_help</code></td>
@@ -283,14 +283,14 @@ The calls beyond the parts, each on a page of its own:
 <!-- grid -->
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><a href="confirm.md"><img src="images/confirm-ask.png" width="200" height="55" alt="Confirm"></a><br><a href="confirm.md"><b>Confirm</b></a><br><code>UI.confirm</code>, a yes or no question</td>
-<td align="center" valign="top" width="33%"><a href="message.md"><img src="images/message-plain.png" width="200" height="36" alt="Message"></a><br><a href="message.md"><b>Message</b></a><br><code>UI.message</code>, a message with an OK button</td>
-<td align="center" valign="top" width="33%"><a href="numeric_field.md#the-number-box-uinumber"><img src="images/numeric_field-ask.png" width="200" height="66" alt="Number"></a><br><a href="numeric_field.md#the-number-box-uinumber"><b>Number</b></a><br><code>UI.number</code>, the number box</td>
+<td align="center" valign="top" width="33%"><a href="confirm.md"><img src="images/confirm-ask.png" width="200" height="56" alt="Confirm"></a><br><a href="confirm.md"><b>Confirm</b></a><br><code>UI.confirm</code>, a yes or no question</td>
+<td align="center" valign="top" width="33%"><a href="message.md"><img src="images/message-plain.png" width="200" height="37" alt="Message"></a><br><a href="message.md"><b>Message</b></a><br><code>UI.message</code>, a message with an OK button</td>
+<td align="center" valign="top" width="33%"><a href="numeric_field.md#the-number-box-uinumber"><img src="images/numeric_field-ask.png" width="200" height="67" alt="Number"></a><br><a href="numeric_field.md#the-number-box-uinumber"><b>Number</b></a><br><code>UI.number</code>, the number box</td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="task.md"><b>Task</b></a><br><code>UI.task</code>, a wait on work that ends later</td>
-<td align="center" valign="top" width="33%"><a href="menu.md#a-menu-of-your-own-uimenu"><img src="images/menu-pointer.gif" width="200" height="102" alt="Menu"></a><br><a href="menu.md#a-menu-of-your-own-uimenu"><b>Menu</b></a><br><code>UI.menu</code>, a menu at a spot, the pointer or a part</td>
-<td align="center" valign="top" width="33%"><a href="needed_mods.md"><img src="images/needed_mods-world.png" width="200" height="61" alt="Needed mods"></a><br><a href="needed_mods.md"><b>Needed mods</b></a><br><code>Mods.ask_needed</code>, the dialog that makes ready the mods a place needs</td>
+<td align="center" valign="top" width="33%"><a href="menu.md#a-menu-of-your-own-uimenu"><img src="images/menu-pointer.gif" width="200" height="100" alt="Menu"></a><br><a href="menu.md#a-menu-of-your-own-uimenu"><b>Menu</b></a><br><code>UI.menu</code>, a menu at a spot, the pointer or a part</td>
+<td align="center" valign="top" width="33%"><a href="needed_mods.md"><img src="images/needed_mods-world.png" width="200" height="71" alt="Needed mods"></a><br><a href="needed_mods.md"><b>Needed mods</b></a><br><code>Mods.ask_needed</code>, the dialog that makes ready the mods a place needs</td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="replace_window.md"><img src="images/replace_window-map-name.gif" width="165" height="48" alt="Replace window"></a><br><a href="replace_window.md"><b>Replace window</b></a><br><code>UI.replace_window</code>, a component of your own in the place of a game window</td>
@@ -428,13 +428,13 @@ on your component as on a built-in.
 
 <!-- entries
 - [Colors](colors.md): `UI.color`, the colors every color param and text code takes, plain or moving
-- [Themes](themes.md): Interface Look, `UI.preset`, `UI.icon`, `UI.defaults`, the text on fills and a look pinned with `theme:`
+- [Themes](themes.md): Interface Look, `UI.preset` and what a look sets, its motion and its shadows, `UI.icon`, `UI.defaults`, the text on fills and a look pinned with `theme:`
 -->
 <!-- grid -->
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="colors.md"><img src="images/colors-named.png" width="80" height="32" alt="Colors"></a><br><a href="colors.md"><b>Colors</b></a><br><code>UI.color</code>, the colors every color param and text code takes, plain or moving</td>
-<td align="center" valign="top" width="33%"><a href="themes.md"><img src="images/themes-monarch.png" width="200" height="107" alt="Themes"></a><br><a href="themes.md"><b>Themes</b></a><br>Interface Look, <code>UI.preset</code>, <code>UI.icon</code>, <code>UI.defaults</code>, the text on fills and a look pinned with <code>theme:</code></td>
+<td align="center" valign="top" width="33%"><a href="themes.md"><img src="images/themes-monarch.png" width="200" height="108" alt="Themes"></a><br><a href="themes.md"><b>Themes</b></a><br>Interface Look, <code>UI.preset</code> and what a look sets, its motion and its shadows, <code>UI.icon</code>, <code>UI.defaults</code>, the text on fills and a look pinned with <code>theme:</code></td>
 </tr>
 </table>
 <!-- /grid -->
@@ -539,7 +539,7 @@ top of its `render`.
 | `pulse:` | any value |  | yes | any value; each time it changes, the part pulses once, turning see-through and fading back, such as gold an event gave; not as it first shows, nor with Animations off |
 | `outline:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  | yes | the outline of its texts and of everything inside it; black by default |
 | `contrast:` | true, false | `false` | yes | true writes the texts of it and of everything inside it that lie on a fill, such as a filled button's, in text_dark or text_light, whichever reads better on the fill, a dark text with text_light round it; text_color: and outline: set by hand win |
-| `theme:` | :game, or a preset's name such as "Legacy" |  |  | the look of it and everything inside it, whose color names resolve in that preset: :game for the look of the game's own windows, their skin, or the player's pick while Look on Game Windows is On, with its rows and its texts without typo: in the game's own font size; or a preset's name; the player's pick by default |
+| `theme:` | :game, or a preset's name such as "Legacy" |  |  | the look of it and everything inside it, whose color names resolve in that preset: :game for the look of the game's own windows, their skin, or the player's pick while Look on Game Windows is On, with its rows and its texts without typo: in the game's own font size; or a preset's name; by default the player's pick, and for a popover, a temporary drawer, a menu, a select's list or a tooltip the look of the part it opens from |
 | `margin:` | units of 4 px, also half units such as 0.5, for every side, or as [vertical, horizontal] or [top, right, bottom, left] |  |  | room kept around it, outside its size, where nothing of it draws and it takes no clicks; it adds to the spacing: of what it lies in; on a window, a dialog or a hud the room from the screen's edge and the parts beside it |
 | `padding:` | units of 4 px, also half units such as 0.5, for every side, or as [vertical, horizontal] or [top, right, bottom, left] |  |  | room between its border and what it holds, in place of the part's own room; a title row, a scrollbar and the room of a mark, an icon, a badge or an arrow stay; by default the part's own room |
 | `padding_shrinks:` | true, false | `false` |  | true lets its padding give way, down to none on each side, before what it holds narrows once it reaches its max_size: or the room it gets, such as a strip whose text takes the whole max width |

@@ -2,6 +2,7 @@
 #  animation.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Timed tweens, pulses and entrances by the look and handed the toasts their pace as the row turns
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #                            - Kept a width and a height a tween moves whole pixels
@@ -59,6 +60,7 @@ module Mod_Framework
           @on = on
           kept = Settings.store(SETTING, on ? 1 : 0)
           log("animations are #{on ? 'on' : 'off'}#{kept ? '' : ', not kept'}")
+          Theme.hand_toast_motion
         end
 
         # Offers Animations as a row of Options > Mods.
@@ -117,9 +119,6 @@ module Mod_Framework
 
         # How a tween's steps spread over its frames: even, starting slow, ending slow, or both.
         EASINGS = [:linear, :ease_in, :ease_out, :ease_in_out]
-
-        # The frames of a tween that names none.
-        FRAMES = 12
 
         # The properties whose values are whole pixels or an opacity.
         WHOLE = [:offset, :opacity, :size, :at, :width, :height]
@@ -192,12 +191,12 @@ module Mod_Framework
         #
         # @param component [Component] The component.
         # @param props [Hash{Symbol => Object}] The properties and where they go.
-        # @param options [Hash] :frames (FRAMES), :easing (:ease_out, see EASINGS), :delay (frames to
-        #   wait first), :after (a Tween or a group it waits for).
+        # @param options [Hash] :frames (the fade frames of the component's look), :easing (:ease_out,
+        #   see EASINGS), :delay (frames to wait first), :after (a Tween or a group it waits for).
         def initialize(component, props, options = {})
           @component = component
           @targets = props.dup
-          @frames = [(options[:frames] || FRAMES).to_i, 0].max
+          @frames = [(options[:frames] || Theme.frames(:fade, nil, component.respond_to?(:theme_value) ? component.theme_value : nil)).to_i, 0].max
           @easing = EASINGS.include?(options[:easing]) ? options[:easing] : :ease_out
           @wait = [options[:delay].to_i, 0].max
           @after = options[:after]
@@ -432,23 +431,18 @@ module Mod_Framework
         # How opaque a pulse starts.
         PULSE_OPACITY = 96
 
-        # The frames a pulse takes.
-        PULSE_FRAMES = 12
-
         # How opaque an entrance starts.
         ENTER_OPACITY = 64
-
-        # The frames an entrance takes.
-        ENTER_FRAMES = 8
 
         # Pulses it once: it turns see-through and fades back to whole, such as a part that just
         # changed.
         #
-        # @param options [Hash] :opacity (PULSE_OPACITY, where it starts) and :frames (PULSE_FRAMES).
+        # @param options [Hash] :opacity (PULSE_OPACITY, where it starts) and :frames (its look's fade
+        #   frames).
         # @return [Tween] The tween, running.
         def pulse(options = {})
           self.opacity = options.fetch(:opacity, PULSE_OPACITY)
-          animate({ :opacity => OPAQUE }, :frames => options.fetch(:frames, PULSE_FRAMES), :easing => :ease_out)
+          animate({ :opacity => OPAQUE }, :frames => options[:frames] || Theme.frames(:fade, nil, theme_value), :easing => :ease_out)
         end
 
         # Comes in from beside its place: it is drawn shifted and see-through and eases back to its
@@ -456,12 +450,13 @@ module Mod_Framework
         # entrance takes over at once, so steps in a row never queue.
         #
         # @param offset [Array<Integer>] Where it starts, in pixels right and down of its place.
-        # @param options [Hash] :opacity (ENTER_OPACITY, where it starts) and :frames (ENTER_FRAMES).
+        # @param options [Hash] :opacity (ENTER_OPACITY, where it starts) and :frames (its look's slide
+        #   frames).
         # @return [Tween] The tween, running.
         def enter_from(offset, options = {})
           self.offset = offset
           self.opacity = options.fetch(:opacity, ENTER_OPACITY)
-          animate({ :offset => [0, 0], :opacity => OPAQUE }, :frames => options.fetch(:frames, ENTER_FRAMES), :easing => :ease_out)
+          animate({ :offset => [0, 0], :opacity => OPAQUE }, :frames => options[:frames] || Theme.frames(:slide, nil, theme_value), :easing => :ease_out)
         end
       end
     end

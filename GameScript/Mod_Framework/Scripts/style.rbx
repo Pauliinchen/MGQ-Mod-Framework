@@ -2,6 +2,8 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Left the roles that follow another role to C#
+#                            - Left the frames of a fade and a slide to the look and dropped the motion of a sprite, which nothing made
 #      Paulinchen  2026-11-09: Calmed the green of good values to match the theme's success green
 #      Paulinchen  2026-11-08: Greyed the faces of a face sheet by the sheet's name
 #      Paulinchen  2026-11-07: Outlined a text in the outline that contrasts with it only under contrast
@@ -176,12 +178,6 @@ module Mod_Framework
 
         # What lies between two parts of a hint, such as "Up and down: move" and what closes the box.
         HINT_GAP = "   "
-
-        # Frames a sprite takes to fade in or out.
-        FADE_FRAMES = 12
-
-        # Frames a box takes to slide from its offset to its place.
-        SLIDE_FRAMES = 8
 
         # Frames a transient line stays, such as a notice's message: three seconds.
         LINGER_FRAMES = 180
@@ -443,18 +439,6 @@ module Mod_Framework
           bitmap.draw_text(x, y, width, height, hint, 1)
         end
 
-        # Fades a text's color for a line about to go: its alpha falls over the last FADE_FRAMES frames.
-        #
-        # @param color [Color] The color at its full strength.
-        # @param frames [Integer] Frames the line has left; FADE_FRAMES or more leave the color as it is.
-        # @return [Color] The color, the same object while nothing fades.
-        def self.faded(color, frames)
-          return color if frames >= FADE_FRAMES
-
-          alpha = color.alpha || Motion::OPAQUE
-          Color.new(color.red, color.green, color.blue, alpha * [frames, 0].max / FADE_FRAMES)
-        end
-
         # Picks the colors a drawing method draws in.
         #
         # @param palette [Palette, nil] The colors asked for, nil for the player's preset.
@@ -479,11 +463,6 @@ module Mod_Framework
         # The old names of the text colors by the names that replaced them, which the engine's parts
         # still take.
         OLD_NAMES = { :good => :success, :warn => :warning, :bad => :error }
-
-        # The palette roles that take another color name's color where the preset holds none, as
-        # ThemeModel.Derived in C#; the game's own look holds no heading of its own.
-        DERIVED = { :primary => :heading, :info => :heading, :system => :heading, :secondary => :gold, :tertiary => :edge, :ally => :success,
-                    :default => :text }
 
         # @return [Theme::Preset, nil] The preset the colors are, nil for Style's own colors, which
         #   are whichever preset the player picked.
@@ -530,8 +509,7 @@ module Mod_Framework
         end
 
         # Finds a color name's color: a box color, a text color, a palette role such as :primary,
-        # or a color name a mod added; the old names :good, :warn and :bad too. A role the preset
-        # does not hold takes the color of the name it follows (DERIVED).
+        # or a color name a mod added; the old names :good, :warn and :bad too.
         #
         # @param name [Symbol] The name.
         # @return [Color, nil] The color, nil for a name the preset does not hold.
@@ -544,8 +522,7 @@ module Mod_Framework
           constant = TEXTS[name]
           return Style.const_get(constant) if constant
 
-          found = @named ? nil : Theme.live_role(name)
-          found || (DERIVED[name] && named(DERIVED[name]))
+          @named ? nil : Theme.live_role(name)
         end
 
         # Finds an animated color name, such as :rainbow, as drawn in these colors' preset.
@@ -927,127 +904,13 @@ module Mod_Framework
     end
 
     module Engine
-      # The motion of one sprite: a fade in and out of its opacity over Style::FADE_FRAMES and a slide
-      # to its resting place over Style::SLIDE_FRAMES, in even steps. Whoever owns the sprite owns the
-      # motion, calls update once a frame where it updates the sprite, and never sets visible or
-      # opacity itself.
-      class Motion
+      # What the motions of the engine share: the opacity of what is whole, and a step of a value
+      # towards its target.
+      module Motion
         # Full opacity.
         OPAQUE = 255
 
-        # Takes a sprite, whose x and y now are its resting place, as hidden until show.
-        #
-        # @param sprite [Sprite] The sprite.
-        def initialize(sprite)
-          @sprite = sprite
-          @rest_x = sprite.x.to_i
-          @rest_y = sprite.y.to_i
-          @placed = false
-          @offset_x = @offset_y = 0.0
-          @step_x = @step_y = 0.0
-          @opacity = 0.0
-          @target = 0
-          sprite.visible = false
-          sprite.opacity = 0
-        end
-
-        # Makes a hidden sprite visible at an offset from its resting place with opacity 0, heading
-        # for the place and full opacity. From a fade out it only turns the opacity back: the offset
-        # and the sprite's place stay, so nothing jumps. Nothing while shown or fading in, so an owner
-        # may call it every frame it has something to show.
-        #
-        # @param dx [Integer] Pixels left (negative) or right of the place to start from, 0 for a fade alone.
-        # @param dy [Integer] Pixels above (negative) or below the place to start from.
-        def show(dx = 0, dy = 0)
-          return if shown? || @sprite.disposed?
-
-          if hidden?
-            @offset_x = dx.to_f
-            @offset_y = dy.to_f
-            @step_x = @offset_x / Style::SLIDE_FRAMES
-            @step_y = @offset_y / Style::SLIDE_FRAMES
-            @opacity = 0.0
-            @sprite.visible = true
-            write
-          end
-          @target = OPAQUE
-        end
-
-        # Heads for opacity 0; a slide still running keeps running. Once at 0 the sprite is made
-        # invisible. Nothing while hidden or fading out. The owner keeps the sprite's last picture
-        # until hidden?.
-        def hide
-          @target = 0
-        end
-
-        # Sets the resting place without a slide, for a box that follows something else every frame.
-        # The sprite keeps whatever offset it still has.
-        #
-        # @param x [Integer] The place's x.
-        # @param y [Integer] The place's y.
-        def place(x, y)
-          @rest_x = x.to_i
-          @rest_y = y.to_i
-          @placed = true
-          write
-        end
-
-        # Sets a new resting place and slides there from where the sprite stands now. The first call
-        # on a motion never placed places without a slide.
-        #
-        # @param x [Integer] The place's x.
-        # @param y [Integer] The place's y.
-        def slide_to(x, y)
-          return place(x, y) unless @placed
-
-          @offset_x = (@rest_x + @offset_x) - x.to_i
-          @offset_y = (@rest_y + @offset_y) - y.to_i
-          @step_x = @offset_x / Style::SLIDE_FRAMES
-          @step_y = @offset_y / Style::SLIDE_FRAMES
-          @rest_x = x.to_i
-          @rest_y = y.to_i
-          write
-        end
-
-        # Moves one frame: the opacity by OPAQUE / Style::FADE_FRAMES towards its target, the offset
-        # by its start / Style::SLIDE_FRAMES towards 0, and writes them to the sprite, which turns
-        # invisible once a fade out arrived. Nothing on a disposed sprite.
-        #
-        # @return [Boolean] Whether it still moves after this frame.
-        def update
-          return false if @sprite.disposed?
-
-          @opacity = Motion.step_towards(@opacity, @target, OPAQUE.to_f / Style::FADE_FRAMES)
-          @offset_x = Motion.step_towards(@offset_x, 0.0, @step_x.abs)
-          @offset_y = Motion.step_towards(@offset_y, 0.0, @step_y.abs)
-          write
-          @sprite.visible = false if hidden?
-          moving?
-        end
-
-        # Reports whether the opacity or the offset still move.
-        #
-        # @return [Boolean] Whether one does.
-        def moving?
-          @opacity != @target || @offset_x != 0.0 || @offset_y != 0.0
-        end
-
-        # Reports whether the sprite is shown or fading in.
-        #
-        # @return [Boolean] Whether its target opacity is full.
-        def shown?
-          @target == OPAQUE
-        end
-
-        # Reports whether the sprite is invisible: a fade out finished, or never shown.
-        #
-        # @return [Boolean] Whether it is.
-        def hidden?
-          @target == 0 && @opacity <= 0.0
-        end
-
-        # Moves a value one step towards a target, landing on the target within the last step, which
-        # a sprite with a slide of its own shares.
+        # Moves a value one step towards a target, landing on the target within the last step.
         #
         # @param value [Float] The value.
         # @param target [Float] The target.
@@ -1057,15 +920,6 @@ module Mod_Framework
           return target if (target - value).abs <= step
 
           value < target ? value + step : value - step
-        end
-
-        # Writes the sprite's place and opacity; nothing on a disposed sprite, which raises on a write.
-        def write
-          return if @sprite.disposed?
-
-          @sprite.x = @rest_x + @offset_x.round
-          @sprite.y = @rest_y + @offset_y.round
-          @sprite.opacity = @opacity.round
         end
       end
     end

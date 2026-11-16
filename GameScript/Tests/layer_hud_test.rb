@@ -2,6 +2,7 @@
 #  layer_hud_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Counted the banner's frames by the look and checked it under a look that fades over 6 frames
 #      Paulinchen  2026-11-06: Checked that the status line draws nothing once its column leaves it no room
 #                            - Checked that a tag keeps no least size of a floating box
 #                            - Let the tags keep the gap of every hud that follows a character
@@ -128,9 +129,25 @@ class CampMapScene
   end
 end
 
+# Adds C#'s theme topics with two looks: Monarch as written, and Quick, which fades over 6 frames and
+# slides over 4.
+#
+# @param fake [FakeBridge] The DLL's side.
+# @return [FakeBridge] The same.
+def quick_look(fake)
+  fake.answer("ui.theme.preset") { |_request| nil }
+  fake.answer("ui.theme.names") { |_request| [["Monarch", "Quick"], []] }
+  fake.answer("ui.theme.pick") { |name| [name == "Quick" ? "Quick" : "Monarch", nil] }
+  fake.answer("ui.theme.look") { |_request| nil }
+  fake.answer("ui.theme.resolve") do |name|
+    Mod_Framework::UI::Engine::Theme::BUILT_INS.first.merge("name" => name, "motion" => name == "Quick" ? [6, 4] : [12, 8], "own_motion" => true)
+  end
+  fake
+end
+
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree)) do
+  boot_tree(quick_look(tree_dll(tree))) do
     ui = Mod_Framework::UI
     load_mod("Patch/Camp_Hud.rb", CAMP_HUD)
     $game_message = CampMessage.new
@@ -209,11 +226,20 @@ in_game_folder do
     banner_root = ui::Engine::Layer.tops.find { |each| each.id == banner.id }.root.engine
     tree.rects[banner_root.node] = [8, 8, 200, 40]
     left_of = lambda { frame; Graphics.update; banner_root.base_surface.instance_variable_get(:@sprite).x }
-    coming = (1..ui::Engine::Style::FADE_FRAMES).map { left_of.call }
+    theme = ui::Engine::Theme
+    coming = (1..theme.frames(:fade)).map { left_of.call }
     check("the banner slides in from the left [first frame off its place to the left, closer each frame, at its place]",
           [coming.first < -100, coming.each_cons(2).all? { |a, b| a <= b }, coming.last], [true, true, 8])
     $camp_banner_gone = true
-    going = (1..ui::Engine::Style::FADE_FRAMES - 1).map { left_of.call }
+    going = (1..theme.frames(:fade) - 1).map { left_of.call }
     check("the banner slides out to the left as it hides", [going.first < 8, going.each_cons(2).all? { |a, b| a >= b }, going.last < -100], [true, true, true])
+
+    # Under a look that fades over 6 frames the banner arrives in 6.
+    theme.apply("Quick", "a test")
+    $camp_banner_gone = false
+    sprite = banner_root.base_surface.instance_variable_get(:@sprite)
+    quick = (1..6).map { Graphics.update; sprite.opacity }
+    check("under a look that fades over 6 frames the banner comes in 6 [not whole a frame before, whole and at its place]",
+          [quick[-2] < 255, [quick.last, sprite.x]], [true, [255, 8]])
   end
 end

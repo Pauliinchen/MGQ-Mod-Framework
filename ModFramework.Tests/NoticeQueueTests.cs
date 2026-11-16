@@ -2,6 +2,7 @@
 //  NoticeQueueTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Checked the toasts at half the slide of Monarch and at once while the Animations row is Off
 //      Paulinchen  2026-11-09: Checked the direction a stack grows in as the scripts are told it
 //                            - Covered each toast's own seconds on a clock that always runs, the fade upward and the stacks
 //                              mods define
@@ -22,8 +23,8 @@ namespace MGQParadox.ModFramework.Tests;
 /// Covers the toasts of every mod as the player sees them: each new one of the general stack at the
 /// corner with the older moving away, each toast's own seconds on a clock that always runs, the
 /// fade out upward while the gap closes, at most five at once with the rest in line, a key that
-/// replaces a toast in place, the cap of a stack, the stacks mods define at their own places; and
-/// the clock the speech bubbles count by.
+/// replaces a toast in place, the cap of a stack, the stacks mods define at their own places, the
+/// pace of the look; and the clock the speech bubbles count by.
 /// </summary>
 public sealed class NoticeQueueTests
 {
@@ -274,6 +275,35 @@ public sealed class NoticeQueueTests
                       "notices: toast stack :my_darts refused seconds: \"soon\", which is not a number above 0, so it keeps its default",
                       "notices: toast stack :my_darts defined: at the top left, sliding in from the left, growing down, 5 at most, 3 s each, the newest on top",
                       "notices: toast 11 was refused: no mod defined the toast stack :my_dart"], _logged);
+    }
+
+    /// <summary>
+    /// Asserts that the toasts move at the pace of the look: at half Monarch's slide a toast slides
+    /// in over half the seconds; with the Animations row Off a toast shows whole at its place at
+    /// once, the older one makes room at once, and it goes at once when its time ends.
+    /// </summary>
+    [Fact]
+    public void Toasts_MoveAtThePaceOfTheLook()
+    {
+        NoticeQueue queue = Queue();
+        Assert.True(queue.SetMotion([100, 50]).IsNil);
+        queue.Add(Toast(1, 60000));
+        Tick(queue);
+        Run(queue, NoticeQueue.SlideSeconds / 4);
+        (long _, int x, int _, int opacity) = Shown().Single();
+        Assert.True(x < 0 && opacity is > 96 and < 160, $"half way through its slide the toast shows half: {x}, {opacity}");
+        Run(queue, NoticeQueue.SlideSeconds / 4);
+        Assert.Equal([(1L, 0, 0, 255)], Shown());
+
+        queue.SetMotion([0, 0]);
+        queue.Add(Toast(2, 1000));
+        Tick(queue);
+        Assert.Equal([(1L, 0, Step, 255), (2L, 0, 0, 255)], Shown());
+        Run(queue, 1.0 - 1.0 / FramesPerSecond);
+        Assert.Equal([(1L, 0, Step, 255), (2L, 0, 0, 255)], Shown());
+        Run(queue, 1.0 / FramesPerSecond);
+        Assert.Equal([(1L, 0, 0, 255)], Shown());
+        Assert.Equal([2L], Gone());
     }
 
     /// <summary>

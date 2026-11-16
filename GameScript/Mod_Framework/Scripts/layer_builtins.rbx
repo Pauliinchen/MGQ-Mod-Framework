@@ -2,8 +2,10 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Kept the game hotkey a select's button: names, so its menu closes by the hotkey's key while it is bound
+#      Paulinchen  2026-11-15: Cast the shadows of a hud, a popover and a temporary drawer by the look
+#                            - Kept the game hotkey a select's button: names, so its menu closes by the hotkey's key while it is bound
 #                            - Told that a moved game hotkey's key steps a page and presses a button in place of the keyboard's own
+#                            - Named the look's fade frames as the default of a hud's motion_frames:
 #      Paulinchen  2026-11-14: Told a window's and a dialog's on_cancel why: :cancel, or :outside for a click outside
 #                            - Told the context menu whether a right click opened it
 #                            - Gave options_list rows:, a lambda listing the rows it shows
@@ -842,7 +844,7 @@ module Mod_Framework
           options = root(params).merge(:under_windows => layer == :hud, :resizable => params[:resizable] || false, :fade => params[:fade] != false,
                                        :mouse => HUD_MOUSE[params[:mouse] || :parts], :hide_while => hiding(params[:hide_while]), :gives_room => layer == :notices,
                                        :frame => params[:frame] != false, :enter_motion => params[:enter] || :fade, :leave_motion => params[:leave],
-                                       :motion_frames => params[:motion_frames])
+                                       :motion_frames => params[:motion_frames], :elevation => 1)
           options.merge!(:hidden_in => hud_scenes, :aside => true, :keep => true)
           return options if params[:follow].nil?
 
@@ -874,8 +876,9 @@ module Mod_Framework
                                                               :doc => "how it comes as it shows: :fade fades it in; :slide also slides it in from beyond the screen's edge at its zone as it fades in, as a toast does: " \
                                                                       "the top left, left and bottom left from the left, the top from above, the bottom and the center from below, one at a spot from the edge nearest it; :move slides it so without fading" },
                                                   :leave => { :values => HUD_MOTIONS, :doc => "how it goes as it hides or closes, the way enter: comes reversed: out there by :slide or :move; enter:'s by default" },
-                                                  :motion_frames => { :type => :frames, :default => 12,
-                                                                      :doc => "the frames its coming and its going take, one number for both or [in, out], such as [15, 30]" },
+                                                  :motion_frames => { :type => :frames,
+                                                                      :doc => "the frames its coming and its going take, one number for both or [in, out], such as [15, 30]; " \
+                                                                              "the look's fade frames by default, 12 in the built-in looks" },
                                                   :frame => { :type => :bool, :default => true,
                                                               :doc => "false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert" }).merge(FOLLOW),
                             :events => ROOT_EVENTS, :keys => "none: cancel, the arrows and confirm stay the game's, also after a click on its buttons",
@@ -900,7 +903,8 @@ module Mod_Framework
                             :make => lambda { |options| Box.new(options) },
                             :options => lambda do |params|
                               common(params).merge(:layer => true, :captures => true, :closable => true, :close_outside => params[:close_outside] != false,
-                                                   :beside_side => params[:side] || :bottom, :beside_flip => params[:flip] != false, :movable => false)
+                                                   :beside_side => params[:side] || :bottom, :beside_flip => params[:flip] != false, :movable => false,
+                                                   :elevation => 2)
                             end,
                             :wire => lambda { |part| part.engine.on(:close) { |why| Placement.popover_closed(part, why) } },
                             :follow => lambda { |part| Placement.follow_popover(part) })
@@ -1009,7 +1013,7 @@ module Mod_Framework
           return options unless params[:variant] == :temporary
 
           options.merge(:floating => true, :layer => true, :captures => true, :closable => true, :close_outside => true, :movable => false,
-                        :z => Placement.depth(:popover, params), :beside_side => params[:side] == :right ? :inside_right : :inside_left)
+                        :z => Placement.depth(:popover, params), :beside_side => params[:side] == :right ? :inside_right : :inside_left, :elevation => 2)
         end
 
         Declarations.define(:drawer,

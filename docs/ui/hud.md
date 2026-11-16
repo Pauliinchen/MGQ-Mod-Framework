@@ -151,9 +151,9 @@ speaker's face from its face file, and lines 18 px apart.
 - `enter:` is how the HUD comes, `leave:` how it goes, by default the way it came: `:fade`,
   `:slide` (slides while it fades) or `:move` (slides without fading). Here it slides in opaque and
   fades out in place.
-- `motion_frames:` is how many frames each takes, one number for both or `[in, out]`; 12 by
-  default. The slide eases out as it comes and in as it goes; the fade counts up as it comes and
-  down in whole steps as it goes.
+- `motion_frames:` is how many frames each takes, one number for both or `[in, out]`; the look's
+  fade frames by default, 12 in the built-in looks. The slide eases out as it comes and in as it
+  goes; the fade counts up as it comes and down in whole steps as it goes.
 - `at:` given as a lambda is read every frame: the HUD jumps to a new spot the frame the answer
   changes, without a motion between the spots, and one still sliding in keeps sliding at the new
   spot. A HUD at a spot slides from the screen's edge nearest it, so a box at the right comes from
@@ -280,7 +280,7 @@ Opened by `UI.show`.
 | `fade:` | true, false | `true` |  | it comes and goes by enter: and leave: as it shows and hides; false shows and hides it at once |
 | `enter:` | `:fade`, `:slide`, `:move` | `:fade` |  | how it comes as it shows: :fade fades it in; :slide also slides it in from beyond the screen's edge at its zone as it fades in, as a toast does: the top left, left and bottom left from the left, the top from above, the bottom and the center from below, one at a spot from the edge nearest it; :move slides it so without fading |
 | `leave:` | `:fade`, `:slide`, `:move` |  |  | how it goes as it hides or closes, the way enter: comes reversed: out there by :slide or :move; enter:'s by default |
-| `motion_frames:` | a whole number of frames, or [in, out] | `12` |  | the frames its coming and its going take, one number for both or [in, out], such as [15, 30] |
+| `motion_frames:` | a whole number of frames, or [in, out] |  |  | the frames its coming and its going take, one number for both or [in, out], such as [15, 30]; the look's fade frames by default, 12 in the built-in looks |
 | `frame:` | true, false | `true` |  | false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert |
 | `follow:` | :player, a map character such as an event, a sprite, or an event's id on this map |  |  | the map character it lies beside, above the map's pictures and the screen's tone and flash; it hides while the character is gone, see-through or on another map, and shows over a CG; huds that follow one tile stack upward in the order they opened; with shown_in: naming a menu scene that draws the map on behind its windows, it shows on that map too; anchor:, dock: and at: give way, and it does not move with Alt |
 | `side:` | `:top`, `:bottom`, `:middle` | `:top` |  | with follow:, over the character's head, under its feet or on it |
