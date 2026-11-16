@@ -242,7 +242,7 @@ module Mod_Framework
         # @param window [Window_Selectable] The window.
         # @param symbol [Symbol] The handler's symbol: a command's, or :cancel.
         # @param original [Proc] Runs the game's handler.
-        # @return [Object] What the outermost handler answered, false when one refused.
+        # @return [Object] What the outermost handler answered, false when one did not run the handler it wraps.
         def self.call_handler(window, symbol, original)
           state = window.instance_variable_get(:@mf_patch_state)
           return original.call if state.nil?

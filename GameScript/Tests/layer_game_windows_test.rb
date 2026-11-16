@@ -6,6 +6,7 @@
 #                              pane's place
 #      Paulinchen  2026-11-16: Covered the Party Formation laid out by a patch, its key help at the pane's corner and its sort
 #                              line hidden with its key
+#                            - Expected the log to say a wrapped pick took the click without running the game's handler
 #                            - Checked that a row of the party edit draws the name its patch gives while the list keeps the game's
 #                            - Checked that the companion list of the player's own formation draws a disabled name as the game
 #                              does while its patch changes nothing
@@ -192,11 +193,11 @@ in_game_folder do
     check("picking the added command opens its window, and the menu takes the keys again once it closed", [*opened, menu.active], [false, "menu_plus_notes", true])
 
     confirm_row(menu, 8)
-    refused = [saved.size, menu.active, layer_lines.grep(/refused/).last]
+    refused = [saved.size, menu.active, layer_lines.grep(/ took /).last]
     $save_allowed = true
     confirm_row(menu, 8)
     check("a wrapped pick that does not run the game's handler is refused and logged, the menu keeping the keys; allowed, the game's handler runs",
-          [*refused, saved], [0, true, "Menu Plus refused click of command #save of Window_MenuCommand in Window_MenuCommand (Menu_Plus.rb:18)", [:saved]])
+          [*refused, saved], [0, true, "Menu Plus took click of command #save of Window_MenuCommand in Window_MenuCommand without running the handler it wraps (Menu_Plus.rb:18)", [:saved]])
 
     $game_party.members.pop
     menu.select(9)

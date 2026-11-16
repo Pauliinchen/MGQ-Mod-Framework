@@ -2,6 +2,7 @@
 #  layer_patch.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Logged a wrapped handler that did not run the handler it wraps as taking the event, not refusing it
 #      Paulinchen  2026-11-08: Let read take a value a game window keeps and answers
 #      Paulinchen  2026-11-07: Let rows change the rows of an options list as it makes them
 #                            - Kept the state of patches on an old component in its declared attributes
@@ -1126,15 +1127,15 @@ module Mod_Framework
         private_class_method :wrap_node
 
         # Runs the block of a wrapped handler: its answer when it ran the owner's handler, else the
-        # event is refused and logged. A block that raises is switched off and the owner's handler
-        # runs.
+        # block took the event in its place, refusing it or doing something else, which is logged. A
+        # block that raises is switched off and the owner's handler runs.
         #
         # @param op [Op] The operation.
         # @param entry [Entry] The patch run.
         # @param what [String] The part, for the log.
         # @param original [Original] The owner's handler.
         # @param values [Array] What the event tells.
-        # @return [Object] What the block answered, false when it refused.
+        # @return [Object] What the block answered, false when it did not run the owner's handler.
         def self.wrapper_answer(op, entry, what, original, values)
           return original.call(*values) if off?(entry.patch, entry.root)
 
@@ -1146,7 +1147,7 @@ module Mod_Framework
           end
           return answer if original.called?
 
-          log("#{entry.patch.mod} refused #{op.values[0]} of #{what} in #{entry.root}#{op.site ? " (#{op.site})" : ''}")
+          log("#{entry.patch.mod} took #{op.values[0]} of #{what} in #{entry.root} without running the handler it wraps#{op.site ? " (#{op.site})" : ''}")
           false
         end
 

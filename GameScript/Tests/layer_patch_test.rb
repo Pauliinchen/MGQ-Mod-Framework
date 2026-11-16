@@ -2,6 +2,7 @@
 #  layer_patch_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Expected the log to say a wrapped handler took the event without running the one it wraps
 #      Paulinchen  2026-11-07: Renamed the mod's badge component, as badge is a built-in now
 #      Paulinchen  2026-11-06: Added the text field without its add_ helper
 #                            - Removed the check of UI.dump
@@ -156,8 +157,9 @@ in_game_folder do
     clear.emit(:click)
     frame
     notes = top.mount.component
-    check("a wrapped handler that does not call the owner's refuses the click and says so",
-          [notes.cleared, layer_lines.grep(/refused/).last], [0, "Camp Plus refused click of button #clear in Camp_Notes::NotesWindow (Camp_Plus.rb:47)"])
+    check("a wrapped handler that does not call the owner's refuses the click and the log says so",
+          [notes.cleared, layer_lines.grep(/ took /).last],
+          [0, "Camp Plus took click of button #clear in Camp_Notes::NotesWindow without running the handler it wraps (Camp_Plus.rb:47)"])
 
     window.find(:counter).emit(:click)
     frame
@@ -273,8 +275,8 @@ in_game_folder do
     tree.post("events", [[list.node, "submit", 1]])
     frame
     check("the added button runs its handler, and a pick the mod holds back is refused and logged",
-          [$notes_opened, held, page.visible?, layer_lines.grep(/refused/).last],
-          [true, false, true, "Mod Notes refused submit of list #camp_shop_list in #camp_shop (Mod_Notes.rb:19)"])
+          [$notes_opened, held, page.visible?, layer_lines.grep(/ took /).last],
+          [true, false, true, "Mod Notes took submit of list #camp_shop_list in #camp_shop without running the handler it wraps (Mod_Notes.rb:19)"])
 
     list.rows = [{ :text => "Herb" }, { :text => "Rope" }, { :text => "Torch" }]
     frame

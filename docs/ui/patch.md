@@ -94,8 +94,9 @@ end
 ```
 
 `on` wraps the handler of a pick, the game's own too: `original.call` runs it, and a block that
-does not call it refuses the pick, which the log names, while the menu keeps the keys. `on :cancel`
-with no selector wraps the window's cancel.
+does not call it takes the pick in its place, refusing it as here or doing something else, which
+the log names, while the menu keeps the keys. `on :cancel` with no selector wraps the window's
+cancel.
 
 ### The members who stay out of battle greyed in the formation list
 
@@ -185,7 +186,7 @@ Each operation takes a selector of parts inside the named part, or none for the 
 | `t.before`, `t.after`, `t.prepend`, `t.append` | add the markup of their block next to the parts or inside them |
 | `t.hide "#close"` | hides parts; hiding wins over a set |
 | `t.replace "#badge", BigBadge` | puts your component in a part's place; not on a game window, whose place [Replace window](replace_window.md) takes |
-| `t.on "#clear", :click do \|original\| ... end` | wraps a handler; not calling `original.call` refuses the event |
+| `t.on "#clear", :click do \|original\| ... end` | wraps a handler; not calling `original.call` takes the event in its place, refusing it or doing something else |
 | `t.rows "#notes" do \|rows\| ... end` | changes the rows of a list or an options list after the owner made them; on a game window, its commands or its rows' looks |
 | `t.read(:count)` | reads a value the owner exposed with `expose`; on a game window, a value it keeps, such as `:actors` |
 
