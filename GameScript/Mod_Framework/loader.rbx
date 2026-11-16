@@ -2,7 +2,9 @@
 #  loader.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-14: Loaded the layout of the keyboard the player picks in Controls
+#      Paulinchen  2026-11-15: Loaded the hover on the map characters
+#      Paulinchen  2026-11-14: Loaded the clicks on the map and on messages, and the map characters a mod takes clicks on
+#                            - Loaded the layout of the keyboard the player picks in Controls
 #      Paulinchen  2026-11-09: Stopped loading the gear components and dialogs of UI::Equip, which the Equipment Window builds itself
 #      Paulinchen  2026-11-07: Loaded the Mod Configuration
 #                            - Loaded UI::Drawn, a component that draws itself
@@ -124,7 +126,7 @@ module Mod_Framework
 
   # The scripts in SCRIPTS_DIR, in the order they load; a script may use only what loaded before
   # it while it loads.
-  SCRIPTS = %w[logging hooks run bridge joiplay settings mods mods_loader mods_restart mods_install engine input collector text style glyph_cache colors theme layout tree tree_canvas tree_component animation containers roots_surfaces roots roots_windows components components_text components_pictures components_buttons components_choices components_list components_tabs components_lines components_stats components_fields drawer dropdown game game_gear_trial game_equip_info game_gems game_serials key_help scenes dialogs log_view help_line markers notices page_view table_view expansion value_inputs breadcrumbs cards badges avatars drop_zones timelines wheel adopt game_mouse controls hotkeys options game_menus key_capture options_list mods_update defaults layer_declarations layer_builtins layer_builtins_game layer_builtins_hud layer_builtins_wheel layer_builtins_chat layer_builtins_forms layer_builtins_pages layer_builtins_inputs layer_builtins_layout layer_builtins_display layer_markup layer_component layer_drawn layer_runtime layer_parts layer_pages layer_equip layer_entry layer_boxes layer_selector layer_patch layer_game_windows layer_placement layer_theme toasts tasks mods_screen mods_configuration mods_browser mods_browser_filters mods_browser_pages mods_title mods_saves mods_needed mod_config]
+  SCRIPTS = %w[logging hooks run bridge joiplay settings mods mods_loader mods_restart mods_install engine input collector text style glyph_cache colors theme layout tree tree_canvas tree_component animation containers roots_surfaces roots roots_windows components components_text components_pictures components_buttons components_choices components_list components_tabs components_lines components_stats components_fields drawer dropdown game game_gear_trial game_equip_info game_gems game_serials key_help scenes dialogs log_view help_line markers notices page_view table_view expansion value_inputs breadcrumbs cards badges avatars drop_zones timelines wheel adopt game_mouse controls map_clicks map_hover hotkeys options game_menus key_capture options_list mods_update defaults layer_declarations layer_builtins layer_builtins_game layer_builtins_hud layer_builtins_wheel layer_builtins_chat layer_builtins_forms layer_builtins_pages layer_builtins_inputs layer_builtins_layout layer_builtins_display layer_markup layer_component layer_drawn layer_runtime layer_parts layer_pages layer_equip layer_entry layer_boxes layer_selector layer_patch layer_game_windows layer_placement layer_theme toasts tasks mods_screen mods_configuration mods_browser mods_browser_filters mods_browser_pages mods_title mods_saves mods_needed mod_config]
 
   # File name of the DLL inside the copy's folder.
   DLL = "ModFramework.dll"

@@ -2,7 +2,8 @@
 //  FrameworkBridge.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-14: Judged the keys of the key rows by the layout in use
+//      Paulinchen  2026-11-14: Registered the topic that finds the map character a click hits
+//                            - Judged the keys of the key rows by the layout in use
 //                            - Judged a key by Classic or WASD where a hotkey asks for one layout
 //      Paulinchen  2026-11-11: Handed the text box being typed into the input model
 //      Paulinchen  2026-11-09: Noted an error while installing the bridge before building its log line
@@ -106,6 +107,7 @@ internal static class FrameworkBridge
         WindowTopics.Register(context);
         MemoryTopics.Register(context);
         GameExeTopics.Register(context);
+        CharacterTopics.Register(context);
         ModsTopics.Register(context);
         ThemeTopics.Register(context);
         var host = new UiHost(context);

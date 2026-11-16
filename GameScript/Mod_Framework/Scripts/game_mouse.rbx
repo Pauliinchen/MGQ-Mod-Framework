@@ -2,6 +2,8 @@
 #  game_mouse.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Said in the help of the Options row that a click confirms only in a window or message
+#      Paulinchen  2026-11-14: Named the clicks on the map and on messages in the help of the Options row
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #                            - Wrote the help of the Options row as one text, which the help window breaks to its width
@@ -35,8 +37,8 @@ module Mod_Framework
         OPTION_NAME = "Mouse on Game Windows"
 
         # The Options > Mods row's help.
-        OPTION_HELP = "On: the pointer picks the rows of the game's windows, " \
-                      "a click confirms, a right click cancels. Off: keys only."
+        OPTION_HELP = "On: the pointer works the game's windows, the map and messages; a click confirms in a window or " \
+                      "message, a right click cancels or opens the menu. Off: keys only."
 
         # The Options > Mods row's values.
         ON = "On"

@@ -85,5 +85,5 @@ its width
 <!-- nav -->
 ---
 
-← [Bubble](bubble.md) · [All components](README.md) · [Message](message.md) →
+← [Map characters](map_characters.md) · [All components](README.md) · [Message](message.md) →
 <!-- /nav -->

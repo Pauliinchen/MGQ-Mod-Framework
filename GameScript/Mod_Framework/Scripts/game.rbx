@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Handed a mod the sprite the game draws a map character with
 #      Paulinchen  2026-11-14: Named the game's buttons by their WASD keys while WASD is in use
 #      Paulinchen  2026-11-10: Asked the game whether a character can wear an item of the bag only once until the character changes
 #      Paulinchen  2026-11-09: Removed the equip writer, Optimize, Clear and the favorite toggle, which the Equipment Window does itself
@@ -612,11 +613,12 @@ module Mod_Framework
       end
       private_class_method :sprite_anchor
 
-      # Finds the sprite of a map character: in the scene's spriteset, else the newest one made that
-      # shows, such as on the live map behind a menu or among a mod's own sprites.
+      # Finds the sprite the game draws a map character with: in the scene's spriteset, else the
+      # newest one made that shows, such as on the live map behind a menu or among a mod's own
+      # sprites; a mod highlights a character through it, such as with its color or flash.
       #
       # @param character [Game_Character] The character.
-      # @return [Sprite, nil] Its sprite, nil when the screen shows none of it.
+      # @return [Sprite_Character, nil] Its sprite, nil when the screen shows none of it.
       def self.character_sprite(character)
         scene = current_scene
         spriteset = scene && scene.instance_variable_get(:@spriteset)
@@ -633,7 +635,6 @@ module Mod_Framework
         end
         @character_sprites.reverse.find { |sprite| !sprite.disposed? && sprite.character.equal?(character) && sprite.visible }
       end
-      private_class_method :character_sprite
 
       # Turns a place on a viewport into one on the screen, with the viewport's shake.
       #

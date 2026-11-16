@@ -98,5 +98,5 @@ Opened by `UI.show`.
 <!-- nav -->
 ---
 
-← [Marker](marker.md) · [All components](README.md) · [Confirm](confirm.md) →
+← [Marker](marker.md) · [All components](README.md) · [Map characters](map_characters.md) →
 <!-- /nav -->

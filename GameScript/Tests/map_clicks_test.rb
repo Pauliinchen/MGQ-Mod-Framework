@@ -1,0 +1,170 @@
+#----------------------------------------------------------------
+#  map_clicks_test.rb
+#
+#  Changelog:
+#      Paulinchen  2026-11-16: Checked that a left click on the map presses nothing
+#                            - Covered a right click on a listed character and a left click beside it
+#      Paulinchen  2026-11-15: Covered a follower under the faded map name, on a map drawn at fractions of pixels
+#      Paulinchen  2026-11-14: Created
+#
+#----------------------------------------------------------------
+
+# Covers map_clicks.rbx in a booted game against FakeTree, as a player clicks: on the free map a
+# left click talks and a right click opens the menu; on a message a left click anywhere advances it,
+# but not while the game asks; a click on the head of a character a mod listed goes to that mod and
+# presses nothing, also under the map name window once its name faded; with Mouse on Game Windows
+# off no click does anything while confirm still talks to the listed character ahead; a mod that
+# takes them hears a right click on its character instead of the menu opening, and a left click
+# beside its characters while the hero still talks; and a failing block is logged once.
+
+require_relative "game_lists_support"
+
+# The tick's bits of the left button held and gone down, and of the right one.
+LEFT_CLICK = 1 | 4
+RIGHT_CLICK = 2 | 8
+
+# The game's windows and options, and stand-ins for its map, message, hero and characters: a hero
+# whose own check of the tile ahead starts an event while $event_starts, and characters placed in
+# Floats, as the game's scrolling places them.
+MAP_GAME = lambda do
+  define_game_lists
+  Object.send(:remove_const, :NWConst) if Object.const_defined?(:NWConst)
+  Object.class_eval("module NWConst; module Config; CONTENTS = [{ :key => :return }]; DATA = {}; DATA_TEXT = {}; DEFAULT = {}; MOD_CONTENTS = [{ :key => :return }]; end; end")
+  [:Scene_Map, :Game_Message, :Game_Map, :Game_Character, :Game_Player].each { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
+  Object.class_eval <<-RUBY
+    class Scene_Map; end
+    class Game_Message
+      attr_accessor :busy, :visible, :choice
+      def busy?; @busy == true; end
+      def choice?; @choice == true; end
+    end
+    class Game_Map
+      Interpreter = Struct.new(:running?)
+      def map_id; 1; end
+      def interpreter; Interpreter.new(false); end
+      def round_x_with_direction(x, d); x + (d == 6 ? 1 : d == 4 ? -1 : 0); end
+      def round_y_with_direction(y, d); y + (d == 2 ? 1 : d == 8 ? -1 : 0); end
+    end
+    class Game_Character
+      attr_accessor :x, :y, :character_name, :transparent, :opacity
+      def initialize(x, y, name); @x, @y, @character_name, @transparent, @opacity = x, y, name, false, 255; end
+      def screen_x; @x * 32.0 + 16; end
+      def screen_y; @y * 32.0 + 32; end
+      def screen_z; 100; end
+      def pos?(x, y); @x == x && @y == y; end
+    end
+    class Game_Player < Game_Character
+      attr_accessor :direction
+      def transfer?; false; end
+      def move_route_forcing; false; end
+      def check_action_event; $event_starts; end
+    end
+  RUBY
+  def Cache.character(name)
+    name.start_with?("$") ? Bitmap.new(96, 192) : Bitmap.new(384, 256)
+  end
+end
+
+# Runs a frame with the pointer at a place and a mouse button gone down in it.
+#
+# @param at [Array<Integer>] The pointer on the game's screen.
+# @param buttons [Integer] The tick's mouse bits.
+def click_frame(at, buttons)
+  $mouse_at = at
+  $mouse_buttons = buttons
+  frame
+  $mouse_buttons = 0
+end
+
+in_game_folder do
+  tree = FakeTree.new
+  dll = tree_dll(tree)
+  dll.answer("input.controls") { |_layout| nil }
+  # C#'s pick of the frame under the pointer, as CharacterTopics answers it for frames that do not overlap.
+  dll.answer("game.character_hit") { |(x, y, frames)| frames.index { |left, top, right, bottom| x >= left && x < right && y >= top && y < bottom } }
+  boot_tree(dll, :game => MAP_GAME) do
+    ui = Mod_Framework::UI
+    $game_map = Game_Map.new
+    $game_message = Game_Message.new
+    $game_player = Game_Player.new(5, 5, "Actor1")
+    $game_player.direction = 2
+    $event_starts = false
+    $scene_now = Scene_Map.new
+    frame
+
+    # On the free map a left click presses nothing, so the hero talks to nothing it faces, and a
+    # right click opens the menu, each logged.
+    click_frame([400, 300], LEFT_CLICK)
+    talked = Input.trigger?(:C)
+    click_frame([400, 300], RIGHT_CLICK)
+    menu = Input.trigger?(:B)
+    frame
+    check("on the free map a left click presses nothing and a right click cancel, each logged",
+          [talked, menu, $logged.grep(/map click: (left at \(400, 300\) pressed nothing|right at \(400, 300\) pressed B)/).size], [false, true, 2])
+
+    # On a message a click anywhere advances it, but not while the game asks.
+    $game_message.busy = true
+    click_frame([30, 30], LEFT_CLICK)
+    advanced = Input.trigger?(:C)
+    $game_message.choice = true
+    click_frame([30, 30], LEFT_CLICK)
+    check("a left click advances a message, and picks nothing outside the game's choices", [advanced, Input.trigger?(:C)], [true, false])
+    $game_message.busy = $game_message.choice = false
+
+    # A tall follower below the hero: a click on its head, on the tile above its feet, goes to the mod.
+    follower = Game_Character.new(5, 6, "$Tall")
+    took = []
+    ui::Game.on_character(:test_followers, :characters => lambda { [follower] }) { |character, how| took << [character, how] }
+    click_frame([176, 6 * 32 - 8], LEFT_CLICK)
+    pressed = Input.trigger?(:C)
+    frame
+    check("a left click on a listed character's head runs its block with :click and presses nothing",
+          [took, pressed, $logged.grep(/map click: left at \(176, 184\) taken by test_followers/).size], [[[follower, :click]], false, 1])
+
+    # Scene_Map keeps its see-through map name window open over the top left: once the name faded,
+    # a click on the head of a follower under it still goes to the mod.
+    took.clear
+    name_window = Window_Base.new(0, 0, 240, 48)
+    name_window.opacity = name_window.contents_opacity = 0
+    $scene_now.instance_variable_set(:@map_name_window, name_window)
+    follower.x, follower.y = 3, 0
+    click_frame([112, 12], LEFT_CLICK)
+    check("a left click on a follower's head under the faded map name runs its block", took, [[follower, :click]])
+    follower.x, follower.y = 5, 6
+
+    # Mouse on Game Windows off: no click does anything, while confirm facing the follower talks to it.
+    took.clear
+    ui::Engine::GameMouse.turn(false)
+    click_frame([176, 184], LEFT_CLICK)
+    clicked_off = [took.size, Input.trigger?(:C)]
+    $game_player.check_action_event
+    $event_starts = true
+    $game_player.check_action_event
+    check("with the mouse off a click does nothing, and confirm talks to the listed character ahead unless an event starts",
+          [clicked_off, took], [[0, false], [[follower, :talk]]])
+    ui::Engine::GameMouse.turn(true)
+
+    # A mod that marks a character picked: a right click on it opens no game menu, a left click on
+    # it picks it, and a left click beside it drops the pick and presses nothing.
+    took.clear
+    ui::Game.on_character(:test_followers, :takes => [:click, :right_click, :miss], :characters => lambda { [follower] }) { |character, how| took << [character, how] }
+    click_frame([176, 184], RIGHT_CLICK)
+    menu = Input.trigger?(:B)
+    click_frame([176, 184], LEFT_CLICK)
+    click_frame([400, 300], LEFT_CLICK)
+    talked = Input.trigger?(:C)
+    frame
+    check("a right click on a listed character runs :right_click and opens no menu; a left click beside it runs :miss and presses nothing",
+          [took, menu, talked, $logged.grep(/map click: right at \(176, 184\) taken by test_followers/).size],
+          [[[follower, :right_click], [follower, :click], [nil, :miss]], false, false, 1])
+
+    # A block that fails is logged once and presses nothing.
+    ui::Game.on_character(:test_followers, :characters => lambda { [follower] }) { |_character, _how| raise ArgumentError, "no party" }
+    click_frame([176, 184], LEFT_CLICK)
+    click_frame([176, 184], LEFT_CLICK)
+    pressed = Input.trigger?(:C)
+    frame
+    check("a failing block is logged once and presses nothing",
+          [$logged.grep(/map characters: test_followers FAILED: ArgumentError: no party/).size, pressed], [1, false])
+  end
+end

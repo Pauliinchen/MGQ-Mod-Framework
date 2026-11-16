@@ -102,7 +102,7 @@ The calls beyond the parts, each on a page of its own:
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="stack.md"><img src="images/stack-column.png" width="80" height="64" alt="Stack"></a><br><a href="stack.md"><b>Stack</b></a><br><code>stack</code></td>
-<td align="center" valign="top" width="33%"><a href="container.md"><b>Container</b></a><br><code>container</code>, its parts in the middle at a most width, with gutters</td>
+<td align="center" valign="top" width="33%"><a href="container.md"><img src="images/container-sizes.png" width="200" height="29" alt="Container"></a><br><a href="container.md"><b>Container</b></a><br><code>container</code>, its parts in the middle at a most width, with gutters</td>
 <td align="center" valign="top" width="33%"><a href="grid.md"><img src="images/grid-spans.png" width="200" height="98" alt="Grid"></a><br><a href="grid.md"><b>Grid</b></a><br><code>grid</code>, <code>grid_item</code>, items side by side in twelve columns, each spanning its share</td>
 </tr>
 <tr>
@@ -252,6 +252,7 @@ The calls beyond the parts, each on a page of its own:
 - [Marker](marker.md): `marker`, an arrow at the screen's edge toward what lies off it
 - [Bubble](bubble.md): `bubble`, `Mod_Framework.bubble`, a speech bubble over a map character that holds any parts
 - [HUD](hud.md#over-a-characters-head): `hud follow:`, a box over a map character
+- [Map characters](map_characters.md): `UI::Game.on_character`, clicks, talk and the hover on characters of the map
 -->
 <!-- grid -->
 <table>
@@ -259,6 +260,9 @@ The calls beyond the parts, each on a page of its own:
 <td align="center" valign="top" width="33%"><a href="marker.md"><img src="images/marker-tile.gif" width="100" height="40" alt="Marker"></a><br><a href="marker.md"><b>Marker</b></a><br><code>marker</code>, an arrow at the screen's edge toward what lies off it</td>
 <td align="center" valign="top" width="33%"><a href="bubble.md"><img src="images/bubble-speech.gif" width="56" height="102" alt="Bubble"></a><br><a href="bubble.md"><b>Bubble</b></a><br><code>bubble</code>, <code>Mod_Framework.bubble</code>, a speech bubble over a map character that holds any parts</td>
 <td align="center" valign="top" width="33%"><a href="hud.md#over-a-characters-head"><img src="images/hud-follow.png" width="60" height="48" alt="HUD"></a><br><a href="hud.md#over-a-characters-head"><b>HUD</b></a><br><code>hud follow:</code>, a box over a map character</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%"><a href="map_characters.md"><img src="images/map_characters-hover.png" width="72" height="84" alt="Map characters"></a><br><a href="map_characters.md"><b>Map characters</b></a><br><code>UI::Game.on_character</code>, clicks, talk and the hover on characters of the map</td>
 </tr>
 </table>
 <!-- /grid -->
@@ -286,7 +290,7 @@ The calls beyond the parts, each on a page of its own:
 <tr>
 <td align="center" valign="top" width="33%"><a href="task.md"><b>Task</b></a><br><code>UI.task</code>, a wait on work that ends later</td>
 <td align="center" valign="top" width="33%"><a href="menu.md#a-menu-of-your-own-uimenu"><img src="images/menu-pointer.gif" width="200" height="102" alt="Menu"></a><br><a href="menu.md#a-menu-of-your-own-uimenu"><b>Menu</b></a><br><code>UI.menu</code>, a menu at a spot, the pointer or a part</td>
-<td align="center" valign="top" width="33%"><a href="needed_mods.md"><img src="images/needed_mods-world.png" width="200" height="70" alt="Needed mods"></a><br><a href="needed_mods.md"><b>Needed mods</b></a><br><code>Mods.ask_needed</code>, the dialog that makes ready the mods a place needs</td>
+<td align="center" valign="top" width="33%"><a href="needed_mods.md"><img src="images/needed_mods-world.png" width="200" height="61" alt="Needed mods"></a><br><a href="needed_mods.md"><b>Needed mods</b></a><br><code>Mods.ask_needed</code>, the dialog that makes ready the mods a place needs</td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="replace_window.md"><img src="images/replace_window-map-name.gif" width="165" height="48" alt="Replace window"></a><br><a href="replace_window.md"><b>Replace window</b></a><br><code>UI.replace_window</code>, a component of your own in the place of a game window</td>
@@ -304,7 +308,7 @@ The calls beyond the parts, each on a page of its own:
 <!-- grid -->
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><a href="toast.md"><img src="images/toast-plain.gif" width="108" height="32" alt="Toast"></a><br><a href="toast.md"><b>Toast</b></a><br><code>Mod_Framework.toast</code>, <code>UI.toasts</code>, <code>UI.offers</code>, the notice stack</td>
+<td align="center" valign="top" width="33%"><a href="toast.md"><img src="images/toast-plain.gif" width="108" height="36" alt="Toast"></a><br><a href="toast.md"><b>Toast</b></a><br><code>Mod_Framework.toast</code>, <code>UI.toasts</code>, <code>UI.offers</code>, the notice stack</td>
 </tr>
 </table>
 <!-- /grid -->

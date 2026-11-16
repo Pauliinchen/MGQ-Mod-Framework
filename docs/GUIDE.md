@@ -146,7 +146,7 @@ Under *Mod Framework*:
 - **Interface Positions:** *Default* puts every window and box you moved back where it starts.
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
 - **Notice Corner:** the corner the notices of every mod show in.
-- **Mouse on Game Windows:** whether the mouse works the game's own lists and menus.
+- **Mouse on Game Windows:** whether the mouse works the game's own lists and menus, the map and the messages.
 - **Controls:** Classic, the game's keys as F1 binds them, or WASD, see [Controls](#controls).
 - **Quick Gear Previews**, **Picture Cache**, **Long Item Lists** and **Quick Party List:** the fixes of the lag in the game's own menus, each On until you turn it off.
 - **Show UI Errors:** Off unless you turn it on; while On, a mistake in a mod's windows also shows "UI error in <mod>. See the log."
@@ -168,6 +168,12 @@ Your settings are kept in `Patch\Mod_Framework\Mod_Framework.ini`, the same in e
 With Monarch or Legacy the game's Window Color has no effect. *Look on Game Windows* Off keeps the game's own windows in its Window Color, and only the mods' windows and boxes wear the look. Texts are outlined in black in every look.
 
 **The mouse.** The mouse works every window of the framework: hover, click, double click, drag and the wheel, which scrolls the list or text it points at. On the game's own lists and menus, point at a row to move the cursor, click to pick it, right-click to go back and scroll with the wheel, while *Mouse on Game Windows* is On. A right click on some parts opens a menu of what you can do with them.
+
+On the map and on the game's messages the mouse plays too, while *Mouse on Game Windows* is On, in both [controls](#controls):
+
+- A click on a message, anywhere on the screen, moves it on as confirm does; a right click as cancel does. While the game asks you to pick, only its own choices take a click.
+- A click on the map does nothing: the hero neither talks to what it faces nor walks there. A right click opens the game's menu.
+- A mod may take clicks on characters of the map, such as other players; a click on such a character goes to that mod instead.
 
 **Moving and resizing.** Hold the left **Alt** and every box you can move gets an outline with its name:
 
