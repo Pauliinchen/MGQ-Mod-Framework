@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-17: Greyed every slot of a character shown only to look at
 #      Paulinchen  2026-11-15: Handed a mod the sprite the game draws a map character with
 #                            - Told the game's Button Explanation, which the game's key names follow in Classic
 #                            - Named the game's buttons by their keyboard keys at the title in Classic
@@ -435,7 +436,8 @@ module Mod_Framework
       end
 
       # Tells a character's slots as rows of a List: each slot's item, or a faint dim row with
-      # :empty_text for an empty slot; a slot whose item cannot change takes no pick.
+      # :empty_text for an empty slot; a slot whose item cannot change, and every slot while a
+      # look-only scene runs, is greyed and takes no pick.
       #
       # @param actor [Game_Actor] The character.
       # @param options [Hash] :empty_text (EMPTY_SLOT_TEXT, by the slot's name).
@@ -443,7 +445,7 @@ module Mod_Framework
       def self.slot_rows(actor, options = {})
         empty = options.fetch(:empty_text, EMPTY_SLOT_TEXT)
         actor.equips.each_with_index.map do |item, slot|
-          disabled = !actor.equip_change_ok?(slot)
+          disabled = look_only? || !actor.equip_change_ok?(slot)
           next { :item => item, :disabled => disabled } if item
 
           { :text => format(empty, slot_name(actor, slot)), :color => :dim, :faint => true, :disabled => disabled }

@@ -1480,9 +1480,27 @@ module Mod_Framework
             @windows.reject! { |each| each.disposed? }
             return original.call(text) if @windows.empty?
 
+            off = @windows.find { |each| sets_of(each)[:key_help] == false }
+            return original.call(line_off(sprite, off)) if off
+
             place(sprite)
             original.call(left_out(sprite, text))
           end
+
+          # Leaves a screen's whole key help line out for a window set with key_help: false, logged
+          # once for the line.
+          #
+          # @param sprite [Sprite_ShowKey] The line.
+          # @param window [Window_Base] The window.
+          # @return [String] The empty text the line draws nothing for.
+          def self.line_off(sprite, window)
+            unless sprite.instance_variable_get(:@mf_line_off)
+              sprite.instance_variable_set(:@mf_line_off, true)
+              log("key help of #{::SceneManager.scene.class} left out: #{window.class.name} is set with key_help: false")
+            end
+            ""
+          end
+          private_class_method :line_off
 
           # Puts the line at the bottom right corner of the window set with key_help:, drawing it
           # anew where it moved.

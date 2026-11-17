@@ -6,8 +6,9 @@
 
 `UI::Game` and `UI::Equip` read the game's own data the way its menus show it: the party, a
 character's stats and gear, an item's stats, effects, gems and sets. They only read; nothing here
-changes the game. A component that reads them in its `render` renders again once that part of the
-game changes, such as after a new piece of gear or a gem set into an item.
+changes the game, and a game screen opened to look at refuses every change. A component that reads
+them in its `render` renders again once that part of the game changes, such as after a new piece of
+gear or a gem set into an item.
 
 ## Examples
 
@@ -49,19 +50,66 @@ text UI::Game.item_name(gem), color: UI::Game.item_color(gem)
 lines info[:lines], size: :tiny
 ```
 
+### A game screen to look at
+
+Granberia's Status screen before she joins, built from the game's data. With one character Q and W
+stay on her:
+
+```ruby
+granberia = Game_Actor.new(16)
+granberia.recover_all
+UI::Game.open_scene(Scene_Status, actors: [granberia], look_only: true)
+```
+
+The Party Formation of three characters, read as the party:
+
+```ruby
+characters = [16, 21, 19].map do |id|
+  character = Game_Actor.new(id)
+  character.recover_all
+  character
+end
+UI::Game.open_scene(Scene_PartyEdit, actors: characters, party: true, look_only: true) do |shown|
+  Mod_Framework.log("looked at #{shown.name} last")
+end
+```
+
+`open_scene` opens one of the game's character screens, a `Scene_MenuBase` such as `Scene_Status`,
+`Scene_Equip`, `Scene_Ability` or the Party Formation `Scene_PartyEdit`, on any characters: the
+player's own or characters a mod made, which are never in `$game_actors` or the save. While it runs,
+also in every screen called from it:
+
+- `$game_party.menu_actor` is the character shown, from `index:` on, and Q and W, like
+  `UI::Game.next_actor`, step through the list, wrapping. A screen another mod replaced with
+  `UI.replace_scene` opens as that mod's screen for the character shown.
+- The screen's own windows get the listed character for `$game_actors[id]`, and with `party: true`
+  read the list as the party: its members, the first four as the fighting ones, and as many places
+  as characters, so the Party Formation shows no empty row. Everything else, such as other mods'
+  hooks and HUDs, reads the player's own.
+- With `look_only: true` nothing of the characters, the party, the bag or the player's place
+  changes: gear, abilities and their saved setups, skills, job, favorites, the formation's edits and Warp To are refused
+  with a buzz and a line in the log. The game's Equip screen greys Optimize, Clear and every slot,
+  `UI::Equip.gems_changeable?` answers false, `UI::Equip.slot_rows` greys every slot, and `UI::Game.look_only?` tells a mod's own screen to
+  grey what would change gear. Each screen's key help leaves out the keybinds of the refused
+  changes: Remove, Warp To and Favorite in the Party Formation, Remove all Abilities, Remove Ability
+  and Ability Set Function in Abilities, Remove Equip in the Equip screen.
+
+The block runs once the game is back at the screen that opened it, with the character shown last.
+Another scene class, an empty list or a second screen while one runs is refused and logged.
+
 ## The gear: `UI::Equip`
 
 | Call | Tells |
 |---|---|
 | `item(actor, slot)` | the item a character wears in a slot, nil for an empty one |
-| `slot_rows(actor)` | a character's slots as rows of a `list`, an empty slot as a faint row |
+| `slot_rows(actor)` | a character's slots as rows of a `list`, an empty slot as a faint row; a fixed slot, and every slot while `UI::Game.look_only?`, greyed |
 | `item_rows(actor, slot)` | the items a character can wear in a slot as rows of a `list`: a Remove row while the slot holds an item, then the bag's items with their counts |
 | `gem_rows(item, socket)` | the bag's gems that go into a socket as rows of a `list`, after a Remove gem row |
 | `slot_note(actor, slot)` | the line under an item's name: the slot's name and the item's type, and the color it shows in, the warning color when the slot is fixed |
 | `socketed?(item)` | whether an item has sockets |
 | `gems_text(item)` | how many sockets hold a gem, such as `"1/2"` |
 | `in_set?(item)` | whether an item belongs to a set |
-| `gems_changeable?(actor, slot)` | whether the gems in a character's slot can change: its item has sockets and the slot is not fixed |
+| `gems_changeable?(actor, slot)` | whether the gems in a character's slot can change: its item has sockets, the slot is not fixed and no game screen to look at runs |
 | `gems_fixed?(actor, item, slot)` | whether a character wears an item with sockets where its gems cannot change; without `slot` the slot that holds it |
 | `stats(item, gems: ...)` | the stats an item adds with its gems: `[parameter rows, rate rows]` for a `stat_grid`; `gems:` reads it with other gems |
 | `sockets(item)` | the gem in each socket, nil for an empty one |
@@ -101,7 +149,7 @@ lines info[:lines], size: :tiny
 | `slot_name(actor, slot)` | a slot's name, such as `"Weapon"` |
 | `param_short(id)` | a parameter's short name, such as `"ATK"` |
 | `number(value)`, `added(value)` | a number as the game writes it, big ones with its units; `added` with its sign |
-| `next_actor(actor, step)` | the menu's character before (`-1`) or after (`1`) a character, as the game's menus step with Q and W, with the cursor sound; nil when there is no other; `sound: false` plays none |
+| `next_actor(actor, step)` | the menu's character before (`-1`) or after (`1`) a character, as the game's menus step with Q and W, with the cursor sound, in a game screen to look at through its list; nil when there is no other; `sound: false` plays none |
 | `item_ref(item)`, `actor_ref(actor)` | an item or a character named for the log, such as `"Zantetsuken (Weapon 12)"` and `"Luka (actor 1)"` |
 | `REMOVE` | the `data:` of the Remove row of `UI::Equip.item_rows` and `gem_rows`, which a pick hands back |
 
@@ -116,6 +164,8 @@ lines info[:lines], size: :tiny
 | `mhp(battler)`, `mmp(battler)` | max HP and max MP |
 | `variable(id)`, `switch(id)` | a game variable and a game switch |
 | `map_id`, `map_name` | the map the player is on |
+| `open_scene(scene_class, actors:, index:, party:, look_only:) { \|shown\| }` | opens a game screen on any characters, see [A game screen to look at](#a-game-screen-to-look-at); false when refused |
+| `look_only?` | whether a game screen to look at runs |
 | `map_free?`, `map_free_reason` | whether the player stands free on the map, and why not |
 | `buttons_held?` | whether a window of the framework holds the game's buttons, such as an open window, a dialog or a wheel; the map's clicks and talk wait while one does |
 | `on_character(id, characters:) { \|character, how\| }`, `pointer_tile`, `character_sprite(character)` | takes clicks, right clicks, clicks beside, talk and the pointer's hover on characters of the map a mod lists, tells the map tile under the pointer and the sprite the game draws a character with, see [Map characters](map_characters.md) |

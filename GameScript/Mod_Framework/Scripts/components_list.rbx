@@ -2,6 +2,7 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-17: Logged a pick of a greyed row
 #      Paulinchen  2026-11-15: Drew a heading's text in its :size
 #                            - Drew a thin line in the theme's edge color under a heading with :line
 #      Paulinchen  2026-11-11: Removed the text filter, :only, narrow, :keep_cursor, :no_match_text and set_row, which only the layer's filter: replaced
@@ -558,7 +559,7 @@ module Mod_Framework
 
         # Takes an event of C#'s tree: the cursor moved, which moves a row carried with it, a row was
         # picked, the pointer dragged a row out of its place, or a row carried was dropped or put back;
-        # a move hotkey that moved no row is logged with why.
+        # a move hotkey that moved no row is logged with why, and so is a pick of a greyed row.
         #
         # @param name [String] The event.
         # @param values [Array] Its value, if it has one.
@@ -599,6 +600,7 @@ module Mod_Framework
             Tree.log("#{Hotkeys.label(values[0].to_s.to_sym)} (#{values[0]}) moved no row of list #{@options[:id] || node}: #{values[1]}")
           when "refuse"
             place = values[0].to_i
+            Tree.log("refused the pick of greyed row #{place + 1} of list #{@options[:id] || node}")
             emit(:refuse, row_at(place), place) if row_at(place)
           when "toggle_cursor"
             @toggle_cursor = values[1].to_i

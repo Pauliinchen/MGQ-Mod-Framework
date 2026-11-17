@@ -2,6 +2,7 @@
 #  layer_equip.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Answered that no gems can change while a look-only scene runs
 #      Paulinchen  2026-11-09: Let every reader note the gear of anyone, so its render renders again after a gem set
 #                            - Removed the slots and the tooltip of an item's sockets, Optimize and Clear, which the Equipment Window does itself
 #                            - Added readers of an item's stats, gems, comparison and details, and of a character's stats with an item
@@ -426,15 +427,15 @@ module Mod_Framework
       end
       private_class_method :info_of, :read_gear
 
-      # Tells whether the gems in a character's slot can change: its item has sockets and the slot
-      # is not fixed.
+      # Tells whether the gems in a character's slot can change: its item has sockets, the slot is
+      # not fixed and no look-only scene runs.
       #
       # @param actor [Game_Actor] The character.
       # @param slot [Integer] The slot.
       # @return [Boolean] Whether they can.
       def self.gems_changeable?(actor, slot)
         read_gear
-        Engine::Gems.changeable?(actor, slot)
+        !Game.look_only? && Engine::Gems.changeable?(actor, slot)
       end
 
       # Tells whether a character wears an item with sockets in a slot whose gems cannot change, such

@@ -2,6 +2,8 @@
 #  equipment_window_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-17: Covered the greyed slots of characters shown only to look at
+#      Paulinchen  2026-11-16: Covered the window on characters shown only to look at
 #      Paulinchen  2026-11-11: Loaded the Mod Collection's Equipment Window from Bundled
 #      Paulinchen  2026-11-09: Covered the item list showing more rows in a taller window
 #                            - Created
@@ -15,7 +17,8 @@
 # whose gem moves over, sized for the item of the most stats, its list longer in a taller window,
 # with its star and its hotkey help, and a pick that equips through the game or buzzes in a fixed
 # slot; the gem dialog's color toggles and a gem set, taken out and refused through the game;
-# Optimize, which picks by the character's stats, and Clear.
+# Optimize, which picks by the character's stats, and Clear; and on another player's characters
+# shown only to look at, every gear change greyed or buzzing while Q/W step through them.
 
 require_relative "game_lists_support"
 require_relative "layer_support"
@@ -360,5 +363,54 @@ in_game_folder do
           lines.grep(/\AEquipment Window: (Optimize|Clear) for Luka/),
           ["Equipment Window: Optimize for Luka: before Right Hand -, Left Hand -, Accessory -; after Right Hand Halo, Left Hand -, Accessory -",
            "Equipment Window: Clear for Luka: before Right Hand Halo, Left Hand -, Accessory -; after Right Hand -, Left Hand -, Accessory -"])
+  end
+end
+
+# Another player's characters shown only to look at, as MGQ Online's party view opens the Equip
+# screen on them: Optimize, Clear and the slots are greyed, a slot's confirm and a socket buzz and
+# open nothing, and Q/W step through the shown characters, never the player's own.
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => lambda { define_game_lists }) do
+    ui = Mod_Framework::UI
+    [:Scene_Map, :Scene_MenuBase, :Scene_Equip].each { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
+    Object.const_set(:Scene_Map, Class.new(Scene_Base))
+    Object.const_set(:Scene_MenuBase, Class.new(Scene_Base))
+    Object.const_set(:Scene_Equip, Class.new(Scene_MenuBase))
+    Object.const_set(:Game_Actor, FakeHero)
+    Object.const_set(:Game_Party, FakeMenuParty)
+    Object.const_set(:Game_Actors, Class.new { def [](_id); nil; end })
+    def SceneManager.call(scene_class); (@stack ||= []) << $scene_now; $scene_now = scene_class.new; end
+    sword = equip_party.equips[0]
+    granberia = FakeHero.new(5, "Granberia", [sword, nil, nil])
+    tamamo = FakeHero.new(7, "Tamamo", [nil, nil, nil])
+    load_window
+    frame
+    check("the Equip screen opens on the two characters only to look at", ui::Game.open_scene(Scene_Equip, :actors => [granberia, tamamo], :look_only => true), true)
+    ui.open(Equipment_Window::EquipWindow, actor: $game_party.menu_actor)
+    frame
+    top = lambda { ui::Engine::Layer.tops.last }
+    window = top.call.root.engine
+    gear = top.call.mount.component
+    buttons = window.find(:ew_buttons).children
+    check("Optimize and Clear are greyed and say why", buttons.map { |button| [button.enabled?, button.instance_variable_get(:@options)[:tooltip]] },
+          [[false, "Only to look at."], [false, "Only to look at."]])
+    check("every slot is greyed, the empty ones too", window.find(:ew_slots).rows.map { |row| row[:disabled] }, [true, true, true])
+
+    $sounds = []
+    lines = logged_lines do
+      tell(tree, [[window.find(:ew_slots).node, "refuse", 0]])
+      tell(tree, [[window.find(:ew_summary_gems).children[1].node, "click"]])
+    end
+    check("a greyed slot's pick, which C# buzzes, and a socket, which buzzes, open nothing and are logged",
+          [$sounds, top.call.id, lines.grep(/refused the pick of greyed row 1 of list ew_slots|refused socket 2 .*only to look at/).size],
+          [[:buzzer], "ew_equipment_window", 2])
+
+    shown = [gear.shown.name]
+    2.times do
+      tell(tree, [[window.node, "page", 1, false]])
+      shown << gear.shown.name
+    end
+    check("Q/W step through the shown characters, never the player's own", shown, %w[Granberia Tamamo Granberia])
   end
 end

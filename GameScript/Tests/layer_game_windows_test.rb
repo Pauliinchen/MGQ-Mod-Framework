@@ -767,3 +767,143 @@ in_game_folder do
           [colors["Alice"], colors["Tamamo (Backline)"], opaque_grey?(colors["Erubetie"]), lines.call], [white, blue, true, [[0, 48, members.item_width, 2, error]]])
   end
 end
+
+# Defines the game's key help line and the windows of its Party Formation as the translation lays
+# them out: the sort line over the companion list at the right, the party list at the left and the
+# detail pane along the bottom; the key help line draws at the screen's bottom right corner, the sort
+# line sorts with Y in its own update, and the pane draws its contents as wide as it is.
+def define_party_formation
+  [:Foo, :Sprite_ShowKey, :Scene_PartyEdit].each { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
+  Object.class_eval <<-RUBY
+    class Sprite_ShowKey < Sprite
+      attr_reader :drawn
+      def initialize(window); super(nil); @pos = [Graphics.width, Graphics.height]; self.z = window.z + 1; set_text(""); end
+      def set_text(text); text ||= ""; return if @text == text; @text = text; refresh; end
+      def refresh; @drawn = [Array(@text).join(" "), @pos]; end
+    end
+    module Foo; module PTEdit; end; end
+    class Foo::PTEdit::Window_SortEval < Window_Base
+      def initialize; super(180, 0, 460, 36); end
+      def update; super; process_eval; end
+      def process_eval; return unless Input.trigger?(:Y); Sound.play_ok; $sorts += 1; end
+    end
+    class Foo::PTEdit::Window_PartyMember < Window_Command
+      def initialize; super(0, 0); end
+      def window_width; 180; end
+      def window_height; 360; end
+      def make_command_list; $game_party.members.each { |member| add_command(member.name, :ok) }; end
+    end
+    class Foo::PTEdit::Window_WaitMember < Window_Command
+      def initialize; super(180, 36); end
+      def window_width; 460; end
+      def window_height; 324; end
+      def make_command_list; add_command("Luka", :ok, false); add_command("Sylph", :ok); end
+    end
+    class Foo::PTEdit::Window_ActorStatus < Window_Base
+      attr_reader :drawn_width
+      def initialize; super(0, 360, 640, 120); create_contents; refresh; end
+      def refresh; @drawn_width = contents.width; end
+    end
+    class Scene_PartyEdit
+      attr_reader :list, :wait, :sort, :pane, :key_line
+      def start
+        @sort = Foo::PTEdit::Window_SortEval.new
+        @list = Foo::PTEdit::Window_PartyMember.new
+        @wait = Foo::PTEdit::Window_WaitMember.new
+        @pane = Foo::PTEdit::Window_ActorStatus.new
+        @key_line = Sprite_ShowKey.new(@wait)
+        update
+      end
+      def update; [@sort, @list, @wait, @pane].each { |window| window.update }; @key_line.set_text(["A:Status", "S:Sort"]); end
+      def terminate; [@sort, @list, @wait, @pane, @key_line].each { |each| each.dispose }; end
+    end
+  RUBY
+end
+
+# A mod like MGQ Online's party view: while $framed is true, the Party Formation's list over its
+# detail pane in the middle of the screen, the key help at the pane's corner, the companion list and
+# the sort line hidden; while it is :own_keys, the screen's key help line left out for a key help of
+# the mod's own, in a pane it draws in the game pane's place; the player's own formation as the game
+# makes it otherwise.
+FORMATION_FRAME = <<-'RUBY'
+  Mod_Framework::UI.patch "Foo::PTEdit::Window_PartyMember" do |list|
+    list.set at: [148, 112], width: 344, height: 136 if $framed == true
+  end
+  Mod_Framework::UI.patch "Foo::PTEdit::Window_ActorStatus" do |pane|
+    pane.set at: [148, 248], width: 344, key_help: true if $framed == true
+    pane.set key_help: false if $framed == :own_keys
+  end
+  Mod_Framework::UI.patch("Foo::PTEdit::Window_WaitMember") { |wait| wait.hide if $framed == true }
+  Mod_Framework::UI.patch("Foo::PTEdit::Window_SortEval") { |sort| sort.hide if $framed == true }
+
+  module Formation_Frame
+    class Pane < Mod_Framework::UI::Component
+      param :game_window
+
+      def render
+        hud(at: [160, 360], width: 480, height: 120) { text "Alice" }
+      end
+    end
+  end
+  Mod_Framework::UI.replace_window Foo::PTEdit::Window_ActorStatus, Formation_Frame::Pane, if: -> { $framed == :own_keys }
+RUBY
+
+# The Party Formation laid out by a patch shows its list over its pane in the middle, the key help at
+# the pane's corner without Sort, and Y sorts nothing; set with key_help: false, the screen shows no
+# key help line; the player's own formation right after is the
+# game's whole screen again, with its key help at the screen's corner, Y sorting and the companion
+# list's disabled name drawn as the game draws it.
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => lambda { define_game_lists; define_party_formation }) do
+    equip_party
+    $game_party = FakeMenuParty.new([row_member(1, "Luka"), row_member(2, "Alice"), row_member(3, "Tamamo"), row_member(4, "Erubetie")])
+    $sorts = 0
+    load_mod("Patch/Formation_Frame.rb", FORMATION_FRAME)
+    frame
+    place = lambda { |window| [window.x, window.y, window.width, window.height] }
+    hidden = lambda { |window| Mod_Framework::UI::Engine::GameWindows::Hidden.hidden?(window) }
+    open = lambda do
+      frame
+      $scene_now = Scene_PartyEdit.new
+      $scene_now.start
+      frame
+      $scene_now.update
+      $scene_now
+    end
+
+    $framed = true
+    edit = open.call
+    check("the list and the pane stand as one frame in the middle, the pane drawn anew at its new width, the companion list and the sort line hidden",
+          [place.call(edit.list), place.call(edit.pane), edit.pane.drawn_width, hidden.call(edit.wait), hidden.call(edit.sort)],
+          [[148, 112, 344, 136], [148, 248, 344, 120], 320, true, true])
+    check("the key help draws at the pane's bottom right corner and names Status alone", edit.key_line.drawn, ["A:Status", [492, 368]])
+    frame([:Y])
+    edit.update
+    check("Y sorts nothing while the sort line is hidden", $sorts, 0)
+    check("the log names the key help's corner, the entry left out and the keys that do nothing, once each",
+          layer_lines.grep(/key help|keys of/),
+          ["key help of Scene_PartyEdit at the corner of Foo::PTEdit::Window_ActorStatus: [492, 368]",
+           "the keys of Foo::PTEdit::Window_SortEval do nothing while a patch hides it",
+           "key help of Scene_PartyEdit leaves out \"S:Sort\": a patch hides its window"])
+    edit.terminate
+
+    $framed = :own_keys
+    keyless = open.call
+    keyless.update
+    check("with the pane drawn by a component and set with key_help: false the screen's key help line draws nothing, logged once",
+          [hidden.call(keyless.pane), keyless.key_line.drawn[0], layer_lines.grep(/left out:/)],
+          [true, "", ["key help of Scene_PartyEdit left out: Foo::PTEdit::Window_ActorStatus is set with key_help: false"]])
+    keyless.terminate
+
+    $framed = false
+    own = open.call
+    frame([:Y])
+    own.update
+    check("the player's own formation right after is the game's whole screen: its places, both lists shown, the key help whole at the screen's corner, and Y sorts",
+          [place.call(own.list), place.call(own.pane), hidden.call(own.wait), hidden.call(own.sort), own.key_line.drawn, $sorts],
+          [[0, 0, 180, 360], [0, 360, 640, 120], false, false, ["A:Status S:Sort", [640, 480]], 1])
+    check("the companion list of the player's own formation draws Luka, whom the party holds, as the game draws a disabled name, not in the framework's grey",
+          colors_drawn(own.wait, 2)["Luka"], [255, 255, 255, 255])
+  end
+end
