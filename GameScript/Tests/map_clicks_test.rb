@@ -3,14 +3,17 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-16: Checked that a left click on the map presses nothing
+#                            - Covered a right click on a HUD part whose greyed inside lets the pointer through
 #                            - Covered a right click on a listed character and a left click beside it
-#      Paulinchen  2026-11-15: Covered a follower under the faded map name, on a map drawn at fractions of pixels
+#      Paulinchen  2026-11-15: Covered a right click on a HUD part that takes it, which opens no menu
+#                            - Covered a follower under the faded map name, on a map drawn at fractions of pixels
 #      Paulinchen  2026-11-14: Created
 #
 #----------------------------------------------------------------
 
 # Covers map_clicks.rbx in a booted game against FakeTree, as a player clicks: on the free map a
-# left click talks and a right click opens the menu; on a message a left click anywhere advances it,
+# left click presses nothing and a right click opens the menu, but not on a HUD part that takes the right
+# click itself, which is told instead; on a message a left click anywhere advances it,
 # but not while the game asks; a click on the head of a character a mod listed goes to that mod and
 # presses nothing, also under the map name window once its name faded; with Mouse on Game Windows
 # off no click does anything while confirm still talks to the listed character ahead; a mod that
@@ -18,6 +21,7 @@
 # beside its characters while the hero still talks; and a failing block is logged once.
 
 require_relative "game_lists_support"
+require_relative "layer_support"
 
 # The tick's bits of the left button held and gone down, and of the right one.
 LEFT_CLICK = 1 | 4
@@ -65,6 +69,22 @@ MAP_GAME = lambda do
   end
 end
 
+# A mod's bar at the bottom of the map with one quickslot, which a right click tells; its count is
+# greyed and lets the pointer through to the slot.
+BAR_MOD = <<-RUBY
+  module Test_Bar
+    class Bar < Mod_Framework::UI::Component
+      def render
+        hud dock: :bottom, frame: false do
+          paper clickable: true, id: :test_slot, width: 26, height: 26, on_right_click: -> { $righted << :slot } do
+            text "1", id: :test_slot_count, disabled: true, inert: true
+          end
+        end
+      end
+    end
+  end
+RUBY
+
 # Runs a frame with the pointer at a place and a mouse button gone down in it.
 #
 # @param at [Array<Integer>] The pointer on the game's screen.
@@ -101,6 +121,24 @@ in_game_folder do
     frame
     check("on the free map a left click presses nothing and a right click cancel, each logged",
           [talked, menu, $logged.grep(/map click: (left at \(400, 300\) pressed nothing|right at \(400, 300\) pressed B)/).size], [false, true, 2])
+
+    # A quickslot of a HUD at the bottom takes the right click: the HUD takes the pointer there, so
+    # the slot is told and the game's menu stays shut.
+    $righted = []
+    load_mod("Patch/Test_Bar.rb", BAR_MOD)
+    ui.show(Test_Bar::Bar)
+    frame
+    slot = ui::Engine::Layer.tops.last.root.engine.find(:test_slot)
+    tree.post("over", ui::Engine::Layer.tops.last.root.engine.node)
+    frame
+    tree.post("events", [[slot.node, "right_click"]])
+    click_frame([320, 465], RIGHT_CLICK)
+    count = ui::Engine::Layer.tops.last.root.engine.find(:test_slot_count)
+    check("a right click on a HUD part with on_right_click runs it and opens no menu; its greyed count lets the pointer through [sent, told, menu, count]",
+          [tree.nodes[slot.node][:props]["right_clicks"], $righted, Input.trigger?(:B), tree.nodes[count.node][:props].values_at("enabled", "inert")],
+          [true, [:slot], false, [false, true]])
+    tree.post("over", nil)
+    frame
 
     # On a message a click anywhere advances it, but not while the game asks.
     $game_message.busy = true

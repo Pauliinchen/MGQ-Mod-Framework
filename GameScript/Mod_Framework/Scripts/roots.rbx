@@ -163,8 +163,8 @@ module Mod_Framework
       # setting its place is kept under, and :stores_place => false keeps a place only while the game
       # runs. :under_windows draws a floating one under the game's windows, above the scene's pictures
       # and the screen's tone and flash, hidden while the game shows a CG (Game.cutscene?),
-      # :mouse => :parts lets the pointer through it but for its parts that take clicks or show
-      # a tooltip, :place_name names it while the player arranges, and :menu opens a Window or Dialog in
+      # :mouse => :parts lets the pointer through it but for its parts that take clicks or a right
+      # click or show a tooltip, :place_name names it while the player arranges, and :menu opens a Window or Dialog in
       # a menu scene of its own outside one. :follow keeps it above, below or on a map character, the
       # player or a sprite, above the map's pictures and the screen's tone and flash, hidden while the character
       # does not show or :follow turns nil, shown over a CG; with :lift its side of a spot that many pixels above the character's feet,

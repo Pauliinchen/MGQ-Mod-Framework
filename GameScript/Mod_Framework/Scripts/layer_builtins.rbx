@@ -2,7 +2,10 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Gave options_list hold_keys:, untitled: and headings among its rows:, without the Hotkeys caption
+#      Paulinchen  2026-11-18: Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
+#      Paulinchen  2026-11-16: Passed inert: on to every part
+#      Paulinchen  2026-11-15: Told a part's on_right_click of a right click on it
+#                            - Gave options_list hold_keys:, untitled: and headings among its rows:, without the Hotkeys caption
 #                            - Cast the shadows of a hud, a popover and a temporary drawer by the look
 #                            - Kept the game hotkey a select's button: names, so its menu closes by the hotkey's key while it is bound
 #                            - Told that a moved game hotkey's key steps a page and presses a button in place of the keyboard's own
@@ -262,7 +265,7 @@ module Mod_Framework
                               ":hud with the HUD parts under the game's windows, such as the message box, and without its frame; it may change while the window shows, such as a chat " \
                               "that rests under the message box while closed and rises above everything while it types" },
           :mouse => { :values => [:all, :parts, :none], :default => :all,
-                      :doc => ":all takes the pointer on all of it, :parts only on its parts that take clicks or show a tooltip and lets it through elsewhere, :none nowhere, " \
+                      :doc => ":all takes the pointer on all of it, :parts only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel and lets it through elsewhere, :none nowhere, " \
                               "such as a chat's log of recent lines while it is closed; it may change while the window shows" }
         }
 
@@ -352,7 +355,9 @@ module Mod_Framework
           options[:max_size] = params[:max_size] if params[:max_size]
           options[:align] = params[:align_self] if params[:align_self]
           options[:autofocus] = true if params[:autofocus]
+          options[:inert] = true if params[:inert]
           options[:context_menu] = !params[:context_menu].nil?
+          options[:right_clicks] = !params[:on_right_click].nil?
           options[:theme] = params[:theme]
           options[:outline] = color(params[:outline])
           options[:contrast] = params[:contrast]
@@ -732,12 +737,13 @@ module Mod_Framework
           wire_submit(part)
         end
 
-        # Opens a part's context menu where C#'s tree tells it to, and tells its on_focus and on_blur as
-        # the focus moves onto it and leaves it.
+        # Opens a part's context menu where C#'s tree tells it to, tells its on_right_click of a right
+        # click on it, and its on_focus and on_blur as the focus moves onto it and leaves it.
         #
         # @param part [Object] The layer's part.
         def self.wire_context(part)
           part.engine.on(:context) { |x, y, right| Layer.open_context(part, x, y, right == true) }
+          part.engine.on(:right_click) { Layer.dispatch(part, :on_right_click, []) }
           part.engine.on(:focus) { Layer.dispatch(part, :on_focus, []) }
           part.engine.on(:blur) { Layer.dispatch(part, :on_blur, []) }
         end
@@ -787,7 +793,7 @@ module Mod_Framework
                                      "nearest the focus, or goes into its first text field and back; its hotkey: closes it; " \
                                      "Shift, A, S and D (the game's buttons :a, :x, :y and :z) reach the nearest on_button: from the focus upward",
                             :pad => "B as cancel; the shoulders step the tabs in view that show two or more, else reach on_page, else page the focused list",
-                            :mouse => "as mouse: says; a right click steps back as cancel does, but on a part whose context menu has choices; Alt-drag moves it; Alt double-click puts it back",
+                            :mouse => "as mouse: says; a right click steps back as cancel does, but on a part with on_right_click: or whose context menu has choices; Alt-drag moves it; Alt double-click puts it back",
                             :make => lambda { |options| Window.new(options) }, :options => lambda { |params| window(params) },
                             :wire => lambda { |part| wire_root(part) }, :follow => lambda { |part| follow_cancel(part); Layer.follow_join(part) })
 
@@ -871,7 +877,7 @@ module Mod_Framework
                                                   :hide_while => { :type => :while,
                                                                    :doc => "asked every frame: while it answers true it fades out without closing, keeps its place and frees its room in its zone; :top_message hides it while the game's message shows at the top of the screen" },
                                                   :mouse => { :values => HUD_MOUSE.keys, :default => :parts,
-                                                              :doc => ":parts takes the pointer only on its parts that take clicks or show a tooltip and lets it through elsewhere, :all on all of it, :none nowhere, such as a line of info" },
+                                                              :doc => ":parts takes the pointer only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel, such as a long text, and lets it through elsewhere, :all on all of it, :none nowhere, such as a line of info" },
                                                   :fade => { :type => :bool, :default => true, :doc => "it comes and goes by enter: and leave: as it shows and hides; false shows and hides it at once" },
                                                   :enter => { :values => HUD_MOTIONS, :default => :fade,
                                                               :doc => "how it comes as it shows: :fade fades it in; :slide also slides it in from beyond the screen's edge at its zone as it fades in, as a toast does: " \

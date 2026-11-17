@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-11-15: Knew the button_hotkeys and page_hotkeys properties
+//                            - Knew the right_clicks property and told the right_click event
 //      Paulinchen  2026-11-14: Told a text field the focus reaches by W, A, S or D that it waits for typing
 //                            - Took the scripts' cancel of a right click on a part whose context menu has no choices
 //                            - Told the context event whether a right click opened it
@@ -185,7 +186,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// each optional. The props are the layout and input properties: layout gap padding justify wrap
     /// columns span corner align grow size width height min max at column column_hold center visible enabled mouse z modal closable
     /// movable resizable focusable acts repeats aside autofocus scroll rows row_height text font escapes measured layout_id keys
-    /// row_cells index layer captures pages hotkey extra_buttons button_hotkeys page_hotkeys context_menu submits shoulders disabled_rows heading_rows sides value_rows leave_ends keep_ends leave_sides up_to caret_ends takes close_outside held_under clicks dock dock_order mouse_parts most_lines toggle_rows box_ends round clickable enter tail fit_columns arrows confirm_to_type typing digits number digit_cell wheel_told tooltip follow_pointer shoulder_pages quiet scroll_top inert offset
+    /// row_cells index layer captures pages hotkey extra_buttons button_hotkeys page_hotkeys context_menu right_clicks submits shoulders disabled_rows heading_rows sides value_rows leave_ends keep_ends leave_sides up_to caret_ends takes close_outside held_under clicks dock dock_order mouse_parts most_lines toggle_rows box_ends round clickable enter tail fit_columns arrows confirm_to_type typing digits number digit_cell wheel_told tooltip follow_pointer shoulder_pages quiet scroll_top inert offset
     /// shrink shown slide_keys shoulder tab_page cancel_guard leave_told whole_rows cancel_to slide_back focus_key
     /// jump_only pages_beside drag drop_zone drop_container tabs_shown.
     /// </summary>
@@ -209,7 +210,8 @@ internal sealed partial class ComponentTree : IUiModel
     /// for a click outside a root that closes on one, "hotkey" for its declared hotkey, else none), focus,
     /// blur, hover (inside), toggle (row and toggle: confirm on a toggle of a list's row),
     /// context (x and y: where its context menu opens, by a right click, the Menu key or a gamepad's
-    /// confirm held; true after them for a right click), toggle_cursor (row and toggle, -1 for the row's text: the cursor moved onto a toggle or off it),
+    /// confirm held; true after them for a right click), right_click (a right click on a part that
+    /// takes it itself), toggle_cursor (row and toggle, -1 for the row's text: the cursor moved onto a toggle or off it),
     /// refuse (row: a pick of a list's row that takes none), wheel (notches, to a component that takes the wheel itself), number (a number field's number changed), pick (a number field's digit picked, 0 the leftmost), type (digit: a digit of the number row that starts typing a number field),
     /// cancelled (a cancel key left a text field that types and asks for it, before the focus moves on),
     /// row_click (row and whether it held the cursor: a click on a row that has toggles), hover_row (the row under the pointer of a list whose cursor does not

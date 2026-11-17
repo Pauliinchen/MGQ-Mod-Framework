@@ -2,6 +2,10 @@
 //  HitTest.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Took the pointer under a root with its mouse on its parts also on a box whose content
+//                              outgrows it, so the wheel scrolls it
+//      Paulinchen  2026-11-15: Took the pointer under a root with its mouse on its parts also on a part that takes a right
+//                              click or has a context menu
 //      Paulinchen  2026-11-09: Clipped a scrolled box's parts to what is left of its padding
 //      Paulinchen  2026-11-07: Took the pointer on a slider
 //      Paulinchen  2026-11-05: Took the pointer on a numeric field as on a text field
@@ -35,7 +39,8 @@ internal readonly record struct Hit(Node Root, Node Node, bool OnBar);
 /// scrolling box's children to the inside of the box, a shifted child where it is drawn. Inert
 /// children take no pointer. A game window a mod put components on takes the pointer only on them,
 /// so the game's own rows under it keep the mouse, and a root with its mouse on its parts only on
-/// those that take clicks or show a tooltip.
+/// those that take clicks or a right click, have a context menu, show a tooltip or scroll by the
+/// wheel.
 /// </summary>
 internal static class HitTest
 {
@@ -90,7 +95,8 @@ internal static class HitTest
     }
 
     /// <summary>
-    /// Tells whether a component or one it lies in, below its root, takes clicks or shows a tooltip.
+    /// Tells whether a component or one it lies in, below its root, takes clicks or a right click,
+    /// has a context menu, shows a tooltip or holds more than it shows, which the wheel scrolls.
     /// </summary>
     /// <param name="node">The component, null for none.</param>
     /// <param name="root">Its root.</param>
@@ -99,7 +105,7 @@ internal static class HitTest
     {
         for (Node? step = node; step is not null && step != root; step = step.Parent)
         {
-            if (step.Tooltip || step.Clicks || step.TypesText || step.Kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.Slider or NodeKind.List or NodeKind.Tabs)
+            if (step.Tooltip || step.Clicks || step.RightClicks || step.ContextMenu || step.TypesText || step.Overflows || step.Kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.Slider or NodeKind.List or NodeKind.Tabs)
             {
                 return true;
             }

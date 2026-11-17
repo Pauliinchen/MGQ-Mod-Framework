@@ -2,7 +2,9 @@
 //  TreePointerTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Covered a box whose content outgrows it, which takes the wheel in a root with its mouse on its parts
 //      Paulinchen  2026-11-15: Held the gamepad's confirm for the context menu a held confirm opens
+//                            - Covered a right click on a part of a hud that takes it itself
 //      Paulinchen  2026-11-14: Covered a right click as cancel on a context menu without choices, in a typing field and under
 //                              a popover
 //      Paulinchen  2026-11-07: Checked a slider moved by its step within its bounds and a rating filled by a click
@@ -44,7 +46,8 @@ public sealed class TreePointerTests
     /// <summary>
     /// Asserts that the pointer hovers the deepest child under it that takes the mouse, and its parent
     /// once that child lets the pointer through, which lights no more once disabled; that a root with its mouse on its parts lets the
-    /// pointer through to the root below but on a part that takes clicks or shows a tooltip; and that
+    /// pointer through to the root below but on a part that takes clicks or shows a tooltip, and on a box whose content outgrows
+    /// it, which the wheel then scrolls, while it holds more than it shows; and that
     /// a game window a mod put a button on takes the pointer only on the button, which a click clicks
     /// without the focus, so confirm stays the game window's.
     /// </summary>
@@ -68,11 +71,17 @@ public sealed class TreePointerTests
             Node(2, 1, "button", ("measured", Pair(200, 200))),
             Node(5, null, "box", ("at", Pair(0, 0)), ("size", Pair(100, 100)), ("mouse_parts", true), ("z", 2000)),
             Node(6, 5, "label", ("measured", Pair(100, 20))),
-            Node(7, 5, "label", ("measured", Pair(100, 20)), ("tooltip", true))));
+            Node(7, 5, "label", ("measured", Pair(100, 20)), ("tooltip", true)),
+            Node(8, 5, "box", ("scroll", true), ("grow", 1)),
+            Node(9, 8, "custom", Measured(80, 200))));
         parts.Point(10, 5);
         Assert.Contains("2 click", Events(parts.Click()));
         parts.Point(10, 30);
         Assert.Equal(5, parts.Frame()["over"].AsInt());
+        parts.Point(10, 70);
+        parts.Input.Notches = -1;
+        Assert.Equal(24, parts.Frame()["scroll"].AsHash()[8].AsArray()[0].AsInt());
+        Assert.Equal(1, parts.Frame(new RubyHash { { "remove", new RubyArray { 9 } } })["over"].AsInt());
 
         var adopted = new TreeHarness();
         adopted.Frame(Adds(
@@ -329,6 +338,33 @@ public sealed class TreePointerTests
         popover.Frame();
         Assert.Equal(["3 close"], RightClick(popover));
         Assert.Equal(["1 close"], RightClick(popover));
+    }
+
+    /// <summary>
+    /// Asserts that a right click on a part that takes it itself, in a root with its mouse on its
+    /// parts, is told to the part alone while a window of the UI layer holds the focus, the root
+    /// taking the pointer there, and that on the part disabled it only buzzes.
+    /// </summary>
+    [Fact]
+    public void RightClick_GoesToAPartThatTakesIt()
+    {
+        RubyHash opened = _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("closable", true), ("at", Pair(0, 0)), ("size", Pair(200, 100))),
+            Node(2, 1, "button", Measured(40, 20)),
+            Node(5, null, "box", ("layer", true), ("at", Pair(0, 300)), ("size", Pair(100, 30)), ("mouse_parts", true)),
+            Node(6, 5, "label", Measured(26, 26), ("right_clicks", true))));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        int[] slot = Rect(opened, 6);
+        _tree.Point(slot[0] + 5, slot[1] + 5);
+        Assert.Equal(5, _tree.Frame()["over"].AsInt());
+        Assert.Equal(["6 right_click"], RightClick(_tree));
+
+        _tree.Frame(Set(6, "enabled", false));
+        _tree.Input.Down.Add(RightButton);
+        RubyHash refused = _tree.Frame();
+        _tree.Input.Down.Remove(RightButton);
+        Assert.Equal([UiCue.Buzzer], Cues(refused));
+        Assert.Empty(Events(refused).Concat(Events(_tree.Frame())));
     }
 
     /// <summary>

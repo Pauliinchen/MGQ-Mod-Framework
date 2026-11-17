@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-11-15: Added the game hotkeys that press a part's extra buttons and step its page
+//                            - Added whether a part takes a right click itself
 //      Paulinchen  2026-11-14: Added whether a part reads the number row's digits itself
 //                            - Added the keys that put the hotkey a waiting part binds back on its default
 //      Paulinchen  2026-11-09: Added whether a part keeps the sides it measured in proportion, its height following its width
@@ -412,6 +413,11 @@ internal sealed class Node
     /// a gamepad opens.
     /// </summary>
     public bool ContextMenu { get; private set; }
+
+    /// <summary>
+    /// Gets whether a part takes a right click itself, which then goes no further, not even as cancel.
+    /// </summary>
+    public bool RightClicks { get; private set; }
 
     /// <summary>Gets whether a root's pad shoulders only step tabs, never its page or a list.</summary>
     public bool ShouldersStepTabsOnly { get; private set; }
@@ -1357,6 +1363,7 @@ internal sealed class Node
             case "hotkey": Hotkey = value.IsNil || value.AsText().Length == 0 ? null : value.AsText(); break;
             case "submits": TakesSubmit = value.IsNil ? null : value.AsBool(); break;
             case "context_menu": ContextMenu = value.AsBool(); break;
+            case "right_clicks": RightClicks = value.AsBool(); break;
             case "extra_buttons": ExtraButtons = ExtraButtonsOf(value); break;
             case "button_hotkeys": ButtonHotkeys = ButtonHotkeysOf(value); break;
             case "page_hotkeys": PageHotkeys = value.IsNil ? null : [.. value.AsArray().Select(name => name.AsText())]; break;

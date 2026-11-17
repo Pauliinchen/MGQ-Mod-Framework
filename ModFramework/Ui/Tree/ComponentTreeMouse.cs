@@ -2,6 +2,7 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-15: Told a part that takes a right click itself of one on it, which then goes no further
 //      Paulinchen  2026-11-14: Took a right click as cancel, one step of the cancel key's chain, also on a part whose context
 //                              menu has no choices, and only stopped the typing of a text field on it
 //      Paulinchen  2026-11-11: Asked the input model whether confirm held for the context menu came from a gamepad
@@ -30,9 +31,9 @@ namespace MGQParadox.ModFramework.Ui.Tree;
 /// <summary>
 /// The pointer handling of the tree: the pointer, presses, releases, the scrollbar's thumb, a
 /// slider's knob and the wheel, and the pointer rules of the UI layer's roots: inside a window only a list's row
-/// lights up under the pointer, while menus and dropdowns follow it; a part's context menu opens
-/// by a right click, the Menu key or a gamepad's confirm held, and a right click elsewhere is
-/// cancel.
+/// lights up under the pointer, while menus and dropdowns follow it; a part that takes a right click
+/// itself is told of it, a part's context menu opens by a right click, the Menu key or a gamepad's
+/// confirm held, and a right click elsewhere is cancel.
 /// </summary>
 internal sealed partial class ComponentTree
 {
@@ -78,16 +79,35 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Tells whether a component lies in a part with a context menu, whether that part takes input
-    /// or not.
+    /// Finds the part a right click on a component goes to: the nearest from it upward that takes a
+    /// right click itself or has a context menu, shown and taking input.
     /// </summary>
     /// <param name="node">The component.</param>
-    /// <returns>Whether it does.</returns>
-    private static bool InContextPart(Node node)
+    /// <returns>The part, null for none.</returns>
+    private static Node? RightPart(Node node)
     {
         for (Node? part = node; part is not null; part = part.Parent)
         {
-            if (part.ContextMenu)
+            if (part.RightClicks || part.ContextMenu)
+            {
+                return Focus.Shown(part) && Focus.Enabled(part) ? part : null;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Tells whether a component lies in a part that takes a right click itself or has a context
+    /// menu, whether that part takes input or not.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool InRightPart(Node node)
+    {
+        for (Node? part = node; part is not null; part = part.Parent)
+        {
+            if (part.RightClicks || part.ContextMenu)
             {
                 return true;
             }
@@ -98,10 +118,11 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Takes a right press: while a text field of the UI layer types it only stops the typing; on a
-    /// part with a context menu its root comes to the top, the key stop there takes the focus, a
-    /// list's row the cursor, and the scripts are told to open the menu at the pointer, or to cancel
-    /// when it has no choices; on a disabled component or row there it buzzes; anywhere else it is
-    /// cancel, one step, for a root of the UI layer.
+    /// part that takes a right click itself its root comes to the top and the part is told, nothing
+    /// more; on a part with a context menu its root comes to the top, the key stop there takes the
+    /// focus, a list's row the cursor, and the scripts are told to open the menu at the pointer, or to
+    /// cancel when it has no choices; on a disabled component or row in either it buzzes; anywhere
+    /// else it is cancel, one step, for a root of the UI layer.
     /// </summary>
     /// <param name="target">What lies under the pointer and takes input, null for none.</param>
     /// <param name="point">Where the pointer is.</param>
@@ -115,14 +136,14 @@ internal sealed partial class ComponentTree
         }
 
         int? row = target is { Node.Kind: NodeKind.List } onList ? Scroll.RowAt(onList.Node, LocalX(onList.Node, point.X), LocalY(onList.Node, point.Y)) : null;
-        if (target is { } refused && !Fresh(refused.Root) && InContextPart(refused.Node)
+        if (target is { } refused && !Fresh(refused.Root) && InRightPart(refused.Node)
             && (!Focus.Enabled(refused.Node) || (row is int at && refused.Node.DisabledRows.Contains(at))))
         {
             Cue(UiCue.Buzzer);
             return;
         }
 
-        if (target is not { } on || Fresh(on.Root) || ContextPart(on.Node) is not { } part)
+        if (target is not { } on || Fresh(on.Root) || RightPart(on.Node) is not { } part)
         {
             RightCancel();
             return;
@@ -130,6 +151,12 @@ internal sealed partial class ComponentTree
 
         on.Root.Raise = ++_raise;
         Rank(on.Root);
+        if (part.RightClicks)
+        {
+            Event(part.Id, "right_click");
+            return;
+        }
+
         if ((on.Node.Focusable ? on.Node : Focus.StepperAround(on.Node)) is { } stop)
         {
             TryFocus(stop);

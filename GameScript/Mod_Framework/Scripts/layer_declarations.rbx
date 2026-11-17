@@ -2,7 +2,9 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-15: Called a hotkey a keybind in the text of its type
+#      Paulinchen  2026-11-16: Added inert: to the params every built-in takes
+#      Paulinchen  2026-11-15: Added on_right_click: to the params every built-in takes
+#                            - Called a hotkey a keybind in the text of its type
 #                            - Took a Game Hotkey where on_button: names a game button, and added the page_hotkeys param type
 #      Paulinchen  2026-11-14: Added the param type of a lambda answering rows as those of Options > Mods
 #      Paulinchen  2026-11-09: Added padding_shrinks: to the params every built-in takes
@@ -654,8 +656,10 @@ module Mod_Framework
           :key => { :doc => "who it is among siblings of its type, so a part made in a loop keeps its state" },
           :visible => { :kind => :live, :type => :bool, :default => true, :doc => "false takes no room" },
           :disabled => { :kind => :live, :type => :bool, :default => false, :doc => "greyed out and takes no input: a press buzzes and the keys skip it; its tooltip still shows" },
+          :inert => { :type => :bool, :default => false,
+                      :doc => "true lets the pointer and the keys pass through it and what it holds to the part around it, while it still draws, such as a disabled: look inside a part whose on_right_click: still runs" },
           :tooltip => { :kind => :live, :type => :text, :doc => "shows on hover and on key focus" },
-          :help => { :type => :text, :doc => "a line for the help line" },
+          :help =>{ :type => :text, :doc => "a line for the help line" },
           :width => { :type => :size, :values => [:fill, :content], :default => :content, :doc => "pixels; :fill takes the free room" },
           :height => { :type => :size, :values => [:fill, :content], :default => :content, :doc => "pixels; :fill takes the free room" },
           :min_size => { :type => :pair, :doc => "the least size" },
@@ -664,6 +668,8 @@ module Mod_Framework
           :align_self => { :values => [:start, :center, :end, :stretch], :doc => "where it sits across its stack" },
           :autofocus => { :type => :bool, :default => false, :doc => "the focus starts on it as its window opens, not on the first part that takes the keys, and lands on it as the keys go into a part around it, such as confirm into a page view's pane" },
           :context_menu => { :type => :choices, :doc => "the choices a right click, the Menu key or a gamepad's confirm held opens on it, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda answering them" },
+          :on_right_click => { :kind => :handler,
+                               :doc => "runs on a right click on it, which then goes no further: not cancel, not the game's menu, not its context_menu:; a right click on a disabled part buzzes; in a hud with mouse: :parts the part takes the pointer" },
           :on_focus => { :kind => :handler, :doc => "runs as the keys or a click move the focus onto it, such as to change a key help or a help text by the part in use" },
           :on_blur => { :kind => :handler, :doc => "runs as the focus leaves it" },
           :compact => { :type => :forms,

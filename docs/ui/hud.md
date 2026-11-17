@@ -10,7 +10,7 @@ describes it with `UI.show`.
 
 It fades in and out as it shows and hides (`fade: false` turns that off; `enter:`, `leave:` and
 `motion_frames:` say how and how fast, see [a box of a battle line](#a-box-of-a-battle-line)), and the pointer passes
-through it but on its buttons and the parts that show a tooltip. The HUD parts of one zone stack
+through it but on its buttons, the parts that show a tooltip and those that take a right click. The HUD parts of one zone stack
 away from its edge; `UI.room(:top_left)` tells the pixels they take, for a game window of
 your own that keeps clear of them. `UI.room(:top)` counts the HUD parts stacked at the top
 and the strips docked along the top edge, so a mod can move a bar of the game's own, such as the
@@ -220,6 +220,22 @@ end
 ```
 ![A line of info at the bottom left](images/hud-info.png)
 
+### A right click
+
+```ruby
+hud anchor: :bottom_right do
+  button "Herb", tooltip: "Use a Medicinal Herb", on_click: -> { use_herb },
+         on_right_click: -> { UI.menu(["Medicinal Herb", "Antidote", "Clear"], at: :pointer) { |choice, _index| place(choice) if choice } }
+end
+```
+
+`on_right_click:` takes a right click on any part, here a button whose right click opens a small
+menu at the pointer to change what it uses. The right click goes no further: on the map it opens
+no game menu, and over a window it cancels nothing. On a disabled part it buzzes; to grey what a
+part holds and keep its right click, put `disabled:` with `inert: true` on a part inside it. A part without
+it keeps the right click as before: on the map the game's menu, in a window cancel or the menu of
+its `context_menu:`.
+
 ### Over a character's head
 
 With `follow:` the box stays beside a map character: `:player`, an event, or an event's id on this
@@ -276,7 +292,7 @@ Opened by `UI.show`.
 | `layer:` | `:hud`, `:over`, `:notices` | `:hud` |  | :hud lies under the game's windows, :over above them, :notices above every window and dialog with the notices, such as a notice of your own; in a zone too full for its parts, a hud in :notices shrinks to its min_size: first |
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
 | `hide_while:` | a lambda answering true while it hides, true, false, or :top_message |  |  | asked every frame: while it answers true it fades out without closing, keeps its place and frees its room in its zone; :top_message hides it while the game's message shows at the top of the screen |
-| `mouse:` | `:parts`, `:all`, `:none` | `:parts` |  | :parts takes the pointer only on its parts that take clicks or show a tooltip and lets it through elsewhere, :all on all of it, :none nowhere, such as a line of info |
+| `mouse:` | `:parts`, `:all`, `:none` | `:parts` |  | :parts takes the pointer only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel, such as a long text, and lets it through elsewhere, :all on all of it, :none nowhere, such as a line of info |
 | `fade:` | true, false | `true` |  | it comes and goes by enter: and leave: as it shows and hides; false shows and hides it at once |
 | `enter:` | `:fade`, `:slide`, `:move` | `:fade` |  | how it comes as it shows: :fade fades it in; :slide also slides it in from beyond the screen's edge at its zone as it fades in, as a toast does: the top left, left and bottom left from the left, the top from above, the bottom and the center from below, one at a spot from the edge nearest it; :move slides it so without fading |
 | `leave:` | `:fade`, `:slide`, `:move` |  |  | how it goes as it hides or closes, the way enter: comes reversed: out there by :slide or :move; enter:'s by default |

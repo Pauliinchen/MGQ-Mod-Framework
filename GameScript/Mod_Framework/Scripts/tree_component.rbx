@@ -2,6 +2,7 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-15: Let a component take a right click itself
 #      Paulinchen  2026-11-14: Counted a lambda's optional values in what a mod's block takes
 #      Paulinchen  2026-11-09: Let go of the kept pictures but a few as memory runs low
 #                            - Kept at most 32 picture files and 32 sized copies, letting go of the least used first
@@ -32,7 +33,8 @@ module Mod_Framework
       # extra buttons, by button, so a moved use's key presses the button too), :page_hotkeys (the
       # game hotkeys whose keys step its page), and :extra_buttons (the game's extra buttons, such as
       # [:Z], that C# tells it as button when one goes down nearest the focus) and :context_menu (C#
-      # tells it context with where its menu opens), and :submits (false hands a list's submit up
+      # tells it context with where its menu opens), :right_clicks (C# tells it right_click for a
+      # right click on it, which goes no further), and :submits (false hands a list's submit up
       # to the nearest part with :submits true, which C# tells submit with the row and the list). Its
       # :id also keeps the focus: a component made anew with the id of the
       # one that had it gets the focus its root kept. While it has the focus and no text field types,
@@ -74,7 +76,7 @@ module Mod_Framework
                      :theme => nil, :tooltip => nil, :data => nil, :log => nil, :focusable => nil, :offset => nil, :opacity => nil, :inert => false,
                      :pointer_only => nil, :cancel_to => nil, :buttons => nil, :steady => false, :max_share => nil, :help => nil,
                      :acts => nil, :repeats => nil, :aside => nil, :autofocus => nil, :page_step => nil, :declared_hotkey => nil, :layer => nil,
-                     :shoulders => nil, :extra_buttons => nil, :button_hotkeys => nil, :page_hotkeys => nil, :context_menu => nil, :submits => nil, :panel => nil,
+                     :shoulders => nil, :extra_buttons => nil, :button_hotkeys => nil, :page_hotkeys => nil, :context_menu => nil, :right_clicks => nil, :submits => nil, :panel => nil,
                      :jump_only => nil, :outline => nil, :contrast => nil, :margin => nil, :border => nil, :border_width => nil, :background => nil,
                      :padding_shrinks => false }
 
@@ -85,7 +87,7 @@ module Mod_Framework
                       :pointer_only => ["pointer_only"], :cancel_to => ["cancel_to"], :id => ["focus_key"], :steady => ["steady"],
                       :max_share => ["max_share"], :acts => ["acts"], :repeats => ["repeats"], :aside => ["aside"], :autofocus => ["autofocus"],
                       :page_step => ["pages"], :declared_hotkey => ["hotkey"], :layer => ["layer"], :shoulders => ["shoulders"],
-                      :extra_buttons => ["extra_buttons"], :button_hotkeys => ["button_hotkeys"], :page_hotkeys => ["page_hotkeys"], :context_menu => ["context_menu"], :submits => ["submits"], :panel => ["tab_page"],
+                      :extra_buttons => ["extra_buttons"], :button_hotkeys => ["button_hotkeys"], :page_hotkeys => ["page_hotkeys"], :context_menu => ["context_menu"], :right_clicks => ["right_clicks"], :submits => ["submits"], :panel => ["tab_page"],
                       :jump_only => ["jump_only"], :margin => ["margin"], :border => ["padding"], :border_width => ["padding"],
                       :padding_shrinks => ["padding"] }
 
@@ -114,7 +116,7 @@ module Mod_Framework
 
         options :id, :at, :center, :size, :width, :height, :min_size, :max_size, :grow, :shrink, :align, :padding, :visible, :enabled, :mouse,
                 :theme, :tooltip, :data, :log, :focusable, :pointer_only, :cancel_to, :buttons, :steady, :max_share, :help, :acts, :repeats,
-                :aside, :autofocus, :page_step, :declared_hotkey, :layer, :shoulders, :extra_buttons, :button_hotkeys, :page_hotkeys, :context_menu, :submits, :panel,
+                :aside, :autofocus, :page_step, :declared_hotkey, :layer, :shoulders, :extra_buttons, :button_hotkeys, :page_hotkeys, :context_menu, :right_clicks, :submits, :panel,
                 :jump_only, :outline, :contrast, :margin, :border, :border_width, :background, :padding_shrinks
 
         # Tells the defaults of the component's options.
@@ -783,7 +785,7 @@ module Mod_Framework
                     "tooltip" => !tooltip.to_s.empty? }
           props["focusable"] = @options[:focusable] ? true : false unless @options[:focusable].nil?
           props["pointer_only"] = @options[:pointer_only] ? true : false unless @options[:pointer_only].nil?
-          [:acts, :repeats, :aside, :autofocus, :layer, :context_menu, :submits, :jump_only].each { |name| props[name.to_s] = @options[name] ? true : false unless @options[name].nil? }
+          [:acts, :repeats, :aside, :autofocus, :layer, :context_menu, :right_clicks, :submits, :jump_only].each { |name| props[name.to_s] = @options[name] ? true : false unless @options[name].nil? }
           props["pages"] = @options[:page_step] ? true : false unless @options[:page_step].nil?
           props["tab_page"] = @options[:panel] ? true : false unless @options[:panel].nil?
           props["hotkey"] = @options[:declared_hotkey] ? @options[:declared_hotkey].to_s : "" unless @options[:declared_hotkey].nil?

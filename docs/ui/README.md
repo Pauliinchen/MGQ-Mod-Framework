@@ -522,6 +522,7 @@ top of its `render`.
 | `key:` | any value |  |  | who it is among siblings of its type, so a part made in a loop keeps its state |
 | `visible:` | true, false | `true` | yes | false takes no room |
 | `disabled:` | true, false | `false` | yes | greyed out and takes no input: a press buzzes and the keys skip it; its tooltip still shows |
+| `inert:` | true, false | `false` |  | true lets the pointer and the keys pass through it and what it holds to the part around it, while it still draws, such as a disabled: look inside a part whose on_right_click: still runs |
 | `tooltip:` | a text |  | yes | shows on hover and on key focus |
 | `help:` | a text |  |  | a line for the help line |
 | `width:` | px, `:fill`, `:content` | `:content` |  | pixels; :fill takes the free room |
@@ -532,6 +533,7 @@ top of its `render`.
 | `align_self:` | `:start`, `:center`, `:end`, `:stretch` |  |  | where it sits across its stack |
 | `autofocus:` | true, false | `false` |  | the focus starts on it as its window opens, not on the first part that takes the keys, and lands on it as the keys go into a part around it, such as confirm into a page view's pane |
 | `context_menu:` | an Array of choices, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda without arguments answering them |  |  | the choices a right click, the Menu key or a gamepad's confirm held opens on it, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda answering them |
+| `on_right_click:` | a lambda, a method name or nil |  |  | runs on a right click on it, which then goes no further: not cancel, not the game's menu, not its context_menu:; a right click on a disabled part buzzes; in a hud with mouse: :parts the part takes the pointer |
 | `on_focus:` | a lambda, a method name or nil |  |  | runs as the keys or a click move the focus onto it, such as to change a key help or a help text by the part in use |
 | `on_blur:` | a lambda, a method name or nil |  |  | runs as the focus leaves it |
 | `compact:` | { 1 => { dense: true } }: the params of each compact form by the step it comes in at, from 1 |  |  | its compact forms, tried in order as its window runs short of room: at each step every part takes the form of the highest step it names up to it, until what the window holds fits; the window keeps its step while it keeps its size |

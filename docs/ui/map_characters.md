@@ -227,7 +227,8 @@ away or on the hero's own tile is not talked to.
 
 In both layouts, Classic and WASD, a click goes to the first of these that applies:
 
-1. A window of the framework or of the game under the pointer, the game's choices included.
+1. A window of the framework or of the game under the pointer, the game's choices included, or a
+   part of a HUD that takes the pointer, such as one with `on_right_click:`.
 2. A window of the framework that holds the game's buttons: its own rule, never confirm or cancel.
 3. A message that shows, in any scene, also while its window is hidden: a left click anywhere
    presses confirm once and a right click cancel once. While the game asks with its choices, its
