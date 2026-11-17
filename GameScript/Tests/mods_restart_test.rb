@@ -2,6 +2,7 @@
 #  mods_restart_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Went back to the title without a restart and restarted as the Mod List's Restart now does
 #      Paulinchen  2026-11-07: Checked that the game starts again as the last of the closing work, and a start that fails
 #      Paulinchen  2026-11-04: Kept a few flows of the restart and checked each outcome on its own
 #                            - Rewrote the checks as flow tests of the restart
@@ -12,9 +13,10 @@
 #
 #----------------------------------------------------------------
 
-# Covers mods_restart.rbx in a booted game: To Title after a Regular mod loaded starts the game
-# again through the DLL as the game closes or, when it cannot start or without the DLL, asks the
-# player to; and the load action a restart carried loads a save at the first title.
+# Covers mods_restart.rbx in a booted game: To Title after a Regular mod loaded keeps the game
+# running; a restart starts the game again through the DLL as the game closes or, when it cannot
+# start or without the DLL, asks the player to; and the load action a restart carried loads a save
+# at the first title.
 
 require_relative "game_lists_support"
 
@@ -101,8 +103,8 @@ def fake_dll
   fake
 end
 
-# Enters the game by New Game from the title, has a mod carry an action, then goes back to the
-# title the way To Title does.
+# Enters the game by New Game from the title, has a mod carry an action, goes back to the title the
+# way To Title does, then restarts as the Mod List's Restart now does.
 #
 # @param carry [Array, nil] The action's name and value, nil for none.
 # @return [Proc] The scenes.
@@ -113,15 +115,18 @@ def to_title(carry = nil)
     Mod_Framework::Mods.carry_after_restart(*carry) if carry
     SceneManager.goto(Scene_End)
     SceneManager.goto(Scene_Title)
-    $after_title = SceneManager.scene
+    $after_title = [SceneManager.scene.class, $order.dup, $msgboxes.dup]
+    Mod_Framework::Mods.restart("the player restarted from the Mod List")
   end
 end
 
-# To Title after a Regular mod loaded restarts the game with the action a mod has it carry.
+# To Title after a Regular mod loaded keeps the game, and Restart now starts it again with the
+# action a mod has it carry.
 in_game_folder do
   boot_with_mods(fake_dll)
   $scenes = to_title(["menu.open", "tab 3"])
   SceneManager.run
+  check("To Title goes to the title without a restart", $after_title, [Scene_Title, %w[Menu Plain], []])
   check("the game starts again with the action, after the mods' closing work", [$restarts, $order.last(2), $msgboxes],
         [[{ "action" => "menu.open", "value" => "tab 3" }], ["Plain closed", "restart"], []])
   check("an action name with capitals and spaces is refused",

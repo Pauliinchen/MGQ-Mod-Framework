@@ -2,7 +2,8 @@
 #  mods_loader_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Covered each mod's tag read from its code without the DLL, whatever Mods.ini says
+#      Paulinchen  2026-11-18: Covered the titles that come back without a restart, the mods kept running
+#                            - Covered each mod's tag read from its code without the DLL, whatever Mods.ini says
 #                            - Stated the tags of the mods in their code instead of Mods.ini
 #      Paulinchen  2026-11-11: Covered a script an update renamed, which moved in after the game's loader listed Patch
 #                            - Covered scripts loaded late through Mods.load_late
@@ -154,20 +155,24 @@ TITLE_MODS = {
   "Plain.rb" => "$order << 'Plain'\n"
 }
 
-# A world that leaves the other mods out, then New Game at the title that came back.
+# A world that leaves the other mods out, then New Game at the title that came back, and the title
+# once more.
 in_game_folder do
   boot_with_mods(TITLE_MODS, "Core=on\nMenu=on\nWhole=on\nPlain=on\n")
   mods = Mod_Framework::Mods
   $scenes = lambda do
     mods.enter("a world without mods", :only => [])
-    check("a world without mods loads neither a Title mod's rest nor a Regular mod, so its title needs no restart",
-          [$order, mods.restart_needed?], [["Core", "Menu title part", "Whole"], false])
+    check("a world without mods loads neither a Title mod's rest nor a Regular mod", $order, ["Core", "Menu title part", "Whole"])
     Scene_Title.new.post_start
+    Scene_Title.new.command_new_game
+    Scene_Title.new.post_start
+    $back_at_title = [mods.entered?, mods.running?("Plain"), mods.restart_lines([{ "name" => "Plain", "title" => "Plain", "on" => false }])]
     Scene_Title.new.command_new_game
   end
   SceneManager.run
-  check("New Game at the title that came back loads the rest, after which the title restarts", [$order, mods.restart_needed?],
-        [["Core", "Menu title part", "Whole", "Menu rest", "Plain"], true])
+  check("New Game at the title that came back loads the rest the world left out", $order, ["Core", "Menu title part", "Whole", "Menu rest", "Plain"])
+  check("at the next title the mods keep running, one turned off waits for the restart, and New Game loads none twice",
+        [$back_at_title, $order.size, mods.entered?], [[false, true, ["Plain runs until the game starts again."]], 5, true])
 end
 
 # A Title mod that embeds the framework and boots it, between Alpha and Zed.

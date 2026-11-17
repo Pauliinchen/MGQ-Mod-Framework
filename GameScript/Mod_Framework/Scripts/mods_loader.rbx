@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Found a mod's folder without listing the mods of Patch again for a mod listed before
+#      Paulinchen  2026-11-18: Let the player enter the game again at every title that comes back, loading the mods turned on since
+#                            - Removed entering_ran?, which nothing asks any more
 #      Paulinchen  2026-11-11: Counted a mod as run before the framework booted only when the game's loader listed its scripts
 #                            - Told whether the game's loader reads the folders of Patch from the scripts it listed
 #                            - Added Mods.load_late, which loads scripts once the game runs through the traps of a late load
@@ -137,9 +139,9 @@ module Mod_Framework
       Loader.title_command(name.to_s, options, Loader.calling_mod, block)
     end
 
-    # Enters the game once per game session, and once more after each title that came without a
-    # restart: loads the mods that load on entering and did not load yet, runs the on_enter
-    # blocks once and forgets the remembered hotkeys the mods that run no longer define. New Game and the load of a save enter by themselves; a mod with a way of its
+    # Enters the game once per game session, and once more after each title that came back: loads
+    # the mods that load on entering and did not load yet, runs the on_enter blocks once and
+    # forgets the remembered hotkeys the mods that run no longer define. New Game and the load of a save enter by themselves; a mod with a way of its
     # own into the game calls it before that way sets up or loads the game.
     #
     # @param reason [String] What enters, for the log.
@@ -165,8 +167,8 @@ module Mod_Framework
 
     # Tells whether a mod runs until the game starts again, whatever the player turns off or a
     # world leaves out: a Framework mod that loaded, a Title mod that loaded whole as a Framework
-    # mod, a mod the game's loader ran before the framework booted, and once the player entered the
-    # game any mod that loaded but a Title mod whose rest did not.
+    # mod, a mod the game's loader ran before the framework booted, and any other mod that loaded
+    # but a Title mod whose rest did not.
     #
     # @param name [String] The mod's name.
     # @return [Boolean] Whether it does.
@@ -200,7 +202,7 @@ module Mod_Framework
       Loader.loads_as_framework?(name)
     end
 
-    # Tells whether the player entered the game in this game session.
+    # Tells whether the player entered the game since the boot or the last title that came back.
     #
     # @return [Boolean] Whether they did.
     def self.entered?
@@ -459,16 +461,11 @@ module Mod_Framework
       # The on_enter blocks waiting for the player to enter, each [tag, block, log, mod].
       @enter_blocks = []
 
-      # Whether the player entered the game since the boot or the last title that came without a
-      # restart.
+      # Whether the player entered the game since the boot or the last title that came back.
       @entered = false
 
       # Whether the on_enter blocks ran, so later ones run at once.
       @enter_blocks_ran = false
-
-      # Whether code that loads on entering started to run: the scripts of a Regular or Data mod,
-      # or an on_enter block of a Title mod.
-      @entering_ran = false
 
       # The tag each mod loaded with, by its name in lower case.
       @load_tags = {}
@@ -641,14 +638,6 @@ module Mod_Framework
         @used[name.to_s.downcase] == true
       end
 
-      # Tells whether code that loads on entering started to run, loaded or failed part of the way:
-      # the scripts of a Regular or Data mod, or the rest of a Title mod past its title part.
-      #
-      # @return [Boolean] Whether it did.
-      def self.entering_ran?
-        @entering_ran
-      end
-
       # Tells whether a mod runs until the game starts again, see Mods.running?.
       #
       # @param name [String] The mod's name.
@@ -656,7 +645,7 @@ module Mod_Framework
       def self.running?(name)
         key = name.to_s.downcase
         @load_tags[key] == FRAMEWORK_TAG || @ran_before[key] == true || loads_as_framework?(name) ||
-          (@entered && @loaded.any? { |each| each.downcase == key } && !title_part_only?(name))
+          (@loaded.any? { |each| each.downcase == key } && !title_part_only?(name))
       end
 
       # Tells whether a Title mod loads whole as a Framework mod, see Mods.loads_as_framework?.
@@ -711,7 +700,6 @@ module Mod_Framework
 
           unless @rest_ran[mod.downcase]
             @rest_ran[mod.downcase] = true
-            @entering_ran = true
             log("#{mod} loads the rest of it, past its title part")
           end
         end
@@ -778,8 +766,6 @@ module Mod_Framework
           return false
         end
 
-
-        @entering_ran = true if ENTERING_TAGS.include?(tag)
         @load_tags[name.downcase] = tag
         failure = evaluate_all(files, name)
         return fail_mod(name, failure) if failure
@@ -1163,18 +1149,18 @@ module Mod_Framework
         nil
       end
 
-      # Lets the player enter the game again at a title that came without a restart, since no code
-      # that loads on entering ran, so the mods turned on since load as the player enters and the
-      # on_enter blocks that waited run then.
+      # Lets the player enter the game again at each title that comes back: the mods that loaded
+      # keep running, and the next entering loads the mods that are on and did not load yet, such as
+      # those a world left out, and runs the on_enter blocks that waited.
       #
       # It runs before the title's other hooks, since the action after a restart enters there.
       def self.reopen
-        return unless @entered && !@entering_ran
+        return unless @entered
 
         @entered = false
         @enter_blocks_ran = false
         @only = nil
-        log("the title came back without a restart, so entering the game loads the mods turned on since")
+        log("the title came back, so entering the game again loads the mods that are on and did not load yet")
       end
 
       # Logs each script and framework copy in a folder named Patch inside the Patch folder, such as

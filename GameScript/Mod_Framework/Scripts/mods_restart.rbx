@@ -2,6 +2,9 @@
 #  mods_restart.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Went back to the title without starting the game again, and asked Restart now or Later as the
+#                              Mod List or the mod browser closes with a change that waits for it
+#                            - Removed restart_needed?, since no way back to the title starts the game again
 #      Paulinchen  2026-11-07: Started the game again as the last thing the closing game does, without the helper
 #      Paulinchen  2026-11-06: Showed the message of a save that did not load through UI.message
 #                            - Called the engine's classes by their names under UI::Engine
@@ -33,9 +36,17 @@ module Mod_Framework
     RESTART_TEXTS = { :runs_until => "%s runs until the game starts again.", :loads_once => "%s loads once the game starts again.",
                       :changes_wait => "%d changes wait for the game to start again." }
 
+    # The question as a screen at the title closes with a change that waits for the game to start
+    # again, and its choices.
+    RESTART_QUESTION = { :question => "%s Start it again now?", :restart_now => "Restart now", :later => "Later" }
+
     # The changes of this game session that count only once the game starts again, each its line
     # of the restart bar, by what changed.
     @waits = {}
+
+    # The restart bar's lines the player knows of: as the Mod List or the mod browser opened, or as
+    # the player last answered a restart question.
+    @known_lines = []
 
     # Notes a change that counts only once the game starts again, for the restart bar of the
     # screens at the title; a change of the same key replaces its line.
@@ -88,6 +99,40 @@ module Mod_Framework
       lines.size == 1 ? lines[0] : format(RESTART_TEXTS[:changes_wait], lines.size)
     end
 
+    # Notes the restart bar's lines as known, as the Mod List or the mod browser opens or the player
+    # answers a restart question, so leaving asks only about a change made since.
+    def self.know_restart_lines
+      @known_lines = current_restart_lines
+    end
+
+    # Asks whether to start the game again now, Later lit first, as the Mod List or the mod browser
+    # closes with a change that waits for it and that the player did not know of as it opened or as
+    # they last answered: Restart now starts it again, Later leaves the change to the restart bar.
+    #
+    # @param who [String] The screen that closes, for the log.
+    # @return [Boolean] Whether it asked.
+    def self.ask_restart_on_leave(who)
+      lines = current_restart_lines
+      return false if (lines - @known_lines).empty?
+
+      log("#{who} closed with #{lines.size == 1 ? 'a change' : "#{lines.size} changes"} that wait for the game to start again: #{lines.join(' ')}")
+      question = format(RESTART_QUESTION[:question], restart_text(lines))
+      UI.confirm(question, :yes => RESTART_QUESTION[:restart_now], :no => RESTART_QUESTION[:later]) do |yes|
+        Mod_Framework::Mods.know_restart_lines
+        yes ? Mod_Framework::Mods.restart("the player restarted as #{who} closed") : Mod_Framework::Mods.log("the player starts the game again later")
+      end
+      true
+    end
+
+    # Lists the restart bar's lines for the installed mods as the DLL tells them now.
+    #
+    # @return [Array<String>] The lines, see restart_lines.
+    def self.current_restart_lines
+      state = Mod_Framework.available? ? Mods.state : nil
+      restart_lines(Array(state.is_a?(Hash) ? state["mods"] : nil))
+    end
+    private_class_method :current_restart_lines
+
     # Tells whether a mod is turned off but runs until the game starts again, see running?; never
     # the framework's own row.
     #
@@ -125,9 +170,9 @@ module Mod_Framework
       Restart.restart(reason.to_s, action && action.to_s, value.nil? ? nil : value.to_s)
     end
 
-    # Names the action that the next restart naming none of its own carries, such as the restart on
-    # the way back to the title or at F12, so something the player asked for during the game
-    # happens at the title of the game that starts again. A later call replaces it.
+    # Names the action that the next restart naming none of its own carries, such as the one the
+    # player starts as the Mod List closes, so something a mod was asked for happens at the title of
+    # the game that starts again. A later call replaces it.
     #
     # @param name [String, nil] The action's name, registered with after_restart; nil takes the
     #   action back.
@@ -138,15 +183,6 @@ module Mod_Framework
 
       Restart.carry(name && name.to_s, value.nil? ? nil : value.to_s)
       nil
-    end
-
-    # Tells whether the way back to the title restarts the game: code that loads on entering ran in
-    # this game session, a Regular or Data mod or the rest of a Title mod past its title part,
-    # which only a restart takes out of the game again.
-    #
-    # @return [Boolean] Whether it does.
-    def self.restart_needed?
-      Loader.entering_ran?
     end
 
     # Runs a block at the title once the game started again with an action of this name. Register
@@ -164,9 +200,8 @@ module Mod_Framework
       nil
     end
 
-    # Restarts the game on every way back to the title once code that loads on entering ran (To
-    # Title, game over, an event's return to the title, F12), and runs the action a restart
-    # carried at the first title.
+    # Starts the game again for the player, and runs the action a restart carried at the first
+    # title.
     module Restart
       # Who the hooks are registered by.
       TAG = "Mod Framework restart"
@@ -284,52 +319,11 @@ module Mod_Framework
         log("the message could not show: #{Logging.failure(e)}")
       end
 
-      # Follows the ways back to the title and the first title, once the game runs.
+      # Follows the first title, once the game runs, for the action the restart carried.
       def self.install
-        manager = ::SceneManager.singleton_class
-        [:goto, :call].each do |name|
-          next unless ::SceneManager.respond_to?(name)
-
-          Hooks.around(manager, name, TAG) { |_manager, args, original| Mod_Framework::Mods::Restart.title?(args[0]) ? Mod_Framework::Mods::Restart.back_to_title : original.call }
-        end
-        if ::SceneManager.respond_to?(:return)
-          Hooks.around(manager, :return, TAG) { |_manager, _args, original| Mod_Framework::Mods::Restart.returns_to_title? ? Mod_Framework::Mods::Restart.back_to_title : original.call }
-        end
-        Run.on_reset(TAG) { Mod_Framework::Mods::Restart.at_reset }
         Hooks.after(::Scene_Base, :post_start, TAG) { Mod_Framework::Mods::Restart.at_title if defined?(::Scene_Title) && is_a?(::Scene_Title) } if defined?(::Scene_Base) && ::Scene_Base.method_defined?(:post_start)
       rescue => e
-        log("the ways back to the title could not be followed: #{Logging.failure(e)}")
-      end
-
-      # Tells whether a scene the game goes to is the title while a restart is needed.
-      #
-      # @param scene [Class, Object] The scene's class.
-      # @return [Boolean] Whether it is.
-      def self.title?(scene)
-        Mods.restart_needed? && defined?(::Scene_Title) && scene.is_a?(Class) && scene <= ::Scene_Title ? true : false
-      end
-
-      # Tells whether the scene SceneManager.return goes back to is the title while a restart is
-      # needed.
-      #
-      # @return [Boolean] Whether it is.
-      def self.returns_to_title?
-        stack = ::SceneManager.instance_variable_get(:@stack)
-        Mods.restart_needed? && defined?(::Scene_Title) && stack.is_a?(Array) && stack.last.is_a?(::Scene_Title) ? true : false
-      end
-
-      # Restarts instead of going to the title.
-      #
-      # @return [nil] What the way to the title returns.
-      def self.back_to_title
-        scene = ::SceneManager.respond_to?(:scene) ? ::SceneManager.scene : nil
-        restart("#{scene ? scene.class.name : 'the game'} went back to the title, and mods were loaded on entering", nil, nil)
-        nil
-      end
-
-      # Restarts instead of starting the scenes again at F12.
-      def self.at_reset
-        restart("F12 reset the game, and mods were loaded on entering", nil, nil) if Mods.restart_needed?
+        log("the first title could not be followed: #{Logging.failure(e)}")
       end
 
       # Runs the action the restart carried, at the first title only.

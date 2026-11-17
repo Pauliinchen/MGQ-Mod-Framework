@@ -2,6 +2,7 @@
 #  mods_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Covered the restart question as the Mod List closes with a change that waits, asked once
 #      Paulinchen  2026-11-15: Read Mod Configuration without the Keybinds entry
 #                            - Read the entry Keybinds
 #                            - Expected the entry Hotkeys after Mod Framework and the mods' entries with their options alone
@@ -108,7 +109,7 @@ end
 
 # A session: a mod's side, turning mods on and off with the questions of requirements and the
 # answer that keeps a mod as it was, what waits for the restart, a drag, a refused change on the
-# notice line and Restart now.
+# notice line, the restart question as the screen closes with a change, and Restart now.
 in_game_folder do
   tree = FakeTree.new
   $mods = fresh_mods
@@ -161,6 +162,23 @@ in_game_folder do
     $refuse = nil
     point_at(tree, list, "Skip Intro")
     check("the notice goes as the cursor moves to another mod", [notice.visible, bar.visible], [false, true])
+    asked = questions_asked
+    tell(tree, [[window.node, "close", "cancel"]])
+    check("closing with a change that waits asks Restart now or Later, Later lit",
+          Mod_Framework::UI::Engine::Confirm.instance_variable_get(:@question), "Core Lib runs until the game starts again. Start it again now?")
+    answer(false)
+    check("Later starts nothing", $requests.none? { |request| request[0] == "mods.restart" }, true)
+    mods::Screen.open
+    frame
+    Graphics.update
+    screen, window = mods_screen
+    tell(tree, [[window.node, "close", "cancel"]])
+    check("closing again without a new change asks once in all", questions_asked - asked, 1)
+    mods::Screen.open
+    frame
+    Graphics.update
+    screen, window = mods_screen
+    bar = window.find(:mf_restart_bar)
     tell(tree, [[bar.children.last.node, "click"]])
     Mod_Framework::Run.closing(nil)
     check("Restart now starts the game again as it closes", $requests.last, ["mods.restart", { "action" => nil, "value" => nil }])

@@ -111,13 +111,17 @@ end
   wrappers set up once and the database is read again when a script wrapped its read. It answers
   the block's value.
 
-## Back to the title starts the game again
+## Back to the title and the restart
 
-Nothing takes a loaded mod out of the game, so once a Default mod loaded, every way back to the
-title (To Title, a game over, F12) starts the game again: right before the game closes, the
-framework starts the game's own Game.exe once more, with the engine's options it was started
-with (`test`, `btest`, `console`). On JoiPlay the game closes and the player starts it. A mod can start the game again itself and carry one action to the title of the game
-that starts:
+Nothing takes a loaded mod out of the game, so every way back to the title (To Title, a game over,
+F12) keeps the mods that loaded, and the next New Game or load loads the mods turned on since. A
+mod that keeps state of its own outside the game's objects resets it as a new game starts or a
+save loads. A mod turned off or updated while it runs counts once the game starts again: the Mod
+List's restart bar names it, and the Mod List or the mod browser closing with such a change asks
+Restart now or Later, Later lit first. A restart starts the game's own Game.exe once more right
+before the game closes, with the engine's options it was started with (`test`, `btest`,
+`console`); on JoiPlay the game closes and the player starts it. A mod can start the game again
+itself and carry one action to the title of the game that starts:
 
 ```ruby
 module My_World
@@ -136,8 +140,7 @@ end
 - `after_restart(name, tag) { |value| }` runs at the first title of the game that started again.
   Register it at the start, in a Framework or Title mod. A name is lower-case letters, digits and
   `.` `_` `-`, starting with your mod's name.
-- `restart_needed?` tells whether going back to the title starts the game again, and
-  `carry_after_restart(name, value)` has the next restart that names no action carry this one.
+- `carry_after_restart(name, value)` has the next restart that names no action carry this one.
 - A screen of your own at the title adds a change that counts only after a restart to the Mod
   List's restart bar with `Mods.wait_for_restart(key, text)`, and takes it back with
   `Mods.unwait(key)`.

@@ -2,6 +2,8 @@
 #  mods_browser.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Asked Restart now or Later as the browser closes with a change that waits for the game to start again,
+#                              unless the browser asked about it already
 #      Paulinchen  2026-11-11: Left turning a collection on, the mods it keeps on, the needs an install brings and finding a mod by
 #                              a name to the DLL
 #                            - Named the card lines by rows_shown: and the page links' pick by on_submit
@@ -645,6 +647,7 @@ module Mod_Framework
       def setup
         Browser.current = self
         @answer = nil
+        Mods.know_restart_lines
         take(Mods.browsed(true, Browser.query(search)))
       end
 
@@ -1521,6 +1524,7 @@ module Mod_Framework
       # @param question [String] The question.
       def ask_restart_now(question)
         UI.confirm(question, :yes => TEXTS[:restart_now], :no => TEXTS[:later]) do |yes|
+          Mods.know_restart_lines
           if yes
             Mods.restart("the player restarted from the mod browser")
           else
@@ -1586,8 +1590,10 @@ module Mod_Framework
         ask_restart_now(format(turned_off.size == 1 ? TEXTS[:restart_turned_off] : TEXTS[:restart_turned_off_more], what))
       end
 
-      # Follows the browser's close: the pictures are let go, and the title's commands and its Mods
-      # box follow the mods installed and turned on. F12 changes nothing.
+      # Follows the browser's close: the pictures are let go, the title's commands and its Mods box
+      # follow the mods installed and turned on, and a change that waits for the game to start
+      # again, which the browser did not ask about, asks whether to start it now. F12 changes
+      # nothing.
       #
       # @param why [Symbol, String] Why it closed.
       def closed(why)
@@ -1600,6 +1606,7 @@ module Mod_Framework
         retagged = first.select { |name, tag| (Array(state["mods"]).find { |each| each["name"] == name } || {})["tag"] != tag }.keys
         Loader.follow_changes(Array(state["mods"]).select { |each| each["on"] && each["tag"] }.map { |each| each["name"] }, retagged)
         Title.show_badges
+        Mods.ask_restart_on_leave(ID.to_s)
       end
     end
 

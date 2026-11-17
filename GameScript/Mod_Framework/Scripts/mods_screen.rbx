@@ -2,6 +2,7 @@
 #  mods_screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Asked Restart now or Later as the screen closes with a change that waits for the game to start again
 #      Paulinchen  2026-11-15: Opened the Keybinds window
 #      Paulinchen  2026-11-08: Called the group of the Regular mods Default
 #      Paulinchen  2026-11-07: Drew the mod list as a menu of its own named Mod List, without tabs
@@ -249,6 +250,12 @@ module Mod_Framework
 
       # A description fetched later renders it again.
       watch { Screen.described_count }
+
+      # Notes the restart bar's lines as the screen opens, so its close asks only about a change made
+      # here.
+      def setup
+        Mods.know_restart_lines
+      end
 
       # Describes the menu: the list beside the mod's side, the key help, the notice line and the
       # restart bar.
@@ -662,7 +669,8 @@ module Mod_Framework
 
       # Follows the screen's close: the title's commands and its Mods box follow the mods turned on
       # and off; a mod whose website tag changed while the game ran keeps its new tag for the next
-      # start. F12 changes nothing.
+      # start; a change made here that waits for the game to start again asks whether to start it
+      # now. F12 changes nothing.
       #
       # @param why [Symbol, String] Why it closed.
       def closed(why)
@@ -672,6 +680,7 @@ module Mod_Framework
         retagged = (Screen.first_tags || {}).select { |name, tag| (mods.find { |mod| mod["name"] == name } || {})["tag"] != tag }.keys
         Loader.follow_changes(mods.select { |mod| mod["on"] }.map { |mod| mod["name"] }, retagged)
         Title.show_badges
+        Mods.ask_restart_on_leave(Screen::ID.to_s)
       end
     end
 
