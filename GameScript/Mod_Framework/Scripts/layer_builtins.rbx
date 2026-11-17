@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-11-18: Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
 #                            - Left a screen's key help line out with key_help: false on a game window
+#                            - Gave an image trim:, which cuts its see-through margin before it scales
 #      Paulinchen  2026-11-16: Gave a game window key_help:, which puts the screen's key help line at its corner
 #                            - Gave a window and a dialog opaque:, which draws their back whole so nothing behind reads through
 #                            - Passed inert: on to every part
@@ -1315,13 +1316,15 @@ module Mod_Framework
                                          :sampling => { :values => [:sharp, :smooth],
                                                         :doc => "with scale: :auto, how its pixels scale: :sharp takes each pixel's nearest pixel, so pixel art stays crisp, :smooth blends them; " \
                                                                 ":sharp for a figure, else :smooth" },
+                                         :trim => { :type => :bool, :default => false,
+                                                    :doc => "cuts the picture's see-through margin before it scales, such as a character's art drawn in the middle of a large canvas; a figure is trimmed already" },
                                          :blur => { :type => :bool, :default => false, :doc => "draws a picture file blurred, such as a screenshot that spoils the story" },
                                          :label => { :kind => :live, :type => :text, :doc => "a text on a dark band across its middle" } },
                             :events => { :click => "nothing; it was clicked" },
                             :keys => "none", :mouse => "a click tells on_click",
                             :make => lambda { |options| Picture.new(options) },
                             :options => lambda do |params|
-                              options = common(params).merge(:blur => params[:blur] == true, :auto_scale => params[:scale] == :auto)
+                              options = common(params).merge(:blur => params[:blur] == true, :auto_scale => params[:scale] == :auto, :trim => params[:trim] == true)
                               [:file, :portrait, :face, :figure, :fit, :anchor, :sampling].each { |name| options[name] = params[name] unless params[name].nil? }
                               options[:label] = params[:label].to_s unless params[:label].nil?
                               options

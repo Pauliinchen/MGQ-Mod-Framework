@@ -2,6 +2,8 @@
 #  layer_picture_scale_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Checked that a character's Library art trimmed to its figure plans the figure's size, its canvas
+#                              scanned once for every part that shows it
 #      Paulinchen  2026-11-09: Checked that many scaled faces redraw from their copies, each draw loading a new face sheet
 #                            - Created
 #
@@ -12,6 +14,8 @@
 # ask C# to plan their scaling to the room they get, the figure sharp by default and the face as its
 # sampling: tells, and draw the picture scaled to the plan's size. A wall of more faces than a shared
 # cache would hold redraws from the copies each part keeps, though Paradox loads each face sheet anew.
+# A character's Library art, a figure in the middle of a canvas as large as the screen, trimmed to
+# its figure, plans the figure's size, and a second part showing it scans the canvas no more.
 
 require_relative "layer_support"
 
@@ -38,6 +42,16 @@ GRID = <<-RUBY
       def render
         window "Wall" do
           members.each { |member| image face: member, scale: :auto }
+        end
+      end
+    end
+
+    class ArtWindow < UI::Component
+      param :hero
+
+      def render
+        window "Art", width: 200 do
+          image portrait: hero, trim: true, scale: :auto
         end
       end
     end
@@ -103,5 +117,30 @@ in_game_folder do
     Graphics.update
     check("40 scaled faces redraw from the copies their parts made, though each draw loads a new face sheet",
           [made.size, (copies.call - made).size, made.count(&:disposed?)], [40, 0, 0])
+
+    # Luka's Library art: a 640 x 480 canvas, see-through but for a figure of 320 by 400 pixels.
+    art = Bitmap.new(640, 480)
+    reads = 0
+    art.define_singleton_method(:get_pixel) do |x, y|
+      reads += 1
+      Color.new(0, 0, 0, x >= 160 && x < 480 && y >= 60 && y < 460 ? 255 : 0)
+    end
+    Object.const_set(:NWConst, Module.new) unless defined?(NWConst)
+    NWConst.const_set(:Library, Module.new) unless NWConst.const_defined?(:Library)
+    NWConst::Library.const_set(:ACTOR_IMAGE, { 1 => ["Graphics/Pictures/", "luka_st", 0, 0, 0, 1.0] })
+    Cache.define_singleton_method(:load_bitmap) { |_folder, _name, _hue = 0| art }
+    showing = lambda do
+      ui.open(Party_Grid::ArtWindow, hero: luka)
+      frame
+      part = ui::Engine::Tree.component(nodes_of(tree, "picture").last)
+      tree.rects[part.node] = [8, 40, 184, 230]
+      frame
+      Graphics.update
+    end
+    showing.call
+    check("the art trimmed to its figure plans the figure's size into its room", plans.last, [320, 400, 184, 230, "contain", "smooth"])
+    scanned = reads
+    showing.call
+    check("a second part showing the art plans the same size without scanning the canvas again", [plans.last, reads - scanned], [[320, 400, 184, 230, "contain", "smooth"], 0])
   end
 end

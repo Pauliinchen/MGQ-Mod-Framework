@@ -26,6 +26,21 @@ image portrait: actor, fit: :cover, anchor: :top, height: 160
 ```
 ![A character's art cut from the top](images/image-portrait.png)
 
+### A character's whole art in a square
+
+<!-- example: image-trim -->
+```ruby
+paper width: 156, height: 176 do
+  image portrait: actor, trim: true, fit: :contain, anchor: :bottom, height: :fill
+end
+```
+![A character's art standing on the bottom of a framed square, filling it](images/image-trim.png)
+
+The Library draws each character's art in the middle of a canvas as large as the screen, mostly
+see-through. `trim: true` cuts that margin before the picture scales, so the character fills the
+square instead of a third of it. The margin is found once per picture; a map figure is trimmed
+already.
+
 ### A face and a figure
 
 <!-- example: image-face -->
@@ -84,6 +99,7 @@ Written `image ...`.
 | `anchor:` | `:top`, `:center`, `:bottom` |  |  | which part stays when it is cut, and where a smaller picture sits; :bottom for a figure, else :center |
 | `scale:` | `:auto` |  |  | :auto scales it to the room it gets, keeping its proportions: its height follows the width it gets, such as a grid item's or its width:'s, and its width its height:; it draws at any size, larger or smaller; without it as told under fit: |
 | `sampling:` | `:sharp`, `:smooth` |  |  | with scale: :auto, how its pixels scale: :sharp takes each pixel's nearest pixel, so pixel art stays crisp, :smooth blends them; :sharp for a figure, else :smooth |
+| `trim:` | true, false | `false` |  | cuts the picture's see-through margin before it scales, such as a character's art drawn in the middle of a large canvas; a figure is trimmed already |
 | `blur:` | true, false | `false` |  | draws a picture file blurred, such as a screenshot that spoils the story |
 | `label:` | a text |  | yes | a text on a dark band across its middle |
 

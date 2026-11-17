@@ -2,6 +2,7 @@
 #  components_pictures.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Trimmed a picture to its pixels before it scales with :trim, the map figure through the same scan
 #      Paulinchen  2026-11-09: Kept each scaled picture with its part, by the picture's name
 #                            - Scaled an image to its room at any factor with :auto_scale, its pixels sharp or smooth
 #                            - Found a character's face in a hue
@@ -106,29 +107,82 @@ module Mod_Framework
           Rect.new(left, top, width, height)
         end
 
-        # Finds where a frame draws its figure: the smallest rectangle holding every pixel that is not
-        # see-through, the whole frame for an empty one. Kept per character, since reading the pixels
-        # takes a while.
+        # Finds where a frame draws its figure (Trim.scanned), kept per character, since reading the
+        # pixels takes a while.
         #
         # @param sheet [Bitmap] The sprite sheet.
         # @param frame [Rect] The frame.
         # @param key [Array] What the figure is kept by, the sheet's name and the character's place.
         # @return [Rect] The figure.
         def self.trimmed(sheet, frame, key)
-          @figures[key] ||= begin
-            xs = []
-            ys = []
-            frame.height.times do |dy|
-              frame.width.times do |dx|
-                next if sheet.get_pixel(frame.x + dx, frame.y + dy).alpha.to_i == 0
-
-                xs << frame.x + dx
-                ys << frame.y + dy
-              end
-            end
-            xs.empty? ? frame : Rect.new(xs.min, ys.min, xs.max - xs.min + 1, ys.max - ys.min + 1)
-          end
+          @figures[key] ||= Trim.scanned(sheet, frame)
         end
+      end
+
+      # The part of a picture that draws: the smallest rectangle holding every pixel that is not
+      # see-through, for a figure in its frame and for art drawn on a canvas larger than itself.
+      module Trim
+        # The rectangles found, by the name of the picture and the part scanned.
+        @kept = {}
+
+        # Finds the part of a picture that draws, kept by the picture's name, so each picture is
+        # scanned once.
+        #
+        # @param name [Array, nil] What names the picture whatever Bitmap holds it (Scaled.name_of),
+        #   nil to scan without keeping.
+        # @param bitmap [Bitmap] The picture.
+        # @param part [Rect] The part of it scanned.
+        # @return [Rect] The part that draws, the whole part for one without a pixel.
+        def self.of(name, bitmap, part)
+          return scanned(bitmap, part) if name.nil?
+
+          @kept[name + [part.x, part.y, part.width, part.height]] ||= scanned(bitmap, part)
+        end
+
+        # Scans a part of a picture from its edges inward for the smallest rectangle holding every
+        # pixel that is not see-through, so a figure in the middle of a large canvas reads only the
+        # margin around it.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param part [Rect] The part of it.
+        # @return [Rect] The part that draws, the whole part for one without a pixel.
+        def self.scanned(bitmap, part)
+          left = part.x
+          top = part.y
+          right = part.x + part.width - 1
+          bottom = part.y + part.height - 1
+          top += 1 while top <= bottom && row_clear?(bitmap, top, left, right)
+          return part if top > bottom
+
+          bottom -= 1 while row_clear?(bitmap, bottom, left, right)
+          left += 1 while column_clear?(bitmap, left, top, bottom)
+          right -= 1 while column_clear?(bitmap, right, top, bottom)
+          Rect.new(left, top, right - left + 1, bottom - top + 1)
+        end
+
+        # Tells whether a row of a picture is see-through from one column to another.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param y [Integer] The row.
+        # @param left [Integer] The first column.
+        # @param right [Integer] The last column.
+        # @return [Boolean] Whether it is.
+        def self.row_clear?(bitmap, y, left, right)
+          (left..right).all? { |x| bitmap.get_pixel(x, y).alpha.to_i == 0 }
+        end
+
+        # Tells whether a column of a picture is see-through from one row to another.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param x [Integer] The column.
+        # @param top [Integer] The first row.
+        # @param bottom [Integer] The last row.
+        # @return [Boolean] Whether it is.
+        def self.column_clear?(bitmap, x, top, bottom)
+          (top..bottom).all? { |y| bitmap.get_pixel(x, y).alpha.to_i == 0 }
+        end
+
+        private_class_method :row_clear?, :column_clear?
       end
 
       # Pictures scaled to a size at any factor, each side as C# plans it (PictureScale): copied,
@@ -300,7 +354,9 @@ module Mod_Framework
       # :auto_scale keeps its height following the width it gets in C#'s tree and draws it at any
       # factor, its pixels as :sampling tells (Scaled): :sharp, a figure's default, or :smooth.
       # :blur draws a picture file blurred, such as a screenshot that shows a spoiler, and :label a
-      # text on a dark band across its middle, on a dim plate while it has no image.
+      # text on a dark band across its middle, on a dim plate while it has no image. :trim cuts the
+      # picture's see-through margin (Trim) before it scales, such as the Library's art in the middle
+      # of its canvas; a figure is trimmed already.
       #
       # Events: click.
       class Picture < Component
@@ -338,19 +394,19 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:file => nil, :bitmap => nil, :face => nil, :figure => nil, :portrait => nil, :fit => nil, :anchor => nil, :scale => nil, :blur => false,
-                      :label => nil, :auto_scale => false, :sampling => nil)
+                      :label => nil, :auto_scale => false, :sampling => nil, :trim => false)
         end
 
-        # Tells which properties of C#'s tree each option sets: an image or a scale measures anew, and
-        # :auto_scale keeps its proportions.
+        # Tells which properties of C#'s tree each option sets: an image, a scale or a trim measures
+        # anew, and :auto_scale keeps its proportions.
         #
         # @return [Hash{Symbol => Array<String>}] The properties by option.
         def self.node_keys
           super.merge(:file => ["measured"], :bitmap => ["measured"], :face => ["measured"], :figure => ["measured"], :portrait => ["measured"],
-                      :scale => ["measured"], :auto_scale => ["aspect"])
+                      :scale => ["measured"], :trim => ["measured"], :auto_scale => ["aspect"])
         end
 
-        options :file, :bitmap, :face, :figure, :portrait, :fit, :anchor, :scale, :blur, :label, :auto_scale, :sampling
+        options :file, :bitmap, :face, :figure, :portrait, :fit, :anchor, :scale, :blur, :label, :auto_scale, :sampling, :trim
 
         # Finds a character's face in their face sheet, in a hue as the game's draw_face_hue loads it.
         #
@@ -493,11 +549,31 @@ module Mod_Framework
           UI.choice(@options[:sampling], Scaled::SAMPLINGS, :smooth, "sampling").to_sym
         end
 
-        # Finds the image and the part of it drawn.
+        # Finds the image and the part of it drawn, trimmed to its pixels with :trim.
         #
         # @return [Array, nil] The picture, the rectangle, the ratio of its natural size to the
         #   rectangle and what it is (:image, :face, :figure or :art); nil without one.
         def source
+          trimmed(untrimmed)
+        end
+
+        # Cuts the see-through margin of an image with :trim: a Bitmap given is scanned once for the
+        # part, every other picture once for the session.
+        #
+        # @param found [Array, nil] The image as untrimmed hands it out.
+        # @return [Array, nil] The image with the part that draws, as source hands it out.
+        def trimmed(found)
+          return found unless found && @options[:trim] && found[3] != :figure
+
+          name = picture_name(found)
+          @trim = [name, Trim.of(@options[:bitmap] ? nil : name, found[0], found[1])] unless @trim && @trim[0] == name
+          [found[0], @trim[1], found[2], found[3]]
+        end
+
+        # Finds the image and the whole part of it drawn.
+        #
+        # @return [Array, nil] As source.
+        def untrimmed
           if @options[:file]
             picture = UI.picture(@options[:file], @options[:blur])
             picture && [picture, picture.rect, 1.0, :image]
