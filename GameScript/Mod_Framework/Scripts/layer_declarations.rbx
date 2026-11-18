@@ -87,6 +87,10 @@ module Mod_Framework
         # The most edits between a wrong name and the name it is taken for.
         NEAR = 2
 
+        # The new names of renamed params by their old names, for the did-you-mean hint alone; an old
+        # name stays refused.
+        RENAMED = { :on_pick => :on_submit, :on_select => :on_complete, :lines_shown => :most_rows, :closeable => :on_close }
+
         # What a choice of a context menu takes.
         CHOICE_KEYS = [:text, :on_click, :disabled, :tooltip]
 
@@ -796,12 +800,16 @@ module Mod_Framework
           value.is_a?(Array) && [3, 4].include?(value.size) && value.all? { |each| each.is_a?(Integer) }
         end
 
-        # Finds the name nearest a wrong one, within NEAR edits.
+        # Finds the name nearest a wrong one: the new name of a renamed param, else the name within
+        # NEAR edits.
         #
         # @param wrong [Object] The wrong name.
         # @param names [Array] The right names.
         # @return [Object, nil] The nearest name, nil when none is near.
         def self.nearest(wrong, names)
+          renamed = RENAMED[wrong]
+          return renamed if renamed && names.include?(renamed)
+
           text = wrong.to_s
           best = nil
           best_distance = NEAR + 1
