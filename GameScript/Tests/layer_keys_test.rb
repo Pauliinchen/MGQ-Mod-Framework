@@ -2,6 +2,7 @@
 #  layer_keys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Expected the close hint and each key help action with a capital
 #      Paulinchen  2026-11-08: Walked the key help as the focus moves between the bag, the days and Sort
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #                            - Expected the keys a key help adds before its entry of cancel
@@ -110,16 +111,16 @@ in_game_folder do
     end
     keys_by_focus = [:potion, :days, :sort].map { |id| focus.call(id) }
     check("the key help names the keys of the part in focus and its pane as the focus moves", keys_by_focus,
-          ["D: Filter  X, Numpad 0 or G: close", "Ctrl+arrows: Leave the list  X, Numpad 0 or G: close", "F5: Sort  X, Numpad 0 or G: close"])
+          ["D: Filter  X, Numpad 0 or G: Close", "Ctrl+arrows: Leave the list  X, Numpad 0 or G: Close", "F5: Sort  X, Numpad 0 or G: Close"])
     Mod_Framework::Hotkeys.bind(:camp_bag_sort, 0x4A)
     frame
     Graphics.update
-    check("the key help names the key the player bound", help.line, "J: Sort  X, Numpad 0 or G: close")
+    check("the key help names the key the player bound", help.line, "J: Sort  X, Numpad 0 or G: Close")
     ui::Engine::Pad.assign("B" => [0x1B, 0x60, 0x2D, 0x41], "C" => [0x20, 0x0D, 0x5A, 0x58])
     frame
     Graphics.update
-    hint = engine.children.find { |child| child.is_a?(ui::Engine::Label) && child.text.to_s.end_with?(": close") }
-    check("the close hint follows the key F1 binds", hint.text, "A or Numpad 0: close")
+    hint = engine.children.find { |child| child.is_a?(ui::Engine::Label) && child.text.to_s.end_with?(": Close") }
+    check("the close hint follows the key F1 binds", hint.text, "A or Numpad 0: Close")
     ui::Engine::Pad.assign("B" => [0x1B, 0x60, 0x2D, 0x58])
     ui::Engine::Tree.take("quiet" => [["camp_bag_sort", "its part is hidden"]])
     frame

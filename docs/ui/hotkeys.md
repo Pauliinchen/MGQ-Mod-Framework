@@ -233,7 +233,7 @@ end
 - `UI.cancel?` tells whether the player cancelled in this frame by the keys every window takes, for
   a sprite of your own.
 - Hints name the keys as the player bound them, in the layout the player picked in *Layout*:
-  `UI.close_hint` gives "X or Numpad 0: close" in Classic and "Esc or Numpad 0: close" in WASD, and
+  `UI.close_hint` gives "X or Numpad 0: Close" in Classic and "Esc or Numpad 0: Close" in WASD, and
   `UI.cancel_keys` "X or Numpad 0" ("Esc or Numpad 0" in WASD and while a field types). Never write
   "Esc" into a hint yourself, and name the game's buttons through `UI::Game.key_name` or a
   `key_help` entry, never as a letter of your own.

@@ -1916,7 +1916,7 @@ module Mod_Framework
                             :make => lambda { |_options| raise MarkupError, "command goes only into a game command window, through a UI.patch of it such as UI.patch \"Window_MenuCommand\"" })
 
         Declarations.define(:key_help,
-                            :summary => "A line that names keys as the player bound them and what they do, as the game's key help does: \"X or Numpad 0: close\".",
+                            :summary => "A line that names keys as the player bound them and what they do, as the game's key help does: \"X or Numpad 0: Close\"; each text starts with a capital.",
                             :params => { :entries => { :type => :array, :default => [],
                                                        :doc => "each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a keybind, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as \"Q/W\"" },
                                          :auto => { :type => :bool, :default => true,

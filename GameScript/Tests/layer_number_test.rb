@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Woke the field with the digit C# names
 #      Paulinchen  2026-11-18: Covered the number box's field waiting as it opens and a digit typing in place of the number
+#                            - Expected the number box's confirm and digits in one entry of its key line
 #      Paulinchen  2026-11-07: Asked UI.number without digits:
 #      Paulinchen  2026-11-06: Asked UI.number through a numeric field, as the digit field is gone
 #                            - Checked that a digit starts typing the coins, kept within the purse by Enter and put back by cancel
@@ -43,7 +44,7 @@ in_game_folder do
     digits = ui::Engine::Tree.component(field)
     key_line = lambda { frame; tree.nodes.keys.sort.map { |node| ui::Engine::Tree.component(node) }.grep(ui::Engine::KeyHelp).last.line }
     tell(tree, [[field, "focus"]])
-    check("as the box opens [the field types, the key line]", [ui.typing?, key_line.call], [false, "Z: Type  0-9: Type  X or Numpad 0: Back"])
+    check("as the box opens [the field types, the key line]", [ui.typing?, key_line.call], [false, "Z or 0-9: Type  X or Numpad 0: Back"])
     tell(tree, [[field, "wake", [0x31, "1"]]])
     check("after 1 [the field types, its text, the key line]", [ui.typing?, digits.editor && digits.editor.text, key_line.call],
           [true, "1", "Z: Buy  Up/Down: Change  Esc: Undo"])

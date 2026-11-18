@@ -2,6 +2,7 @@
 #  layer_mod_list_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Expected the key help's Close with a capital, though the window writes it lowercase
 #      Paulinchen  2026-11-08: Expected the move hotkeys in the key help while the list holds the focus
 #      Paulinchen  2026-11-06: Expected the move hotkeys before the entry of cancel in the key help
 #      Paulinchen  2026-11-05: Covered a mod list with an on/off box at the start of each row and a note of what a mod needs
@@ -125,7 +126,7 @@ in_game_folder do
     frame
     Graphics.update
     help = ui::Engine::Layer.tops.last.root.engine.children.last
-    check("the key help names the move hotkeys", help.line, "I: Move up  K: Move down  X or Numpad 0: close")
+    check("the key help names the move hotkeys", help.line, "I: Move up  K: Move down  X or Numpad 0: Close")
     ui::Engine::Layer.tops.last.handle.close
     frame
 

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-18: Sent the frame from the UI's space and told the pointer in the pixels of the code that asks
+#                            - Wrote what a key does in every hint with a capital first letter (UI.key_action)
 #      Paulinchen  2026-11-16: Left a button a game hotkey answers in its place out of the buttons the game uses
 #                            - Added UI.place, where a root of the calling mod lies
 #                            - Added UI.free_rect, the room the docks leave free
@@ -1050,7 +1051,7 @@ module Mod_Framework
     CANCEL_NAME = "X"
 
     # What a close hint names as what cancel does.
-    CLOSE_WORD = "close"
+    CLOSE_WORD = "Close"
 
     Engine::Key.watch(ESCAPE_KEY, *NUMPAD_ZERO)
 
@@ -1087,7 +1088,7 @@ module Mod_Framework
     # cancel, then what else closes it.
     #
     # @param also [Array<String>] What else closes it, such as a hotkey's label or "a click outside".
-    # @return [String] Such as "X, Numpad 0 or a click outside: close".
+    # @return [String] Such as "X, Numpad 0 or a click outside: Close".
     def self.close_hint(*also)
       cancel_hint(CLOSE_WORD, *also)
     end
@@ -1095,13 +1096,23 @@ module Mod_Framework
     # Writes the hint that tells what cancel does, in the wording and order of close_hint, for a
     # part that goes back or stops instead of closing.
     #
-    # @param what [String] What cancel does, such as "back".
+    # @param what [String] What cancel does, such as "Back".
     # @param also [Array<String>] What else does it, such as a hotkey's label.
-    # @return [String] Such as "X, Numpad 0 or Ctrl: back".
+    # @return [String] Such as "X, Numpad 0 or Ctrl: Back".
     def self.cancel_hint(what, *also)
       parts = cancel_names + also.map { |part| part.to_s }
       text = parts.size > 1 ? "#{parts[0..-2].join(', ')} or #{parts[-1]}" : parts[0]
-      "#{text}: #{what}"
+      "#{text}: #{key_action(what)}"
+    end
+
+    # Writes what a key does as every key help writes it: with a capital first letter and the rest
+    # as given, such as "Close" or "Character menu", so a mod's lowercase text reads the same.
+    #
+    # @param text [String, nil] What the key does.
+    # @return [String] The text with a capital first letter.
+    def self.key_action(text)
+      text = text.to_s
+      text.empty? ? text : text[0, 1].upcase + text[1..-1]
     end
 
     # Names the keys that cancel now, see cancel_keys, as a key help's entry of cancel names them.

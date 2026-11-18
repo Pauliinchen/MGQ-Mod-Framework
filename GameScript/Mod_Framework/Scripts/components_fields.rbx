@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Typed the character of the key that wakes a resting field once, by the keyboard's layout
 #      Paulinchen  2026-11-18: Let a digit that wakes a numeric field take the place of its number
+#                            - Wrote the key that starts typing in a field's help as "Z: Type"
 #      Paulinchen  2026-11-17: Let a text field the focus reaches by Tab or an arrow wait for typing, and rest again once Enter gave its text
 #      Paulinchen  2026-11-15: Drew the completions and the letter pad in the look of their text field
 #                            - Cast the shadow of a popover under the completions
@@ -107,7 +108,7 @@ module Mod_Framework
 
         # What a field with :confirm_to_type adds to its :help while it does not type, with the key
         # that starts typing.
-        START_HELP = "%s: type"
+        START_HELP = "%s: Type"
 
         # The field the player types into now, nil for none.
         @typing = nil

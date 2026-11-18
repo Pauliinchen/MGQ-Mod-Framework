@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-02: Made a menu at least a window's least width, so one beside a row ends at the row's edge
 #      Paulinchen  2026-11-18: Let the number box's field wait for confirm or a digit as every field does, its key line naming what
 #                              the keys do while it waits and while it types
+#                            - Named confirm and the digits in one entry of the number box's key line, "Z or 0-9: Type"
 #      Paulinchen  2026-11-17: Let the number box's field type as the box opens, as its arrows step the number only while it types
 #      Paulinchen  2026-11-16: Drew a menu's back whole, so no text behind it reads through
 #                            - Showed the foot line of a menu only in the middle of the screen, never at a spot or the pointer
@@ -146,7 +147,7 @@ module Mod_Framework
       def key_entries
         return [{ button: :C, text: ok_text }, { key: "Up/Down", text: KEY_TEXTS[:step] }, { button: :B, text: KEY_TEXTS[:undo] }] if UI.typing?
 
-        [{ button: :C, text: KEY_TEXTS[:type] }, { key: "0-9", text: KEY_TEXTS[:type] }, { button: :B, text: cancel_text }]
+        [{ button: :C, key: "0-9", text: KEY_TEXTS[:type] }, { button: :B, text: cancel_text }]
       end
 
       # Tells the number shown kept within min: and max:.

@@ -6,6 +6,7 @@
 #                            - Told that a key help without an entry to show shows nothing
 #                            - Showed the text alone of an entry that names no key
 #                            - Joined an entry's keys and its text with the entry's own :join, such as the game's colon
+#                            - Wrote each entry's text with a capital first letter, such as "X or Numpad 0: Close"
 #      Paulinchen  2026-11-15: Named a pair that steps back and on, L and R or their game hotkeys, with a slash, such as "Q/W"
 #                            - Named a game hotkey entry that follows its buttons as the game's own key help names them
 #      Paulinchen  2026-11-07: Removed add_key_help of the old API
@@ -31,8 +32,9 @@ module Mod_Framework
       # its own, such as "Tab") or :hotkey (a hotkey of Hotkeys, named by its key), each an Array too
       # and several in one entry, joined with ", " and a last " or "; a pair that steps back and on,
       # [:L, :R] or the two game hotkeys of them, is joined with a slash, such as "Q/W"; and :text (a
-      # text, or a block asked each time it draws; nil or an empty text leaves the entry out) and
-      # :join (what stands between the keys and the text, ": " by default). The
+      # text, or a block asked each time it draws, written with a capital first letter; nil or an
+      # empty text leaves the entry out) and :join (what stands between the keys and the text, ": "
+      # by default). The
       # names draw in the system color and the texts in the plain one, in the small font, each line placed by :align
       # (:end by default); the entries that do not fit its width go on to the next line, so none is
       # left out. An entry that names no key shows its text alone, such as an entry of the game's own
@@ -83,7 +85,7 @@ module Mod_Framework
 
             names = entry_names(entry)
             name = step_pair?(entry) ? names.join(PAIR_JOIN) : listed(names)
-            [name.empty? ? "" : name + (entry[:join] || NAME_JOIN).to_s, text.to_s]
+            [name.empty? ? "" : name + (entry[:join] || NAME_JOIN).to_s, UI.key_action(text)]
           end.compact
         end
 

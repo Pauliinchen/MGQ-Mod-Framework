@@ -405,7 +405,7 @@ module Mod_Framework
         # Writes the hint that names what closes it: the cancel keys, then its hotkey.
         #
         # @param also [Array<String>] What else closes it, such as "a click outside".
-        # @return [String] Such as "X, Numpad 0 or G: close".
+        # @return [String] Such as "X, Numpad 0 or G: Close".
         def close_hint(*also)
           label = @options[:hotkey].is_a?(Symbol) ? Hotkeys.label(@options[:hotkey]) : nil
           UI.close_hint(*(also + [label]).compact.reject { |each| each.empty? })

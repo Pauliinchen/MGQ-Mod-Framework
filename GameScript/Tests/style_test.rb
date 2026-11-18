@@ -2,6 +2,7 @@
 #  style_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Expected the close hints with a capital
 #      Paulinchen  2026-11-15: Loaded the built-in looks before the theme
 #                            - Drew a box in Monarch without the DLL and a frame in Legacy's palette
 #                            - Dropped the checks of the motion of a sprite, which went
@@ -53,10 +54,10 @@ style.draw_scrollbar(bitmap, 10, 20, 100, 30, 10, 40)
 check("a scrollbar draws its track and its thumb at the end", bitmap.fills.map { |fill| fill[0, 4] }, [[10, 20, 4, 100], [10, 95, 4, 25]])
 
 # The hints name the game's own cancel keys, the keys F1 binds and Esc while a text field types.
-check("the hints name the game's X and Numpad 0", ui.close_hint("a click outside"), "X, Numpad 0 or a click outside: close")
+check("the hints name the game's X and Numpad 0", ui.close_hint("a click outside"), "X, Numpad 0 or a click outside: Close")
 ui::Engine::Pad.assign("B" => [0x1B, 0x60, 0x2D, 0x41], "C" => [0x20, 0x0D, 0x5A, 0x58])
-check("after F1 binds A to cancel the hints name A", ui.close_hint("F11"), "A, Numpad 0 or F11: close")
+check("after F1 binds A to cancel the hints name A", ui.close_hint("F11"), "A, Numpad 0 or F11: Close")
 ui::Engine::TextEdit.open = :field
-check("while a text field types the hint names Esc", ui.close_hint, "Esc or Numpad 0: close")
+check("while a text field types the hint names Esc", ui.close_hint, "Esc or Numpad 0: Close")
 ui::Engine::TextEdit.release(:field)
 ui::Engine::Pad.assign("B" => [0x1B, 0x60, 0x2D, 0x58])

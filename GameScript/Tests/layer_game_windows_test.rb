@@ -5,6 +5,7 @@
 #      Paulinchen  2026-11-19: Covered a replaced window the game leaves undisposed as its scene ends
 #      Paulinchen  2026-11-18: Covered the Party Formation whose patch leaves its key help line out for a pane drawn in the game
 #                              pane's place
+#                            - Expected each key help action with a capital
 #      Paulinchen  2026-11-16: Covered the Party Formation laid out by a patch, its key help at the pane's corner and its sort
 #                              line hidden with its key
 #                            - Expected the log to say a wrapped pick took the click without running the game's handler
@@ -502,7 +503,7 @@ in_game_folder do
     frame
     check("the key help names the keys of the slot list, of Optimize, and of the details with and without tabs",
           [on_slots, on_optimize, on_gems, window.find(:ew_keys).line],
-          ["Z: Change  Q/W: Character  Ctrl+arrows: Leave the list  X or Numpad 0: Close", "Z: optimize  Q/W: Character  X or Numpad 0: Back",
+          ["Z: Change  Q/W: Character  Ctrl+arrows: Leave the list  X or Numpad 0: Close", "Z: Optimize  Q/W: Character  X or Numpad 0: Back",
            "Tab: Next tab  Q/W: Character  X or Numpad 0: Back", "Q/W: Character  X or Numpad 0: Back"])
 
     # With a gamepad used last and the details in view, the shoulders step the tabs of an item with

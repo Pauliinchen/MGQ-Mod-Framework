@@ -5,7 +5,8 @@
 # Key help
 
 `key_help` is a line that names keys as the player bound them and what they do, as the game's own
-key help does: "X or Numpad 0: close". By itself it adds the keys of the part in focus and of the
+key help does: "X or Numpad 0: Close". What a key does always starts with a capital, whatever case
+the entry's text: is written in. By itself it adds the keys of the part in focus and of the
 parts it lies in, such as the pane the focus is in and its window: their keybinds, the game's buttons
 they take, and the jump keys while a list with other parts around it is in focus. It follows the
 focus as it moves and never names every part in view, so it stays one line. The keys it adds come
@@ -19,7 +20,7 @@ width go on to the next line.
 
 <!-- example: key_help-close -->
 ```ruby
-key_help entries: [{ button: :B, text: "close" }]
+key_help entries: [{ button: :B, text: "Close" }]
 ```
 ![A key help naming the close key](images/key_help-close.png)
 
@@ -27,7 +28,7 @@ key_help entries: [{ button: :B, text: "close" }]
 
 <!-- example: key_help-screen -->
 ```ruby
-key_help entries: [{ key: "Q", text: "previous" }, { key: "W", text: "next" }, { button: :B, text: "close" }]
+key_help entries: [{ key: "Q", text: "Previous" }, { key: "W", text: "Next" }, { button: :B, text: "Close" }]
 ```
 ![A key help naming several keys](images/key_help-screen.png)
 
@@ -61,7 +62,7 @@ keys of each entry draw in the system color as with `game: true`.
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
 
 <!-- generated: key_help -->
-A line that names keys as the player bound them and what they do, as the game's key help does: "X or Numpad 0: close".
+A line that names keys as the player bound them and what they do, as the game's key help does: "X or Numpad 0: Close"; each text starts with a capital.
 
 Written `key_help ...`.
 
