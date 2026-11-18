@@ -32,6 +32,8 @@
 #                            - Made cancel and Numpad 0 do what confirm does on a window a patch sets cancel: :ok on
 #                            - Handed the game's visible on to the windows a window holds while a part draws that window
 #                            - Hooked a replaced window class under a tag of its own, so the patches on the same class keep theirs
+#                            - Logged once per cause why the component of a replaced window did not open
+#                            - Stopped trying a failing component of a replaced window again until the game makes the window anew
 #                            - Split each entry of the game's key help line a key_help shows into its keys and its text
 #                            - Left the screen's key help line to a key_help with game: while one shows
 #                            - Laid a game window set with cover: "#id" exactly over that part of the framework
@@ -2288,7 +2290,7 @@ module Mod_Framework
           rule = rule_for(window)
           shown = window.instance_variable_get(:@mf_replacement)
           wanted = rule && holds?(rule, window.class)
-          if wanted && (shown.nil? || !open?(shown))
+          if wanted && (shown.nil? || !open?(shown)) && !window.instance_variable_get(:@mf_replace_failed)
             start_component(window, rule)
           elsif !wanted && shown
             stop(window)
@@ -2353,18 +2355,22 @@ module Mod_Framework
           @rules.keys.find { |klass| made.include?(klass) && @rules[klass].gate && holds?(@rules[klass], klass) }
         end
 
-        # Opens or shows the component of a replacement for a window and hides the window.
+        # Opens or shows the component of a replacement for a window and hides the window. A component
+        # that fails is not tried again for that window, which the game draws until it makes the
+        # window anew.
         #
         # @param window [Window_Base] The window.
         # @param rule [Rule] The replacement.
         def self.start_component(window, rule)
+          window.instance_variable_set(:@mf_replace_failed, true)
           params = rule.params ? UI.call_with(rule.params, window) : {}
           raise MarkupError, "the params: of UI.replace_window answer a Hash, not #{Declarations.show(params)}" unless params.is_a?(Hash)
 
           params = params.merge(:game_window => Facade.new(window)) if rule.component.params.key?(:game_window)
           shown = UI.__send__(:start_component, :any, rule.component, params, nil)
-          return unless shown
+          return Errors.open_failed(rule.component, Layer.refusal, rule.mod, rule.site, "the game's #{window.class} draws until it is made anew") unless shown
 
+          window.instance_variable_set(:@mf_replace_failed, nil)
           other = @drawn.keys.find { |each| !each.equal?(window) && each.instance_variable_get(:@mf_replacement).equal?(shown) }
           return log_once([:same_id, window.class], "a #{window.class} shows while the view of another window has its id, so the game draws it") if other
 

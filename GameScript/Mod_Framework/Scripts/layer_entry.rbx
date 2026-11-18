@@ -2,6 +2,7 @@
 #  layer_entry.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Logged once per cause why a component a mod opened or showed did not
 #      Paulinchen  2026-11-15: Added the opener of a tab hotkey, which opens a component on a tab and turns to it
 #      Paulinchen  2026-11-09: Took a shown component off the screen at once by hide(at_once: true)
 #      Paulinchen  2026-11-07: Opened and showed a block of markup without a class of its own
@@ -368,9 +369,13 @@ module Mod_Framework
       rescue Engine::MarkupError => e
         raise Engine::MarkupError, Engine::Errors.placed(e.message, caller)
       end
-      return nil unless top
+      return top.handle ||= top.kind == :open ? Engine::OpenHandle.new(top) : Engine::ShowHandle.new(top) if top
 
-      top.handle ||= top.kind == :open ? Engine::OpenHandle.new(top) : Engine::ShowHandle.new(top)
+      # The framework's own callers, such as UI.menu or a replaced scene, log their refusals themselves.
+      trace = caller
+      return nil if trace[1].to_s =~ Engine::Builder::OWN_FILES
+
+      Engine::Errors.open_failed(klass, Engine::Layer.refusal, Engine::Errors.mod(trace), Engine::Errors.site(trace))
     end
     private_class_method :start_component
   end

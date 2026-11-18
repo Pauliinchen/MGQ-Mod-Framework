@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Checked that an empty Hash after a param is refused as a shared default
+#      Paulinchen  2026-11-18: Found the lines of a failed render and a refused open by their text
 #      Paulinchen  2026-11-09: Covered memo keeping each tooltip made in a loop between renders
 #      Paulinchen  2026-11-07: Covered a box and a HUD written as a block of markup without a class
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
@@ -128,7 +129,7 @@ in_game_folder do
     rules.close
     ui.open(Busy)
     frame
-    check("the log names the mod, the file and the line of that render", layer_lines.last,
+    check("the log names the mod, the file and the line of that render", layer_lines.grep(/Busy's render failed/).last,
           "Rules (Rules.rb:19): Busy's render failed: Busy writes state :count inside render; write it in a handler, in setup or after a watch")
 
     # The Party Picker: a component's markup name places the caller's block, and emit reaches the
@@ -296,7 +297,7 @@ in_game_folder do
     2.times { Graphics.update }
     ui.open(GoldHud)
     frame
-    check("the refusal says which call fits", layer_lines.last[/UI.open takes .*/],
+    check("the refusal says which call fits", layer_lines.grep(/UI.open takes/).last[/UI.open takes .*/],
           "UI.open takes a component whose render describes a window, a dialog or a wheel at its top; GoldHud described hud. hud goes to UI.show.")
     shown.hide
     Graphics.update

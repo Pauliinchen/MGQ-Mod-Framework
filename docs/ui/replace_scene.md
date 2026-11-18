@@ -75,8 +75,8 @@ names it once.
 - One component replaces a scene. The last mod loaded that replaces it wins, and the log names
   both.
 - An `if:` that raises is logged once, and the game's own scene runs.
-- A component that fails to open is logged, and the stand-in returns at once, as a closed window
-  does.
+- A component that fails to open, such as one whose render raises, is logged once per cause with
+  your file and line, and the game's own scene opens in its place.
 
 <!-- nav -->
 ---

@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-18: Filled a built-in given no block with the parts its declaration makes, such as the tabs of a game command window
+#                            - Logged once per cause why a component of a mod did not open, and opened the game's own screen
+#                              in its place
 #      Paulinchen  2026-11-09: Described the markup tooltips of a part's slots or lines, each in a slot of its own
 #      Paulinchen  2026-11-07: Showed a UI error also as a toast once per cause while the row Show UI Errors is on
 #                            - Added a part per item of a built-in that shows each of its items, such as a drop zone
@@ -538,6 +540,25 @@ module Mod_Framework
 
           log("#{name}#{place ? " (#{place})" : ''}: #{what} failed: #{message}#{hint ? "; #{hint}" : ''}")
           Mod_Framework.toast("UI error in #{name}. See the log.", :severity => :error) if shown?
+        end
+
+        # Logs once per cause why a component of a mod did not open, naming the mod, the file and the
+        # line, and opens the game's own screen in its place when the component stood for one.
+        #
+        # @param klass [Class] The component's class.
+        # @param why [String, nil] Why it did not open.
+        # @param mod [String] The mod, such as "Equipment Window".
+        # @param site [String, nil] Where the mod opened it or asked for it, such as "Equipment_Window.rb:840".
+        # @param instead [String, nil] What the game shows in its place, such as "the game's Scene_Equip
+        #   opens"; nil for a mod's own window.
+        # @yield Opens the game's own screen, for a component that stood for one.
+        # @return [nil] Always.
+        def self.open_failed(klass, why, mod, site, instead = nil)
+          why ||= "it did not open"
+          log_once([:open_failed, mod, site, klass, why],
+                   "#{mod}#{site ? " (#{site})" : ''}: #{klass.name} did not open: #{why}#{instead ? "; #{instead} instead" : ''}")
+          yield if block_given?
+          nil
         end
 
         Run.on_start("UI errors", :dll => true) { Mod_Framework::UI::Engine::Errors.add_option }

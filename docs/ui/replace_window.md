@@ -100,7 +100,9 @@ UI.replace_window Window_Gold, GoldBox, if: -> { Mod_Framework::Options.value(:m
 ```
 
 `params:` gets the game's window and answers the component's other params. The last mod loaded
-that replaces a class wins, and the log names both.
+that replaces a class wins, and the log names both. A component that fails to open is logged once
+per cause with your file and line, and the game's window draws in its place until the game makes
+that window anew.
 
 ### A view larger than the game's window
 

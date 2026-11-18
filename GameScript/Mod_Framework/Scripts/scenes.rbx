@@ -6,6 +6,7 @@
 #                            - Ran the game's scene where the stand-in's declared window is larger than 640x480 and the
 #                              scale layer cannot run
 #                            - Told whether a mod replaces a scene
+#                            - Opened the game's own scene in place of a replacement whose component did not open
 #      Paulinchen  2026-11-07: Removed the old replace_scene with a block; UI.replace_scene opens a component
 #      Paulinchen  2026-11-06: Forgot a root waiting for its menu scene once it closes
 #                            - Called the engine's classes by their names under UI::Engine
@@ -38,7 +39,7 @@ module Mod_Framework
         TAG = "Mod Framework scenes"
 
         # The replacements by the scene they replace: the condition, the component and its params,
-        # the stand-in scene class and the mod's file.
+        # the stand-in scene class, the mod's file and name, and where the mod asked for it.
         @replaced = {}
 
         extend Logging
@@ -47,7 +48,8 @@ module Mod_Framework
         LOG_TAG = "scenes"
 
         # A stand-in scene: the game's menu scene, which opens the replacement's component as it starts
-        # and returns from the scene once it closes. A component that does not open returns at once.
+        # and returns from the scene once it closes. A component that does not open gives way to the
+        # game's own scene.
         module StandIn
           # @return [Game_Actor, nil] The character the menu picked.
           attr_reader :actor
@@ -72,8 +74,7 @@ module Mod_Framework
           # the scene's variables as windows and a handle answers nothing but its own calls.
           def start
             super
-            handle = Scenes.open_for(self.class, @actor, self)
-            return_scene unless handle && handle.open?
+            Scenes.open_for(self.class, @actor, self)
           end
         end
 
@@ -101,6 +102,9 @@ module Mod_Framework
 
         # The root waiting for the menu scene, nil for none.
         @waiting = nil
+
+        # The replaced scene whose calls go to the scene itself for now, nil for none.
+        @falling_back = nil
 
         # Opens a root in the framework's menu scene, which the game calls now.
         #
@@ -224,6 +228,7 @@ module Mod_Framework
           log("#{mod} replaces #{scene_class}, which #{old[:mod]} replaced before") if old
           stand_in = Class.new(::Scene_MenuBase) { include StandIn }
           @replaced[scene_class] = { :if => options[:if], :stand_in => stand_in, :mod => mod,
+                                     :mod_name => Errors.mod(caller), :site => Errors.site(caller),
                                      :component => options[:component], :params => options[:params], :size => options[:size] }
           log("#{mod} replaces #{scene_class} with #{options[:component].name}")
           stand_in
@@ -243,28 +248,59 @@ module Mod_Framework
         # @return [Class] The scene that runs.
         def self.scene_for(scene_class)
           entry = @replaced[scene_class]
-          entry && holds?(entry) && ReplacedWindows.fits?(entry[:size], scene_class) ? entry[:stand_in] : scene_class
+          entry && !scene_class.equal?(@falling_back) && holds?(entry) && ReplacedWindows.fits?(entry[:size], scene_class) ? entry[:stand_in] : scene_class
         end
 
         # Opens the component of the replacement a stand-in scene stands for, which returns from the
-        # scene as it closes.
+        # scene as it closes; a component that does not open gives way to the game's own scene.
         #
         # @param stand_in [Class] The stand-in scene's class.
         # @param actor [Game_Actor, nil] The character the menu picked.
         # @param scene [Scene_Base] The stand-in scene.
-        # @return [Object, nil] The component's handle, nil when it failed.
+        # @return [Object, nil] The component's handle, nil when it did not open.
         def self.open_for(stand_in, actor, scene)
           entry = @replaced.values.find { |each| each[:stand_in].equal?(stand_in) }
-          return nil unless entry
+          unless entry
+            scene.return_scene
+            return nil
+          end
 
-          params = entry[:params] ? UI.call_with(entry[:params], scene, *scene.prepared) : {}
-          given = scene.prepared.empty? ? "" : ", its caller gave #{scene.prepared.inspect}"
-          log("#{entry[:mod]} opens #{entry[:component].name} in place of #{@replaced.key(entry)} for #{actor ? Game.actor_ref(actor) : 'no character'}#{given}")
-          UI.open(entry[:component], params) { |_value, _why| scene.return_scene if ::SceneManager.scene.equal?(scene) }
-        rescue => e
-          log("the window #{entry[:mod]} opens in place of a scene FAILED, so the scene returns: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
-          nil
+          handle = why = nil
+          begin
+            params = entry[:params] ? UI.call_with(entry[:params], scene, *scene.prepared) : {}
+            given = scene.prepared.empty? ? "" : ", its caller gave #{scene.prepared.inspect}"
+            log("#{entry[:mod]} opens #{entry[:component].name} in place of #{@replaced.key(entry)} for #{actor ? Game.actor_ref(actor) : 'no character'}#{given}")
+            handle = UI.open(entry[:component], params) { |_value, _why| scene.return_scene if ::SceneManager.scene.equal?(scene) }
+          rescue => e
+            why = "#{Logging.failure(e)} at #{Array(e.backtrace).first}"
+          end
+          return handle if handle && handle.open?
+          # A component that closed as it opened returned from the stand-in scene through its block.
+          return nil unless ::SceneManager.scene.equal?(scene)
+
+          fall_back(entry, why || Layer.refusal, scene.prepared)
         end
+
+        # Opens the game's own scene in place of a replacement whose component did not open, with
+        # what the caller gave the stand-in's prepare.
+        #
+        # @param entry [Hash] The replacement.
+        # @param why [String, nil] Why the component did not open.
+        # @param prepared [Array] What the caller gave the stand-in's prepare, empty for none.
+        # @return [nil] Always.
+        def self.fall_back(entry, why, prepared)
+          scene_class = @replaced.key(entry)
+          Errors.open_failed(entry[:component], why, entry[:mod_name], entry[:site], "the game's #{scene_class} opens") do
+            @falling_back = scene_class
+            begin
+              ::SceneManager.goto(scene_class)
+            ensure
+              @falling_back = nil
+            end
+            ::SceneManager.scene.prepare(*prepared) unless prepared.empty?
+          end
+        end
+        private_class_method :fall_back
 
         # Tells whether a replacement holds now: its condition answers true, or it has none. A
         # condition that fails counts as false, so the game's own scene runs.

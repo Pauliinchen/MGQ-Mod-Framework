@@ -6,6 +6,8 @@
 #      Paulinchen  2026-11-18: Covered the Party Formation whose patch leaves its key help line out for a pane drawn in the game
 #                              pane's place
 #                            - Expected each key help action with a capital
+#                            - Checked that a replaced scene whose component fails to render opens the game's own scene, logged once
+#                            - Checked that a replaced window whose component fails to render is tried once per window
 #      Paulinchen  2026-11-16: Covered the Party Formation laid out by a patch, its key help at the pane's corner and its sort
 #                              line hidden with its key
 #                            - Expected the log to say a wrapped pick took the click without running the game's handler
@@ -36,7 +38,7 @@
 # second one the command the first added; a mod changes every command window and another the menu
 # open before it loaded; a mod loaded as the game starts places the title, lets the player move it
 # and adds commands that open nothing or fail, also without the DLL; a mod draws the map name's
-# window through a component and opens a component in place of the equip screen; a mod changes the
+# window through a component and opens a component in place of the equip screen, the game's own when it fails; a mod changes the
 # Equipment Window by its ids and the game's menu by its class, and the Equipment Window's hotkey
 # help names the keys of the part in focus; mods give the rows of the battle
 # status, the menu status and the party edit looks, the party edit's class defined after its patch,
@@ -370,8 +372,42 @@ MAP_BANNER = <<-RUBY
   end
 RUBY
 
+# A mod's equip window that still passes on_pick:, which the framework renamed to on_submit:.
+OLD_GEAR = <<-RUBY
+  module Old_Gear
+    UI = Mod_Framework::UI
+
+    class GearWindow < UI::Component
+      def render
+        window "Gear", id: :old_gear do
+          slot_row [16], on_pick: ->(place) { place }
+        end
+      end
+    end
+
+    UI.replace_scene Scene_Equip, GearWindow
+  end
+RUBY
+
+# A mod's map name banner that still passes on_pick:, counting its renders.
+OLD_BANNER = <<-RUBY
+  module Old_Banner
+    class Banner < Mod_Framework::UI::Component
+      def render
+        $banner_renders += 1
+        hud id: :old_banner do
+          slot_row [16], on_pick: ->(place) { place }
+        end
+      end
+    end
+
+    Mod_Framework::UI.replace_window Window_MapName, Banner
+  end
+RUBY
+
 # A mod draws the map name's window through a component while its gate holds, and opens a
-# component in place of the equip screen with the stand-in scene's character.
+# component in place of the equip screen with the stand-in scene's character; a mod's equip window
+# whose render fails gives way to the game's equip screen.
 in_game_folder do
   tree = FakeTree.new
   boot_tree(tree_dll(tree), :game => lambda { define_game_lists; define_menu_windows }) do
@@ -440,6 +476,37 @@ in_game_folder do
     SceneManager.goto(Scene_Equip)
     check("a call of the scene opens the component with the params of the menu's character, returns once it closes, and the game's scene runs while the gate answers false",
           [*opened, $returned, $scene_now.class], [false, "map_banner_gear", "Gear of Luka", [stand_in], Scene_Equip])
+
+    # A mod's equip window built for an older framework passes a param the framework renamed, so its
+    # first render raises: each call of the equip screen opens the game's own screen, logged once.
+    load_mod("Patch/Old_Gear.rb", OLD_GEAR)
+    $returned = []
+    screens = Array.new(2) do
+      SceneManager.call(Scene_Equip)
+      $scene_now.start
+      $scene_now.class
+    end
+    frame
+    check("a replaced scene whose component fails to render opens the game's own scene each time and logs why once, with the mod's file and line",
+          [screens, $returned, ui::Engine::Layer.tops.map { |top| top.id }, layer_lines.grep(/did not open/)],
+          [[Scene_Equip, Scene_Equip], [], [],
+           ["Old Gear (Old_Gear.rb:12): Old_Gear::GearWindow did not open: its render failed: slot_row takes no on_pick:; " \
+            "did you mean on_submit:?; the game's Scene_Equip opens instead"]])
+
+    $banner_renders = 0
+    load_mod("Patch/Old_Banner.rb", OLD_BANNER)
+    windows = Array.new(2) do
+      window = Window_MapName.new
+      3.times do
+        window.update
+        frame
+      end
+      window
+    end
+    hidden = windows.map { |window| window.instance_variable_get(:@visible) }
+    windows.each { |window| window.dispose }
+    check("a replaced window whose component fails to render is tried once per window the game makes, which draws itself",
+          [$banner_renders, hidden, ui::Engine::Layer.tops.size], [2, [true, true], 0])
   end
 end
 
