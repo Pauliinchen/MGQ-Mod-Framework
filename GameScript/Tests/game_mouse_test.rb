@@ -2,6 +2,7 @@
 #  game_mouse_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Dropped the click with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #      Paulinchen  2026-11-04: Kept a few flows of the mouse on the game's windows with a check per step that matters
 #                            - Rewrote the checks as flow tests of the mouse on the game's windows
@@ -11,7 +12,7 @@
 
 # Covers game_mouse.rbx and the message window's adoption in defaults.rbx in a booted game: the
 # player points at and clicks the title commands, clicks the equip slots, scrolls a long list and
-# clicks windows that are left alone; no click passes a root, Alt or the setting turned off; and
+# clicks windows that are left alone; no click passes a root or Alt; and
 # the message window takes a click without its choices taking it too.
 
 require_relative "game_lists_support"
@@ -99,7 +100,7 @@ in_game_folder do
     title.cursor_fix = false
     check("the number input and a fixed cursor are left alone", [$sounds.size, title.index], [0, 1])
 
-    # Nothing reaches a game window under a root, while Alt arranges or with the setting off.
+    # Nothing reaches a game window under a root or while Alt arranges.
     window = ui::Engine::Window.new(:at => [0, 0]).open
     mouse_frame(title, title_row(1), LEFT_CLICK)
     window.close
@@ -112,11 +113,8 @@ in_game_folder do
     $keys = { 0xA4 => 1 }
     mouse_frame(title, title_row(1), LEFT_CLICK)
     $keys = {}
-    ui::Engine::GameMouse.turn(false)
-    mouse_frame(title, title_row(1), LEFT_CLICK)
-    check("no click reaches a game window while a root holds the buttons, the pointer is on a root, the left Alt arranges or the setting is off",
-          [*picked, Mod_Framework::Settings.setting("ui_game_mouse")], [:continue, :cancel, "0"])
-    ui::Engine::GameMouse.turn(true)
+    check("no click reaches a game window while a root holds the buttons, the pointer is on a root or the left Alt arranges",
+          picked, [:continue, :cancel])
 
     # The message window and its choices.
     title.deactivate

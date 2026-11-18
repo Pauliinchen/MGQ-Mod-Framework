@@ -174,8 +174,8 @@ finds them on the tile.
 
 The hover and the tile under the pointer follow the same rule as a click: on a free map
 (`UI::Game.map_free?`), with the pointer on no window or part of the framework and no game window,
-while no window holds the game's buttons and while *Mouse on Game Windows* is On. The hover ends
-the moment any of these ends or the scene changes. There is no hover by the keys or a gamepad. The
+and while no window holds the game's buttons. The hover ends the moment any of these ends or the
+scene changes. There is no hover by the keys or a gamepad. The
 hover names exactly what a click there would hit, see below.
 
 With `:hover` the characters are looked at whenever the pointer moved or the map scrolled, and
@@ -194,8 +194,7 @@ your mod has at hand rather than building one.
 - Only listed characters are tested: the hero's sprite or an event drawn over a listed character
   never blocks it. A character that is see-through, off the screen or on another map is never hit.
 - A click goes to a listed character only on a free map (`UI::Game.map_free?`) while no window of
-  the framework holds the game's buttons (`UI::Game.buttons_held?`). *Mouse on Game Windows* Off
-  turns the clicks off; talk still works.
+  the framework holds the game's buttons (`UI::Game.buttons_held?`).
 - A right click on a listed character goes to the registration that takes `:right_click`, by the
   same test as a left click, and opens no game menu. Without `:right_click` it opens the game's
   menu, on a listed character as on any spot of the map.

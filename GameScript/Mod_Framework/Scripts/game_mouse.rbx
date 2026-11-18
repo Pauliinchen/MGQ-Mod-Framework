@@ -2,6 +2,8 @@
 #  game_mouse.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Removed the Mouse on Game Windows row, so the mouse always works the game's windows
+#                            - Shortened the help of the Options row to fit the two lines of the title's help line
 #      Paulinchen  2026-11-16: Said in the help of the Options row that a click confirms only in a window or message
 #      Paulinchen  2026-11-14: Named the clicks on the map and on messages in the help of the Options row
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
@@ -27,23 +29,6 @@ module Mod_Framework
       #
       # It must never interrupt the game, so every entry point rescues.
       module GameMouse
-        # The setting that keeps whether the mouse works the game's windows, 1 or 0.
-        SETTING = "ui_game_mouse"
-
-        # The Options > Mods row's key.
-        OPTION = :mf_ui_game_mouse
-
-        # The Options > Mods row's name.
-        OPTION_NAME = "Mouse on Game Windows"
-
-        # The Options > Mods row's help.
-        OPTION_HELP = "On: the pointer works the game's windows, the map and messages; a click confirms in a window or " \
-                      "message, a right click cancels or opens the menu. Off: keys only."
-
-        # The Options > Mods row's values.
-        ON = "On"
-        OFF = "Off"
-
         # Who the hooks are registered by.
         TAG = "Mod Framework game mouse"
 
@@ -220,7 +205,6 @@ module Mod_Framework
           end
           movers.each { |owner| Hooks.before(owner, :process_cursor_move, TAG) { Mod_Framework::UI::Engine::GameMouse.cursor_move(self) } }
           log("the mouse works the game's windows: #{handlers.size} classes handle input, #{movers.size} move cursors, #{@off.size} are left alone")
-          add_option
         end
 
         # Lists the owners of a method among Window_Selectable and its subclasses.
@@ -234,13 +218,6 @@ module Mod_Framework
         rescue => e
           log("looking for the game's windows FAILED, so only Window_Selectable follows the mouse: #{Logging.failure(e)}")
           [::Window_Selectable]
-        end
-
-        # Offers Mouse on Game Windows as a row of Options > Mods.
-        def self.add_option
-          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] },
-                               lambda { on? ? ON : OFF }, lambda { |value| turn(value == ON) })
-          log(added ? "added the mouse on game windows to Options > Mods" : "no mouse row in Options > Mods, see the options lines")
         end
 
         # Tells the button a click presses in a game list's process_handling: confirm for a left

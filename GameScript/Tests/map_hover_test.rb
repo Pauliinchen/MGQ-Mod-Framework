@@ -2,6 +2,7 @@
 #  map_hover_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Dropped the hover with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-16: Checked that a click on a character only hovered presses nothing
 #      Paulinchen  2026-11-15: Created
 #
@@ -9,8 +10,7 @@
 
 # Covers the hover on map characters in a booted game against FakeTree, as a player points: a
 # registration that takes only :hover; the pointer on another player's character tells the block
-# :hover and off it :leave; over a game window, during a message and with Mouse on Game Windows off
-# there is no hover; UI::Game.pointer_tile names the tile under the pointer, nil over a game window,
+# :hover and off it :leave; over a game window and during a message there is no hover; UI::Game.pointer_tile names the tile under the pointer, nil over a game window,
 # and another one as the map scrolls under a still pointer; a still pointer asks for the characters
 # again only every few frames, which still finds a character that walks under it; a click on the
 # character presses nothing; a block that fails is logged once and hovers no more until the
@@ -94,7 +94,7 @@ in_game_folder do
     point([400, 100])
     check("off the character the block hears :leave", heard.last, [:leave, :ghost])
 
-    # During a message, over a game window and with the mouse off the game's windows: no hover.
+    # During a message and over a game window: no hover.
     hovers = lambda { heard.clear; point(on_ghost); point([400, 100]); heard.size }
     $game_message.busy = true
     during_message = hovers.call
@@ -104,10 +104,7 @@ in_game_folder do
     $scene_now.instance_variable_set(:@help_window, window)
     over_window = hovers.call
     $scene_now.instance_variable_set(:@help_window, nil)
-    ui::Engine::GameMouse.turn(false)
-    mouse_off = hovers.call
-    ui::Engine::GameMouse.turn(true)
-    check("no hover during a message, over a game window or with Mouse on Game Windows off", [during_message, over_window, mouse_off], [0, 0, 0])
+    check("no hover during a message or over a game window", [during_message, over_window], [0, 0])
 
     # The tile under the pointer, none over a game window, and another one as the map scrolls.
     point(on_ghost)

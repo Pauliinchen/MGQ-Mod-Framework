@@ -65,8 +65,7 @@ module Mod_Framework
       # cancel, but nothing while the game asks with its choices, number or item; on a free map a
       # left or right click on a character a mod listed for it goes to that mod; else on the map,
       # free or busy, a right click presses cancel and a left click nothing; then a left click on the
-      # free map tells its miss to every mod none of whose characters it hit. Mouse on Game Windows
-      # turns this off with the game windows' clicks.
+      # free map tells its miss to every mod none of whose characters it hit.
       module MapClicks
         # A mod's registration: its id, the lambda listing its characters, its block, the mod's file,
         # whether its block failed once, what it takes, and the map its hover is off on after a

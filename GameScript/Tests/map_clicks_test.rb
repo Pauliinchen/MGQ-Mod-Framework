@@ -2,6 +2,7 @@
 #  map_clicks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Dropped the clicks with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-16: Checked that a left click on the map presses nothing
 #                            - Covered a menu for the mouse alone over the map, which leaves the keys to the game and closes once
 #                              the pointer stays off it or on a click outside, which goes no further
@@ -17,8 +18,8 @@
 # left click presses nothing and a right click opens the menu, but not on a HUD part that takes the right
 # click itself, which is told instead; on a message a left click anywhere advances it,
 # but not while the game asks; a click on the head of a character a mod listed goes to that mod and
-# presses nothing, also under the map name window once its name faded; with Mouse on Game Windows
-# off no click does anything while confirm still talks to the listed character ahead; a mod that
+# presses nothing, also under the map name window once its name faded; confirm talks to the listed
+# character ahead unless an event starts there; a mod that
 # takes them hears a right click on its character instead of the menu opening, and a left click
 # beside its characters, which presses nothing; a menu for the mouse alone leaves the keys to
 # the game and closes once the pointer stays off it, or on a click outside, which presses nothing;
@@ -216,17 +217,12 @@ in_game_folder do
     check("a left click on a follower's head under the faded map name runs its block", took, [[follower, :click]])
     follower.x, follower.y = 5, 6
 
-    # Mouse on Game Windows off: no click does anything, while confirm facing the follower talks to it.
+    # Confirm facing the follower talks to it, but not where the game's own event starts.
     took.clear
-    ui::Engine::GameMouse.turn(false)
-    click_frame([176, 184], LEFT_CLICK)
-    clicked_off = [took.size, Input.trigger?(:C)]
     $game_player.check_action_event
     $event_starts = true
     $game_player.check_action_event
-    check("with the mouse off a click does nothing, and confirm talks to the listed character ahead unless an event starts",
-          [clicked_off, took], [[0, false], [[follower, :talk]]])
-    ui::Engine::GameMouse.turn(true)
+    check("confirm talks to the listed character ahead unless an event starts", took, [[follower, :talk]])
 
     # A mod that marks a character picked: a right click on it opens no game menu, a left click on
     # it picks it, and a left click beside it drops the pick and presses nothing.
