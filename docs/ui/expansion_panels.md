@@ -80,7 +80,7 @@ It goes inside `expansion_panels`.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
-| `title:` | a text |  | yes | its title, after the mark of whether it is open |
+| `title:` | a text |  | yes | its title, after the mark of whether it is open; its row takes the panel's id followed by `:title` |
 | `note:` | a text |  | yes | a short dim text at its title's right, such as "3 left" |
 | `open:` | true, false | `false` |  | it opens as this turns true and shuts as it turns false; the player folds it between |
 | `bind:` | the name of a state |  |  | a state that holds whether it is open, both ways, instead of open: |

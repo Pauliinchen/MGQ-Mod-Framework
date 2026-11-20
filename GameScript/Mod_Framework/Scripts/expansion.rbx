@@ -2,6 +2,7 @@
 #  expansion.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-20: Gave the title row the panel's id followed by ":title"
 #      Paulinchen  2026-11-05: Created
 #
 #----------------------------------------------------------------
@@ -33,6 +34,7 @@ module Mod_Framework
 
       # One panel of ExpansionPanels: its title on a row that is a stop of the keys, a :note at the
       # title's right, and its body under it while :open. Confirm or a click on the title folds it.
+      # The title row takes the panel's id followed by ":title", so the focus on it can be named.
       #
       # Events: fold (whether it is open now).
       class ExpansionPanel < Stack
@@ -68,7 +70,9 @@ module Mod_Framework
         # @param options [Hash] :title, :note, :open and the options of a container.
         def initialize(options = {})
           super
-          @head = add(Stack.new(:layout => :row, :clickable => true, :gap => Style::GAP, :padding => HEAD_ROOM))
+          head = { :layout => :row, :clickable => true, :gap => Style::GAP, :padding => HEAD_ROOM }
+          head[:id] = "#{@options[:id]}:title" unless @options[:id].nil?
+          @head = add(Stack.new(head))
           @title_label = @head.add(Label.new(:text => title_text, :color => :system, :shrink => true, :grow => 1))
           @note_label = @head.add(Label.new(:text => @options[:note].to_s, :font_size => :small, :color => :dim, :visible => !@options[:note].nil?))
           @head.on(:click) { fold }

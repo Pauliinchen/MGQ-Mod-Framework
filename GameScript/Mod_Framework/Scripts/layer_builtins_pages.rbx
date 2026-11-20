@@ -2,6 +2,7 @@
 #  layer_builtins_pages.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-20: Documented the id an expansion panel's title row takes
 #      Paulinchen  2026-11-09: Gave a page view label_width: and documented its entries' label:
 #      Paulinchen  2026-11-07: Gave a table highlight:, a text drawn on the picked color wherever it occurs
 #                            - Added breadcrumbs, the way to the place shown as links the player follows back
@@ -100,7 +101,7 @@ module Mod_Framework
         Declarations.define(:expansion_panel,
                             :summary => "One panel of expansion_panels: a title that folds it, and the parts it shows while open.", :args => [:title], :content => true,
                             :inside => [:expansion_panels],
-                            :params => { :title => { :kind => :live, :type => :text, :required => true, :doc => "its title, after the mark of whether it is open" },
+                            :params => { :title => { :kind => :live, :type => :text, :required => true, :doc => "its title, after the mark of whether it is open; its row takes the panel's id followed by `:title`" },
                                          :note => { :kind => :live, :type => :text, :doc => "a short dim text at its title's right, such as \"3 left\"" },
                                          :open => { :type => :bool, :default => false, :doc => "it opens as this turns true and shuts as it turns false; the player folds it between" },
                                          :bind => { :kind => :bind, :doc => "a state that holds whether it is open, both ways, instead of open:" } },
