@@ -718,6 +718,58 @@ module Mod_Framework
           end
         end
 
+        # Draws a ring, such as a dial's, its rows as spans of whole pixels.
+        #
+        # @param x [Integer] Its middle's left in the component.
+        # @param y [Integer] Its middle's top.
+        # @param radius [Integer] Its outer radius.
+        # @param thick [Integer] Its width inward from that radius.
+        # @param fill [Color, Symbol, Integer] The color, see color.
+        # @param options [Hash] :under and :opacity, see fill.
+        def ring(x, y, radius, thick, fill, options = {})
+          drawn = fill_color(plain_color(fill), options)
+          inner = radius - thick
+          (-radius...radius).each do |row|
+            middle = row + 0.5
+            outer_half = Math.sqrt([radius * radius - middle * middle, 0].max).round
+            inner_half = middle.abs < inner ? Math.sqrt(inner * inner - middle * middle).round : 0
+            next if outer_half <= inner_half
+
+            if inner_half > 0
+              @bitmap.fill_rect(@left + x - outer_half, @top + y + row, outer_half - inner_half, 1, drawn)
+              @bitmap.fill_rect(@left + x + inner_half, @top + y + row, outer_half - inner_half, 1, drawn)
+            else
+              @bitmap.fill_rect(@left + x - outer_half, @top + y + row, 2 * outer_half, 1, drawn)
+            end
+          end
+        end
+
+        # Fills a closed shape given by its corners, such as a thick line or an arrow head.
+        #
+        # @param corners [Array<Array<Float>>] The corners in order, each [x, y] in the component.
+        # @param fill [Color, Symbol, Integer] The color, see color.
+        def polygon(corners, fill)
+          drawn = color(fill)
+          tops = corners.map { |corner| corner[1] }
+          (tops.min.floor...tops.max.ceil).each do |row|
+            middle = row + 0.5
+            crossings = []
+            corners.each_with_index do |(x1, y1), index|
+              x2, y2 = corners[(index + 1) % corners.size]
+              next if (y1 <= middle) == (y2 <= middle)
+
+              crossings << x1 + (middle - y1) * (x2 - x1) / (y2 - y1)
+            end
+            crossings.sort.each_slice(2) do |from, to|
+              next unless to
+
+              left = from.round
+              width = to.round - left
+              @bitmap.fill_rect(@left + left, @top + row, width, 1, drawn) if width > 0
+            end
+          end
+        end
+
         # Draws a line one pixel thick, in the theme's edge color unless told otherwise.
         #
         # @param x [Integer] Its start's left in the component.

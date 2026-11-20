@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-20: Read only a live param's lambda without arguments, so a lambda of the value stays as given
 #      Paulinchen  2026-11-19: Gave the game's windows made since the frame before their views before rendering
 #                            - Showed the key help a game window shows as its text in a key_help with game_window:
 #                            - Followed the game windows parts draw also once the last root closed, so a window whose part is gone draws again
@@ -1414,7 +1415,7 @@ module Mod_Framework
           read = params
           live = false
           params.each do |name, value|
-            next unless value.is_a?(Proc) && declared[name] && declared[name].live?
+            next unless declared[name] && declared[name].read_live?(value)
 
             read = params.dup if read.equal?(params)
             read[name] = read_live(part, name, value)

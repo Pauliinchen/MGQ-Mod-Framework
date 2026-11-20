@@ -152,6 +152,7 @@ The calls beyond the parts, each on a page of its own:
 - [Checkbox](checkbox.md): `checkbox`
 - [Switch](switch.md): `switch`
 - [Slider](slider.md): `slider`, a number slid between its bounds by Left and Right, a click or a drag
+- [Dial](dial.md): `dial`, an angle set by turning a needle round a ring, by Left and Right, a click or a drag
 - [Rating](rating.md): `rating`, stars the player fills from the left
 - [Color picker](color_picker.md): `color_picker`, a color picked from swatches or set by sliders of its red, green and blue
 - [Radio group](radio_group.md): `radio_group`, `radio`, radios of which the player picks one
@@ -175,17 +176,20 @@ The calls beyond the parts, each on a page of its own:
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="slider.md"><img src="images/slider-bind.png" width="200" height="49" alt="Slider"></a><br><a href="slider.md"><b>Slider</b></a><br><code>slider</code>, a number slid between its bounds by Left and Right, a click or a drag</td>
+<td align="center" valign="top" width="33%"><a href="dial.md"><img src="images/dial-bind.png" width="127" height="120" alt="Dial"></a><br><a href="dial.md"><b>Dial</b></a><br><code>dial</code>, an angle set by turning a needle round a ring, by Left and Right, a click or a drag</td>
 <td align="center" valign="top" width="33%"><a href="rating.md"><img src="images/rating-bind.png" width="88" height="64" alt="Rating"></a><br><a href="rating.md"><b>Rating</b></a><br><code>rating</code>, stars the player fills from the left</td>
-<td align="center" valign="top" width="33%"><a href="color_picker.md"><img src="images/color_picker-bind.png" width="134" height="120" alt="Color picker"></a><br><a href="color_picker.md"><b>Color picker</b></a><br><code>color_picker</code>, a color picked from swatches or set by sliders of its red, green and blue</td>
 </tr>
 <tr>
+<td align="center" valign="top" width="33%"><a href="color_picker.md"><img src="images/color_picker-bind.png" width="134" height="120" alt="Color picker"></a><br><a href="color_picker.md"><b>Color picker</b></a><br><code>color_picker</code>, a color picked from swatches or set by sliders of its red, green and blue</td>
 <td align="center" valign="top" width="33%"><a href="radio_group.md"><img src="images/radio_group-bind.png" width="85" height="112" alt="Radio group"></a><br><a href="radio_group.md"><b>Radio group</b></a><br><code>radio_group</code>, <code>radio</code>, radios of which the player picks one</td>
 <td align="center" valign="top" width="33%"><a href="toggle_group.md"><img src="images/toggle_group-bind.png" width="145" height="64" alt="Toggle group"></a><br><a href="toggle_group.md"><b>Toggle group</b></a><br><code>toggle_group</code>, <code>toggle_item</code>, joined buttons the player turns on</td>
-<td align="center" valign="top" width="33%"><a href="form.md"><img src="images/form-formation.png" width="76" height="120" alt="Form"></a><br><a href="form.md"><b>Form</b></a><br><code>form</code>, and <code>required:</code> and <code>validate:</code> on every input</td>
 </tr>
 <tr>
+<td align="center" valign="top" width="33%"><a href="form.md"><img src="images/form-formation.png" width="76" height="120" alt="Form"></a><br><a href="form.md"><b>Form</b></a><br><code>form</code>, and <code>required:</code> and <code>validate:</code> on every input</td>
 <td align="center" valign="top" width="33%"><a href="select.md"><img src="images/select-one.gif" width="98" height="120" alt="Select"></a><br><a href="select.md"><b>Select</b></a><br><code>select</code>, <code>select_item</code></td>
 <td align="center" valign="top" width="33%"><a href="hotkey_field.md"><img src="images/hotkey_field-plain.png" width="185" height="36" alt="Hotkey field"></a><br><a href="hotkey_field.md"><b>Hotkey field</b></a><br><code>hotkey_field</code></td>
+</tr>
+<tr>
 <td align="center" valign="top" width="33%"><a href="options_list.md"><img src="images/options_list-mod.png" width="184" height="120" alt="Options list"></a><br><a href="options_list.md"><b>Options list</b></a><br><code>options_list</code></td>
 </tr>
 </table>

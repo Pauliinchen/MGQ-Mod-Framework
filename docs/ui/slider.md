@@ -82,5 +82,5 @@ Written `slider label, ...`.
 <!-- nav -->
 ---
 
-← [Switch](switch.md) · [All components](README.md) · [Rating](rating.md) →
+← [Switch](switch.md) · [All components](README.md) · [Dial](dial.md) →
 <!-- /nav -->

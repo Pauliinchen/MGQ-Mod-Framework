@@ -2,6 +2,9 @@
 //  TreePointerTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-20: Checked a dial turned round past the top by the keys, a press and a drag
+//                            - Checked a press on the side of a dial opposite its angle, where a needle across the ring
+//                              draws its arrow head
 //      Paulinchen  2026-11-18: Covered a box whose content outgrows it, which takes the wheel in a root with its mouse on its parts
 //      Paulinchen  2026-11-16: Covered a right click outside a menu for the mouse alone, which closes it
 //      Paulinchen  2026-11-15: Held the gamepad's confirm for the context menu a held confirm opens
@@ -29,8 +32,8 @@ namespace MGQParadox.ModFramework.Tests;
 /// <summary>
 /// Covers the pointer in the component tree: what it hovers and where a part shifted from its place
 /// is hit, clicks that raise a window, close a root outside them or buzz under a root that holds the
-/// game's buttons, the tooltip, the context menu of the new UI layer, and the slider and the
-/// rating whose numbers the arrows and the pointer pick.
+/// game's buttons, the tooltip, the context menu of the new UI layer, and the slider, the
+/// rating and the dial whose numbers the arrows and the pointer pick.
 /// </summary>
 public sealed class TreePointerTests
 {
@@ -451,6 +454,73 @@ public sealed class TreePointerTests
         _tree.Point(shown[0] + 2 + 52 + 5, shown[1] + 10);
         _tree.Frame();
         Assert.DoesNotContain(Events(_tree.Click()), line => line.StartsWith("3 ", System.StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Asserts that a dial in a window of the UI layer turns by LEFT and RIGHT round past the top,
+    /// by Page Up clockwise and to 0 by Home, each turn told as turned, while UP and DOWN move on;
+    /// that a press turns it to the pointer's angle round its middle and a drag follows the pointer
+    /// past the top without a jump, told as turned once as the button is let go; that a press on its
+    /// middle turns nothing; that a press opposite its angle, on the arrow head of a needle across the
+    /// ring, turns it to the pointer, not to the knob; that an angle the scripts give wraps in and goes to the nearest step;
+    /// and that a disabled dial buzzes on a press and the keys pass over it.
+    /// </summary>
+    [Fact]
+    public void Dial_TurnsRoundPastTheTopByKeysAPressAndADrag()
+    {
+        RubyHash opened = _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("at", Pair(0, 0)), ("size", Pair(300, 300))),
+            Node(2, 1, "button", ("at", Pair(0, 0)), ("size", Pair(100, 24))),
+            Node(3, 1, "dial", ("number", 0), ("number_step", 5), ("turns", Pair(15, 45)), ("reach", 55), ("at", Pair(0, 40)), ("size", Pair(120, 120))),
+            Node(4, 1, "button", ("at", Pair(0, 200)), ("size", Pair(100, 24)))));
+        _tree.Frame(new RubyHash { { "focus", 3 } });
+        RubyHash left = _tree.Repeat(UiButton.Left);
+        Assert.Equal(["3 number 345", "3 turned 345"], Events(left));
+        Assert.Equal([UiCue.Cursor], Cues(left));
+        Assert.Equal(["3 number 0", "3 turned 0"], Events(_tree.Repeat(UiButton.Right)));
+        Assert.Equal(["3 number 45", "3 turned 45"], Events(_tree.Press(UiButton.L, ComponentTree.PageUpKey)));
+        Assert.Equal(["3 number 0", "3 turned 0"], Events(_tree.Press(key: ComponentTree.HomeKey)));
+        Assert.Equal(4, Focus(_tree.Repeat(UiButton.Down)));
+        Assert.Equal(3, Focus(_tree.Repeat(UiButton.Up)));
+        Assert.Equal(2, Focus(_tree.Repeat(UiButton.Up)));
+
+        int[] dial = Rect(opened, 3);
+        int middleX = dial[0] + 60;
+        int middleY = dial[1] + 60;
+        _tree.Point(middleX + 40, middleY);
+        _tree.Frame();
+        List<string> clicked = Events(_tree.Click());
+        Assert.Equal(["3 number 90", "3 turned 90"], clicked.Where(line => line.Contains("number") || line.Contains("turned")));
+
+        _tree.Point(middleX - 7, middleY - 40);
+        _tree.Input.Down.Add(LeftButton);
+        Assert.Contains("3 number 350", Events(_tree.Frame()));
+        _tree.Point(middleX + 7, middleY - 40);
+        Assert.Equal(["3 number 10"], Events(_tree.Frame()));
+        _tree.Point(middleX + 60, middleY - 60);
+        Assert.Equal(["3 number 45"], Events(_tree.Frame()));
+        _tree.Input.Down.Remove(LeftButton);
+        Assert.Equal(["3 turned 45"], Events(_tree.Frame()));
+
+        _tree.Frame(Set(3, "number", 270));
+        _tree.Point(middleX + 40, middleY);
+        _tree.Frame();
+        Assert.Equal(["3 number 90", "3 turned 90"], Events(_tree.Click()));
+
+        _tree.Point(middleX + 2, middleY + 1);
+        _tree.Frame();
+        Assert.DoesNotContain(Events(_tree.Click()), line => line.Contains("number") || line.Contains("turned"));
+
+        Assert.Equal(["3 number 10"], Events(_tree.Frame(Set(3, "number", 371))));
+
+        _tree.Frame(Set(3, "enabled", false));
+        _tree.Point(middleX + 40, middleY);
+        _tree.Frame();
+        RubyHash refused = _tree.Click();
+        Assert.Equal([UiCue.Buzzer], Cues(refused));
+        Assert.DoesNotContain(Events(refused), line => line.Contains("number"));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        Assert.Equal(4, Focus(_tree.Repeat(UiButton.Down)));
     }
 
     /// <summary>

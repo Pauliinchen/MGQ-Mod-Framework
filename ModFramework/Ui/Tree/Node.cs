@@ -3,6 +3,8 @@
 //
 //  Changelog:
 //      Paulinchen  2026-11-20: Added the game arrangement, its children laid out by the places of the game's windows they draw
+//                            - Added the dial, an angle turned round a ring by the keys or the pointer, with its key and page
+//                              turns and the reach of its press
 //      Paulinchen  2026-11-18: Added the layout whose children lie over one another
 //      Paulinchen  2026-11-17: Kept a text field that rested resting once its typing ends
 //                            - Added the part and the arrow the focus came into a list or a grid of boxes by
@@ -196,6 +198,12 @@ internal enum NodeKind
     Slider,
 
     /// <summary>
+    /// An angle in whole degrees, 0 at the top and growing clockwise, turned round a ring by LEFT and
+    /// RIGHT, Page Up and Page Down, Home or the pointer, round past the top.
+    /// </summary>
+    Dial,
+
+    /// <summary>
     /// A game window a mod puts components on, as a root that takes the pointer only where they lie
     /// and the keys only in its text fields, since the game window under it reads them.
     /// </summary>
@@ -331,7 +339,7 @@ internal sealed class Node
     {
         Id = id;
         Kind = kind;
-        _kindTakesFocus = kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.List or NodeKind.TextField or NodeKind.NumericField or NodeKind.Slider;
+        _kindTakesFocus = kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.List or NodeKind.TextField or NodeKind.NumericField or NodeKind.Slider or NodeKind.Dial;
         Closable = kind is NodeKind.Window or NodeKind.Dialog;
         Modal = kind == NodeKind.Dialog;
         Mouse = kind != NodeKind.Tooltip;
@@ -912,7 +920,7 @@ internal sealed class Node
     public void EndRest() => Resting = false;
 
     /// <summary>
-    /// Gets or sets the number a numeric field or a slider shows.
+    /// Gets or sets the number a numeric field or a slider shows, or the angle of a dial.
     /// </summary>
     public int Number { get; set; }
 
@@ -927,7 +935,8 @@ internal sealed class Node
     public int? NumberMax { get; private set; }
 
     /// <summary>
-    /// Gets what a step adds to or takes from the number of a numeric field or a slider.
+    /// Gets what a step adds to or takes from the number of a numeric field or a slider, or what a
+    /// dial's angle snaps to.
     /// </summary>
     public int NumberStep { get; private set; } = 1;
 
@@ -948,6 +957,16 @@ internal sealed class Node
     /// the left end of its track; 0 for a slider without cells.
     /// </summary>
     public int Cells { get; private set; }
+
+    /// <summary>
+    /// Gets the degrees a dial turns by LEFT or RIGHT and by Page Up or Page Down.
+    /// </summary>
+    public (int Key, int Page) Turns { get; private set; } = (15, 45);
+
+    /// <summary>
+    /// Gets how far from a dial's middle a press turns it, in pixels.
+    /// </summary>
+    public int Reach { get; private set; }
 
     /// <summary>
     /// Gets whether a component takes the mouse wheel itself, told as wheel, such as a log that
@@ -1288,6 +1307,7 @@ internal sealed class Node
         "custom" => NodeKind.Custom,
         "numeric_field" => NodeKind.NumericField,
         "slider" => NodeKind.Slider,
+        "dial" => NodeKind.Dial,
         "adopted" => NodeKind.Adopted,
         _ => throw new BridgeRequestException($"No component kind is named {name}."),
     };
@@ -1441,13 +1461,15 @@ internal sealed class Node
             case "arrows": Arrows = value.AsBool(); break;
             case "confirm_to_type": ConfirmToType = value.AsBool(); break;
             case "typing": Typing = value.AsBool(); break;
-            case "number": Number = Kind is NodeKind.NumericField or NodeKind.Slider ? value.AsInt() : Whole(name, value); break;
+            case "number": Number = Kind is NodeKind.NumericField or NodeKind.Slider or NodeKind.Dial ? value.AsInt() : Whole(name, value); break;
             case "number_min": NumberMin = value.IsNil ? null : value.AsInt(); break;
             case "number_max": NumberMax = value.IsNil ? null : value.AsInt(); break;
             case "number_step": NumberStep = System.Math.Max(value.AsInt(), 1); break;
             case "number_arrows": NumberArrows = System.Math.Max(value.AsInt(), 0); break;
             case "track": (int? left, int? right) = Pair(name, value); Track = (left ?? 0, right ?? 0); break;
             case "cells": Cells = Whole(name, value); break;
+            case "turns": (int? key, int? page) = Pair(name, value); Turns = (System.Math.Max(key ?? 1, 1), System.Math.Max(page ?? 1, 1)); break;
+            case "reach": Reach = Whole(name, value); break;
             case "wheel_told": WheelTold = value.AsBool(); break;
             default: throw new BridgeRequestException($"No component property is named {name}.");
         }

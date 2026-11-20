@@ -2,6 +2,7 @@
 //  HitTest.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-20: Took the pointer on a dial
 //      Paulinchen  2026-11-18: Took the pointer under a root with its mouse on its parts also on a box whose content
 //                              outgrows it, so the wheel scrolls it
 //      Paulinchen  2026-11-15: Took the pointer under a root with its mouse on its parts also on a part that takes a right
@@ -105,7 +106,7 @@ internal static class HitTest
     {
         for (Node? step = node; step is not null && step != root; step = step.Parent)
         {
-            if (step.Tooltip || step.Clicks || step.RightClicks || step.ContextMenu || step.TypesText || step.Overflows || step.Kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.Slider or NodeKind.List or NodeKind.Tabs)
+            if (step.Tooltip || step.Clicks || step.RightClicks || step.ContextMenu || step.TypesText || step.Overflows || step.Kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.Slider or NodeKind.Dial or NodeKind.List or NodeKind.Tabs)
             {
                 return true;
             }

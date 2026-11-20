@@ -3,6 +3,8 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
+//      Paulinchen  2026-11-20: Turned a dial by LEFT and RIGHT, Page Up and Page Down and Home, round past the top, and left
+//                              Page Up and Page Down to the dial they turn
 //      Paulinchen  2026-11-18: Started the typing of a numeric field that waits for confirm by a digit of the number row
 //      Paulinchen  2026-11-17: Let a text or number field the focus reaches by Tab or an arrow wait for typing, and stepped a
 //                              number field by the arrows only while it types
@@ -107,6 +109,11 @@ internal sealed partial class ComponentTree
     /// Windows' codes of the number row's 0 and 9, and of A and Z.
     /// </summary>
     private const int RowZero = 0x30, RowNine = 0x39, LetterA = 0x41, LetterZ = 0x5A;
+
+    /// <summary>
+    /// The degrees of a whole turn of a dial.
+    /// </summary>
+    private const int FullTurn = 360;
 
     /// <summary>
     /// Whether a move of the focus in this tick comes from Tab or an arrow: the arrow keys, a
@@ -327,12 +334,17 @@ internal sealed partial class ComponentTree
     /// <summary>
     /// Pages the list or the box that scrolls nearest a component, from it upward: a list moves its
     /// cursor a page, or the row it carries; a box scrolls a page; a list whose paging scrolls the
-    /// box beside it scrolls that box.
+    /// box beside it scrolls that box. A focused dial takes them itself, as its turn.
     /// </summary>
     /// <param name="from">The component.</param>
     /// <param name="step">-1 for a page up, 1 for a page down.</param>
     private void PageFocused(Node from, int step)
     {
+        if (from.Kind == NodeKind.Dial && Focus.Enabled(from))
+        {
+            return;
+        }
+
         Node? box = from;
         while (box is not null && box.Kind != NodeKind.List && !box.Scroll)
         {
@@ -1630,7 +1642,7 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Takes the arrows and the game's L and R left to the focused component: they move a list's
-    /// cursor, step a slider or a select or move the focus, also away from a focused component
+    /// cursor, step a slider or a select, turn a dial or move the focus, also away from a focused component
     /// that takes no input now, and past a numeric field that does not type. In a root of the UI
     /// layer an arrow with the jump key held moves the focus out.
     /// </summary>
@@ -1645,6 +1657,11 @@ internal sealed partial class ComponentTree
         int vertical = buttons.Repeated(UiButton.Up) ? -1 : buttons.Repeated(UiButton.Down) ? 1 : 0;
         int horizontal = buttons.Repeated(UiButton.Left) ? -1 : buttons.Repeated(UiButton.Right) ? 1 : 0;
         _arrow = (vertical, horizontal);
+        if (focus.Kind == NodeKind.Dial && enabled && !(Focus.RootOf(focus).Layer && JumpHeld(Focus.RootOf(focus))) && DialKeys(focus, buttons, horizontal))
+        {
+            return;
+        }
+
         int page = split || !shoulders ? 0 : Shoulders(focus, buttons.Repeated(UiButton.L) ? -1 : buttons.Repeated(UiButton.R) ? 1 : 0);
         if (CarryArrows(vertical, horizontal))
         {
@@ -2231,6 +2248,55 @@ internal sealed partial class ComponentTree
         {
             Cue(UiCue.Cursor);
         }
+    }
+
+    /// <summary>
+    /// Turns a focused dial by the keys: LEFT and RIGHT by its key turn, Page Up and Page Down by its
+    /// page turn, Page Up clockwise, and Home to 0, each with the cursor sound and told as turned.
+    /// </summary>
+    /// <param name="dial">The dial.</param>
+    /// <param name="buttons">The game's buttons of the tick.</param>
+    /// <param name="horizontal">-1 left, 1 right, 0 neither.</param>
+    /// <returns>Whether one of its keys went down.</returns>
+    private bool DialKeys(Node dial, UiButtons buttons, int horizontal)
+    {
+        int page = buttons.Repeated(UiButton.L) && _input.KeyDown(PageUpKey) ? 1 : buttons.Repeated(UiButton.R) && _input.KeyDown(PageDownKey) ? -1 : 0;
+        bool home = _input.WentDown(HomeKey);
+        if (horizontal == 0 && page == 0 && !home)
+        {
+            return false;
+        }
+
+        int way = home ? 0 : horizontal != 0 ? horizontal : page;
+        int next = home ? 0 : FitAngle(dial, dial.Number + (horizontal * dial.Turns.Key) + (page * dial.Turns.Page));
+
+        // A turn shorter than half a step would snap back to where it started.
+        if (next == dial.Number && way != 0)
+        {
+            next = FitAngle(dial, dial.Number + (way * dial.NumberStep));
+        }
+
+        if (SlideTo(dial, next))
+        {
+            Event(dial.Id, "turned", next);
+            Cue(UiCue.Cursor);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Fits an angle to a dial: round into 0 to 359, then to the nearest of its steps from 0, a step
+    /// past the last one before the top being 0.
+    /// </summary>
+    /// <param name="dial">The dial.</param>
+    /// <param name="angle">The angle in degrees.</param>
+    /// <returns>The angle fitted.</returns>
+    private static int FitAngle(Node dial, double angle)
+    {
+        double round = ((angle % FullTurn) + FullTurn) % FullTurn;
+        double stepped = Math.Round(round / dial.NumberStep, MidpointRounding.AwayFromZero) * dial.NumberStep;
+        return stepped >= FullTurn ? 0 : (int)stepped;
     }
 
     /// <summary>

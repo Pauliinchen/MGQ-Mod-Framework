@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Let the handle of every part forget the tallest height a steady part held
+#      Paulinchen  2026-11-20: Read only a live param's lambda without arguments as it is now
 #      Paulinchen  2026-11-18: Joined a window beside another window to the game window that window's part follows
 #      Paulinchen  2026-11-16: Joined a window to a game window named by a class name nested in modules
 #      Paulinchen  2026-11-15: Gave a joined window the keys back only once it shows again with its game window
@@ -1379,7 +1380,7 @@ module Mod_Framework
         # @return [Object] Its value.
         def self.param_now(part, name)
           value = part.node.params[name]
-          value.is_a?(Proc) && part.node.declaration.params[name].live? ? read_live(part, name, value) : value
+          part.node.declaration.params[name].read_live?(value) ? read_live(part, name, value) : value
         end
         private_class_method :param_now
 

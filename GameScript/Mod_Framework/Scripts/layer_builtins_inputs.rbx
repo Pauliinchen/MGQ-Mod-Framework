@@ -2,6 +2,8 @@
 #  layer_builtins_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-20: Added dial, an angle turned round a ring by Left and Right, a click or a drag
+#                            - Added needle: :across, from the knob at the angle through the middle to an arrow head opposite
 #      Paulinchen  2026-11-07: Gave a toggle group number_keys:, the digits that turn its items on and off
 #                            - Handed the palette: of a color picker to its swatch colors
 #                            - Made a read-only rating a part without an action, which C#'s tree leaves alone
@@ -17,7 +19,7 @@ module Mod_Framework
   module UI
     module Engine
       # The built-ins of the UI layer that pick a value by sliding, stepping or pointing: the slider,
-      # the rating, the color picker, the radio group and the toggle group.
+      # the dial, the rating, the color picker, the radio group and the toggle group.
       # Like layer_builtins.rbx this file loads without the game, so
       # the tool writing docs/ui reads it too.
       module Builtins
@@ -47,6 +49,77 @@ module Mod_Framework
                             end,
                             :wire => lambda { |part| wire_value(part) },
                             :synced => lambda { |part| Layer.follow_value(part) })
+
+        # The diameters of a dial's ring by its size: name.
+        DIAL_SIDES = { :small => 64, :medium => 96, :large => 128 }
+
+        Declarations.define(:dial,
+                            :summary => "An angle in whole degrees the player turns a needle round a ring to, 0 at the top and growing clockwise, " \
+                                        "such as the way the party leader faces; an angle outside 0 to 359 wraps in, so 370 is 10.",
+                            :args => [:label],
+                            :params => INPUT_LABEL.merge(:bind => { :kind => :bind, :doc => "a state that holds its angle, both ways" },
+                                                         :step => { :type => :int, :default => 1, :doc => "what a drag or a click snaps to; an angle the mod sets in between goes to the nearest step" },
+                                                         :key_step => { :type => :int, :default => 15, :doc => "what Left and Right turn it by" },
+                                                         :page_step => { :type => :int, :default => 45, :doc => "what Page Up and Page Down turn it by" },
+                                                         :marks => { :type => :array, :default => [],
+                                                                     :doc => "texts drawn round the ring at their angles, each [angle, text], such as [[0, \"N\"], [90, \"E\"], [180, \"S\"], [270, \"W\"]]" },
+                                                         :show_value => { :kind => :live, :type => :value_text, :default => false,
+                                                                          :doc => "the value at the right end of the label row: true the angle, such as \"135\", a lambda its own text, such as ->(angle) { \"\#{angle} of 360\" }" },
+                                                         :needle => { :type => :enum, :values => [:knob, :arrow, :across], :default => :knob,
+                                                                      :doc => "the needle: from the middle to the slider's round knob on the ring; to an arrow head pointing out to the angle; " \
+                                                                              "or :across, from the knob at the angle through the middle to an arrow head on the opposite side, such as the way a push " \
+                                                                              "from the knob's side moves something" },
+                                                         :size => { :type => :size, :values => DIAL_SIDES.keys, :default => :medium,
+                                                                    :doc => "the ring's diameter: :small (64 px), :medium (96 px), :large (128 px), or pixels; the marks lie outside it" },
+                                                         :color => { :type => :color, :doc => "the color of the needle and its end, as a slider's color:; the theme's primary color by default" }),
+                            :events => { :change => "its angle, at once on each change: every snapped step of a drag, each key's turn",
+                                         :change_end => "its angle, once a drag or a click ends with it changed, and after each key's turn, such as for a save" },
+                            :keys => "Left and Right turn it by key_step:, Right clockwise, round past the top; Page Up and Page Down by page_step:, Page Up clockwise; " \
+                                     "Home turns it to 0; Up and Down move on",
+                            :pad => "the d-pad's Left and Right turn it, Up and Down move on",
+                            :mouse => "a press on the ring or inside it turns the needle to the pointer and starts a drag, which follows the pointer round, also outside the ring",
+                            :make => lambda { |options| Dial.new(options) },
+                            :options => lambda do |params|
+                              options = common(params)
+                              takes_input = options.delete(:enabled)
+                              options.merge(:label => params[:label], :label_size => typo_size(:body2), :gap => spacing(1), :show_value => params[:show_value] || false,
+                                            :takes_input => takes_input, :step => dial_step(params, :step, 1), :key_turn => dial_step(params, :key_step, 15),
+                                            :page_turn => dial_step(params, :page_step, 45), :marks => dial_marks(params[:marks]), :needle => params[:needle] || :knob,
+                                            :side => DIAL_SIDES[params[:size] || :medium] || params[:size], :color => color(params[:color]))
+                            end,
+                            :wire => lambda do |part|
+                              wire_value(part)
+                              part.engine.on(:change_end) { |angle| Layer.dispatch(part, :on_change_end, [angle]) }
+                            end,
+                            :sync => lambda { |_part, _wanted| nil },
+                            :synced => lambda { |part| Layer.follow_value(part) })
+
+        # Reads a dial's step param: a whole number of degrees above 0, else its default, logged once.
+        #
+        # @param params [Hash] The dial's params.
+        # @param name [Symbol] The param, such as :key_step.
+        # @param default [Integer] Its default.
+        # @return [Integer] The degrees.
+        def self.dial_step(params, name, default)
+          value = params[name]
+          return default if value.nil?
+          return value if value > 0
+
+          Errors.hint([:dial_step, name, value], nil, "dial #{name}: #{value} is no turn; it takes a whole number of degrees above 0, so it takes #{default}")
+          default
+        end
+
+        # Reads a dial's marks: each [angle, text] with a whole angle; any other is logged once and left out.
+        #
+        # @param marks [Array, nil] The marks.
+        # @return [Array<Array>] The marks kept.
+        def self.dial_marks(marks)
+          Array(marks).select do |mark|
+            kept = mark.is_a?(Array) && mark.size == 2 && mark[0].is_a?(Integer)
+            Errors.hint([:dial_mark, mark], nil, "dial marks: #{mark.inspect} is no [angle, text], so it is left out") unless kept
+            kept
+          end
+        end
 
         Declarations.define(:rating,
                             :summary => "Stars the player fills from the left, as MudBlazor's rating, such as how fast the player dashes; with read_only: true it only shows them.",

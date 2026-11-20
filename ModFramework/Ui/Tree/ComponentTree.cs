@@ -3,6 +3,8 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-02: Took changes sent ahead of an insert without laying the tree out
+//      Paulinchen  2026-11-20: Fitted the angle the scripts give a dial to its steps round the ring, and watched Home, which turns it
+//                              to 0
 //      Paulinchen  2026-11-18: Watched the digits that wake a numeric field as it gets the focus
 //      Paulinchen  2026-11-17: Let a text or number field the focus reaches by Tab or an arrow wait for typing
 //                            - Noted the arrow the focus came into a list or a grid of boxes by
@@ -193,7 +195,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// each optional. The props are the layout and input properties: layout gap padding justify wrap
     /// columns span corner align grow size width height min max at column column_hold center visible enabled mouse z modal closable
     /// movable resizable focusable acts repeats aside autofocus scroll rows row_height text font escapes measured layout_id keys
-    /// row_cells index layer captures pages hotkey extra_buttons button_hotkeys page_hotkeys context_menu right_clicks submits shoulders disabled_rows heading_rows sides value_rows leave_ends keep_ends leave_sides up_to caret_ends takes close_outside held_under clicks dock dock_order mouse_parts most_lines toggle_rows box_ends round clickable enter tail fit_columns arrows confirm_to_type typing digits number digit_cell wheel_told tooltip follow_pointer shoulder_pages quiet scroll_top inert offset
+    /// row_cells index layer captures pages hotkey extra_buttons button_hotkeys page_hotkeys context_menu right_clicks submits shoulders disabled_rows heading_rows sides value_rows leave_ends keep_ends leave_sides up_to caret_ends takes close_outside held_under clicks dock dock_order mouse_parts most_lines toggle_rows box_ends round clickable enter tail fit_columns arrows confirm_to_type typing digits number turns reach digit_cell wheel_told tooltip follow_pointer shoulder_pages quiet scroll_top inert offset
     /// shrink shown slide_keys shoulder tab_page cancel_guard leave_told whole_rows cancel_to slide_back focus_key
     /// jump_only pages_beside drag drop_zone drop_container tabs_shown.
     /// </summary>
@@ -220,7 +222,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// context (x and y: where its context menu opens, by a right click, the Menu key or a gamepad's
     /// confirm held; true after them for a right click), right_click (a right click on a part that
     /// takes it itself), toggle_cursor (row and toggle, -1 for the row's text: the cursor moved onto a toggle or off it),
-    /// refuse (row: a pick of a list's row that takes none), wheel (notches, to a component that takes the wheel itself), number (a number field's number changed), pick (a number field's digit picked, 0 the leftmost), type (digit: a digit of the number row that starts typing a number field),
+    /// refuse (row: a pick of a list's row that takes none), wheel (notches, to a component that takes the wheel itself), number (a number field's number changed, a slider's or a dial's), turned (a dial's angle, once a drag or a click ended with it changed and after each key's turn), pick (a number field's digit picked, 0 the leftmost), type (digit: a digit of the number row that starts typing a number field),
     /// cancelled (a cancel key left a text field that types and asks for it, before the focus moves on),
     /// row_click (row and whether it held the cursor: a click on a row that has toggles), hover_row (the row under the pointer of a list whose cursor does not
     /// follow it, -1 for none), side (row and -1 or 1, LEFT or RIGHT on a list of values), key (code), step (-1 or 1, a select's value or a row of tabs'
@@ -304,6 +306,9 @@ internal sealed partial class ComponentTree : IUiModel
 
     /// <summary>Windows' code of Page Down.</summary>
     public const int PageDownKey = 0x22;
+
+    /// <summary>Windows' code of Home.</summary>
+    public const int HomeKey = 0x24;
 
     /// <summary>Windows' code of Q, one of the game's L keys.</summary>
     public const int QKey = 0x51;
@@ -532,9 +537,14 @@ internal sealed partial class ComponentTree : IUiModel
     private (Node Node, int Grab)? _thumb;
 
     /// <summary>
-    /// The slider whose knob the pointer drags, null for none.
+    /// The slider whose knob or the dial whose needle the pointer drags, null for none.
     /// </summary>
     private Node? _slid;
+
+    /// <summary>
+    /// The angle of the dial the pointer drags as the press began.
+    /// </summary>
+    private int _slidFrom;
 
     /// <summary>
     /// The rating under the pointer and the cell under it as the scripts were told them, nulls for
@@ -638,7 +648,7 @@ internal sealed partial class ComponentTree : IUiModel
         _edit = edit;
         _text = text;
         _flow = new Flow(text);
-        foreach (int code in new[] { TabKey, EnterKey, EscapeKey, SpaceKey, InsertKey, PageUpKey, PageDownKey, UpKey, DownKey, XKey, ZKey, NumpadZero, QKey, WKey, MenuKey,
+        foreach (int code in new[] { TabKey, EnterKey, EscapeKey, SpaceKey, InsertKey, PageUpKey, PageDownKey, HomeKey, UpKey, DownKey, XKey, ZKey, NumpadZero, QKey, WKey, MenuKey,
                                      0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39 })
         {
             input.Watch(code);
@@ -917,9 +927,9 @@ internal sealed partial class ComponentTree : IUiModel
             }
         }
 
-        foreach (Node slider in adds.Select(add => add.Node).Concat(sets.Select(set => set.Node)).Where(node => node.Kind == NodeKind.Slider))
+        foreach (Node slider in adds.Select(add => add.Node).Concat(sets.Select(set => set.Node)).Where(node => node.Kind is NodeKind.Slider or NodeKind.Dial))
         {
-            SlideTo(slider, Fit(slider, slider.Number));
+            SlideTo(slider, slider.Kind == NodeKind.Dial ? FitAngle(slider, slider.Number) : Fit(slider, slider.Number));
         }
 
         foreach (int id in removes)

@@ -3,9 +3,12 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Added steady: to the params every built-in takes
+#      Paulinchen  2026-11-20: Added the param type of a value shown as true, false or a lambda of the value answering its text,
+#                              read live only as a lambda without arguments
 #      Paulinchen  2026-11-19: Added the place type of a hud, a spot or :game_window
 #                            - Let a background fade toward both sides across or both ends down
 #      Paulinchen  2026-11-18: Let cover: take a part's #id
+#                            - Named the new name of a renamed param in the hint of its old name
 #      Paulinchen  2026-11-16: Took a game window's class name nested in modules for cover:
 #                            - Added inert: to the params every built-in takes
 #                            - Checked what a root lies beside, a selector, a game window's class name or a place [x, y, width, height],
@@ -180,6 +183,15 @@ module Mod_Framework
             @kind == :live
           end
 
+          # Tells whether a value given for it is a lambda read while the part shows: a lambda without
+          # arguments given for a live param.
+          #
+          # @param value [Object] The value.
+          # @return [Boolean] Whether it is.
+          def read_live?(value)
+            live? && value.is_a?(Proc) && value.arity <= 0
+          end
+
           # Checks a value given for it.
           #
           # @param owner [String] The component's markup name, for the message.
@@ -207,6 +219,7 @@ module Mod_Framework
               if value.is_a?(Proc)
                 return if (live? || [:gate, :choices, :while, :wheel_choices, :wheel_choice, :menu_items, :option_rows].include?(@type)) && value.arity <= 0
                 return if @type == :completions && value.arity == 1
+                return if @type == :value_text && value.arity == 1
                 return if @type == :sizes && value.arity <= 1
 
                 fail_with(@type == :completions ? "#{@name}: takes a lambda of the word typed, such as ->(word) { ... }" :
@@ -227,6 +240,7 @@ module Mod_Framework
             when :size then (["px"] + Array(@values).map { |each| "`#{each.inspect}`" }).join(", ")
             when :count then (["a whole number"] + Array(@values).map { |each| "`#{each.inspect}`" }).join(", ")
             when :bool then "true, false"
+            when :value_text then "true, false, or a lambda of the value answering its text"
             when :int then "a whole number"
             when :text then "a text"
             when :texts then "a text, or an Array of ever shorter texts"
@@ -301,6 +315,8 @@ module Mod_Framework
               check_icon(value)
             when :bool
               fail_with("#{@name}: takes true or false, not #{Declarations.show(value)}") unless value == true || value == false
+            when :value_text
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless value == true || value == false
             when :int
               fail_with("#{@name}: takes a whole number, not #{Declarations.show(value)}") unless value.is_a?(Integer)
             when :text

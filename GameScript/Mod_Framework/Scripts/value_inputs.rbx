@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-20: Drew the empty part of a slider's track in its color, dimmed
+#                            - Added the dial, an angle turned round a ring by Left and Right, a click or a drag
+#                            - Added a dial needle across the ring, from the knob at the angle to an arrow head opposite
 #      Paulinchen  2026-11-14: Told C#'s tree that a toggle group with :number_keys reads the number row's digits itself
 #      Paulinchen  2026-11-07: Let the digits turn the items of a toggle group on and off with :number_keys
 #                            - Named the colors of the color picker's swatches :swatch_colors, apart from the look's palette
@@ -315,6 +317,366 @@ module Mod_Framework
         # @return [Integer] The pixels.
         def side
           [@options[:side].to_i, 4].max
+        end
+      end
+
+      # An angle in whole degrees the player turns a needle round a ring to, 0 at the top and growing
+      # clockwise, always 0 to 359: its label and its value in a row above its DialRing, which C#'s
+      # tree turns. An angle given in between goes to the nearest step and one outside 0 to 359 wraps
+      # in, so 370 is 10. With :takes_input false only its ring greys out, as an input's label stays.
+      #
+      # Events: change (the angle), change_end (the angle, once a drag or a click ended with it
+      # changed and after each turn by a key).
+      class Dial < Stack
+        # The degrees of a whole turn.
+        FULL_TURN = 360
+
+        # The options it hands its ring as they are.
+        RING_OPTIONS = [:step, :key_turn, :page_turn, :marks, :needle, :side, :color]
+
+        # Tells the defaults of the options: a medium ring at 0 with a knob, steps of 1 degree, 15 by
+        # Left and Right and 45 by Page Up and Page Down, no label, no value shown and no marks.
+        #
+        # @return [Hash] The defaults.
+        def self.defaults
+          super.merge(:layout => :column, :gap => Style::GAP, :value => 0, :label => nil, :label_size => Style::SMALL_SIZE, :show_value => false,
+                      :takes_input => true, :step => 1, :key_turn => 15, :page_turn => 45, :marks => [], :needle => :knob, :side => 96, :color => nil)
+        end
+
+        options :label, :label_size, :show_value, :takes_input, :step, :key_turn, :page_turn, :marks, :needle, :side, :color
+
+        # Fits an angle into 0 to 359 and to the nearest of the steps from 0; a step past the last one
+        # before the top is 0.
+        #
+        # @param angle [Numeric] The angle in degrees.
+        # @param step [Integer] The step in degrees.
+        # @return [Integer] The angle fitted.
+        def self.fit(angle, step)
+          step = [step.to_i, 1].max
+          stepped = ((angle.to_i % FULL_TURN).to_f / step).round * step
+          stepped >= FULL_TURN ? 0 : stepped
+        end
+
+        # Makes the dial with its row of the label and the value and its ring.
+        #
+        # @param options [Hash] :value, :label, :show_value, the ring's options and those of a container.
+        def initialize(options = {})
+          super
+          @options[:value] = Dial.fit(@options[:value], @options[:step])
+          @head = add(Stack.new(:layout => :row, :gap => Style::GAP))
+          @caption = @head.add(Label.new(:text => "", :color => :system, :grow => 1))
+          @shown = @head.add(Label.new(:text => ""))
+          @ring = add(DialRing.new(ring_options))
+          @ring.on(:change) { |angle| turned(angle) }
+          @ring.on(:change_end) { |angle| emit(:change_end, angle) }
+          show_head
+        end
+
+        # Tells its angle.
+        #
+        # @return [Integer] The degrees, 0 to 359.
+        def value
+          @options[:value]
+        end
+
+        # Turns it to an angle without telling a change, wrapped in and fitted to its steps.
+        #
+        # @param angle [Numeric] The degrees.
+        def value=(angle)
+          @options[:value] = Dial.fit(angle, @options[:step])
+          @ring.value = @options[:value]
+          show_head
+        end
+
+        private
+
+        # Follows a changed option: the ring's go to the ring, a new step fits the angle anew, and the
+        # label and the value shown draw the row above it anew.
+        #
+        # @param name [Symbol] The option.
+        def changed(name)
+          super
+          return unless @ring
+
+          @ring.__send__("#{name}=", @options[name]) if RING_OPTIONS.include?(name)
+          @ring.enabled = @options[:takes_input] ? true : false if name == :takes_input
+          self.value = value if name == :step
+          show_head
+        end
+
+        # Tells the options of its ring.
+        #
+        # @return [Hash] The options.
+        def ring_options
+          options = { :value => value, :enabled => @options[:takes_input] ? true : false }
+          RING_OPTIONS.each { |name| options[name] = @options[name] }
+          options
+        end
+
+        # Takes an angle the player turned the ring to and tells the change.
+        #
+        # @param angle [Integer] The degrees.
+        def turned(angle)
+          @options[:value] = angle
+          show_head
+          emit(:change, angle)
+        end
+
+        # Shows the label at the start of the row above the ring and the value at its end, the row
+        # only while it holds either.
+        def show_head
+          return unless @shown
+
+          label = @options[:label].to_s
+          shown = value_text
+          [@caption, @shown].each { |part| part.font_size = @options[:label_size] }
+          @caption.text = label
+          @shown.text = shown
+          @head.visible = !label.empty? || !shown.empty?
+        end
+
+        # Tells the value it shows: the angle with :show_value true, the text a lambda of the angle
+        # answers, else none; a lambda that fails shows the angle.
+        #
+        # @return [String] The text, empty for none.
+        def value_text
+          shown = @options[:show_value]
+          return "" unless shown
+          return value.to_s unless shown.is_a?(Proc)
+
+          begin
+            shown.call(value).to_s
+          rescue StandardError => e
+            Errors.report(e, "the show_value: of a dial")
+            value.to_s
+          end
+        end
+      end
+
+      # The ring of a Dial, which C#'s tree turns: a press anywhere on the ring or inside it turns the
+      # needle to the pointer's angle round its middle and a held press drags it round, also outside
+      # the ring and past the top; Left and Right turn it by :key_turn, Page Up and Page Down by
+      # :page_turn, Page Up clockwise, and Home to 0. Its ring is the slider's empty track, the needle
+      # a line from its middle in its :color ending in the slider's knob or an arrow head, or with
+      # :needle :across a line from the knob at the angle through the middle to an arrow head on the
+      # opposite side, its :marks texts round the ring at their angles.
+      #
+      # Events: change (the angle), change_end (the angle, once a drag or a click ended with it
+      # changed and after each turn by a key).
+      class DialRing < Component
+        # The component's kind in C#'s tree.
+        KIND = "dial"
+
+        # The ring's width.
+        RING = 3
+
+        # The needle's width.
+        NEEDLE = 2
+
+        # How far an arrow head reaches past the ring's outer edge.
+        ARROW_OUT = 4
+
+        # An arrow head's length.
+        ARROW_LENGTH = 12
+
+        # Half an arrow head's width at its base.
+        ARROW_HALF = 6
+
+        # Room between the ring's outer edge and its marks.
+        MARK_GAP = 6
+
+        # The width of the needle across the ring.
+        ACROSS_LINE = 3
+
+        # The length and width of the arrow head across the ring on a ring of ACROSS_SIDE pixels.
+        ACROSS_HEAD = 10
+
+        # The ring's diameter the arrow head across it is ACROSS_HEAD pixels on; it scales with the ring.
+        ACROSS_SIDE = 96
+
+        # The least length and width of the arrow head across the ring.
+        ACROSS_HEAD_LEAST = 8
+
+        # Tells the defaults of the options: a ring of 96 pixels at 0 with a knob, without marks.
+        #
+        # @return [Hash] The defaults.
+        def self.defaults
+          super.merge(:value => 0, :step => 1, :key_turn => 15, :page_turn => 45, :marks => [], :needle => :knob, :side => 96, :color => nil)
+        end
+
+        # Tells which properties of C#'s tree each option sets: the angle, its step, the turns of the
+        # keys, and the reach of a press, which a larger ring widens, as do marks its size.
+        #
+        # @return [Hash{Symbol => Array<String>}] The properties by option.
+        def self.node_keys
+          super.merge(:value => ["number"], :step => ["number_step"], :key_turn => ["turns"], :page_turn => ["turns"], :side => ["reach", "measured"],
+                      :marks => ["measured"])
+        end
+
+        options :step, :key_turn, :page_turn, :marks, :needle, :side, :color
+
+        # Tells its angle.
+        #
+        # @return [Integer] The degrees.
+        def value
+          @options[:value]
+        end
+
+        # Turns it to an angle without telling a change; C#'s tree fits it to the steps.
+        #
+        # @param angle [Integer] The degrees.
+        def value=(angle)
+          set_option(:value, angle.to_i)
+        end
+
+        # Tells the properties C#'s tree turns it by: the angle, its step, the turns of Left and Right
+        # and of Page Up and Page Down, and how far from its middle a press turns it.
+        #
+        # @return [Hash{String => Object}] The properties.
+        def node_props
+          super.update("number" => value, "number_step" => [@options[:step].to_i, 1].max, "turns" => [@options[:key_turn].to_i, @options[:page_turn].to_i],
+                       "reach" => radius + Slider::KNOB)
+        end
+
+        # Takes an event of C#'s tree: a new angle, as the player turned it or as it was fitted, and
+        # the angle a drag, a click or a key's turn ended on.
+        #
+        # @param name [String] The event.
+        # @param values [Array] Its value, if it has one.
+        def receive(name, *values)
+          case name
+          when "number"
+            @options[:value] = values[0].to_i
+            redraw
+            emit(:change, value)
+          when "turned"
+            emit(:change_end, values[0].to_i)
+          else super
+          end
+        end
+
+        # Tells its size: the ring with the room of its marks, or of the knob's light, around it.
+        #
+        # @return [Array<Integer>] Its width and height.
+        def measure
+          across, down = mark_room
+          [2 * (radius + across), 2 * (radius + down)]
+        end
+
+        # Draws the ring dimmed on the theme's well, the light round the needle's end while it is
+        # focused or hovered, the needle with its knob or arrow head, or across the ring from the
+        # knob to the arrow head opposite, and the marks.
+        #
+        # @param canvas [Canvas] Where it draws.
+        def draw(canvas)
+          x = canvas.width / 2
+          y = canvas.height / 2
+          fill = @options[:color] || :primary
+          canvas.ring(x, y, radius, RING, fill, :under => :well, :opacity => Slider::RAIL_OPACITY)
+          across, down = toward(value)
+          middle = radius - RING / 2.0
+          end_x = x + across * middle
+          end_y = y + down * middle
+          canvas.disc(end_x.round, end_y.round, Slider::HALO, :picked) if (focused? || hovered?) && enabled_here?
+          case @options[:needle]
+          when :arrow
+            tip = radius + ARROW_OUT
+            canvas.polygon(band(x, y, x + across * (tip - ARROW_LENGTH), y + down * (tip - ARROW_LENGTH), NEEDLE), fill)
+            canvas.polygon(arrow_head(x, y, across, down, tip, ARROW_LENGTH, ARROW_HALF), fill)
+          when :across
+            head = [(ACROSS_HEAD * 2.0 * radius / ACROSS_SIDE).round, ACROSS_HEAD_LEAST].max
+            base = middle - head
+            canvas.polygon(band(end_x, end_y, x - across * base, y - down * base, ACROSS_LINE), fill)
+            canvas.polygon(arrow_head(x, y, -across, -down, middle, head, head / 2.0), fill)
+            canvas.disc(end_x.round, end_y.round, Slider::KNOB, fill)
+          else
+            canvas.polygon(band(x, y, end_x, end_y, NEEDLE), fill)
+            canvas.disc(end_x.round, end_y.round, Slider::KNOB, fill)
+          end
+          marks.each { |angle, text| draw_mark(canvas, x, y, angle, text) }
+        end
+
+        private
+
+        # Tells the ring's outer radius.
+        #
+        # @return [Integer] The pixels, at least the knob's.
+        def radius
+          [@options[:side].to_i / 2, Slider::KNOB].max
+        end
+
+        # Tells the room around the ring across and down: its marks' widest text and a line of the
+        # small font past the gap, at least the knob's light.
+        #
+        # @return [Array<Integer>] The pixels across and down.
+        def mark_room
+          light = (Slider::HALO - RING / 2.0).ceil
+          return [light, light] if marks.empty?
+
+          bitmap = UI.font_bitmap(UI.font_px(:small))
+          widest = marks.map { |_angle, text| UI.text_width(bitmap, text.to_s) }.max + Canvas::OUTLINE_ROOM
+          [[MARK_GAP + widest, light].max, [MARK_GAP + UI.line_height_of(:small), light].max]
+        end
+
+        # Tells the way from the middle toward an angle, 0 up and growing clockwise.
+        #
+        # @param angle [Numeric] The degrees.
+        # @return [Array<Float>] The share across and down.
+        def toward(angle)
+          turn = angle * Math::PI / 180
+          [Math.sin(turn), -Math.cos(turn)]
+        end
+
+        # Tells the corners of a band of a width between two points, such as the needle.
+        #
+        # @param from_x [Float] Its start's left.
+        # @param from_y [Float] Its start's top.
+        # @param to_x [Float] Its end's left.
+        # @param to_y [Float] Its end's top.
+        # @param width [Integer] Its width.
+        # @return [Array<Array<Float>>] Its four corners, none for a band without length.
+        def band(from_x, from_y, to_x, to_y, width)
+          length = Math.hypot(to_x - from_x, to_y - from_y)
+          return [] if length.zero?
+
+          side_x = -(to_y - from_y) / length * width / 2.0
+          side_y = (to_x - from_x) / length * width / 2.0
+          [[from_x + side_x, from_y + side_y], [to_x + side_x, to_y + side_y], [to_x - side_x, to_y - side_y], [from_x - side_x, from_y - side_y]]
+        end
+
+        # Tells the corners of an arrow head that points out from the middle along a way.
+        #
+        # @param x [Integer] The middle's left.
+        # @param y [Integer] The middle's top.
+        # @param across [Float] The way's share across.
+        # @param down [Float] The way's share down.
+        # @param tip [Numeric] How far from the middle its tip lies.
+        # @param length [Numeric] Its length back from the tip.
+        # @param half [Numeric] Half its width at its base.
+        # @return [Array<Array<Float>>] Its three corners.
+        def arrow_head(x, y, across, down, tip, length, half)
+          base = tip - length
+          [[x + across * tip, y + down * tip], [x + across * base - down * half, y + down * base + across * half],
+           [x + across * base + down * half, y + down * base - across * half]]
+        end
+
+        # Draws a mark's text in the theme's dim color and the small font, just outside the ring at
+        # its angle.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param x [Integer] The middle's left.
+        # @param y [Integer] The middle's top.
+        # @param angle [Integer] The mark's angle.
+        # @param text [Object] Its text.
+        def draw_mark(canvas, x, y, angle, text)
+          shown = text.to_s
+          width = canvas.text_width(shown, :small) + Canvas::OUTLINE_ROOM
+          height = UI.line_height_of(:small)
+          across, down = toward(angle)
+          reach = radius + MARK_GAP
+          left = (x + across * (reach + width / 2.0) - width / 2.0).round
+          top = (y + down * (reach + height / 2.0) - height / 2.0).round
+          canvas.text(left, top, width, height, shown, :color => :dim, :size => :small, :align => :center)
         end
       end
 

@@ -70,5 +70,5 @@ Written `rating label, ...`.
 <!-- nav -->
 ---
 
-← [Slider](slider.md) · [All components](README.md) · [Color picker](color_picker.md) →
+← [Dial](dial.md) · [All components](README.md) · [Color picker](color_picker.md) →
 <!-- /nav -->

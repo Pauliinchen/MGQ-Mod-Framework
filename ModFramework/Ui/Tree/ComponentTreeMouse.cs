@@ -2,6 +2,8 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-20: Turned a dial to the pointer's angle round its middle by a press and a drag, round past the top,
+//                              and told its angle once the drag ended with it changed
 //      Paulinchen  2026-11-16: Closed a root that takes no keys and closes on a click outside on a right click outside it too
 //      Paulinchen  2026-11-15: Told a part that takes a right click itself of one on it, which then goes no further
 //      Paulinchen  2026-11-14: Took a right click as cancel, one step of the cancel key's chain, also on a part whose context
@@ -31,7 +33,7 @@ namespace MGQParadox.ModFramework.Ui.Tree;
 
 /// <summary>
 /// The pointer handling of the tree: the pointer, presses, releases, the scrollbar's thumb, a
-/// slider's knob and the wheel, and the pointer rules of the UI layer's roots: inside a window only a list's row
+/// slider's knob, a dial's needle and the wheel, and the pointer rules of the UI layer's roots: inside a window only a list's row
 /// lights up under the pointer, while menus and dropdowns follow it; a part that takes a right click
 /// itself is told of it, a part's context menu opens by a right click, the Menu key or a gamepad's
 /// confirm held, and a right click elsewhere is cancel.
@@ -43,6 +45,11 @@ internal sealed partial class ComponentTree
     /// second.
     /// </summary>
     private const int ContextHoldTicks = 30;
+
+    /// <summary>
+    /// The pixels round a dial's middle where the pointer reads no angle, so a press there turns nothing.
+    /// </summary>
+    private const int DialDeadZone = 4;
 
     /// <summary>
     /// Tells whether a component lies in a window or a dialog of the UI layer, where the pointer
@@ -387,8 +394,8 @@ internal sealed partial class ComponentTree
     /// <summary>
     /// Takes a left press: on a component, its root comes to the top of its depth, a disabled one
     /// buzzes, a scrollbar scrolls, a focusable one or the key stop it lies in takes the focus unless
-    /// only the pointer reaches it, a list's row the cursor, and a slider without cells takes the
-    /// number at the pointer and starts a drag; a press outside the focused text field takes the
+    /// only the pointer reaches it, a list's row the cursor, a slider without cells takes the
+    /// number at the pointer and starts a drag, and so does a dial within its reach with the angle there; a press outside the focused text field takes the
     /// focus off it.
     /// </summary>
     /// <param name="hit">What lies under the pointer, blocked or not.</param>
@@ -459,6 +466,14 @@ internal sealed partial class ComponentTree
         {
             _slid = node;
             SlideTo(node, ValueAt(node, LocalX(node, point.X)));
+            return;
+        }
+
+        if (node is { Kind: NodeKind.Dial, Acts: true } && FromMiddle(node, point) is { } off && Math.Sqrt((off.X * off.X) + (off.Y * off.Y)) <= node.Reach)
+        {
+            _slid = node;
+            _slidFrom = node.Number;
+            TurnToPointer(node, point);
             return;
         }
 
@@ -546,7 +561,7 @@ internal sealed partial class ComponentTree
             return;
         }
 
-        if (pressed.Kind == NodeKind.Slider)
+        if (pressed.Kind is NodeKind.Slider or NodeKind.Dial)
         {
             if (pressed.Acts && point is { } onCell && CellAt(pressed, LocalX(pressed, onCell.X)) is int cell)
             {
@@ -651,23 +666,62 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Follows the dragged knob of a slider until the left button is let go or the slider turns off.
+    /// Follows the dragged knob of a slider or needle of a dial until the left button is let go or
+    /// the part turns off; a dial whose angle the drag changed tells it as turned.
     /// </summary>
-    /// <param name="slider">The slider.</param>
+    /// <param name="slider">The slider or the dial.</param>
     /// <param name="point">Where the pointer is, null outside the screen.</param>
     private void FollowSlide(Node slider, (int X, int Y)? point)
     {
         if (!_input.LeftDown || !Focus.Enabled(slider))
         {
             _slid = null;
+            if (slider.Kind == NodeKind.Dial && slider.Number != _slidFrom)
+            {
+                Event(slider.Id, "turned", slider.Number);
+            }
+
             return;
         }
 
-        if (point is { } spot)
+        if (point is not { } spot)
         {
-            SlideTo(slider, ValueAt(slider, LocalX(slider, spot.X)));
+            return;
         }
+
+        if (slider.Kind == NodeKind.Dial)
+        {
+            TurnToPointer(slider, spot);
+            return;
+        }
+
+        SlideTo(slider, ValueAt(slider, LocalX(slider, spot.X)));
     }
+
+    /// <summary>
+    /// Turns a dial to the pointer's angle round its middle, fitted to its steps; within
+    /// <see cref="DialDeadZone"/> pixels of its middle, where no angle reads, it stays.
+    /// </summary>
+    /// <param name="dial">The dial.</param>
+    /// <param name="point">Where the pointer is.</param>
+    private void TurnToPointer(Node dial, (int X, int Y) point)
+    {
+        if (FromMiddle(dial, point) is not { } off || ((off.X * off.X) + (off.Y * off.Y)) <= DialDeadZone * DialDeadZone)
+        {
+            return;
+        }
+
+        SlideTo(dial, FitAngle(dial, Math.Atan2(off.X, -off.Y) * 180 / Math.PI));
+    }
+
+    /// <summary>
+    /// Tells where the pointer lies from a dial's middle, the middle of its place.
+    /// </summary>
+    /// <param name="dial">The dial.</param>
+    /// <param name="point">Where the pointer is.</param>
+    /// <returns>Pixels right and down of its middle, null while it has no place.</returns>
+    private static (int X, int Y)? FromMiddle(Node dial, (int X, int Y) point) =>
+        dial.Rect is { } box ? (LocalX(dial, point.X) - box.X - (box.Width / 2), LocalY(dial, point.Y) - box.Y - (box.Height / 2)) : null;
 
     /// <summary>
     /// Tells the scripts the cell under the pointer on a rating that takes input, once it changed,
