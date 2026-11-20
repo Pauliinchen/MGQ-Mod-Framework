@@ -2,6 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-20: Filled a rectangle in a color dimmed on another where told
+#                            - Drew rings and filled shapes given by their corners, such as a dial's ring and needle
 #      Paulinchen  2026-11-19: Thinned a background toward both sides across or both ends down
 #      Paulinchen  2026-11-18: Cut a text to the rows of the component it draws in, by :rows
 #                            - Filled a box with a gradient between two colors
@@ -666,11 +668,13 @@ module Mod_Framework
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param fill [Color, Symbol, Integer] The color, see color.
-        def fill(x, y, width, height, fill)
+        # @param options [Hash] :under (a color, see color, the fill shows on, as dimmed) and
+        #   :opacity (how strongly the fill shows on it, from 0 to 255).
+        def fill(x, y, width, height, fill, options = {})
           moving = animated(fill, x, y, width, height)
-          return paint(x, y, width, height, moving) if moving
+          return paint(x, y, width, height, moving, options) if moving
 
-          @bitmap.fill_rect(@left + x, @top + y, width, height, color(fill))
+          @bitmap.fill_rect(@left + x, @top + y, width, height, fill_color(plain_color(fill), options))
         end
 
         # Fills a box with a gradient from one color to another, as Bitmap#gradient_fill_rect does.
@@ -975,12 +979,13 @@ module Mod_Framework
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param moving [Animated] The color.
-        def paint(x, y, width, height, moving)
+        # @param options [Hash] :under and :opacity, see fill.
+        def paint(x, y, width, height, moving, options = {})
           return if width <= 0 || height <= 0
 
           first = [x, 0].max / Colors::BAND
           last = [x + width - 1, 0].max / Colors::BAND
-          colors = moving.colors(last + 2).map { |each| @palette.drawn(moving.lift > 0 ? mixed(each, WHITE, moving.lift / 100.0) : each) }
+          colors = moving.colors(last + 2).map { |each| fill_color(moving.lift > 0 ? mixed(each, WHITE, moving.lift / 100.0) : each, options) }
           values = colors[first..last + 1].map { |each| [each.red.to_i, each.green.to_i, each.blue.to_i, each.alpha.to_i] }
           return @bitmap.fill_rect(@left + x, @top + y, width, height, colors[first]) if values.uniq.size == 1
 
@@ -1079,6 +1084,18 @@ module Mod_Framework
         def mixed(from, to, share)
           Color.new(from.red + (to.red - from.red) * share, from.green + (to.green - from.green) * share,
                     from.blue + (to.blue - from.blue) * share, from.alpha + (to.alpha - from.alpha) * share)
+        end
+
+        # Tells the color a fill draws in: the color as color finds it, or with :under that color
+        # showing on another as strongly as :opacity tells.
+        #
+        # @param plain [Color] The fill's color, not greyed.
+        # @param options [Hash] :under and :opacity, see fill.
+        # @return [Color] The color.
+        def fill_color(plain, options)
+          return @palette.drawn(plain) unless options[:under]
+
+          @palette.drawn(mixed(plain_color(options[:under]), plain, UI.within(options[:opacity].to_i, 0, Motion::OPAQUE).to_f / Motion::OPAQUE))
         end
 
         # Tells a color made see-through to a share of its alpha.

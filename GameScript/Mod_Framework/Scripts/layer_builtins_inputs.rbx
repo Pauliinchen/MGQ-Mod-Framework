@@ -36,7 +36,7 @@ module Mod_Framework
                                                          :max => { :type => :int, :default => 100, :doc => "the largest number" },
                                                          :step => { :type => :int, :default => 1, :doc => "what a step adds or takes away; the number keeps to steps from min:" },
                                                          :show_value => { :type => :bool, :default => false, :doc => "the number shows at the right end of the track" },
-                                                         :color => { :type => :color, :doc => "the color of the track up to the knob and of the knob; the theme's primary color by default" }).merge(FORM_INPUT),
+                                                         :color => { :type => :color, :doc => "the color of the knob and of the track, whole up to the knob and dimmed past it; the theme's primary color by default" }).merge(FORM_INPUT),
                             :events => { :change => "its number, as the player slid it" },
                             :keys => "Left and Right step it, at a bound nothing; Up and Down move on", :pad => "the d-pad's Left and Right step it",
                             :mouse => "a click on the track sets the number there; a held press drags the knob",

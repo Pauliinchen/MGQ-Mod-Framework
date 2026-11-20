@@ -2,6 +2,7 @@
 #  value_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-20: Drew the empty part of a slider's track in its color, dimmed
 #      Paulinchen  2026-11-14: Told C#'s tree that a toggle group with :number_keys reads the number row's digits itself
 #      Paulinchen  2026-11-07: Let the digits turn the items of a toggle group on and off with :number_keys
 #                            - Named the colors of the color picker's swatches :swatch_colors, apart from the look's palette
@@ -18,11 +19,11 @@ module Mod_Framework
   module UI
     module Engine
       # A whole number the player slides between :min and :max, as MudSlider: a thin track filled in
-      # its :color up to a round knob. C#'s tree owns the number's rules: LEFT and RIGHT step it by
-      # :step while UP and DOWN move on, a click on the track sets the number at the pointer and a
-      # held press drags the knob, and a number given in between goes to the nearest step within the
-      # bounds; it tells each new number, which the slider takes and draws. With :show_value the
-      # number stands at the track's right end.
+      # its :color up to a round knob and in that color dimmed past it. C#'s tree owns the number's
+      # rules: LEFT and RIGHT step it by :step while UP and DOWN move on, a click on the track sets
+      # the number at the pointer and a held press drags the knob, and a number given in between goes
+      # to the nearest step within the bounds; it tells each new number, which the slider takes and
+      # draws. With :show_value the number stands at the track's right end.
       #
       # Events: change (the number).
       class Slider < Component
@@ -37,6 +38,10 @@ module Mod_Framework
 
         # The knob's radius.
         KNOB = 7
+
+        # How strongly its color shows on the theme's well past the knob, from 0 to 255, as the 38 %
+        # of Material's rail.
+        RAIL_OPACITY = 97
 
         # The radius of the light round the knob while it is focused or hovered.
         HALO = 11
@@ -105,8 +110,9 @@ module Mod_Framework
           [WIDTH + value_room, LINE_HEIGHT]
         end
 
-        # Draws the track, the part up to the knob in its color, the knob with its light while it is
-        # focused or hovered, and the number at the right end.
+        # Draws the track, the part up to the knob in its color and the rest in that color dimmed on
+        # the theme's well, the knob with its light while it is focused or hovered, and the number at
+        # the right end.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
@@ -116,7 +122,7 @@ module Mod_Framework
           middle = top + (canvas.height - top - bottom) / 2
           fill = @options[:color] || :primary
           knob = start + (rate * length).round
-          canvas.fill(start, middle - TRACK / 2, length, TRACK, :well)
+          canvas.fill(knob, middle - TRACK / 2, start + length - knob, TRACK, fill, :under => :well, :opacity => RAIL_OPACITY)
           canvas.fill(start, middle - TRACK / 2, knob - start, TRACK, fill)
           canvas.disc(knob, middle, HALO, :picked) if (focused? || hovered?) && enabled_here?
           canvas.disc(knob, middle, KNOB, fill)
