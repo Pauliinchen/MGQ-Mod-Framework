@@ -105,9 +105,30 @@ end
 # count.
 def define_map
   Object.class_eval <<-RUBY
-    class Game_Map; def setup(_map_id); end; end
-    class Game_CharacterBase; def screen_x; 48; end; def screen_y; 64; end; end
-    class Game_Player < Game_CharacterBase; def perform_transfer; end; end
+    class Game_Map
+      attr_reader :display_x, :display_y
+      def initialize; @display_x = @display_y = @parallax_x = @parallax_y = 0; end
+      def setup(_map_id); end
+      def map_id; 23; end
+      def width; 60; end
+      def height; 60; end
+      def loop_horizontal?; false; end
+      def loop_vertical?; false; end
+      def scrolling?; false; end
+      def screen_tile_x; 20; end
+      def screen_tile_y; 15; end
+      def set_display_pos(x, y); @display_x = [[x, 0].max, 40].min; @display_y = [[y, 0].max, 45].min; end
+      def adjust_x(x); x - @display_x; end
+      def adjust_y(y); y - @display_y; end
+      %w[scroll_down scroll_up scroll_right scroll_left].each { |name| define_method(name) { |_distance| nil } }
+    end
+    class Game_CharacterBase; def screen_x; 48; end; def screen_y; 64; end; def real_x; 1; end; def real_y; 2; end; end
+    class Game_Player < Game_CharacterBase
+      def perform_transfer; end
+      def center_x; (Graphics.width / 32 - 1) / 2.0; end
+      def center_y; (Graphics.height / 32 - 1) / 2.0; end
+    end
+    class Game_Event < Game_CharacterBase; def near_the_screen?(dx = 12, dy = 8); true; end; end
     class Spriteset_Map
       def create_viewports; @viewport1 = nil; end
       def update_characters; end
@@ -175,6 +196,23 @@ in_game_folder do
     zoom_frame = lambda { IDLE_FRAMES.times { hero.screen_x; hero.screen_y; spriteset.update } }
     zoom_frame.call
     check("a map frame with the map zoom at 100% makes no object in the hero's place or the map's spriteset", framework_objects(&zoom_frame), 0)
+
+    # The wheel zooms out a step and back in; each step shows over its frames.
+    zoom = Mod_Framework::MapZoom
+    $game_map = Game_Map.new
+    $game_player = hero
+    event = Game_Event.new
+    hooked = [[Game_Map, :screen_tile_x], [Game_Player, :center_x], [Game_CharacterBase, :screen_x], [Game_Event, :near_the_screen?]]
+    own = hooked.map { |owner, name| owner.instance_method(name) }
+    [zoom::HOME - 1, zoom::HOME].each do |step|
+      zoom.go(step)
+      zoom::FRAMES.times { zoom.advance }
+    end
+    home_frame = lambda { IDLE_FRAMES.times { hero.screen_x; $game_map.screen_tile_x; hero.center_x; event.near_the_screen?; spriteset.update } }
+    home_frame.call
+    check("a map back at 100% after a zoom runs the game's own camera, characters and events and makes no object in them",
+          [Mod_Framework::Screen::Layer.zoom, hooked.each_with_index.map { |(owner, name), index| owner.instance_method(name) == own[index] },
+           framework_objects(&home_frame)], [1, [true, true, true, true], 0])
 
     # Above 640x480 the screen layer runs the map's spriteset in the game's space from the UI's.
     originals = Spriteset_Map.public_instance_methods(false).select { |name| Spriteset_Map.instance_method(name).original_name != name }

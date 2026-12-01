@@ -14,7 +14,8 @@ module Mod_Framework
   # the game closes.
   #
   # Every game-class hook installs at the run, not as the scripts load, since the game's plugins
-  # load after the mods and some define a method again with a plain def. The game ends through its
+  # load after the mods and some define a method again with a plain def; only GameFrame's stand in
+  # for a layer of the game's scripts and install as they load. The game ends through its
   # Exit-EX plugin with ExitProcess, which runs no at_exit, so the closing work runs here, as
   # SceneManager.run returns or raises.
   module Run

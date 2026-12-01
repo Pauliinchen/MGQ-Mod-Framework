@@ -132,7 +132,7 @@ None of these is in a package, a manifest or a hash list, so no update or remova
 - `at_exit` never runs (see [Logs](#logs)).
 - The game's Win32API refuses an export with more than 16 arguments; none here takes more than six.
 - Win32API takes code-page paths, and the untranslated game's folder name is not ASCII, so the loader loads the DLL by a relative path, and `mf_start` names the game folder after the current directory, which RGSS keeps at the game folder.
-- The translation's plugins load after the `Patch` folder (script 295) and define some methods again with a plain `def`, which drops a wrap made before them. So the framework hooks the game's classes at the first `SceneManager.run`, and the run's `Hooks.report(true)` checks that each wrap is still in place.
+- The translation's plugins load after the `Patch` folder (script 295) and define some methods again with a plain `def`, which drops a wrap made before them. So the framework hooks the game's classes at the first `SceneManager.run`, and the run's `Hooks.report(true)` checks that each wrap is still in place. The game frame's two wraps alone install as the framework loads (see [The game's map frame](#the-games-map-frame)).
 - **Every object counts.** Every Float is an object, a method with `*args` makes a list on every call and `instance_exec` makes one more; the next garbage collection stops the game. `Hooks` wraps a method in code that takes its arguments one by one, runs a `before` or `after` block that takes none through `instance_eval`, and hands every call of an `around` registered with `:lend => true` the original and argument list the call before gave back. The script tests count the objects of the framework's hooks on what the game calls every frame under Ruby 3.3, whose Floats are no objects.
 - The translation's gamepad plugin wraps `Input` at a great cost per call. The framework reads each button it watches once a frame, past every wrapper, through the game's own `Input` that the plugin keeps as `vxa_press?`, and answers every ask of the frame from that read.
 - A full garbage collection of a late-game heap takes about 220 ms, so the framework starts one only in the hold of a map change behind a fade, once 10 seconds passed since the last collection, the game's own counted too. A scene change, a battle start among them, never collects, since the game collects inside every scene transition itself and a second collection would only lengthen that hold. A menu or any other screen that answers a key press on a visible frame never collects, and a white fade or an event's fadeout skips while a text field is typed into, since both lie below the framework's windows. Without such a moment the game collects on its own, about every 20 to 26 seconds.
@@ -211,3 +211,12 @@ Four fixes take the lag out of the game's own menus, each with a row in Options 
 - **Quick Party List:** Paradox's `draw_face_hue` disposes the face it drew in the picture cache, so each opening of the menu read every member's face from its file again; the menu's party list keeps its faces in the cache, which Picture Cache keeps bounded.
 
 The in-game suite measures each with the fix on and off.
+
+## The game's map frame
+
+Two fixes leave out work of the game's map frame that changes nothing, since every Float it works out is an object of its own. Each wraps the game's own method as the framework loads, before any mod, so a mod's wrap above it keeps running:
+
+- **Sprite places:** VXAce_SP1's `Sprite_Character#update_position` works out the character's place on the screen to move the sprite's animation, and the game's own update works it out again. Without an animation the move does nothing, so the sprite runs the game's own update (`vxace_sp1_update_position`) alone.
+- **Event moves:** `Game_Event#update_self_movement` asks every standing event whether it is near the screen, four Floats, before its move type and wait. The fix asks only an event that moves on its own and waited past its threshold, the game's own conditions after the screen's.
+
+A sprite whose character and camera stand still still works its place out, since mods, the game's vehicles and its character effects change it without a move.
