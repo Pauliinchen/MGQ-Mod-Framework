@@ -2,6 +2,9 @@
 #  layer_builtins_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Gave color_picker recent: and saved:, the rows of colors every picker shares
+#                            - Gave color_picker spectrum:, the picker of Windows 11 in place of the sliders
+#                            - Gave color_picker swatches: :hive, the hive in place of the game's text colors
 #      Paulinchen  2026-11-20: Added dial, an angle turned round a ring by Left and Right, a click or a drag
 #                            - Added needle: :across, from the knob at the angle through the middle to an arrow head opposite
 #      Paulinchen  2026-11-07: Gave a toggle group number_keys:, the digits that turn its items on and off
@@ -149,14 +152,22 @@ module Mod_Framework
                             :args => [:label], :labelled => true,
                             :params => INPUT_LABEL.merge(:bind => { :kind => :bind, :doc => "a state that holds the color as \"#RRGGBB\", both ways; it may also be set to any color a color param takes" },
                                                          :palette => { :type => :array, :doc => "the colors of its swatches, each any color a color param takes; the game's 32 text colors, as \\C[n] shows them, by default" },
-                                                         :sliders => { :type => :bool, :default => true, :doc => "sliders of the color's red, green and blue show under the swatches" }).merge(FORM_INPUT),
+                                                         :swatches => { :values => [:text, :hive, false], :default => :text,
+                                                                        :doc => "the swatches: the game's text colors or palette:; :hive, hexagons of every hue from white in the middle to dark at the edge with a band of greys under them; or false for none" },
+                                                         :sliders => { :type => :bool, :default => true, :doc => "sliders of the color's red, green and blue show under the swatches" },
+                                                         :spectrum => { :type => :bool, :default => false,
+                                                                        :doc => "the color picker of Windows 11 shows in place of the sliders: a field of the hues fading to white downward, a bar of the color, a brightness bar, a \"#RRGGBB\" field, a mode select of RGB and HSV and their number fields" },
+                                                         :recent => { :type => :bool, :doc => "a row of the colors the player picked last in any color picker, newest first, which a click picks again; true with swatches: :hive, else false" },
+                                                         :saved => { :type => :bool,
+                                                                     :doc => "a row of the colors the player saved in any color picker, with a + that saves the color shown, a 12th dropping the oldest; true with swatches: :hive, else false" }).merge(FORM_INPUT),
                             :events => { :change => "the color as \"#RRGGBB\", as the player picked a swatch or moved a slider" },
-                            :keys => "the arrows step over the swatches and confirm picks one; Left and Right step a slider, Up and Down move on",
-                            :pad => "the d-pad steps over the swatches and A picks one; Left and Right step a slider",
-                            :mouse => "a click picks a swatch; a click on a slider's track or a drag of its knob sets that part of the color; resting on a swatch shows its \"#RRGGBB\"",
+                            :keys => "the arrows step over the swatches and confirm picks one; in the hive Up and Down go along its column, Left and Right to the next column and Down past its bottom into the greys, and confirm picks; the jump keybind leaves the hive; Left and Right step a slider, Up and Down move on",
+                            :pad => "the d-pad steps over the swatches or the hive and A picks one; Left and Right step a slider",
+                            :mouse => "a click picks a swatch or a hexagon, and a drag over the hive picks each hexagon it passes; a click on a slider's track or a drag of its knob sets that part of the color; resting on a swatch shows its \"#RRGGBB\"",
                             :make => lambda { |options| ColorPicker.new(options) },
                             :options => lambda do |params|
-                              options = common(params).merge(:sliders => params[:sliders] != false)
+                              options = common(params).merge(:sliders => params[:sliders] != false, :swatches => params.key?(:swatches) ? params[:swatches] : :text,
+                                                             :spectrum => params[:spectrum] == true, :recent => params[:recent], :saved => params[:saved])
                               params[:palette] ? options.merge(:swatch_colors => Array(params[:palette])) : options
                             end,
                             :wire => lambda { |part| wire_value(part) },

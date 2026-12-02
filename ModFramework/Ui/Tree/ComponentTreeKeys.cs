@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
 //      Paulinchen  2026-12-10: Took a fresh UP on the first line of a list that up_cancels as cancel
+//      Paulinchen  2026-12-02: Moved the spot of a plane by the arrows, which stop at its edge, unless the jump key is held
 //      Paulinchen  2026-11-20: Turned a dial by LEFT and RIGHT, Page Up and Page Down and Home, round past the top, and left
 //                              Page Up and Page Down to the dial they turn
 //      Paulinchen  2026-11-18: Started the typing of a numeric field that waits for confirm by a digit of the number row
@@ -1663,6 +1664,11 @@ internal sealed partial class ComponentTree
             return;
         }
 
+        if (focus.Kind == NodeKind.Plane && enabled && !(Focus.RootOf(focus).Layer && JumpHeld(Focus.RootOf(focus))) && PlaneKeys(focus, vertical, horizontal))
+        {
+            return;
+        }
+
         int page = split || !shoulders ? 0 : Shoulders(focus, buttons.Repeated(UiButton.L) ? -1 : buttons.Repeated(UiButton.R) ? 1 : 0);
         if (CarryArrows(vertical, horizontal))
         {
@@ -2284,6 +2290,34 @@ internal sealed partial class ComponentTree
         if (SlideTo(dial, next))
         {
             Event(dial.Id, "turned", next);
+            Cue(UiCue.Cursor);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Moves a focused plane's spot by an arrow, told as spot with the cursor sound; at an edge it
+    /// stays without a sound, and the arrow never moves the focus out.
+    /// </summary>
+    /// <param name="plane">The plane.</param>
+    /// <param name="vertical">-1 up, 1 down, 0 neither.</param>
+    /// <param name="horizontal">-1 left, 1 right, 0 neither.</param>
+    /// <returns>Whether an arrow went down.</returns>
+    private bool PlaneKeys(Node plane, int vertical, int horizontal)
+    {
+        if ((vertical == 0 && horizontal == 0) || plane.Plane is not { } shape)
+        {
+            return false;
+        }
+
+        double anchor = plane.PlaneAnchor;
+        int next = shape.Step(plane.Number, vertical != 0 ? 0 : horizontal, vertical, ref anchor);
+        plane.PlaneAnchor = anchor;
+        if (next != plane.Number)
+        {
+            plane.Number = next;
+            Event(plane.Id, "spot", next);
             Cue(UiCue.Cursor);
         }
 

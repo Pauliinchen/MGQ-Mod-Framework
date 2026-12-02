@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-10: Added whether a fresh UP on a list's first line takes cancel
+//      Paulinchen  2026-12-02: Added the plane, a spot of a hive or a grid picked by the arrows or the pointer
 //      Paulinchen  2026-11-20: Added the game arrangement, its children laid out by the places of the game's windows they draw
 //                            - Added the dial, an angle turned round a ring by the keys or the pointer, with its key and page
 //                              turns and the reach of its press
@@ -117,6 +118,7 @@ using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Ui.Layout;
+using MGQParadox.ModFramework.Ui.Pickers;
 
 namespace MGQParadox.ModFramework.Ui.Tree;
 
@@ -203,6 +205,12 @@ internal enum NodeKind
     /// RIGHT, Page Up and Page Down, Home or the pointer, round past the top.
     /// </summary>
     Dial,
+
+    /// <summary>
+    /// A spot of a shape, such as a hexagon of a hive or a cell of a color field, moved to by the
+    /// arrows and picked by confirm or the pointer.
+    /// </summary>
+    Plane,
 
     /// <summary>
     /// A game window a mod puts components on, as a root that takes the pointer only where they lie
@@ -340,7 +348,7 @@ internal sealed class Node
     {
         Id = id;
         Kind = kind;
-        _kindTakesFocus = kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.List or NodeKind.TextField or NodeKind.NumericField or NodeKind.Slider or NodeKind.Dial;
+        _kindTakesFocus = kind is NodeKind.Button or NodeKind.IconButton or NodeKind.Checkbox or NodeKind.Select or NodeKind.List or NodeKind.TextField or NodeKind.NumericField or NodeKind.Slider or NodeKind.Dial or NodeKind.Plane;
         Closable = kind is NodeKind.Window or NodeKind.Dialog;
         Modal = kind == NodeKind.Dialog;
         Mouse = kind != NodeKind.Tooltip;
@@ -970,6 +978,17 @@ internal sealed class Node
     public int Reach { get; private set; }
 
     /// <summary>
+    /// Gets the shape of a plane's spots, null for a part that is no plane.
+    /// </summary>
+    public PlaneShape? Plane { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the height a plane's walk across keeps nearest to, NaN until an arrow or the
+    /// pointer moved it.
+    /// </summary>
+    public double PlaneAnchor { get; set; } = double.NaN;
+
+    /// <summary>
     /// Gets whether a component takes the mouse wheel itself, told as wheel, such as a log that
     /// scrolls its wrapped rows.
     /// </summary>
@@ -1312,6 +1331,7 @@ internal sealed class Node
         "numeric_field" => NodeKind.NumericField,
         "slider" => NodeKind.Slider,
         "dial" => NodeKind.Dial,
+        "plane" => NodeKind.Plane,
         "adopted" => NodeKind.Adopted,
         _ => throw new BridgeRequestException($"No component kind is named {name}."),
     };
@@ -1466,7 +1486,8 @@ internal sealed class Node
             case "arrows": Arrows = value.AsBool(); break;
             case "confirm_to_type": ConfirmToType = value.AsBool(); break;
             case "typing": Typing = value.AsBool(); break;
-            case "number": Number = Kind is NodeKind.NumericField or NodeKind.Slider or NodeKind.Dial ? value.AsInt() : Whole(name, value); break;
+            case "number": Number = Kind is NodeKind.NumericField or NodeKind.Slider or NodeKind.Dial or NodeKind.Plane ? value.AsInt() : Whole(name, value); break;
+            case "plane": (Plane, PlaneAnchor) = (PlaneShape.Read(value), double.NaN); break;
             case "number_min": NumberMin = value.IsNil ? null : value.AsInt(); break;
             case "number_max": NumberMax = value.IsNil ? null : value.AsInt(); break;
             case "number_step": NumberStep = System.Math.Max(value.AsInt(), 1); break;

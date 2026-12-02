@@ -2,6 +2,8 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-02: Picked the spot of a plane under the pointer by a press and a drag, told as done once the drag ended,
+//                              and told the spot under the resting pointer
 //      Paulinchen  2026-11-20: Turned a dial to the pointer's angle round its middle by a press and a drag, round past the top,
 //                              and told its angle once the drag ended with it changed
 //      Paulinchen  2026-11-16: Closed a root that takes no keys and closes on a click outside on a right click outside it too
@@ -469,6 +471,13 @@ internal sealed partial class ComponentTree
             return;
         }
 
+        if (node is { Kind: NodeKind.Plane, Acts: true } && SpotAt(node, point) is int spot)
+        {
+            _slid = node;
+            PickSpot(node, spot, always: true);
+            return;
+        }
+
         if (node is { Kind: NodeKind.Dial, Acts: true } && FromMiddle(node, point) is { } off && Math.Sqrt((off.X * off.X) + (off.Y * off.Y)) <= node.Reach)
         {
             _slid = node;
@@ -681,11 +690,26 @@ internal sealed partial class ComponentTree
                 Event(slider.Id, "turned", slider.Number);
             }
 
+            if (slider.Kind == NodeKind.Plane)
+            {
+                Event(slider.Id, "done", slider.Number);
+            }
+
             return;
         }
 
         if (point is not { } spot)
         {
+            return;
+        }
+
+        if (slider.Kind == NodeKind.Plane)
+        {
+            if (SpotAt(slider, spot) is int under)
+            {
+                PickSpot(slider, under, always: false);
+            }
+
             return;
         }
 
@@ -731,8 +755,8 @@ internal sealed partial class ComponentTree
     /// <param name="point">Where the pointer is, null outside the screen.</param>
     private void FollowPreview(Node? hovered, (int X, int Y)? point)
     {
-        Node? rating = hovered is { Kind: NodeKind.Slider, Cells: > 0, Acts: true } && Focus.Enabled(hovered) ? hovered : null;
-        int? cell = rating is not null && point is { } spot ? CellAt(rating, LocalX(rating, spot.X)) : null;
+        Node? rating = hovered is { Kind: NodeKind.Slider, Cells: > 0, Acts: true } or { Kind: NodeKind.Plane, Acts: true } && Focus.Enabled(hovered) ? hovered : null;
+        int? cell = rating is null || point is not { } spot ? null : rating.Kind == NodeKind.Plane ? SpotAt(rating, spot) : CellAt(rating, LocalX(rating, spot.X));
         if (_preview.Node == rating && _preview.Cell == cell)
         {
             return;
@@ -787,6 +811,34 @@ internal sealed partial class ComponentTree
 
         int cell = (inside / rating.Cells) + 1;
         return cell <= (rating.NumberMax ?? 0) ? cell : null;
+    }
+
+    /// <summary>
+    /// Finds the spot of a plane under the pointer.
+    /// </summary>
+    /// <param name="plane">The plane.</param>
+    /// <param name="point">Where the pointer is.</param>
+    /// <returns>The spot, null off its spots or while it has no place.</returns>
+    private static int? SpotAt(Node plane, (int X, int Y) point) =>
+        plane is { Plane: { } shape, Rect: { } box } ? shape.SpotAt(LocalX(plane, point.X) - box.X, LocalY(plane, point.Y) - box.Y, box.Width, box.Height) : null;
+
+    /// <summary>
+    /// Picks a plane's spot by the pointer, told as pick: a press always, a drag once it reaches
+    /// another spot. A walk across by the arrows then keeps to the spot's height.
+    /// </summary>
+    /// <param name="plane">The plane.</param>
+    /// <param name="spot">The spot.</param>
+    /// <param name="always">Whether it is told also when the spot stays.</param>
+    private void PickSpot(Node plane, int spot, bool always)
+    {
+        if (!always && spot == plane.Number)
+        {
+            return;
+        }
+
+        plane.Number = spot;
+        plane.PlaneAnchor = plane.Plane!.HeightOf(spot);
+        Event(plane.Id, "pick", spot);
     }
 
     /// <summary>

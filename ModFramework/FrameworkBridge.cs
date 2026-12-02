@@ -4,6 +4,8 @@
 //  Changelog:
 //      Paulinchen  2026-12-24: Handed the text box the clipboard's text for a Ctrl+V that opened it
 //      Paulinchen  2026-12-02: Registered the topic that plans a chunk of the map's tiles
+//                            - Registered the topic of the color picker's hive
+//                            - Registered the topic of the color picker's Recent and Saved rows
 //      Paulinchen  2026-11-18: Registered the topics of the screen size
 //      Paulinchen  2026-11-16: Registered the topic that finds the path of a walk the hero takes on the map
 //                            - Registered the topics that add up and sort what a character's gear, abilities, job and race give
@@ -121,6 +123,7 @@ internal static class FrameworkBridge
         AppliedEffectsTopics.Register(context);
         ModsTopics.Register(context);
         ThemeTopics.Register(context);
+        PickerTopics.Register(context);
         var host = new UiHost(context);
         var scripted = Platforms.Current == GamePlatform.JoiPlay ? new ScriptInput() : null;
         var input = new InputModel(host, scripted ?? (IInputSource)new WindowsInput());

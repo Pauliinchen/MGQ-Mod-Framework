@@ -2,6 +2,10 @@
 #  value_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Gave the Recent and Saved rows under the hive its width, a swatch taking its side from :side
+#                            - Gave the color picker the Recent and Saved rows every picker shares, with :recent and :saved
+#                            - Gave the color picker the picker of Windows 11 in place of its sliders with :spectrum
+#                            - Gave the color picker the hive in place of its swatches with :swatches
 #      Paulinchen  2026-11-20: Drew the empty part of a slider's track in its color, dimmed
 #                            - Added the dial, an angle turned round a ring by Left and Right, a click or a drag
 #                            - Added a dial needle across the ring, from the knob at the angle to an arrow head opposite
@@ -681,9 +685,13 @@ module Mod_Framework
       end
 
       # A color the player picks, as MudColorPicker: swatches of :swatch_colors that the arrows step over
-      # and confirm or a click picks, the picked one framed; with :sliders three sliders of its red,
-      # green and blue; and a swatch of the color with its "#RRGGBB" under them. Its value is that
-      # "#RRGGBB", nil while none is picked.
+      # and confirm or a click picks, the picked one framed, or with :swatches :hive the Hive, or none
+      # with :swatches false; with :sliders three sliders of its red, green and blue; and a swatch of
+      # the color with its "#RRGGBB" under them, or with :spectrum the Spectrum in place of both. With
+      # :recent and :saved, true by default with the hive, the SwatchBox shows the rows every picker
+      # shares; a color the player settles on, by a swatch, the end of a press or a drag, confirm or
+      # a field's Enter, goes to the front of Recent. Its value is that "#RRGGBB", nil while none is
+      # picked.
       #
       # Events: change (the color as "#RRGGBB").
       class ColorPicker < Stack
@@ -707,12 +715,13 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:layout => :column, :gap => Style::GAP, :value => nil, :swatch_colors => (0..31).to_a, :sliders => true)
+          super.merge(:layout => :column, :gap => Style::GAP, :value => nil, :swatch_colors => (0..31).to_a, :swatches => :text, :sliders => true, :spectrum => false,
+                      :recent => nil, :saved => nil)
         end
 
         # The colors of its swatches are :swatch_colors, as a reader named palette would hide the
         # palette of its look that a color name is found in.
-        options :swatch_colors, :sliders
+        options :swatch_colors, :swatches, :sliders, :spectrum, :recent, :saved
 
         # Makes the picker with its swatches, its sliders and its swatch of the color.
         #
@@ -731,6 +740,7 @@ module Mod_Framework
           shown = add(Stack.new(:layout => :row, :gap => Style::GAP))
           @preview = shown.add(Swatch.new(:shown_only => true, :focusable => false, :mouse => false))
           @hex = shown.add(Label.new(:text => ""))
+
           fill_swatches
           show_value
         end
@@ -766,15 +776,24 @@ module Mod_Framework
           show_value
         end
 
-        # Picks the color of a swatch as the player did and tells the change.
+        # Picks the color of a swatch as the player did, tells the change and puts it at the front of
+        # Recent.
         #
         # @param color [String] The color as "#RRGGBB".
         def pick(color)
-          return if color == value
+          take(color)
+          settle(color)
+        end
 
-          @options[:value] = color
-          show_value
-          emit(:change, color)
+        # Shows the Recent and Saved rows anew, as SwatchRows tells once they changed.
+        def show_rows
+          @rows.fill if @rows
+        end
+
+        # Lets go of the rows with it.
+        def dispose
+          SwatchRows.forget(self)
+          super
         end
 
         private
@@ -788,7 +807,7 @@ module Mod_Framework
           return unless @grid
 
           fill_swatches if name == :swatch_colors
-          show_value if name == :sliders
+          show_value if [:sliders, :swatches, :spectrum, :recent, :saved].include?(name)
         end
 
         # Makes a swatch for each of its colors, a color name found in the palette of its look.
@@ -801,9 +820,68 @@ module Mod_Framework
           show_value
         end
 
+        # Makes the hive after the swatches, the rows after them and the spectrum at the end once its
+        # options ask for them.
+        def make_parts
+          if @options[:swatches] == :hive && @hive.nil?
+            @hive = add(Hive.new(:value => value, :align => :start), @children.index(@grid) + 1)
+            @hive.on(:pick) { |color| take(color) }
+            @hive.on(:done) { |color| settle(color) }
+          end
+          make_rows if (row_shown?(:recent) || row_shown?(:saved)) && @rows.nil?
+          return unless @options[:spectrum] && @spectrum.nil?
+
+          @spectrum = add(Spectrum.new(:value => value))
+          @spectrum.on(:pick) { |color| take(color) }
+          @spectrum.on(:done) { |color| settle(color) }
+        end
+
+        # Makes the Recent and Saved rows after the swatches or the hive, which follow SwatchRows.
+        def make_rows
+          @rows = add(SwatchBox.new(:value => value, :room => rows_room, :align => :start), @children.index(@hive || @grid) + 1)
+          @rows.on(:pick) { |color| pick(color) }
+          @rows.on(:save) { SwatchRows.save(value) if value }
+          SwatchRows.follow(self)
+        end
+
+        # Tells the width the Recent and Saved rows may take: the hive's while it shows, as they lie
+        # under it.
+        #
+        # @return [Integer, nil] The width, nil for their squares at full side.
+        def rows_room
+          @hive && @hive.visible ? @hive.measure[0] : nil
+        end
+
+        # Tells whether a row shows: as its option says, else with the hive.
+        #
+        # @param row [Symbol] :recent or :saved.
+        # @return [Boolean] Whether it shows.
+        def row_shown?(row)
+          @options[row].nil? ? @options[:swatches] == :hive : @options[row] ? true : false
+        end
+
+        # Picks a color without settling on it, as a slider, a drag or a field does while it moves,
+        # and tells the change.
+        #
+        # @param color [String] The color as "#RRGGBB".
+        def take(color)
+          return if color == value
+
+          @options[:value] = color
+          show_value
+          emit(:change, color)
+        end
+
+        # Puts a color the player settled on at the front of Recent.
+        #
+        # @param color [String, nil] The color as "#RRGGBB".
+        def settle(color)
+          SwatchRows.use(color) if color
+        end
+
         # Takes the sliders as the player moved one: their red, green and blue make the color.
         def slid
-          pick(format("#%02X%02X%02X", *@sliders.map { |slider| slider.value }))
+          take(format("#%02X%02X%02X", *@sliders.map { |slider| slider.value }))
         end
 
         # Shows the color picked on the swatches, the sliders, the swatch of the color and its text.
@@ -811,10 +889,24 @@ module Mod_Framework
           return unless @hex
 
           color = value
+          @grid.visible = @options[:swatches] == :text
+          make_parts
+          [@hive, @spectrum].compact.each do |part|
+            part.visible = part.equal?(@hive) ? @options[:swatches] == :hive : @options[:spectrum] ? true : false
+            part.value = color unless part.value == color
+          end
+          if @rows
+            @rows.recent = row_shown?(:recent)
+            @rows.saved = row_shown?(:saved)
+            @rows.visible = row_shown?(:recent) || row_shown?(:saved)
+            @rows.room = rows_room
+            @rows.value = color
+          end
+          @preview.parent.visible = !@options[:spectrum]
           @grid.children.each { |swatch| swatch.picked = swatch.hex == color }
           channels = color ? [color[1, 6]].pack("H*").unpack("C3") : [0, 0, 0]
           @sliders.each_with_index do |slider, index|
-            slider.parent.visible = @options[:sliders] ? true : false
+            slider.parent.visible = @options[:sliders] && !@options[:spectrum] ? true : false
             slider.value = channels[index]
           end
           @preview.color = color
@@ -822,20 +914,21 @@ module Mod_Framework
         end
       end
 
-      # One swatch of a ColorPicker: a square filled in its :color, framed while :picked, that confirm
-      # or a click picks. With :shown_only it only shows a color, as the picker's swatch of its color.
+      # One swatch of a ColorPicker: a square of :side filled in its :color, framed while :picked, that
+      # confirm or a click picks. With :shown_only it only shows a color, as the picker's swatch of its
+      # color.
       class Swatch < Component
         # The component's kind in C#'s tree.
         KIND = "button"
 
-        # Tells the defaults of the options: a swatch of no color, not picked.
+        # Tells the defaults of the options: a swatch of no color at a picker's side, not picked.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:color => nil, :hex => nil, :picked => false, :shown_only => false)
+          super.merge(:color => nil, :hex => nil, :picked => false, :shown_only => false, :side => ColorPicker::SWATCH)
         end
 
-        options :color, :hex, :picked, :shown_only
+        options :color, :hex, :picked, :shown_only, :side
 
         # Takes an event of C#'s tree: a click picks its color in its picker.
         #
@@ -852,24 +945,34 @@ module Mod_Framework
         #
         # @return [Array<Integer>] Its width and height.
         def measure
-          [ColorPicker::SWATCH, ColorPicker::SWATCH]
+          [side, side]
         end
 
-        # Draws its color inside the theme's field plate, a frame in the text color while picked and
-        # one in the picked color while focused or hovered.
+        # Draws what it holds inside the theme's field plate, a frame in the text color while picked
+        # and one in the picked color while focused or hovered.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
-          side = ColorPicker::SWATCH
+          side = self.side
           canvas.fill(0, 0, side, side, :field)
-          color = @options[:color]
-          color = Colors.color_of(color) if color.is_a?(String) || color.is_a?(Array)
-          canvas.fill(2, 2, side - 4, side - 4, color) if color
+          draw_inside(canvas, side)
           canvas.outline(0, 0, side, side, :picked) if (focused? || hovered?) && enabled_here?
           return unless @options[:picked]
 
           canvas.outline(0, 0, side, side, :text)
           canvas.outline(1, 1, side - 2, side - 2, :text)
+        end
+
+        private
+
+        # Draws its color inside the plate.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param side [Integer] The side of the square.
+        def draw_inside(canvas, side)
+          color = @options[:color]
+          color = Colors.color_of(color) if color.is_a?(String) || color.is_a?(Array)
+          canvas.fill(2, 2, side - 4, side - 4, color) if color
         end
       end
 

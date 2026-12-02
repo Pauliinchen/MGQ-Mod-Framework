@@ -2,6 +2,9 @@
 #  colors.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Told a color by its hue, saturation and value, and the hue, saturation and value of a color,
+#                              for the spectrum of the color picker
+#                            - Told a color by its hue and lightness, for the hive of the color picker
 #      Paulinchen  2026-11-10: Read a color given by its values for every part, and ended the unknown color lines in full sentences
 #      Paulinchen  2026-11-07: Let a pulse go through any number of colors and gave mods the rainbow's colors as UI::RAINBOW
 #                            - Left the game windows their own outline round a dark text
@@ -294,6 +297,53 @@ module Mod_Framework
           when 4 then Color.new(rising, 0, 255)
           else Color.new(255, 0, rising)
           end
+        end
+
+        # Tells a color by its hue, saturation and value, as Windows' color picker names them: the
+        # color wheel's color, toward white by less saturation and toward black by less value.
+        #
+        # @param degrees [Numeric] The hue, see hue.
+        # @param saturation [Numeric] The saturation, 0 to 100.
+        # @param value [Numeric] The value, 0 to 100.
+        # @return [Color] The color.
+        def self.hsv(degrees, saturation, value)
+          full = hue(degrees)
+          share = saturation / 100.0
+          bright = value / 100.0
+          Color.new(*[full.red, full.green, full.blue].map { |part| ((255 - share * (255 - part)) * bright).round })
+        end
+
+        # Tells the hue, saturation and value of a color, see hsv.
+        #
+        # @param color [Color] The color.
+        # @return [Array<Integer>] The hue 0 to 359, the saturation and the value 0 to 100; the hue
+        #   0 for a grey.
+        def self.hsv_of(color)
+          parts = [color.red.to_i, color.green.to_i, color.blue.to_i]
+          most = parts.max
+          spread = most - parts.min
+          value = (100.0 * most / 255).round
+          return [0, 0, value] if spread.zero?
+
+          red, green, blue = parts
+          sector = if most == red then (green - blue).to_f / spread
+                   elsif most == green then 2 + (blue - red).to_f / spread
+                   else 4 + (red - green).to_f / spread
+                   end
+          [(sector * 60).round % 360, (100.0 * spread / most).round, value]
+        end
+
+        # Tells a color of the color wheel at a lightness: black at 0, the wheel's color at 500 and
+        # white at 1000, as the hive picker's rings run from its white middle.
+        #
+        # @param degrees [Numeric] The hue, see hue.
+        # @param light [Integer] The lightness in tenths of a percent.
+        # @return [Color] The color.
+        def self.lit(degrees, light)
+          full = hue(degrees)
+          share = light / 500.0
+          parts = [full.red, full.green, full.blue].map { |part| share <= 1 ? part * share : part + (255 - part) * (share - 1) }
+          Color.new(*parts.map { |part| part.round })
         end
 
         # Reads a color a lambda answers: a Color, [r, g, b(, a)], "#RRGGBB" or a plain color name of

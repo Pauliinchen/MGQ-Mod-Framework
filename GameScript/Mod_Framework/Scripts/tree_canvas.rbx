@@ -3,6 +3,10 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Let go of the width asked for least recently past the most widths kept instead of every width
+#                            - Filled a shape given by its corners row by row of the screen's real pixels, so it stays sharp at
+#                              every size
+#                            - Filled a round spot row by row of the screen's real pixels
+#                            - Told the corners of a shape of equal sides round a middle, such as a hexagon
 #      Paulinchen  2026-11-20: Filled a rectangle in a color dimmed on another where told
 #                            - Drew rings and filled shapes given by their corners, such as a dial's ring and needle
 #      Paulinchen  2026-11-19: Thinned a background toward both sides across or both ends down
@@ -695,7 +699,7 @@ module Mod_Framework
           fill_gauge(x, y, width, height, [color(from), color(to)], vertical)
         end
 
-        # Fills a round spot, such as the knob of a slider.
+        # Fills a round spot, such as the knob of a slider, row by row of the screen's real pixels.
         #
         # @param x [Integer] Its middle's left in the component.
         # @param y [Integer] Its middle's top.
@@ -703,10 +707,13 @@ module Mod_Framework
         # @param fill [Color, Symbol, Integer] The color, see color.
         def disc(x, y, radius, fill)
           drawn = color(fill)
-          (-radius...radius).each do |row|
+          scale = real_scale
+          unit = scale == 1 ? 1 : 1.0 / scale
+          reach = (radius * scale).round
+          (-reach...reach).each do |row|
             middle = row + 0.5
-            half = Math.sqrt([radius * radius - middle * middle, 0].max).round
-            @bitmap.fill_rect(@left + x - half, @top + y + row, 2 * half, 1, drawn) if half > 0
+            half = Math.sqrt([reach * reach - middle * middle, 0].max).round
+            @bitmap.fill_rect(@left + x - half * unit, @top + y + row * unit, 2 * half * unit, unit, drawn) if half > 0
           end
         end
 
@@ -749,15 +756,18 @@ module Mod_Framework
           end
         end
 
-        # Fills a closed shape given by its corners, such as a thick line or an arrow head.
+        # Fills a closed shape given by its corners, such as a thick line, an arrow head or a hexagon,
+        # row by row of the screen's real pixels, so its edges stay sharp at every size.
         #
         # @param corners [Array<Array<Float>>] The corners in order, each [x, y] in the component.
         # @param fill [Color, Symbol, Integer] The color, see color.
         def polygon(corners, fill)
           drawn = color(fill)
-          tops = corners.map { |corner| corner[1] }
+          scale = real_scale
+          unit = scale == 1 ? 1 : 1.0 / scale
+          tops = corners.map { |corner| corner[1] * scale }
           (tops.min.floor...tops.max.ceil).each do |row|
-            middle = row + 0.5
+            middle = (row + 0.5) * unit
             crossings = []
             corners.each_with_index do |(x1, y1), index|
               x2, y2 = corners[(index + 1) % corners.size]
@@ -768,11 +778,31 @@ module Mod_Framework
             crossings.sort.each_slice(2) do |from, to|
               next unless to
 
-              left = from.round
-              width = to.round - left
-              @bitmap.fill_rect(@left + left, @top + row, width, 1, drawn) if width > 0
+              left = (from * scale).round
+              width = (to * scale).round - left
+              @bitmap.fill_rect(@left + left * unit, @top + row * unit, width * unit, unit, drawn) if width > 0
             end
           end
+        end
+
+        # Tells the corners of a shape of equal sides round a middle, the first straight right of it,
+        # such as a hexagon with flat sides at its top and bottom, or a ring of many corners drawn as a
+        # circle.
+        #
+        # @param x [Float] The middle's left.
+        # @param y [Float] The middle's top.
+        # @param radius [Numeric] The middle to a corner.
+        # @param count [Integer] The corners.
+        # @return [Array<Array<Float>>] The corners in order.
+        def self.round_corners(x, y, radius, count)
+          (0...count).map { |corner| [x + radius * Math.cos(corner * 2 * Math::PI / count), y + radius * Math.sin(corner * 2 * Math::PI / count)] }
+        end
+
+        # Tells the screen's real pixels in one pixel of the component, more than 1 above 640x480.
+        #
+        # @return [Numeric] The pixels.
+        def real_scale
+          @bitmap.respond_to?(:mf_scale_value) ? @bitmap.mf_scale_value : 1
         end
 
         # Draws a line one pixel thick, in the theme's edge color unless told otherwise.
