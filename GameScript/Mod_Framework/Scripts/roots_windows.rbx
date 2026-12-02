@@ -2,7 +2,9 @@
 #  roots_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Took no floating least size for a box that lists its sizes
+#      Paulinchen  2026-12-02: Named a window's least size
+#      Paulinchen  2026-11-16: Let a dialog with modal: false leave the roots below it their input
+#                            - Took no floating least size for a box that lists its sizes
 #      Paulinchen  2026-11-15: Opened a popup a root's depths above the popup or root it opens from
 #                            - Drew a tooltip's box in the look of the part it shows for through the part it belongs to
 #                            - Cast the shadows of windows, dialogs and tooltips by the look
@@ -55,12 +57,15 @@ module Mod_Framework
         # Room between the window's edge and what it holds, the game's own window padding.
         PADDING = 12
 
+        # Its least width and height unless it names its own.
+        MIN_SIZE = [96, 48]
+
         # Tells the defaults of the options: closable, holding the buttons, below the floating boxes,
         # casting a window's shadow.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:z => 200, :closable => true, :captures => true, :min_size => [96, 48], :title => nil, :icon => nil, :icon_file => nil, :back_opacity => nil,
+          super.merge(:z => 200, :closable => true, :captures => true, :min_size => MIN_SIZE, :title => nil, :icon => nil, :icon_file => nil, :back_opacity => nil,
                       :frame => true, :elevation => 1)
         end
 
@@ -257,11 +262,20 @@ module Mod_Framework
           super.merge(:z => 1040, :center => true, :elevation => 3)
         end
 
-        # Tells that the roots below it take no input while it shows.
+        # Tells whether the roots below it take no input while it shows: unless :modal is false.
         #
-        # @return [Boolean] Always true.
+        # @return [Boolean] Whether they take none.
         def modal?
-          true
+          @options[:modal] != false
+        end
+
+        # Tells the properties C#'s tree lays it out by, a dialog that is not modal marked.
+        #
+        # @return [Hash{String => Object}] The properties.
+        def node_props
+          props = super
+          props["modal"] = false unless modal?
+          props
         end
       end
 

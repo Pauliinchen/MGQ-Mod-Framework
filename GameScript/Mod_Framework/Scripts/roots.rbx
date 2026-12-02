@@ -2,7 +2,8 @@
 #  roots.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Handed the layout the sizes a root snaps to while the player resizes it, again once they change
+#      Paulinchen  2026-11-16: Noted a root a click outside closed, so the click goes no further
+#                            - Handed the layout the sizes a root snaps to while the player resizes it, again once they change
 #                            - Told resize with a root's width and height as it takes its first place and each time its size changes
 #                            - Docked a root with :edges at its own length along its edge, which the player moves along it and to
 #                              another of those edges
@@ -433,6 +434,13 @@ module Mod_Framework
         # @return [Boolean] Whether they do not.
         def modal?
           false
+        end
+
+        # Tells whether a click outside it closes it, a click that then goes no further.
+        #
+        # @return [Boolean] Whether it does.
+        def closes_outside?
+          @options[:close_outside] ? true : false
         end
 
         # Follows what it lies on before the frame's layout: a root of its own lies on nothing.
@@ -1589,6 +1597,7 @@ module Mod_Framework
         def cancelled(why = :cancel)
           return unless open?
 
+          Tree.closed_outside if why == :outside
           sound = !@options[:joined]
           Sound.play_cancel if sound && !@options[:layer]
           return unless ask(:cancel, why)
@@ -1604,6 +1613,7 @@ module Mod_Framework
         def closed_by_player(why = :cancel)
           return unless open?
 
+          Tree.closed_outside if why == :outside
           teardown(true)
           emit(:close, why)
         end

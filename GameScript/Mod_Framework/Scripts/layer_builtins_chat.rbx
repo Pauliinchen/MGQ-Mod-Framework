@@ -2,6 +2,7 @@
 #  layer_builtins_chat.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Gave menu mouse_only: and close_on_leave:, as UI.menu takes them
 #      Paulinchen  2026-11-11: Told a taken item of menu to on_submit in place of on_pick
 #                            - Stopped giving a log most_rows, which it no longer takes
 #      Paulinchen  2026-11-06: Opened the items of menu as the menus of UI.menu, dialogs of the UI layer
@@ -92,6 +93,8 @@ module Mod_Framework
           items = items.call if items.is_a?(Proc)
           refused = lambda { |item, _index| Layer.dispatch(part, :on_refuse, [item]) if item && !part.gone }
           place = { :under => part.engine, :side => params[:side] || :bottom, :from => part.engine }
+          place[:mouse_only] = true if params[:mouse_only]
+          place[:close_on_leave] = params[:close_on_leave] if params[:close_on_leave].to_i > 0
           opened = Menus.open(Array(items), place, refused) do |item, _index|
             Layer.dispatch(part, :on_submit, [item]) if item && !part.gone
           end
@@ -107,7 +110,11 @@ module Mod_Framework
                                          :icon => { :kind => :live, :type => :icon, :doc => "an icon on the button that opens it, before its label:" },
                                          :items => { :type => :menu_items, :default => [],
                                                      :doc => "its items, each a text or { text:, disabled:, tooltip:, data:, items: }: disabled: true greys it out, items: opens a menu of its own; a lambda is asked as it opens" },
-                                         :side => { :values => MENU_SIDES, :default => :bottom, :doc => "the side of its button it opens on, lined up with the button's left or top" } },
+                                         :side => { :values => MENU_SIDES, :default => :bottom, :doc => "the side of its button it opens on, lined up with the button's left or top" },
+                                         :mouse_only => { :type => :bool, :default => false,
+                                                          :doc => "true: the keys never reach its menu and cancel reaches what lies under it; pointing lights an item, a click takes it, and a click outside, left or right, closes it" },
+                                         :close_on_leave => { :type => :int,
+                                                              :doc => "the frames after which its menu closes once the pointer stayed off it, such as 90; each return of the pointer starts the count again" } },
                             :events => { :submit => "the item the player took, as given", :refuse => "the item with disabled: true the player tried to take, which buzzed" },
                             :keys => "confirm on its button opens it; Up and Down move and go round; confirm takes an item or opens its items; cancel closes it, or steps back from the items of an item",
                             :pad => "A opens it and takes; B closes it or steps back",

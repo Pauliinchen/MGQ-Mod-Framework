@@ -2,6 +2,9 @@
 #  layer_ui_menu_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that a menu of short items is no narrower than its least width
+#      Paulinchen  2026-11-16: Checked that a menu draws its back whole over the window it opened from
+#                            - Checked that a menu at the pointer shows no foot line
 #      Paulinchen  2026-11-11: Heard an item taken through on_submit
 #      Paulinchen  2026-11-07: Greyed rows and choices with disabled:
 #      Paulinchen  2026-11-06: Checked that the items of menu open as the root mf_menu of the UI layer, which cancel closes alone
@@ -18,7 +21,7 @@
 
 # Covers menu and UI.menu of the UI layer (design v2 sections 4.7 and 5.6) in a booted game against
 # FakeTree, through a mod's party page: Ana's menu button opens its items under it; a duel that
-# cannot be taken buzzes and tells on_refuse; Trade opens its own items beside its row, where Gold is
+# cannot be taken buzzes and tells on_refuse; each menu draws its back whole over the window; Trade opens its own items beside its row, where Gold is
 # picked and both menus close; cancel in Trade's items steps back to the first menu, and cancel there
 # closes it without a pick, the party window staying open. Then a menu at the pointer for Bob, one at a time, whose greyed
 # choice tells on_refuse and whose pick reaches its block. Last, Ana's menu moves with the party window, and so do a menu a click on
@@ -88,6 +91,8 @@ in_game_folder do
     popups = Mod_Framework::UI::BANDS[:popups]
     check("both menus in the popups' band above every window and dialog, Trade's items above the first, as they render again",
           [popups.include?(first.z), popups.include?(trade.z), trade.z > first.z, first.z > window.z], [true, true, true, true])
+    check("the menus' backs drawn whole, so the party window's names never read through, while the window keeps its theme's",
+          [first.base_surface.frame.back_opacity, trade.base_surface.frame.back_opacity, window.base_surface.frame.back_opacity < 255], [255, 255, true])
     tell(tree, [[menu_list.call(trade).node, "submit", 0]])
     check("the item picked, and both menus after it", [page.picked, first.open?, trade.open?], [["Gold"], false, false])
 
@@ -111,8 +116,10 @@ in_game_folder do
     frame
     tell(tree, [[menu_list.call(first).node, "submit", 1]])
     trade = ui::Engine::Tree.roots.last
-    check("Trade's items at the screen's right edge [their right edge at the first menu's left]",
-          trade.at[0] + trade.width, Graphics.width - 8 - first.width)
+    size, least = tree.nodes[trade.node][:props].values_at("size", "min")
+    check("Trade's items at the screen's right edge, their few letters no narrower than their least width, which C# would lay them out at " \
+          "[their right edge at the first menu's left, their width no less than their least]",
+          [trade.at[0] + trade.width, size[0] >= least[0]], [Graphics.width - 8 - first.width, true])
     tell(tree, [[first.node, "close", "cancel"]])
 
     # A menu at the pointer for Bob, one at a time; its pick reaches the block with its place.
@@ -124,7 +131,8 @@ in_game_folder do
                   on_refuse: ->(choice, index) { refusals << [choice[:text], index] }) { |choice, index| answers << [choice, index] }
     frame
     at = ui::Engine::Tree.roots.last
-    check("Bob's menu stands with its bottom at the pointer [left, bottom above the pointer]", [at.at[0], at.at[1] < 200], [100, true])
+    check("Bob's menu stands with its bottom at the pointer, without a foot line [left, bottom above the pointer, foot line]",
+          [at.at[0], at.at[1] < 200, at.find(:mf_menu_keys)], [100, true, nil])
     check("a second menu while Bob's is open", ui.menu(["Other"]), false)
     tell(tree, [[menu_list.call(at).node, "refuse", 2]])
     check("Duel, greyed, tells on_refuse with its place, and the menu stays", [refusals, bob.open?], [[["Duel", 2]], true])

@@ -2,7 +2,8 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Rendered the components that read own_size again once their root's size changed, and told its on_resize
+#      Paulinchen  2026-11-16: Opened a context menu without the mark of a context menu, which no menu reads any more
+#                            - Rendered the components that read own_size again once their root's size changed, and told its on_resize
 #      Paulinchen  2026-11-15: Drew a popover and a drawer over the rest in the look of the part they lie in
 #                            - Followed the key help names of the game hotkeys as a key help shows them
 #                            - Eased a part of a hud to its new height at the pace of the look
@@ -780,7 +781,7 @@ module Mod_Framework
             row[:tooltip] = choice[:tooltip].to_s if choice[:tooltip]
             row
           end
-          Menus.open(rows, :at => [x.to_i, y.to_i], :context => true, :from => part.engine) do |_row, index|
+          Menus.open(rows, :at => [x.to_i, y.to_i], :from => part.engine) do |_row, index|
             choice = index ? choices[index] : nil
             call_handler(part.node.owner, choice[:on_click], []) if choice.is_a?(Hash) && !part.gone
           end

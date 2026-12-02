@@ -2,7 +2,9 @@
 #  layer_placement.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Docked a hud with edges: at its own length, moved by the player along its edge and to those edges
+#      Paulinchen  2026-11-16: Found a game window by a class name nested in modules, such as a plugin's
+#                            - Put a window or a dialog beside a place [x, y, width, height], lined up with its start by start:
+#                            - Docked a hud with edges: at its own length, moved by the player along its edge and to those edges
 #      Paulinchen  2026-11-15: Told the layer the part a popover or a drawer over the rest lies in
 #      Paulinchen  2026-11-09: Moved the shown huds of a column defined anew, and let a hud refused for an unknown column join once it is defined
 #                            - Added UI.column, a named column of huds stacked down from a spot, and put a hud in the column it names
@@ -52,8 +54,9 @@ module Mod_Framework
         BAND = { :window => [:windows, 0], :dialog => [:dialogs, 0], :popover => [:dialogs, 0], :hud => [:hud, 10], :over => [:over, 0], :notices => [:notices, 0],
                  :map => [:map, 0] }
 
-        # What names a game window: its class name.
-        GAME_WINDOW = /\AWindow_\w+\z/
+        # What names a game window: its class name, also one nested in modules, such as
+        # "Foo::PTEdit::Window_PartyMember".
+        GAME_WINDOW = /\A(?:[A-Z]\w*::)*Window_\w+\z/
 
         # Finds what a root lies beside each frame: once found, the same part or game window until it
         # is gone; before that, a look every Root::BESIDE_RETRY frames.
@@ -158,7 +161,7 @@ module Mod_Framework
         # Tells where a window, a dialog or a hud sits by default: beside the character it follows (a
         # hud, which the engine moves there from the screen's corner each frame), in the column it
         # names (a hud, which neither the player nor its own place moves), along an edge,
-        # beside a part, at a spot, stacked in a zone (a hud), exactly over a game window, which it
+        # beside a part or a place [x, y, width, height], at a spot, stacked in a zone (a hud), exactly over a game window, which it
         # hides (cover: a game window or its class name), in the place of the window that opened it,
         # which it hides (cover: true), over that window (a dialog without a zone) or alone at a zone.
         #
@@ -174,7 +177,10 @@ module Mod_Framework
 
           covered = covered_window(params[:cover])
           return { :over => covered } if covered
-          return { :beside => beside(part, params[:beside]), :beside_side => params[:side] || :right } if params[:beside]
+          if params[:beside]
+            target = params[:beside].is_a?(Array) ? params[:beside].dup : beside(part, params[:beside])
+            return { :beside => target, :beside_side => params[:side] || :right, :beside_start => params[:start] == true }
+          end
           return { :at => params[:at] } if params[:at]
           return { :dock => params[:anchor] || :top_left, :dock_order => params[:order].to_i } if part.node.type == :hud
 
@@ -255,13 +261,13 @@ module Mod_Framework
 
         # Finds a game window of the scene by its class name.
         #
-        # @param name [String] The class name, such as "Window_TitleCommand".
+        # @param name [String] The class name, such as "Window_TitleCommand" or "Foo::PTEdit::Window_PartyMember".
         # @return [Window_Base, nil] The window, nil for none.
         def self.game_window(name)
           scene = defined?(::SceneManager) ? ::SceneManager.scene : nil
           return nil unless scene && defined?(::Window_Base)
 
-          klass = Object.const_defined?(name) ? Object.const_get(name) : nil
+          klass = GameWindows.class_named(name)
           scene.instance_variables.each do |ivar|
             window = scene.instance_variable_get(ivar)
             next unless window.is_a?(::Window_Base) && !window.disposed?

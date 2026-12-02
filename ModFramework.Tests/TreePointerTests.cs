@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-11-18: Covered a box whose content outgrows it, which takes the wheel in a root with its mouse on its parts
+//      Paulinchen  2026-11-16: Covered a right click outside a menu for the mouse alone, which closes it
 //      Paulinchen  2026-11-15: Held the gamepad's confirm for the context menu a held confirm opens
 //                            - Covered a right click on a part of a hud that takes it itself
 //      Paulinchen  2026-11-14: Covered a right click as cancel on a context menu without choices, in a typing field and under
@@ -221,7 +222,8 @@ public sealed class TreePointerTests
     /// Asserts that in the new UI layer a right click on a part with a context menu focuses it and
     /// opens the menu at the pointer while one beside it closes the window as cancel would and one on
     /// the part disabled only buzzes, that a
-    /// right click outside the open menu closes the menu alone, that the Menu key opens the menu of
+    /// right click outside the open menu closes the menu alone, as it closes a menu for the mouse
+    /// alone that cancel never reaches while a right click on that menu leaves it open, that the Menu key opens the menu of
     /// the focused part under it, and that a gamepad's confirm held half a second opens it without
     /// pressing the part while a short press presses it as it is let go; today's other roots take no
     /// right click.
@@ -266,6 +268,17 @@ public sealed class TreePointerTests
         List<string> closedMenu = RightClick(open);
         Assert.Contains("5 close", closedMenu);
         Assert.DoesNotContain(closedMenu, line => line.StartsWith("1 close") || line.Contains("context"));
+
+        var mouseOnly = new TreeHarness();
+        mouseOnly.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("at", Pair(0, 0)), ("size", Pair(200, 200))),
+            Node(5, null, "dialog", ("at", Pair(300, 0)), ("size", Pair(100, 60)), ("layer", true), ("closable", false), ("close_outside", true), ("modal", false)),
+            Node(6, 5, "label", ("measured", Pair(60, 20)))));
+        mouseOnly.Frame();
+        mouseOnly.Point(320, 20);
+        Assert.DoesNotContain(RightClick(mouseOnly), line => line.StartsWith("5 close"));
+        mouseOnly.Point(10, 10);
+        Assert.Contains("5 close outside", RightClick(mouseOnly));
 
         var menu = new TreeHarness();
         RubyHash shown = menu.Frame(Adds(

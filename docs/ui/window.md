@@ -234,8 +234,9 @@ Opened by `UI.open`.
 | `z:` | a whole number |  |  | which root lies above which within the band of its layer, 0 by default |
 | `anchor:` | `:top_left`, `:top`, `:top_right`, `:left`, `:center`, `:right`, `:bottom_left`, `:bottom`, `:bottom_right` | `:center` |  | the zone of the screen it sits in; a dialog without one sits over the window that opened it |
 | `dock:` | `:left`, `:right`, `:top`, `:bottom` |  |  | the edge of the screen it takes the whole length of, such as a full-height side window |
-| `beside:` | a selector, such as "#gear_compare_score", or a game window's class name, such as "Window_Gold" |  |  | the part it sits next to: a game window's class name, or another window's #id |
+| `beside:` | a selector, such as "#gear_compare_score", a game window's class name, such as "Window_Gold", or a place [x, y, width, height] on the screen |  |  | what it sits next to: a game window's class name, another window's #id, or a place on the screen, such as a bar of your mod's by UI.place(:camp_bar)[0, 4]; a place given anew as it renders moves it there |
 | `side:` | `:top`, `:bottom`, `:left`, `:right` | `:right` |  | the side of beside: it sits on; the other side where that has no room |
+| `start:` | true, false | `false` |  | with beside:, lines it up with the left or the top of what it sits next to instead of its middle |
 | `hotkey:` | the name of a keybind of Mod_Framework::Hotkeys |  |  | a keybind of Mod_Framework::Hotkeys that closes it again, with the reason :hotkey; by default the keybind its component class declares with hotkey :name, which opens it too |
 | `shoulders:` | `:tabs_or_page`, `:tabs` | `:tabs_or_page` |  | what a gamepad's shoulders do: :tabs_or_page steps the tabs in view, else on_page, else the focused list's page; :tabs only steps the tabs |
 | `title:` | a text |  | yes | the title bar's text |
@@ -243,6 +244,7 @@ Opened by `UI.open`.
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
 | `sizes:` | an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock: |  |  | with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is read at each render, and with dock: and edges: it is asked once for each edge, which it takes |
 | `close_outside:` | true, false | `false` |  | a click outside closes it |
+| `opaque:` | true, false | `false` |  | true draws its back whole in the theme's color, so no text behind it reads through, such as a dialog over a list; by default as see-through as its theme |
 | `captures:` | `true`, `false`, `:typing` | `true` |  | it holds the game's buttons while open; :typing only while a text field inside it types, such as a chat whose log stays on the screen while the player walks |
 | `menu:` | true, false | `false` |  | opened outside the game's menu, it opens in a menu scene of its own over the blurred map, which waits behind it, and the game goes back as it closes; opened in a menu it opens in place |
 | `frame:` | true, false | `true` |  | false draws neither its frame nor its background and keeps no room for them, so only the papers it holds show, such as the mod browser over the whole screen; it may change while the window shows, such as a chat framed only while it types |

@@ -53,11 +53,15 @@ when the menu closed without one. Where it opens:
 |---|---|
 | none | in the middle of the screen |
 | `at: [x, y]`, `at: :pointer` | its bottom at that spot, or at the pointer |
-| `beside: "#members", row: 2` | beside that row of a list, or of a game window such as `"Window_MenuCommand"` |
+| `beside: "#members", row: 2` | beside that row of a list, or of a game window such as `"Window_MenuCommand"` or a plugin's `"Foo::PTEdit::Window_PartyMember"` |
 | `under: "#ana_name"` | under that part or game window |
 
 It also takes `title:` (a line over the choices), `most_rows:` (the rows it shows before it
-scrolls, 10) and `width:` (pixels; as wide as its choices otherwise). It always stays on the screen.
+scrolls, 10), `width:` (pixels; as wide as its choices otherwise), `opens: :down` (its top left at
+`at:` rather than its bottom) and `if:` (asked every frame as a window's `if:`; anything but true
+closes it, such as `if: :map_free`). It always stays on the screen. Its block gets a third value
+when it closed without a choice: why, such as `"cancel"`, `"a click outside"` or the answer of
+`if:`.
 A choice with `disabled: true` is greyed out: taking it buzzes and its `tooltip:` says why, and
 `on_refuse: ->(choice, index) { ... }` hears it with its place, such as to log it; the menu stays
 open.
@@ -67,12 +71,36 @@ UI.menu(["Invite", { text: "Duel", disabled: true, tooltip: "Not in a battle." }
         on_refuse: ->(choice, _index) { Mod_Framework.log("Duel refused: " + choice[:tooltip]) }) { |choice, _index| act_on(choice) if choice }
 ```
 
+### A menu for the mouse alone
+
+Closing on cancel and Numpad 0 is the default of every menu. A menu that the player points at
+over the map, where cancel must still open the game's menu, turns it off:
+
+```ruby
+UI::Game.on_character(:sample_mouse_menu, takes: [:right_click], characters: :events) do |npc, _how|
+  UI.menu(["Talk", "Turn to me"], at: :pointer, opens: :down, mouse_only: true, close_on_leave: 90, if: :map_free) do |choice, _index, why|
+    npc.start if choice == "Talk"
+    npc.turn_toward_player if choice == "Turn to me"
+    Mod_Framework.log("the menu at an NPC closed: #{why}") if why
+  end
+end
+```
+
+| Param | What it does |
+|---|---|
+| `mouse_only: true` | The keys never reach it and it holds none of the game's buttons: the arrows walk the hero, confirm acts on the map, and cancel and Numpad 0 open the game's menu. No row is lit as it opens; the row under the pointer lights and a click takes it; a greyed row shows its tooltip and buzzes. A click outside it, left or right, closes it and goes no further; a right click on it does nothing. At the pointer with `opens: :down` the pointer rests 4 px inside its top left corner, on its padding, and stays inside it near an edge of the screen. |
+| `close_on_leave: 90` | It closes once the pointer has been off it that many frames in a row (90 is 1.5 seconds); each return of the pointer starts the count again. |
+
+The `menu` part takes `mouse_only:` and `close_on_leave:` too.
+
 It is a dialog of the UI layer above every window and dialog, and closes with the window it opens from: the part
 `under:` or `beside:` names, else the part whose click or confirm your code handles, such as the
 log a name was clicked in; `from: "#chat_log"` names another. A choice with `items:` opens them in a
-menu beside its row, whose cancel steps back. `UI.patch` reaches the menu by its id, `#mf_menu`, and
-its parts `#mf_menu_title`, `#mf_menu_list` and `#mf_menu_keys`; the menu of items after it is
-`#mf_menu_2`, then `#mf_menu_3`.
+menu beside its row, whose cancel steps back. A menu in the middle of the screen names what closes
+it in a line at its foot; a menu at a spot, at the pointer, beside a row or under a part has none,
+since it stands where the player looks already. `UI.patch` reaches the menu by its id, `#mf_menu`,
+and its parts `#mf_menu_title`, `#mf_menu_list` and `#mf_menu_keys` (the foot line); the menu of
+items after it is `#mf_menu_2`, then `#mf_menu_3`.
 
 ## Params, events and keys
 
@@ -89,6 +117,8 @@ Written `menu label, ...`.
 | `icon:` | an IconSet index, a name UI.icon gave one, or { file: "Graphics/Pictures/x" } |  | yes | an icon on the button that opens it, before its label: |
 | `items:` | an Array of items, each a text or { text:, disabled:, tooltip:, data:, items: }, items: making a menu of its own, or a lambda without arguments answering them | `[]` |  | its items, each a text or { text:, disabled:, tooltip:, data:, items: }: disabled: true greys it out, items: opens a menu of its own; a lambda is asked as it opens |
 | `side:` | `:bottom`, `:top`, `:right`, `:left` | `:bottom` |  | the side of its button it opens on, lined up with the button's left or top |
+| `mouse_only:` | true, false | `false` |  | true: the keys never reach its menu and cancel reaches what lies under it; pointing lights an item, a click takes it, and a click outside, left or right, closes it |
+| `close_on_leave:` | a whole number |  |  | the frames after which its menu closes once the pointer stayed off it, such as 90; each return of the pointer starts the count again |
 
 | Event | Tells |
 |---|---|

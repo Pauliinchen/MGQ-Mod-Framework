@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-16: Left a left click on the map, free or busy, without a confirm
+#                            - Left a click that closes a root of the framework outside it to that root
 #                            - Let a registration take right clicks on its characters and left clicks beside them
 #                            - Told a mod whether a window of the framework holds the game's buttons
 #      Paulinchen  2026-11-15: Let a registration take clicks, talk, the pointer's hover or a few of them
@@ -179,7 +180,7 @@ module Mod_Framework
           @followed = Key.frame
           left = Mouse.clicked?
           right = Mouse.right_clicked?
-          return unless (left || right) && GameMouse.free?
+          return unless (left || right) && GameMouse.free? && !Tree.click_closes?
 
           position = Mouse.position
           return unless position && !game_window_at?(position)

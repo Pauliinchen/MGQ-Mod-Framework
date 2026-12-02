@@ -2,6 +2,9 @@
 #  layer_boxes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Made a menu at least a window's least width, so one beside a row ends at the row's edge
+#      Paulinchen  2026-11-16: Drew a menu's back whole, so no text behind it reads through
+#                            - Showed the foot line of a menu only in the middle of the screen, never at a spot or the pointer
 #      Paulinchen  2026-11-07: Greyed a menu choice by disabled:
 #      Paulinchen  2026-11-06: Named only the cancel keys in the foot line of a context menu, which opens as a menu of UI.menu
 #                            - Let the keys reach the OK button of UI.message, so the focus starts on it
@@ -140,7 +143,8 @@ module Mod_Framework
 
     # A menu of UI.menu, of menu and of a part's context menu, a dialog of the UI layer with the id
     # mf_menu: an optional title line, the choices as rows, the cursor following the pointer, and a
-    # line naming what closes it where it lies at a spot or in the middle. A choice with items: opens
+    # line naming what closes it where it lies in the middle of the screen; its back whole, since it
+    # always opens over something whose text must not read through it. A choice with items: opens
     # them in a menu beside its row, with the id mf_menu_2, then mf_menu_3. Its parts take ids from
     # its own: <id>_title, <id>_list and <id>_keys. It lies where Engine::Menus works it out, kept on
     # the screen.
@@ -153,8 +157,9 @@ module Mod_Framework
 
       # Where and how it shows: :title, :at, :beside (an engine part) with :row, :under (an engine
       # part) with :side, :most_rows, :width, :from (the engine part it opens from, which it closes
-      # and moves with), :before (the rect of the menu it opened after), :context (true for a
-      # context menu).
+      # and moves with), :before (the rect of the menu it opened after), :opens (:down puts its top
+      # left at :at), :mouse_only (true for a menu the keys never reach), :close_on_leave (the frames
+      # the pointer may stay off it) and :if (a gate that closes it).
       param(:place) { {} }
 
       # Its place in the way of menus, 0 for the first.
@@ -164,12 +169,16 @@ module Mod_Framework
       def render
         menus = Engine::Menus
         id = menus.id_of(level)
-        dialog nil, id: id, at: menus.spot(choices, place), width: menus.width(choices, place), close_outside: true, movable: false,
-                    opened_from: menus.opener(place) do
+        root = { :id => id, :at => menus.spot(choices, place), :width => menus.width(choices, place), :close_outside => true, :movable => false,
+                 :opened_from => menus.opener(place), :opaque => true }
+        gate = menus.gate(level, place)
+        root[:if] = gate if gate
+        root.update(:captures => false, :closable => false, :modal => false) if place[:mouse_only]
+        dialog nil, root do
           text(place[:title].to_s, id: :"#{id}_title", wrap: true) unless place[:title].to_s.empty?
-          list menus.rows(choices), id: :"#{id}_list", most_rows: menus.most_rows(place), autofocus: true, follow_pointer: true,
-                                    on_submit: ->(row) { menus.take(level, choices, row[:place]) }, on_refuse: ->(row) { menus.refuse(choices, row[:place]) }
-          text(menus.close_line(place), id: :"#{id}_keys", typo: :caption, color: :dim) if menus.foot_line?(place)
+          list menus.rows(choices), menus.list_params(id, place).merge(on_submit: ->(row) { menus.take(level, choices, row[:place]) },
+                                                                      on_refuse: ->(row) { menus.refuse(choices, row[:place]) })
+          text(menus.close_line, id: :"#{id}_keys", typo: :caption, color: :dim) if menus.foot_line?(place)
         end
       end
     end
@@ -308,7 +317,8 @@ module Mod_Framework
 
       # What UI.menu, menu and a part's context menu open: MenuBoxes of the UI layer, one menu at a
       # time, a choice with items: opening them in another beside its row, as deep as they go; cancel
-      # there steps back, a click outside both closes both.
+      # there steps back, a click outside both closes both. A way for the mouse alone takes no keys,
+      # so cancel reaches what lies under it, and may close once the pointer stays off it.
       module Menus
         # Its width centered on the screen unless told, and the most it takes at a part.
         WIDTH = 360
@@ -325,6 +335,17 @@ module Mod_Framework
         # The mark at the right of a choice that opens a menu of its own.
         SUB_MARK = "▸"
 
+        # How far inside its top left corner the pointer lies as a menu for the mouse alone opens
+        # under it, on the menu's padding, so no row lights before the pointer moves.
+        POINTER_INSIDE = 4
+
+        # Why a menu closed, in words for its block and the log, by the reason its root tells.
+        CLOSE_TEXTS = { :cancel => "cancel", :outside => "a click outside", :scene => "the scene changed", :script => "its mod closed it",
+                        :hotkey => "a keybind", :reset => "F12" }
+
+        # Why a menu for the mouse alone closed once the pointer stayed off it.
+        LEFT_TEXT = "the pointer left it"
+
         # The handles of the menus open, the first one first.
         @open = []
 
@@ -336,6 +357,12 @@ module Mod_Framework
 
         # The number of the last way of menus opened, which tells one handle from another.
         @serial = 0
+
+        # Whether the way of menus open is for the mouse alone, which its menus of items are too.
+        @mouse_only = false
+
+        # The frame of Key.frame the pointer last left the way's menus in, nil while it is on one.
+        @left_at = nil
 
         # A way of menus UI.menu opened, as its handle reads it.
         class Way
@@ -380,6 +407,7 @@ module Mod_Framework
         # @param trace [Array<String>] The calls that led here, which name the mod.
         # @yieldparam choice [String, Hash, nil] The choice taken at the end of the way, nil for none.
         # @yieldparam index [Integer, nil] Its place among the choices of its menu.
+        # @yieldparam why [String, nil] Why it closed without a choice, such as "a click outside".
         # @return [Object, false] The first menu's handle, false when it did not open.
         def self.open(choices, place, refused = nil, trace = caller, &block)
           return refuse_way("another menu is open", refused, trace) if open?
@@ -389,6 +417,8 @@ module Mod_Framework
           @refused = refused
           @done = false
           @serial += 1
+          @mouse_only = place[:mouse_only] ? true : false
+          @left_at = nil
           handle = open_level(Array(choices), place)
           return handle if handle
 
@@ -436,7 +466,7 @@ module Mod_Framework
         #
         # @param serial [Integer] The way's number.
         def self.close_way(serial)
-          finish(nil, nil) if open_way?(serial)
+          finish(nil, nil, :script) if open_way?(serial)
         end
 
         # Tells whether a menu of UI.menu is open.
@@ -467,10 +497,8 @@ module Mod_Framework
           return finish(choice, index) if items.empty?
 
           @open.slice!(level + 1..-1).to_a.each { |handle| handle.close(:done) if handle.open? }
-          top = Layer.tops.reverse.find { |each| !each.closed && each.id == id_of(level).to_s }
-          rect = top && top.root && top.root.engine.rect
           list = Placement.find("##{id_of(level)}_list")
-          return if open_level(items, :beside => list, :row => index, :before => rect, :from => list)
+          return if open_level(items, :beside => list, :row => index, :before => rect_of(id_of(level)), :from => list, :mouse_only => @mouse_only)
 
           Tree.log("the items of a menu's choice #{choice.inspect} did not open: #{Layer.refusal || 'their box did not open'}")
         end
@@ -507,18 +535,20 @@ module Mod_Framework
         # @param why [Symbol, String] Why it closed.
         def self.closed(level, why)
           return if @done || level >= @open.size
-          return finish(nil, nil) if level == 0 || (why == :outside && !under_pointer?(id_of(level - 1)))
+          return finish(nil, nil, why) if level == 0 || (why == :outside && !under_pointer?(id_of(level - 1)))
 
           @open = @open.first(level)
         end
         private_class_method :closed
 
         # Answers the way: closes every menu of it and runs the block in the next frame, once the
-        # menus gave the game's buttons back; a block that fails is logged.
+        # menus gave the game's buttons back; a close without a choice is logged with why, and a
+        # block that fails is logged.
         #
         # @param choice [Object, nil] The choice, nil for none.
         # @param index [Integer, nil] Its place.
-        def self.finish(choice, index)
+        # @param why [Symbol, String, nil] Why it closed without a choice.
+        def self.finish(choice, index, why = nil)
           return if @done
 
           @done = true
@@ -527,9 +557,12 @@ module Mod_Framework
           handles.reverse_each { |handle| handle.close(:done) if handle.open? }
           block = @block
           @block = nil
+          told = choice.nil? ? close_text(why) : nil
+          Tree.log("a menu closed without a choice: #{told}#{told == LEFT_TEXT ? " for #{@leave_frames} frames" : ''}") if told
           Layer.after_render do
             begin
-              block.call(choice, index) if block
+              # A lambda given as the block may take the choice and its place alone.
+              block.lambda? && block.arity == 2 ? block.call(choice, index) : block.call(choice, index, told) if block
             rescue => e
               Tree.log("the block of a menu failed: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
             end
@@ -537,18 +570,79 @@ module Mod_Framework
         end
         private_class_method :finish
 
+        # Names why a menu closed for its block and the log.
+        #
+        # @param why [Symbol, String, nil] The reason its root told, or its gate's answer.
+        # @return [String] The words.
+        def self.close_text(why)
+          why.is_a?(Symbol) || why.nil? ? CLOSE_TEXTS.fetch(why, why.to_s) : why.to_s
+        end
+        private_class_method :close_text
+
         # Tells whether the pointer lies on a menu, so a click there that closed the menu after it
         # leaves it open.
         #
         # @param id [Symbol] The menu's id.
         # @return [Boolean] Whether it does.
         def self.under_pointer?(id)
-          top = Layer.tops.reverse.find { |each| !each.closed && each.id == id.to_s }
-          box = top && top.root && top.root.engine.rect
+          box = rect_of(id)
           spot = Mouse.position
           spot && box && spot[0] >= box.x && spot[0] < box.x + box.width && spot[1] >= box.y && spot[1] < box.y + box.height ? true : false
         end
         private_class_method :under_pointer?
+
+        # Tells the place of an open menu of the way on the screen.
+        #
+        # @param id [Symbol] The menu's id.
+        # @return [Rect, nil] Its place, nil before it has one.
+        def self.rect_of(id)
+          top = Layer.tops.reverse.find { |each| !each.closed && each.id == id.to_s }
+          top && top.root && top.root.engine.rect
+        end
+        private_class_method :rect_of
+
+        # Tells the gate of a way's first menu: closed once the pointer stayed off every menu of the
+        # way :close_on_leave frames in a row, and by :if; nil for neither.
+        #
+        # @param level [Integer] The menu's place in the way.
+        # @param place [Hash] See MenuBox's place.
+        # @return [Proc, nil] The gate.
+        def self.gate(level, place)
+          frames = place[:close_on_leave]
+          given = place[:if]
+          return nil unless level == 0 && (frames || given)
+
+          lambda do
+            next LEFT_TEXT if frames && left_for?(frames.to_i)
+
+            given.nil? || (given == Root::MAP_FREE ? Game.map_free_reason || true : given.call)
+          end
+        end
+
+        # Tells whether the pointer stayed off every menu of the way for some frames in a row; each
+        # return of the pointer starts the count again. Asked every frame by the first menu's gate.
+        #
+        # @param frames [Integer] The frames.
+        # @return [Boolean] Whether it did.
+        def self.left_for?(frames)
+          on = (0...@open.size).any? { |level| rect_of(id_of(level)).nil? || under_pointer?(id_of(level)) }
+          @left_at = on ? nil : @left_at || Key.frame
+          @leave_frames = frames
+          @left_at && Key.frame - @left_at >= frames ? true : false
+        end
+        private_class_method :left_for?
+
+        # Tells the params of a menu's list: the keys move its cursor, which follows the pointer;
+        # in a menu for the mouse alone the keys never reach it, no row is lit until the pointer
+        # rests on one, and a click takes the row at once.
+        #
+        # @param id [Symbol] The menu's id.
+        # @param place [Hash] See MenuBox's place.
+        # @return [Hash] The params.
+        def self.list_params(id, place)
+          params = { :id => :"#{id}_list", :most_rows => most_rows(place) }
+          params.update(place[:mouse_only] ? { :hover_lit => true } : { :autofocus => true, :follow_pointer => true })
+        end
 
         # Tells the part a menu opened from, which it closes and moves with: the part UI.menu opened
         # it from, or the list of the menu before it.
@@ -575,22 +669,20 @@ module Mod_Framework
           end
         end
 
-        # Tells whether a menu shows a line that names what closes it: centered or at a spot it does,
-        # at a part it does not, as MudMenu.
+        # Tells whether a menu shows a line that names what closes it: only one in the middle of the
+        # screen does; one at a spot, the pointer or a part stands where the player looks already.
         #
         # @param place [Hash] See MenuBox's place.
         # @return [Boolean] Whether it does.
         def self.foot_line?(place)
-          !place[:beside] && !place[:under]
+          !placed?(place)
         end
 
-        # Tells the line that names what closes a menu: the cancel keys alone for a context menu, so
-        # it stays as narrow as its choices, else the cancel keys and a click outside.
+        # Tells the line that names what closes a menu: the cancel keys and a click outside.
         #
-        # @param place [Hash] See MenuBox's place.
         # @return [String] The line.
-        def self.close_line(place)
-          place[:context] ? UI.close_hint : UI.close_hint(OUTSIDE_TEXT)
+        def self.close_line
+          UI.close_hint(OUTSIDE_TEXT)
         end
 
         # Tells the most rows a menu shows before they scroll.
@@ -601,8 +693,10 @@ module Mod_Framework
           (place[:most_rows] || MOST_ROWS).to_i
         end
 
-        # Tells a menu's width: :width, else WIDTH centered, else as wide as its rows, its title and
-        # its foot line, at most WIDTH.
+        # Tells a menu's width: :width, else WIDTH centered, else as wide as its rows and its title, at
+        # least a window's least width and at most WIDTH.
+        #
+        # @remarks A menu laid out wider than told would reach over the row it opens beside.
         #
         # @param choices [Array] The choices.
         # @param place [Hash] See MenuBox's place.
@@ -616,12 +710,11 @@ module Mod_Framework
           widest += UI.text_width(bitmap, " #{SUB_MARK}") if choices.any? { |choice| choice.is_a?(Hash) && !Array(choice[:items]).empty? }
           widest += Style::SCROLLBAR_WIDTH + List::BAR_GAP if choices.size > most_rows(place)
           room = [widest + 2 * List::INSET, UI.text_width(bitmap, place[:title].to_s)].max
-          room = [room, UI.text_width(UI.font_bitmap(Style::SMALL_SIZE), close_line(place))].max if foot_line?(place)
-          [room + 2 * Window::PADDING + Canvas::OUTLINE_ROOM, WIDTH].min
+          [[room + 2 * Window::PADDING + Canvas::OUTLINE_ROOM, Window::MIN_SIZE[0]].max, WIDTH].min
         end
 
-        # Tells a menu's top left: its bottom at :at or the pointer, beside :beside's :row, or on
-        # :side of :under, kept on the screen; nil centered.
+        # Tells a menu's top left: its bottom at :at or the pointer, its top left there with :opens
+        # :down, beside :beside's :row, or on :side of :under, kept on the screen; nil centered.
         #
         # @param choices [Array] The choices.
         # @param place [Hash] See MenuBox's place.
@@ -631,9 +724,11 @@ module Mod_Framework
 
           width = width(choices, place)
           height = height(choices, place)
-          if place[:at]
+          if place[:at] == :pointer && place[:opens] == :down && place[:mouse_only]
+            return pointer_spot(width, height)
+          elsif place[:at]
             x, y = place[:at] == :pointer ? Mouse.position || [Graphics.width / 2, Graphics.height / 2] : UI.point(place[:at])
-            y -= height
+            y -= height unless place[:opens] == :down
           elsif place[:beside]
             x, y = beside_spot(place, width, height)
           else
@@ -641,6 +736,22 @@ module Mod_Framework
           end
           [UI.within(x, MARGIN, [Graphics.width - width - MARGIN, MARGIN].max), UI.within(y, MARGIN, [Graphics.height - height - MARGIN, MARGIN].max)]
         end
+
+        # Tells the top left of a menu for the mouse alone that opens down from the pointer: the
+        # pointer POINTER_INSIDE pixels inside its top left corner, on its padding, and inside it
+        # still where an edge of the screen moves it.
+        #
+        # @param width [Integer] The menu's width.
+        # @param height [Integer] The menu's height.
+        # @return [Array<Integer>] The left and the top.
+        def self.pointer_spot(width, height)
+          x, y = Mouse.position || [Graphics.width / 2, Graphics.height / 2]
+          inside = POINTER_INSIDE
+          left = UI.within(UI.within(x - inside, MARGIN, Graphics.width - width - MARGIN), x - width + inside, x - inside)
+          top = UI.within(UI.within(y - inside, MARGIN, Graphics.height - height - MARGIN), y - height + inside, y - inside)
+          [UI.within(left, 0, [Graphics.width - width, 0].max), UI.within(top, 0, [Graphics.height - height, 0].max)]
+        end
+        private_class_method :pointer_spot
 
         # Tells whether a menu lies at a spot or a part rather than in the middle.
         #
@@ -743,6 +854,8 @@ module Mod_Framework
           @open = []
           @block = nil
           @done = true
+          @mouse_only = false
+          @left_at = nil
         end
       end
     end

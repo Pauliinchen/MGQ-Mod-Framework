@@ -2,7 +2,8 @@
 #  tree.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Kept the room the roots docked along the edges leave free, as C# laid it out last
+#      Paulinchen  2026-11-16: Told whether a click on nothing of the framework closes a root, which takes the click
+#                            - Kept the room the roots docked along the edges leave free, as C# laid it out last
 #      Paulinchen  2026-11-14: Asked C# for one step of cancel after a right click on a context menu without choices
 #      Paulinchen  2026-11-09: Took how much of a component's padding gave way at its place
 #                            - Ended a root's fade out at once when told, its pictures freed and its column's place given up
@@ -296,6 +297,21 @@ module Mod_Framework
         # @return [Array<Component>] The roots.
         def self.holders
           @holders ||= @roots.select { |root| root.shown? && (root.holds_buttons? || root.modal?) }
+        end
+
+        # Notes that a click outside a root closed it in this frame.
+        def self.closed_outside
+          @closed_outside_at = Key.frame
+        end
+
+        # Tells whether a click that lands on no root closes one, so it goes no further, such as to
+        # the map: one that closes on a click outside it shows, or one closed so in this frame.
+        #
+        # @return [Boolean] Whether it does.
+        def self.click_closes?
+          return true if @closed_outside_at == Key.frame
+
+          @roots.any? { |root| root.shown? && root.closes_outside? }
         end
 
         # Has holders work the roots out anew, after a root hid, showed or changed an option.

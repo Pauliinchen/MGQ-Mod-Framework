@@ -2,6 +2,7 @@
 #  layer_parts.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Joined a window to a game window named by a class name nested in modules
 #      Paulinchen  2026-11-15: Gave a joined window the keys back only once it shows again with its game window
 #      Paulinchen  2026-11-11: Told a match an autocomplete takes to on_complete with its place, as a text field tells a completion
 #      Paulinchen  2026-11-09: Put the parts of a header's title_after: right after its title
@@ -860,14 +861,14 @@ module Mod_Framework
         # @param part [Part] The window's part.
         def self.follow_join(part)
           params = part.node.params
-          return unless params[:join] && params[:beside].to_s =~ Placement::GAME_WINDOW && Object.const_defined?(params[:beside].to_s)
+          return unless params[:join] && params[:beside].to_s =~ Placement::GAME_WINDOW && (klass = GameWindows.class_named(params[:beside].to_s))
 
           key = [params[:beside].to_s, params[:side] == :right ? :right : :left]
           (@joins ||= {})[key] = part
           return if (@joined ||= {})[key]
 
           @joined[key] = true
-          Adopt.adopt(Object.const_get(key[0])).add_side(key[1]) { |_window| Layer.joined_focus(key) }
+          Adopt.adopt(klass).add_side(key[1]) { |_window| Layer.joined_focus(key) }
         end
 
         # Tells what a game window hands the keys to: the newest open window joined to it.

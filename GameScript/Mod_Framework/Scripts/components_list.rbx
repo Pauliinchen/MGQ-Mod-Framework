@@ -800,7 +800,24 @@ module Mod_Framework
         # @param place [Integer] The row's place.
         # @return [Boolean] Whether it does.
         def cursor_here?(place)
-          place == @options[:index] && @cursor_shown != false && @options[:acts] != false
+          place == @options[:index] && @cursor_shown != false && @options[:acts] != false && !@options[:hover_lit]
+        end
+
+        # Tells whether the pointer lights a row as the picked row, in a list the pointer alone
+        # lights.
+        #
+        # @param place [Integer] The row's place.
+        # @return [Boolean] Whether it does.
+        def hover_lit?(place)
+          @options[:hover_lit] && place == @hover_row ? true : false
+        end
+
+        # Tells whether the pointer frames a row, in a list whose cursor does not follow it.
+        #
+        # @param place [Integer] The row's place.
+        # @return [Boolean] Whether it does.
+        def hover_framed?(place)
+          place == @hover_row && !@options[:follow_pointer] && !@options[:hover_lit]
         end
 
         # Tells whether the cursor shows: while it is lit, and in a container the keys enter only
@@ -1388,7 +1405,8 @@ module Mod_Framework
           enabled = entry[:disabled] != true
           color = entry[:color]
           canvas.fill(x, y, width, line_height, cursor_lit? && enabled ? :picked : :tab) if cursor_here?(place)
-          canvas.outline(x, y, width, line_height, :edge) if (place == @hover_row && !@options[:follow_pointer]) || (@moving && place == @options[:index])
+          canvas.fill(x, y, width, line_height, :picked) if hover_lit?(place)
+          canvas.outline(x, y, width, line_height, :edge) if hover_framed?(place) || (@moving && place == @options[:index])
           left = x + row_inset + entry[:indent].to_i
           if checks
             draw_check(canvas, left, y, entry[:checked]) unless entry[:checked].nil?

@@ -34,6 +34,23 @@ end
 ```
 ![A dialog in the bottom right corner](images/dialog-corner.png)
 
+### Beside a place on the screen
+
+```ruby
+bar_x, bar_y, _width, bar_height = UI.place(:camp_bar)
+dialog "Slot 3", beside: [bar_x + 64, bar_y, 32, bar_height], side: :top, start: true do
+  list skills, on_submit: ->(skill) { put_in_slot(3, skill) }
+end
+```
+
+`beside:` takes a place `[x, y, width, height]` as well as another window's `#id` or a game
+window's class name, such as the place of a bar your mod docks, which `UI.place` tells. Here the
+list of slot 3 opens above the bar, its left at the slot's left. `side:` names the side it opens
+on; where that side has no room it opens on the other one, and it always stays on the screen.
+`start: true` lines it up with the place's left, or its top beside it, instead of its middle. A
+place given anew as the dialog renders moves it there, so a dialog whose place follows a state
+moves with that state.
+
 ### Standing in for its window
 
 With `cover: true` a dialog takes the place of the window whose handler opened it and hides that
@@ -62,8 +79,9 @@ Opened by `UI.open`.
 | `z:` | a whole number |  |  | which root lies above which within the band of its layer, 0 by default |
 | `anchor:` | `:top_left`, `:top`, `:top_right`, `:left`, `:center`, `:right`, `:bottom_left`, `:bottom`, `:bottom_right` | `:center` |  | the zone of the screen it sits in; a dialog without one sits over the window that opened it |
 | `dock:` | `:left`, `:right`, `:top`, `:bottom` |  |  | the edge of the screen it takes the whole length of, such as a full-height side window |
-| `beside:` | a selector, such as "#gear_compare_score", or a game window's class name, such as "Window_Gold" |  |  | the part it sits next to: a game window's class name, or another window's #id |
+| `beside:` | a selector, such as "#gear_compare_score", a game window's class name, such as "Window_Gold", or a place [x, y, width, height] on the screen |  |  | what it sits next to: a game window's class name, another window's #id, or a place on the screen, such as a bar of your mod's by UI.place(:camp_bar)[0, 4]; a place given anew as it renders moves it there |
 | `side:` | `:top`, `:bottom`, `:left`, `:right` | `:right` |  | the side of beside: it sits on; the other side where that has no room |
+| `start:` | true, false | `false` |  | with beside:, lines it up with the left or the top of what it sits next to instead of its middle |
 | `hotkey:` | the name of a keybind of Mod_Framework::Hotkeys |  |  | a keybind of Mod_Framework::Hotkeys that closes it again, with the reason :hotkey; by default the keybind its component class declares with hotkey :name, which opens it too |
 | `shoulders:` | `:tabs_or_page`, `:tabs` | `:tabs_or_page` |  | what a gamepad's shoulders do: :tabs_or_page steps the tabs in view, else on_page, else the focused list's page; :tabs only steps the tabs |
 | `title:` | a text |  | yes | the title bar's text |
@@ -71,6 +89,7 @@ Opened by `UI.open`.
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
 | `sizes:` | an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock: |  |  | with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is read at each render, and with dock: and edges: it is asked once for each edge, which it takes |
 | `close_outside:` | true, false | `false` |  | a click outside closes it |
+| `opaque:` | true, false | `false` |  | true draws its back whole in the theme's color, so no text behind it reads through, such as a dialog over a list; by default as see-through as its theme |
 | `captures:` | `true`, `false`, `:typing` | `true` |  | it holds the game's buttons while open; :typing only while a text field inside it types, such as a chat whose log stays on the screen while the player walks |
 | `menu:` | true, false | `false` |  | opened outside the game's menu, it opens in a menu scene of its own over the blurred map, which waits behind it, and the game goes back as it closes; opened in a menu it opens in place |
 | `on_button:` | { z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes |  |  | what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting |

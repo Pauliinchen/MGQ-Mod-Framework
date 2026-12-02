@@ -3,7 +3,11 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-18: Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
-#      Paulinchen  2026-11-16: Passed inert: on to every part
+#      Paulinchen  2026-11-16: Gave a window and a dialog opaque:, which draws their back whole so nothing behind reads through
+#                            - Passed inert: on to every part
+#                            - Gave a dialog modal: false, which leaves the roots below it their input, and a list hover_lit:, which the
+#                              pointer alone lights, both for the framework's menus for the mouse alone
+#                            - Let a window's and a dialog's beside: take a place [x, y, width, height], and gave them start:
 #                            - Gave a text font_size:, its size in any whole pixels
 #                            - Gave a window, a dialog and a hud sizes:, the sizes the player's resize snaps to
 #                            - Told a window's, a dialog's and a hud's on_resize of each new size they take
@@ -214,8 +218,11 @@ module Mod_Framework
         WINDOW_PLACE = {
           :anchor => { :values => ZONES, :default => :center, :doc => "the zone of the screen it sits in; a dialog without one sits over the window that opened it" },
           :dock => { :values => EDGES, :doc => "the edge of the screen it takes the whole length of, such as a full-height side window" },
-          :beside => { :type => :selector, :doc => "the part it sits next to: a game window's class name, or another window's #id" },
-          :side => { :values => SIDES, :default => :right, :doc => "the side of beside: it sits on; the other side where that has no room" }
+          :beside => { :type => :beside,
+                       :doc => "what it sits next to: a game window's class name, another window's #id, or a place on the screen, such as a bar of your mod's by UI.place(:camp_bar)[0, 4]; " \
+                               "a place given anew as it renders moves it there" },
+          :side => { :values => SIDES, :default => :right, :doc => "the side of beside: it sits on; the other side where that has no room" },
+          :start => { :type => :bool, :default => false, :doc => "with beside:, lines it up with the left or the top of what it sits next to instead of its middle" }
         }
 
         # The event of a part that takes the window's page step.
@@ -247,6 +254,8 @@ module Mod_Framework
           :resizable => { :values => [false, true, :width, :height], :default => false, :doc => "the player resizes it with Alt" },
           :sizes => { :type => :sizes, :doc => SIZES_DOC },
           :close_outside => { :type => :bool, :default => false, :doc => "a click outside closes it" },
+          :opaque => { :type => :bool, :default => false,
+                       :doc => "true draws its back whole in the theme's color, so no text behind it reads through, such as a dialog over a list; by default as see-through as its theme" },
           :captures => { :values => [true, false, :typing], :default => true,
                          :doc => "it holds the game's buttons while open; :typing only while a text field inside it types, such as a chat whose log stays on the screen while the player walks" },
           :menu => { :type => :bool, :default => false,
@@ -285,6 +294,12 @@ module Mod_Framework
                      :doc => "with beside: a game window such as \"Window_TitleCommand\", the two share one cursor: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, " \
                              "the arrow back or the pointer moving onto the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; " \
                              "a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it" }
+        }
+
+        # The param of a dialog that leaves the roots below it their input.
+        DIALOG_MODAL = {
+          :modal => { :type => :bool, :default => true, :hidden => true,
+                      :doc => "false leaves the roots below it their keys and clicks, as for a menu for the mouse alone; only the framework's own menus give it" }
         }
 
         # The events of a root.
@@ -461,6 +476,8 @@ module Mod_Framework
           options[:width] = Graphics.width if params[:width] == :screen
           options[:height] = Graphics.height if params[:height] == :screen
           options.update(:captures => false, :joined => true) if params[:join]
+          options[:modal] = false if params[:modal] == false
+          options[:back_opacity] = Component::OPAQUE if params[:opaque] == true
           options[:sizes] = size_lists(params) if params[:sizes]
           options
         end
@@ -853,7 +870,8 @@ module Mod_Framework
 
         Declarations.define(:dialog,
                             :summary => "A window over whatever opened it; the windows under it keep their look but take no input while it is open.",
-                            :args => [:title], :root => :open, :content => true, :params => ROOT.merge(WINDOW_PLACE).merge(WINDOW).merge(BUTTONS).merge(COVER), :events => WINDOW_EVENTS,
+                            :args => [:title], :root => :open, :content => true,
+                            :params => ROOT.merge(WINDOW_PLACE).merge(WINDOW).merge(BUTTONS).merge(COVER).merge(DIALOG_MODAL), :events => WINDOW_EVENTS,
                             :keys => "as window", :pad => "as window", :mouse => "as window",
                             :make => lambda { |options| Dialog.new(options) }, :options => lambda { |params| window(params) },
                             :wire => lambda { |part| wire_root(part) }, :follow => lambda { |part| follow_cancel(part) })
@@ -1699,6 +1717,8 @@ module Mod_Framework
                                                        :doc => ":within_group lets the player move a row within its group by a drag" },
                                          :follow_pointer => { :type => :bool, :default => false, :hidden => true,
                                                               :doc => "the cursor follows the pointer, as the rows of a menu do; only the framework's own menus take it" },
+                                         :hover_lit => { :type => :bool, :default => false, :hidden => true,
+                                                         :doc => "the pointer alone lights its rows, as the theme's picked row, the keys never reach it and a click takes a row at once; only the framework's menus for the mouse alone take it" },
                                          :move_hotkeys => { :type => :bool, :default => false, :hidden => true,
                                                             :doc => "with reorder:, the framework's keybinds Move Up and Move Down (I and K) move the cursor's row too; only the framework's own mod list takes them" },
                                          :group => { :kind => :item, :doc => "an item's group, which reorder: keeps it within; by default the heading row above it" },
@@ -1753,6 +1773,7 @@ module Mod_Framework
                               options[:click_picks] = true if params[:click_picks]
                               options[:leave_ends] = true if params[:leave_ends]
                               options[:follow_pointer] = true if params[:follow_pointer]
+                              options.update(:hover_lit => true, :pointer_only => true, :click_picks => true, :index => -1) if params[:hover_lit]
                               options[:sides] = true if rows.any? { |row| row.is_a?(Hash) && !row[:value].nil? }
                               options
                             end,

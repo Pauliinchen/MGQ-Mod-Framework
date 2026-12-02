@@ -2,6 +2,8 @@
 #  layer_placement_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Put the window beside a game window whose class is nested in a module
+#                            - Covered a dialog beside a place that follows the place as it renders anew
 #      Paulinchen  2026-11-06: Removed the check of an old side name
 #      Paulinchen  2026-11-05: Covered a hud in the notices' layer without a frame
 #                            - Covered a window that lies over a game window, hidden until it closes
@@ -15,8 +17,9 @@
 # Covers the placement params of the UI layer (design section 6) in a booted game against
 # FakeTree: what a window, a dialog and a hud hand C#'s tree with the band of depths of each layer,
 # the setting a place is kept under, a hud hidden under a CG and outside its scenes, a dialog
-# closing with the window that opened it, a window beside a game window, a window over the game's
-# options list as Options > Mods lies, a popover, and a side refused.
+# closing with the window that opened it, a window beside a game window whose class is nested in a
+# module, as a plugin's is, a dialog beside a place,
+# a window over the game's options list as Options > Mods lies, a popover, and a side refused.
 # ModFramework.Tests covers the places themselves.
 
 require_relative "layer_support"
@@ -85,8 +88,18 @@ PLACES = <<-RUBY
 
     class Details < UI::Component
       def render
-        window "Details", id: :details, beside: "Window_MenuCommand", side: :right do
+        window "Details", id: :details, beside: "Party_Tools::Window_PartyMember", side: :right do
           text "More"
+        end
+      end
+    end
+
+    class SlotList < UI::Component
+      state(:bar) { [70, 448, 500, 32] }
+
+      def render
+        dialog "Slot 3", id: :slot_list, beside: bar, side: :top, start: true do
+          text "Herb"
         end
       end
     end
@@ -120,11 +133,14 @@ ShownPicture = Struct.new(:width, :height)
 # A picture the map shows, as Game_Picture holds it.
 MapPicture = Struct.new(:name, :origin, :x, :y, :zoom_x, :zoom_y, :opacity)
 
-# The game's menu commands, a game window a mod's window lies beside.
+# A plugin's party list, nested in its modules, which a mod's window lies beside, and the game's
+# options list it covers.
 MENU = lambda do
   Object.class_eval <<-RUBY
-    class Window_MenuCommand < Window_Base
-      def viewport; nil; end
+    module Party_Tools
+      class Window_PartyMember < Window_Base
+        def viewport; nil; end
+      end
     end
     class Window_Config < Window_Base
       def viewport; nil; end
@@ -218,9 +234,9 @@ in_game_folder do
     frame
     check("it shows in them", tree.nodes[clock_node][:props]["visible"], true)
 
-    # A window beside a game window hides while that does not show and closes with the scene once it
-    # is gone.
-    menu = Window_MenuCommand.new(10, 20, 160, 120)
+    # A window beside a game window whose class is nested in a module hides while that does not show
+    # and closes with the scene once it is gone.
+    menu = Party_Tools::Window_PartyMember.new(10, 20, 160, 120)
     $scene_now.instance_variable_set(:@command_window, menu)
     ui.open(Camp_Places::Details) { |_value, why| $whys << [:details, why] }
     frame
@@ -233,6 +249,27 @@ in_game_folder do
     menu.dispose
     frame
     check("it closes with :scene once the game window is gone", $whys.last, [:details, :scene])
+
+    # A slot's list opens above a bar's place, lined up with its left and turning below it where
+    # the top has no room; the bar moved to the screen's left edge takes the list with it as it
+    # renders anew, and a place that is no [x, y, width, height] is refused.
+    slots = ui.open(Camp_Places::SlotList)
+    frame
+    slot_list = nodes_of(tree, "dialog").last
+    check("the list lies above the bar's place, lined up with its start, flipping without room [beside, side, line_up, flip]",
+          tree.nodes[slot_list][:props].values_at("beside", "side", "line_up", "flip"), [[70, 448, 500, 32], "top", "start", true])
+    ui::Engine::Layer.tops.last.mount.component.bar = [0, 74, 66, 332]
+    frame
+    check("the list follows the bar's new place", tree.nodes[slot_list][:props]["beside"], [0, 74, 66, 332])
+    refusal = begin
+      ui::Engine::Declarations[:dialog].take([{ :beside => [70, 448] }])
+      nil
+    rescue ui::Engine::MarkupError => e
+      e.message
+    end
+    check("a place without its size is refused, naming what beside: takes", refusal.to_s.include?("a place [x, y, width, height]"), true)
+    slots.close
+    frame
 
     # Options > Mods lies exactly over the game's options list, which hides while it is open, the
     # game's scripts still reading it as shown, and shows again as it closes.

@@ -2,6 +2,8 @@
 #  dialogs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Let UI.menu open for the mouse alone, close once the pointer stays off it, open down from its spot and close
+#                              by a gate, and told its block why it closed without a choice
 #      Paulinchen  2026-11-07: Gave UI.number its max: as given and named its text after the number adornment:
 #      Paulinchen  2026-11-06: Removed the old menu, whose place the menus of UI.menu take
 #                            - Removed the number field set digit by digit; UI.number asks through a numeric field, its digits: the most digits
@@ -225,7 +227,10 @@ module Mod_Framework
     NUMBER_PARAMS = [:min, :max, :adornment, :title, :note, :ok, :cancel, :id]
 
     # The params UI.menu takes.
-    MENU_PARAMS = [:at, :beside, :row, :under, :title, :most_rows, :width, :from, :on_refuse]
+    MENU_PARAMS = [:at, :beside, :row, :under, :title, :most_rows, :width, :from, :on_refuse, :opens, :mouse_only, :close_on_leave, :if]
+
+    # Where a menu at a spot opens from it: its bottom there (:up) or its top left (:down).
+    MENU_OPENS = [:up, :down]
 
     # Asks the player a yes or no question in the question box, above every root, one question at a
     # time: Left and Right move the light, confirm answers the lit choice, the Accept hotkey answers
@@ -303,7 +308,9 @@ module Mod_Framework
     # pointer, beside a row of a list, or under a part, always on the screen. Up and Down pick and go
     # round, confirm or a click takes a choice, cancel or a click outside closes it. A choice with
     # items: opens them in a menu beside its row, whose cancel steps back. A disabled choice buzzes
-    # and shows its tooltip.
+    # and shows its tooltip. With mouse_only: the keys never reach it and cancel reaches what lies
+    # under it: pointing lights a row, a click takes it, and a click outside, left or right, closes
+    # it and goes no further.
     #
     #   UI.menu(["Invite", "Trade", { text: "Duel", disabled: true, tooltip: "Not in a battle." }], at: :pointer, title: "Ana") do |choice, _index|
     #     act_on("Ana", choice) if choice
@@ -319,15 +326,23 @@ module Mod_Framework
     #   unless told, a part under: or beside: names, else the part whose click or confirm the
     #   caller handles), on_refuse: (a lambda told each choice with disabled: true the player tried
     #   to take, with its place among the choices of its menu, such as to log it; it buzzed already;
-    #   and nil with why when the menu does not open, as its log says too).
+    #   and nil with why when the menu does not open, as its log says too), opens: (:down puts its
+    #   top left at at:, :up its bottom; :up unless told), mouse_only: (true: the keys never reach
+    #   it, no row is lit until the pointer rests on one, and a click outside, left or right, closes
+    #   it; at the pointer with opens: :down the pointer lies on its padding), close_on_leave:
+    #   (frames: it closes once the pointer stayed off it that long; each return starts the count
+    #   again), if: (a gate asked every frame, as a window's if:; anything but true closes it).
     # @yieldparam choice [String, Hash, nil] The choice taken, as given, nil when it closed without one.
     # @yieldparam index [Integer, nil] Its place among the choices of its menu.
+    # @yieldparam why [String, nil] Why it closed without a choice, such as "cancel", "a click
+    #   outside", "the pointer left it" or the if:'s answer.
     # @return [Object, false] The handle (open?, close, id), or false when it did not open: another
     #   menu is open or its box failed, such as for a param that does not fit; the log says why.
     def self.menu(choices, params = {}, &block)
       Engine::Services.check("UI.menu", params, MENU_PARAMS, caller)
       place = {}
-      [:at, :row, :title, :most_rows, :width].each { |key| place[key] = params[key] unless params[key].nil? }
+      [:at, :row, :title, :most_rows, :width, :if].each { |key| place[key] = params[key] unless params[key].nil? }
+      place.update(menu_ways(params, caller))
       [:beside, :under].each do |key|
         next if params[key].nil?
 
@@ -337,6 +352,26 @@ module Mod_Framework
       place[:from] = menu_opener(params[:from], place)
       handle = Engine::Menus.open(choices, place, params[:on_refuse], caller, &block)
       handle ? Engine::MenuHandle.new(Engine::Menus.way) : false
+    end
+
+    # Tells how a menu of UI.menu or of the menu part opens and closes: opens:, mouse_only: and
+    # close_on_leave:; a value it does not take is logged once with what it takes and left out.
+    #
+    # @param params [Hash] The params given.
+    # @param trace [Array<String>] Where it was called from.
+    # @return [Hash] :opens, :mouse_only and :close_on_leave, those given.
+    def self.menu_ways(params, trace)
+      ways = {}
+      opens = params[:opens]
+      if MENU_OPENS.include?(opens) then ways[:opens] = opens
+      elsif !opens.nil? then Engine::Errors.hint([:menu_opens, opens], trace, "opens: takes #{MENU_OPENS.map(&:inspect).join(' or ')}, not #{opens.inspect}.")
+      end
+      ways[:mouse_only] = true if params[:mouse_only] == true
+      frames = params[:close_on_leave]
+      if frames.is_a?(Integer) && frames > 0 then ways[:close_on_leave] = frames
+      elsif !frames.nil? then Engine::Errors.hint([:menu_leave, frames], trace, "close_on_leave: takes the frames as a whole number above 0, not #{frames.inspect}.")
+      end
+      ways
     end
 
     # Tells the part UI.menu opens from: the part from: names, else the part under: or beside:

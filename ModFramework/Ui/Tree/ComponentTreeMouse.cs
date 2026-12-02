@@ -2,6 +2,7 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-16: Closed a root that takes no keys and closes on a click outside on a right click outside it too
 //      Paulinchen  2026-11-15: Told a part that takes a right click itself of one on it, which then goes no further
 //      Paulinchen  2026-11-14: Took a right click as cancel, one step of the cancel key's chain, also on a part whose context
 //                              menu has no choices, and only stopped the typing of a text field on it
@@ -122,13 +123,22 @@ internal sealed partial class ComponentTree
     /// more; on a part with a context menu its root comes to the top, the key stop there takes the
     /// focus, a list's row the cursor, and the scripts are told to open the menu at the pointer, or to
     /// cancel when it has no choices; on a disabled component or row in either it buzzes; anywhere
-    /// else it is cancel, one step, for a root of the UI layer.
+    /// else it is cancel, one step, for a root of the UI layer. Outside a root that closes on a click
+    /// outside it but neither takes the keys nor blocks the roots below, such as a menu for the mouse
+    /// alone, it closes that root, as a left click there does, since cancel never reaches it.
     /// </summary>
+    /// <param name="hit">What lies under the pointer, blocked or not.</param>
     /// <param name="target">What lies under the pointer and takes input, null for none.</param>
     /// <param name="point">Where the pointer is.</param>
-    private void RightPress(Hit? target, (int X, int Y) point)
+    private void RightPress(Hit? hit, Hit? target, (int X, int Y) point)
     {
         HideTip();
+        if (ClosesOutside(hit) is { Captures: false, Modal: false } outside)
+        {
+            CloseOutside(outside);
+            return;
+        }
+
         if (_focus is { TypesNow: true } typing && Focus.RootOf(typing).Layer)
         {
             RightCancel();
@@ -341,7 +351,7 @@ internal sealed partial class ComponentTree
 
         if (_input.RightWentDown && point is { } rightAt)
         {
-            RightPress(target, rightAt);
+            RightPress(hit, target, rightAt);
         }
 
         if (_input.Notches != 0 && target is { } wheeled)

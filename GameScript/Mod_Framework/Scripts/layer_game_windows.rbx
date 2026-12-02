@@ -2,6 +2,7 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Let the placement find a class by its nested name too
 #      Paulinchen  2026-11-08: Worked out the looks of a row anew when the game draws it alone
 #                            - Gave the rows of a game list window a name color, a name, a grey look and a line above
 #                              through rows
@@ -487,7 +488,6 @@ module Mod_Framework
             scope.const_get(part, false)
           end
         end
-        private_class_method :class_named
 
         # Lists the patches whose selectors start at a window, in the order they apply.
         #

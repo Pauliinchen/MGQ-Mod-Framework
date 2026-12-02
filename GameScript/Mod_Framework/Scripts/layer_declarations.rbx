@@ -2,7 +2,10 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Added inert: to the params every built-in takes
+#      Paulinchen  2026-11-16: Took a game window's class name nested in modules for cover:
+#                            - Added inert: to the params every built-in takes
+#                            - Checked what a root lies beside, a selector, a game window's class name or a place [x, y, width, height],
+#                              in place of the selector type
 #                            - Added the param type of a root's sizes, an Array or a lambda of the edge
 #      Paulinchen  2026-11-15: Added on_right_click: to the params every built-in takes
 #                            - Called a hotkey a keybind in the text of its type
@@ -114,7 +117,7 @@ module Mod_Framework
           attr_reader :kind
 
           # @return [Symbol] What a plain value must be: :any, :bool, :int, :count, :text, :color, :id,
-          #   :symbols, :scenes, :pair, :point, :selector, :target, :size, :array, :completions, :gate,
+          #   :symbols, :scenes, :pair, :point, :beside, :target, :size, :array, :completions, :gate,
           #   :while, :character, :map_spot, :hotkey, :buttons, :button_texts, :page_hotkeys, :game_button, :choices, :wheel_choices,
           #   :wheel_choice, :menu_items, :option_rows, :theme, :icon, :texts, :forms, :copies, :sides, :background or
           #   :enum.
@@ -230,7 +233,7 @@ module Mod_Framework
             when :pair then "[width, height]"
             when :point then "[x, y]"
             when :sizes then "an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock:"
-            when :selector then "a selector, such as \"#gear_compare_score\", or a game window's class name, such as \"Window_Gold\""
+            when :beside then "a selector, such as \"#gear_compare_score\", a game window's class name, such as \"Window_Gold\", or a place [x, y, width, height] on the screen"
             when :target then "a selector, such as \"#slots\", or :pointer"
             when :array then "an Array"
             when :completions then "an Array of words, or a lambda of the word typed answering them"
@@ -318,9 +321,12 @@ module Mod_Framework
             when :sizes
               fits = value.is_a?(Array) && value.all? { |each| each.is_a?(Integer) || (each.is_a?(Array) && [2, 3].include?(each.size) && each[0, 2].all? { |side| side.is_a?(Integer) }) }
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
-            when :selector, :target
-              fits = value.is_a?(String) || (@type == :target && value == :pointer)
+            when :target
+              fits = value.is_a?(String) || value == :pointer
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
+            when :beside
+              place = value.is_a?(Array) && value.size == 4 && value.all? { |each| each.is_a?(Integer) } && value[2] >= 0 && value[3] >= 0
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless value.is_a?(String) || place
             when :size, :count
               return if (value.is_a?(Integer) && value >= 0) || Array(@values).include?(value)
 
@@ -342,7 +348,7 @@ module Mod_Framework
             when :hotkey
               check_hotkey(value)
             when :cover
-              fits = value == true || value == false || (value.is_a?(String) && value =~ /\AWindow_\w+\z/) || (value.respond_to?(:width) && value.respond_to?(:visible=))
+              fits = value == true || value == false || (value.is_a?(String) && value =~ Placement::GAME_WINDOW) || (value.respond_to?(:width) && value.respond_to?(:visible=))
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
             when :text_window
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless value.respond_to?(:set_text)

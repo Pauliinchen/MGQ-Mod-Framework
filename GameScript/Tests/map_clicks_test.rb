@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-16: Checked that a left click on the map presses nothing
+#                            - Covered a menu for the mouse alone over the map, which leaves the keys to the game and closes once
+#                              the pointer stays off it or on a click outside, which goes no further
 #                            - Covered a right click on a HUD part whose greyed inside lets the pointer through
 #                            - Covered a right click on a listed character and a left click beside it
 #      Paulinchen  2026-11-15: Covered a right click on a HUD part that takes it, which opens no menu
@@ -18,7 +20,9 @@
 # presses nothing, also under the map name window once its name faded; with Mouse on Game Windows
 # off no click does anything while confirm still talks to the listed character ahead; a mod that
 # takes them hears a right click on its character instead of the menu opening, and a left click
-# beside its characters while the hero still talks; and a failing block is logged once.
+# beside its characters, which presses nothing; a menu for the mouse alone leaves the keys to
+# the game and closes once the pointer stays off it, or on a click outside, which presses nothing;
+# and a failing block is logged once.
 
 require_relative "game_lists_support"
 require_relative "layer_support"
@@ -139,6 +143,48 @@ in_game_folder do
           [true, [:slot], false, [false, true]])
     tree.post("over", nil)
     frame
+
+    # A menu for the mouse alone at the pointer, as a right click on another player opens it: the
+    # pointer rests 4 px inside its top left corner and no row is lit; it holds no keys, so cancel
+    # reaches the map; the pointer off it and back within 90 frames keeps it, off it for 90 frames
+    # closes it; the next one closes on a click outside, which presses nothing on the map.
+    answers = []
+    $mouse_at = [300, 200]
+    frame
+    open_mouse_menu = lambda do
+      ui.menu(["Invite", "Trade"], at: :pointer, opens: :down, mouse_only: true, close_on_leave: 90) { |choice, _index, why| answers << [choice, why] }
+      frame
+      menu = ui::Engine::Tree.roots.last
+      tree.rects[menu.node] = [menu.at[0], menu.at[1], menu.width, 80]
+      frame
+      menu
+    end
+    menu = open_mouse_menu.call
+    list = menu.children.find { |child| child.is_a?(ui::Engine::List) }
+    frame([:B])
+    cancelled = Input.trigger?(:B)
+    check("a menu for the mouse alone at the pointer [its top left, the row lit, keys held, foot line, cancel reaches the map, still open]",
+          [menu.at, list.index, ui::Engine::Capture.on?, menu.find(:mf_menu_keys), cancelled, menu.open?], [[296, 196], -1, false, nil, true, true])
+    $mouse_at = [600, 450]
+    60.times { frame }
+    $mouse_at = [300, 210]
+    frame
+    $mouse_at = [600, 450]
+    60.times { frame }
+    kept = menu.open?
+    31.times { frame }
+    2.times { frame }
+    check("off it for 60 frames and back keeps it; off it for 90 frames closes it, logged", [kept, menu.open?, answers, $logged.grep(/a menu closed without a choice: the pointer left it for 90 frames/).size],
+          [true, false, [[nil, "the pointer left it"]], 1])
+    answers.clear
+    $mouse_at = [300, 200]
+    frame
+    menu = open_mouse_menu.call
+    tree.post("events", [[menu.node, "close", "outside"]])
+    click_frame([600, 450], LEFT_CLICK)
+    pressed = Input.trigger?(:C)
+    2.times { frame }
+    check("a click outside closes it and presses nothing on the map", [menu.open?, pressed, answers], [false, false, [[nil, "a click outside"]]])
 
     # On a message a click anywhere advances it, but not while the game asks.
     $game_message.busy = true
