@@ -294,14 +294,17 @@ list towns, bind: :town, dense: true, most_rows: 8
 
 <!-- example: list-filter -->
 ```ruby
+words = Regexp.new(Regexp.escape(search), Regexp::IGNORECASE)
 text_field bind: :search, placeholder: "Search by name", steer: :bag
-list items, id: :bag, text: :name, icon: :icon_index, filter: ->(item) { item.name.downcase.include?(search.downcase) }, no_match: "No item matches"
+list items, id: :bag, text: :name, icon: :icon_index, filter: ->(item) { words =~ item.name }, no_match: "No item matches"
 ```
 ![The items whose names hold the search, under the search](images/list-filter.png)
 
 `filter:` keeps the items it answers true for; a row with `search: false`, such as a Remove row,
 always shows. Once it keeps none of the items it was asked about, `no_match:` shows in a dim row
-that takes no pick. A pick hands back the item, as without a filter.
+that takes no pick. A pick hands back the item, as without a filter. The list asks `filter:` about
+every item on each render, so the example reads the search once, outside the lambda, instead of
+lowering it again for every item.
 
 ### A search highlighted
 

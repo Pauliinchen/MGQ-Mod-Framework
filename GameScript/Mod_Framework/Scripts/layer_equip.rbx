@@ -2,7 +2,8 @@
 #  layer_equip.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Read the stat cells and the features of the room of a comparison through the equip info instead of a copy
+#      Paulinchen  2026-12-02: Told whether two gems are the same gem of the database
+#                            - Read the stat cells and the features of the room of a comparison through the equip info instead of a copy
 #                            - Let go of the item reading used least recently instead of every reading
 #                            - Kept the items of a list that take the most room until the gear changes
 #      Paulinchen  2026-11-16: Answered that no gems can change while a look-only scene runs
@@ -353,6 +354,16 @@ module Mod_Framework
       def self.gem_colors(item, socket, options = {})
         read_gear
         Engine::Gems.color_filters(gem_bag, { :every_color => true, :taken => Engine::Gems.taken_colors(item, socket) }.merge(options))
+      end
+
+      # Tells whether two gems are the same gem of the database, as a socket that holds one tells
+      # whether it holds the other.
+      #
+      # @param one [RPG::Item, nil] One gem, nil for none.
+      # @param other [RPG::Item, nil] The other gem, nil for none.
+      # @return [Boolean] Whether they are; false while either is none.
+      def self.same_gem?(one, other)
+        !one.nil? && !other.nil? && Engine::Gems.same_gem?(one, other)
       end
 
       # Tells a gem's color, as its icon shows it.

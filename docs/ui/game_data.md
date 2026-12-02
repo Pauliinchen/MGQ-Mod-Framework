@@ -122,7 +122,7 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `item(actor, slot)` | the item a character wears in a slot, nil for an empty one |
 | `slot_rows(actor)` | a character's slots as rows of a `list`, an empty slot as a faint row; a fixed slot, and every slot while `UI::Game.look_only?`, greyed |
 | `item_rows(actor, slot)` | the items a character can wear in a slot as rows of a `list`: a Remove row while the slot holds an item, then the bag's items with their counts; the same frozen Array until the gear, the bag or the favorites change, so a list on it never reads the bag again |
-| `gem_rows(item, socket)` | the bag's gems that go into a socket as rows of a `list`, after a Remove gem row |
+| `gem_rows(item, socket)` | the bag's gems that go into a socket as rows of a `list`, after a Remove gem row with `remove: true` |
 | `slot_note(actor, slot)` | the line under an item's name: the slot's name and the item's type, and the color it shows in, the warning color when the slot is fixed |
 | `socketed?(item)` | whether an item has sockets |
 | `gems_text(item)` | how many sockets hold a gem, such as `"1/2"` |
@@ -141,9 +141,10 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `type_lines(item)` | the traits an item has by its type, such as a weapon's normal attack |
 | `set_lines(item, actor)` | each set the item belongs to: `{ name:, worn:, size:, note:, color:, lines: }`, `lines:` a group per step, faint until the character wears enough pieces |
 | `gem_info(gem)` | what a gem adds: `{ elements:, stats:, effects:, lines:, brief:, description:, color: }` |
-| `gem_preview(item, socket, gem, actor: ..., slot: ...)` | what setting a gem, or nil to empty the socket, would change, and `note:` and `refusal:`, why the game would refuse it |
+| `gem_preview(item, socket, gem, actor: ..., slot: ...)` | what setting a gem, or nil to empty the socket, would change: `{ socket:, old:, gem:, moved_from:, pushed:, emptied:, changed:, unchanged:, note:, refusal: }`, `old:` the gem the socket holds now, `changed:` every socket it changes, `unchanged:` `:already` for the gem the socket holds or `:empty` to empty an empty socket, else nil, `note:` what it does and `refusal:` why the game would refuse it |
 | `gem_colors(item, socket, tooltip: ...)` | a filter per gem color for a socket, such as for a `toggle_group`: `{ icon:, value:, tooltip:, disabled: }`, off where the bag has none or another socket holds one |
 | `gem_color(gem)` | a gem's color, the value its filter in `gem_colors` has |
+| `same_gem?(one, other)` | whether two gems are the same gem of the database, such as the gem a socket holds and one of the bag; false while either is nil |
 | `gem_bag` | the gems in the bag, which the game offers for its sockets |
 | `stats_with(actor, slot, item)` | the eight parameters a character would have wearing an item in a slot, on a copy of the character; given a list of items, one such list per item, much faster than a call per item |
 
