@@ -2,6 +2,7 @@
 #  logging.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Added site, which tells the place in a mod's code a backtrace starts from
 #      Paulinchen  2026-10-29: Let a mod write a line into the framework's log
 #      Paulinchen  2026-10-28: Moved into the Mod Framework from core_log.rbx, with the log writer of Multiplayer.rb
 #      Paulinchen  2026-10-10: Made log and log_once return nil
@@ -136,6 +137,9 @@ module Mod_Framework
   #
   # Writing a line never raises, since the log must never interrupt the game.
   module Logging
+    # Where the framework's own scripts lie, which the place in a mod's code leaves out.
+    OWN_FILES = %r{(\A|[/\\])Mod_Framework[/\\]}
+
     # What was logged once already, by the module and its key.
     @logged = {}
 
@@ -174,6 +178,17 @@ module Mod_Framework
       name.empty? ? id.to_s : "#{id} #{name}"
     rescue
       id.to_s
+    end
+
+    # Tells the file and line of the first frame of a backtrace outside the framework's own scripts.
+    #
+    # @param trace [Array<String>] The backtrace, such as caller.
+    # @return [String, nil] Such as "Camp_Notes.rb:20", nil when every frame is the framework's.
+    def self.site(trace)
+      frame = Array(trace).find { |line| line !~ OWN_FILES }
+      return nil unless frame && frame =~ /\A(.+?):(\d+)/
+
+      "#{File.basename($1)}:#{$2}"
     end
 
     # Describes an error for a line of the log, adding the pictures in memory to an RGSSError.

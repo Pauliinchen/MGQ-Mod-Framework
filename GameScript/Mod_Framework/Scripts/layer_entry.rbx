@@ -2,6 +2,7 @@
 #  layer_entry.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Read where the framework's scripts lie from Logging
 #      Paulinchen  2026-11-18: Logged once per cause why a component a mod opened or showed did not
 #      Paulinchen  2026-11-15: Added the opener of a tab hotkey, which opens a component on a tab and turns to it
 #      Paulinchen  2026-11-09: Took a shown component off the screen at once by hide(at_once: true)
@@ -373,7 +374,7 @@ module Mod_Framework
 
       # The framework's own callers, such as UI.menu or a replaced scene, log their refusals themselves.
       trace = caller
-      return nil if trace[1].to_s =~ Engine::Builder::OWN_FILES
+      return nil if trace[1].to_s =~ Logging::OWN_FILES
 
       Engine::Errors.open_failed(klass, Engine::Layer.refusal, Engine::Errors.mod(trace), Engine::Errors.site(trace))
     end

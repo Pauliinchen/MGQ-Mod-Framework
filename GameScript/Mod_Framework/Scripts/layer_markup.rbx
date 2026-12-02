@@ -2,6 +2,7 @@
 #  layer_markup.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Told the place in a mod's code through Logging.site
 #      Paulinchen  2026-11-18: Filled a built-in given no block with the parts its declaration makes, such as the tabs of a game command window
 #                            - Logged once per cause why a component of a mod did not open, and opened the game's own screen
 #                              in its place
@@ -100,9 +101,6 @@ module Mod_Framework
         # How a text given for a content param that takes one shows: one line of small text in the
         # system color.
         CONTENT_TEXT = { :typo => :body2, :color => :system }
-
-        # Where the framework's own scripts lie, which the place of a markup call leaves out.
-        OWN_FILES = %r{(\A|[/\\])Mod_Framework[/\\]}
 
         @stack = []
 
@@ -496,10 +494,7 @@ module Mod_Framework
         # @param trace [Array<String>] The backtrace.
         # @return [String, nil] Such as "Camp_Notes.rb:20", nil when every frame is the framework's.
         def self.site(trace)
-          frame = Array(trace).find { |line| line !~ Builder::OWN_FILES }
-          return nil unless frame && frame =~ /\A(.+?):(\d+)/
-
-          "#{File.basename($1)}:#{$2}"
+          Logging.site(trace)
         end
 
         # Tells the mod a backtrace's first frame outside the framework belongs to.
@@ -507,7 +502,7 @@ module Mod_Framework
         # @param trace [Array<String>] The backtrace.
         # @return [String] Its name, as the mod's script or folder names it with spaces.
         def self.mod(trace)
-          frame = Array(trace).find { |line| line !~ Builder::OWN_FILES }.to_s
+          frame = Array(trace).find { |line| line !~ Logging::OWN_FILES }.to_s
           path = frame[/\A(.+?):\d+/, 1].to_s.tr("\\", "/")
           name = path =~ %r{(?:\A|/)Patch/([^/]+?)(?:\.rb)?(?:/|\z)} ? $1 : File.basename(path, ".*")
           name.tr("_", " ")
