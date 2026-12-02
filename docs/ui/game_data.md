@@ -188,6 +188,7 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `map_free?`, `map_free_reason` | whether the player stands free on the map, and why not |
 | `buttons_held?` | whether a window of the framework holds the game's buttons, such as an open window, a dialog or a wheel; the map's clicks and talk wait while one does |
 | `on_character(id, characters:) { \|character, how\| }`, `pointer_tile`, `character_sprite(character)` | takes clicks, right clicks, clicks beside, talk and the pointer's hover on characters of the map a mod lists, tells the map tile under the pointer and the sprite the game draws a character with, see [Map characters](map_characters.md) |
+| `walk_to(target, act:) { \|how\| }`, `walking?`, `stop_walk`, `click_walk(id, on)` | walks the hero to a tile or up to a character of the map and talks there, and holds the walk on a click off for a mod, see [Walk to](map_walk.md) |
 | `cutscene?`, `top_message?` | whether the game shows a CG, and its message at the top of the screen |
 | `term(name)`, `key_name(button)` | a term of the game, such as `:optimize`, and the key a button is bound to, such as `"S"`; in WASD its WASD key, such as `"2"` |
 

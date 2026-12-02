@@ -2,7 +2,9 @@
 #  map_clicks.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Left a left click on the map, free or busy, without a confirm
+#      Paulinchen  2026-12-02: Walked the leader on a left click on the free map that no mod took
+#      Paulinchen  2026-11-16: Ended a walk of walk_to on a click on the map
+#                            - Left a left click on the map, free or busy, without a confirm
 #                            - Left a click that closes a root of the framework outside it to that root
 #                            - Let a registration take right clicks on its characters and left clicks beside them
 #                            - Told a mod whether a window of the framework holds the game's buttons
@@ -26,7 +28,7 @@ module Mod_Framework
       # going with :leave, while a click there would reach it. A right click on a listed character
       # runs it with :right_click and presses nothing; a left click on the free map that hit none of
       # its listed characters runs it with nil and :miss; a left click on the map itself presses
-      # nothing.
+      # nothing and walks the leader there, see walk_to.
       # Registering an id again replaces it.
       #
       # A registration without :right_click leaves the right click to the game's cancel, which
@@ -64,8 +66,9 @@ module Mod_Framework
       # happens; while a message shows a left click anywhere presses confirm and a right click
       # cancel, but nothing while the game asks with its choices, number or item; on a free map a
       # left or right click on a character a mod listed for it goes to that mod; else on the map,
-      # free or busy, a right click presses cancel and a left click nothing; then a left click on the
-      # free map tells its miss to every mod none of whose characters it hit.
+      # free or busy, a right click presses cancel and a left click nothing, which on the free map
+      # walks the leader (MapWalk.click); then a left click on the free map tells its miss to every
+      # mod none of whose characters it hit.
       module MapClicks
         # A mod's registration: its id, the lambda listing its characters, its block, the mod's file,
         # whether its block failed once, what it takes, and the map its hover is off on after a
@@ -223,10 +226,11 @@ module Mod_Framework
           end
           return unless map_scene?
 
+          MapWalk.map_clicked
           free = Game.map_free?
           taker = free ? hit(button, position) : nil
           if taker.nil? && button == :left
-            Log.write("map click: left at (#{position[0]}, #{position[1]}) pressed nothing")
+            Log.write("map click: left at (#{position[0]}, #{position[1]}) #{free ? MapWalk.click(position) : 'pressed nothing'}")
           elsif taker.nil?
             press(button, position, "map click")
           end
@@ -428,7 +432,6 @@ module Mod_Framework
           map = character.respond_to?(:map_id) ? character.map_id : character.instance_variable_get(:@map_id)
           map.nil? || map == $game_map.map_id
         end
-        private_class_method :on_this_map?
 
         # Names a character for the log.
         #

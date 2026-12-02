@@ -253,6 +253,7 @@ The calls beyond the parts, each on a page of its own:
 - [Bubble](bubble.md): `bubble`, `Mod_Framework.bubble`, a speech bubble over a map character that holds any parts
 - [HUD](hud.md#over-a-characters-head): `hud follow:`, a box over a map character
 - [Map characters](map_characters.md): `UI::Game.on_character`, clicks, talk and the hover on characters of the map
+- [Walk to](map_walk.md): `UI::Game.walk_to`, the hero walks to a tile or up to a character and talks
 -->
 <!-- grid -->
 <table>
@@ -263,6 +264,7 @@ The calls beyond the parts, each on a page of its own:
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="map_characters.md"><img src="images/map_characters-hover.png" width="72" height="84" alt="Map characters"></a><br><a href="map_characters.md"><b>Map characters</b></a><br><code>UI::Game.on_character</code>, clicks, talk and the hover on characters of the map</td>
+<td align="center" valign="top" width="33%"><a href="map_walk.md"><b>Walk to</b></a><br><code>UI::Game.walk_to</code>, the hero walks to a tile or up to a character and talks</td>
 </tr>
 </table>
 <!-- /grid -->

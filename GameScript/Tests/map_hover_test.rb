@@ -2,6 +2,7 @@
 #  map_hover_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Listed the events of a tile, which a click on the map reads to walk
 #      Paulinchen  2026-11-18: Dropped the hover with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-16: Checked that a click on a character only hovered presses nothing
 #      Paulinchen  2026-11-15: Created
@@ -42,6 +43,7 @@ HOVER_GAME = lambda do
       def interpreter; Interpreter.new(false); end
       def round_x(x); x; end
       def round_y(y); y; end
+      def events_xy(x, y); @events.values.select { |event| event.x == x && event.y == y }; end
     end
     class Game_Character
       attr_accessor :x, :y, :character_name, :transparent, :opacity, :tile_id

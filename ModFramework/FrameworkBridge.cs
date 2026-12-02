@@ -2,7 +2,8 @@
 //  FrameworkBridge.cs
 //
 //  Changelog:
-//      Paulinchen  2026-11-16: Registered the topics that add up and sort what a character's gear, abilities, job and race give
+//      Paulinchen  2026-11-16: Registered the topic that finds the path of a walk the hero takes on the map
+//                            - Registered the topics that add up and sort what a character's gear, abilities, job and race give
 //      Paulinchen  2026-11-15: Judged a key by WASD as the player bound its directions, confirm and cancel
 //      Paulinchen  2026-11-14: Registered the topic that finds the map character a click hits
 //                            - Judged the keys of the key rows by the layout in use
@@ -110,6 +111,7 @@ internal static class FrameworkBridge
         MemoryTopics.Register(context);
         GameExeTopics.Register(context);
         CharacterTopics.Register(context);
+        WalkTopics.Register(context);
         AppliedEffectsTopics.Register(context);
         ModsTopics.Register(context);
         ThemeTopics.Register(context);

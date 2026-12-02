@@ -179,7 +179,7 @@ With Monarch or Legacy the game's Window Color has no effect. *Look on Game Wind
 On the map and on the game's messages the mouse plays too, in both layouts:
 
 - A click on a message, anywhere on the screen, moves it on as confirm does; a right click as cancel does. While the game asks you to pick, only its own choices take a click.
-- A click on the map does nothing: the hero neither talks to what it faces nor walks there. A right click opens the game's menu.
+- A click on the map walks there. A click on a person walks up and talks, on a chest opens it, on a door or an entrance goes through it, on a sign reads it. A direction, confirm, cancel or another click stops the walk. A right click opens the game's menu.
 - A mod may take clicks on characters of the map, such as other players; a click on such a character goes to that mod instead.
 
 **Moving and resizing.** Hold the left **Alt** and every box you can move gets an outline with its name:

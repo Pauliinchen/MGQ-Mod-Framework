@@ -2,6 +2,7 @@
 #  map_clicks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Gave the map its events, tiles and scroll, which a click on the map reads to walk
 #      Paulinchen  2026-11-18: Dropped the clicks with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-16: Checked that a left click on the map presses nothing
 #                            - Covered a menu for the mouse alone over the map, which leaves the keys to the game and closes once
@@ -53,6 +54,12 @@ MAP_GAME = lambda do
       def interpreter; Interpreter.new(false); end
       def round_x_with_direction(x, d); x + (d == 6 ? 1 : d == 4 ? -1 : 0); end
       def round_y_with_direction(y, d); y + (d == 2 ? 1 : d == 8 ? -1 : 0); end
+      def round_x(x); x; end
+      def round_y(y); y; end
+      def display_x; 0; end
+      def display_y; 0; end
+      def events; {}; end
+      def events_xy(x, y); []; end
     end
     class Game_Character
       attr_accessor :x, :y, :character_name, :transparent, :opacity

@@ -15,7 +15,8 @@ made) and how it was reached:
 - `:hover` and `:leave`: the pointer comes onto a listed character and goes off it again.
 - `:right_click`: a right click on the drawn sprite of a listed character; no game menu opens.
 - `:miss`: a left click on the free map that hit none of the registration's characters, such as
-  on empty ground; the character is `nil`. A left click on the map presses nothing itself.
+  on empty ground; the character is `nil`. A left click on the map presses nothing itself and
+  walks the hero there, see [Click walk](map_walk.md#click-walk).
 
 `UI::Game.pointer_tile` tells the map tile under the pointer. The framework draws nothing for any
 of these: what your mod shows or changes is up to it. The game's events always win. Without the
@@ -85,8 +86,8 @@ end
 
 `characters: :events` takes every event of the current map that has a sprite, so NPCs, chests and
 doors take one line. `takes: [:hover]` takes only the hover: a click on these characters goes on
-as if the registration were not there, which on the map presses nothing. The block hears `:hover`
-as the pointer comes onto a listed character and `:leave` as it goes; a pointer that moves
+as if the registration were not there, which on the map walks the hero up to it. The block
+hears `:hover` as the pointer comes onto a listed character and `:leave` as it goes; a pointer that moves
 straight onto another listed character gives `:leave` and that one's `:hover` in the same frame.
 Both outlines are the mod's own `hud`s: the one on the character follows it as it walks, the one on
 the tile reads its spot every frame, so it stays on the tile while the map scrolls.
@@ -136,8 +137,9 @@ bottom at the event's feet, the way a tooltip shows beside what it explains, ins
 the game's menu. Near the right edge of the screen the menu moves left to stay on it. Talk starts
 the event as confirm in front of it would; cancel, Numpad 0 or a click outside closes the menu.
 The tint stays until another event is right clicked or a left click on the map hits no event,
-which runs the block with `:miss`. A left click on an event presses nothing either and keeps the
-tint, since the registration does not take `:click`.
+which runs the block with `:miss`. A left click on an event walks up to it and acts on it, as any
+[Click walk](map_walk.md#click-walk), and keeps the tint, since the registration does not take
+`:click`.
 [Menu](menu.md) has the rest of `UI.menu`.
 
 ## What a mod does with a character
@@ -161,6 +163,8 @@ The block gets the game's own character, so everything the game offers works on 
   `opacity = 128` or `set_graphic("Actor1", 0)`. The game sets an event's graphic, direction and
   opacity again whenever its page changes.
 - **Its tile:** `character.x` and `character.y`.
+- **Walk up to it:** `UI::Game.walk_to(character, act: :talk)` walks the hero there and talks, see
+  [Walk to](map_walk.md). A left click on an event that no registration takes does so by itself.
 
 ## The tile under the pointer
 
@@ -236,7 +240,8 @@ In both layouts, Classic and WASD, a click goes to the first of these that appli
 5. Else on the map, free or while an event runs: a left click presses nothing, so the hero never
    talks to or opens what it faces by a click, and a right click presses cancel once (the game's
    menu). A menu or window of the framework that closes on a click outside closes by step 1 or 2,
-   never by a confirm. No click walks the hero.
+   never by a confirm. On a free map the left click walks the hero to the tile or up to the event
+   under the pointer and acts on it, see [Click walk](map_walk.md#click-walk).
 
 On a free map a left click then runs `:miss` for the registrations it missed, see above.
 
@@ -252,5 +257,5 @@ the misses of a registration on a map are logged as counts once the map ends, su
 <!-- nav -->
 ---
 
-← [Bubble](bubble.md) · [All components](README.md) · [Confirm](confirm.md) →
+← [Bubble](bubble.md) · [All components](README.md) · [Walk to](map_walk.md) →
 <!-- /nav -->
