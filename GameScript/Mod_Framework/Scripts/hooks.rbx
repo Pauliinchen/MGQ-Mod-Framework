@@ -7,6 +7,7 @@
 #                            - Left a method a gate does not change alone, its later definition unlogged
 #                            - Put the original of a method back while the gate of its hooks is off
 #                            - Told whether a method is the original a wrap keeps
+#                            - Kept the wraps where the methods a first load wrapped reach them after a second load
 #                            - Wrapped a method in code that takes its arguments one by one, making no list of them
 #                            - Let around lend its original and arguments to every call where asked
 #                            - Ran a block that takes no arguments with instance_eval
@@ -48,8 +49,10 @@ module Mod_Framework
     # Every wrap by its number, which the code of its wrapped method names.
     #
     # The wrapped methods are made from code, as only such a method takes a fixed number of arguments
-    # without a list of them, and such code reaches the wrap through this list.
-    WRAPS = []
+    # without a list of them, and such code reaches the wrap through this list. The list is a global,
+    # since a game method a first load of the framework's scripts wrapped keeps its code after a
+    # second load, whose list would number other wraps.
+    WRAPS = ($mod_framework_wraps ||= [])
 
     # What starts the name of every original a wrap keeps, see original_name.
     ORIGINAL = "mod_framework_"
@@ -637,7 +640,7 @@ module Mod_Framework
       wrap.over_foreign = placed ? owner.instance_method(name) != placed[0] : false
       owner.send(:alias_method, original, name)
       WRAPS << wrap
-      body = wrap.code("::Mod_Framework::Hooks::WRAPS[#{WRAPS.size - 1}]", params)
+      body = wrap.code("$mod_framework_wraps[#{WRAPS.size - 1}]", params)
       owner.class_eval("def #{name}(#{((params || ['*args']) + ['&block']).join(', ')})\n#{body}\nend", __FILE__, __LINE__)
       owner.send(hidden, name) if hidden
       wrap.own_name = original_name(original.to_s[ORIGINAL_KIND, 1] + "wrap", original.to_s[ORIGINAL_NUMBER, 1].to_i, name)
