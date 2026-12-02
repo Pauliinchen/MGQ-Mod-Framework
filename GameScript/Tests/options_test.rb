@@ -2,7 +2,7 @@
 #  options_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Left the entries of Settings to its own test
+#      Paulinchen  2026-12-02: Left the entries of Settings to its own test and expected the Autosave row among the game's rows
 #      Paulinchen  2026-11-15: Named the row Keybinds
 #                            - Expected the row Hotkeys after Mods in the game's options
 #      Paulinchen  2026-11-14: Picked the rows of the stray mods by their keys alone, now that a game hotkey names EXP
@@ -134,10 +134,10 @@ in_game_folder do
     config = NWConst::Config
     Mod_Framework::Options.keep(:early_speed, "[Early] Speed", "How fast.", lambda { ["Slow"] }, lambda { "Slow" }, lambda { |_value| })
     Scene_Config.new.start
-    check("without the DLL the game's options take the rows they can show", keys_of(config::CONTENTS), [:bgm, :mod_exp, :return])
+    check("without the DLL the game's options take the rows they can show", keys_of(config::CONTENTS), [:mf_autosave, :bgm, :mod_exp, :return])
     config::MOD_CONTENTS.reject! { |row| row[:key] == :mod_exp }
     Scene_Config.new.start
-    check("a row a mod hid since is given back", keys_of(config::CONTENTS), [:bgm, :return])
+    check("a row a mod hid since is given back", keys_of(config::CONTENTS), [:mf_autosave, :bgm, :return])
   end
 end
 

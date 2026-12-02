@@ -10,6 +10,7 @@
 #                            - Checked that the help of each row of Mod Framework breaks a line only after a sentence
 #                            - Checked that opening Settings logs the tabs the translation shows
 #                            - Expected the rows of the Display tab in the order the user decided, the rows of no mod first in their groups
+#                            - Expected the Autosave row among the game's rows
 #                            - Covered the Display tab with the game's Window Color and Button Explanation moved onto it
 #                            - Covered the tab row of Settings over the game's one list and its tabs as groups of the tabbed options
 #      Paulinchen  2026-11-15: Checked that the page opens on Layout, its help in the game's help window
@@ -188,7 +189,7 @@ in_game_folder do
           "having the keys, and the game's rows hold no entry of the framework",
           [tabs.symbols, [tabs.x, tabs.y, tabs.width], [scene.config_window.y, scene.config_window.height], tabs.active, scene.config_window.active,
            NWConst::Config::CONTENTS.map { |row| row[:key] }],
-          [[:mf_general, :mf_display, :mf_hotkeys, :mod_settings], [0, 120, 640], [168, 312], true, false, [:bgm, :return]])
+          [[:mf_general, :mf_display, :mf_hotkeys, :mod_settings], [0, 120, 640], [168, 312], true, false, [:mf_autosave, :bgm, :return]])
     tabs.call_handler(:mf_general)
     general = [tabs.active, scene.config_window.active, scene.config_window.index]
     scene.config_window.call_handler(:cancel)
@@ -492,7 +493,7 @@ in_game_folder do
     check("the entries follow every row as the groups Display, Keybinds and Mods, and the tab Keybinds opens the page over the tab's list " \
           "at its full size, the tabs staying",
           [rows, tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], Mod_Framework::UI::Engine::GameWindows::Hidden.hidden?(scene.item_window), $opened_tabs],
-          [[[:bgm, nil], [:job_menu, "Extra"], [:mf_display, "Display"], [:mf_hotkeys, "Keybinds"], [:mod_settings, "Mods"], [:return, nil]],
+          [[[:mf_autosave, nil], [:bgm, nil], [:job_menu, "Extra"], [:mf_display, "Display"], [:mf_hotkeys, "Keybinds"], [:mod_settings, "Mods"], [:return, nil]],
            [0, 168], [640, 312], true, []])
     tell(tree, [[window, "close"]])
     scene.config_window.tab = "Display"
@@ -552,9 +553,10 @@ in_game_folder do
     tell(tree, [])
     rows = Mod_Framework::UI::Engine::Layer.tops.last.root.engine.find(:mf_display_rows).list
     texts = rows.rows.map { |row| row[:text] }
-    check("the Display tab shows the framework's display rows, then Window Color and Button Explanation, which the game's rows no longer hold",
-          [texts.include?("Interface Look"), texts.last(2), NWConst::Config::CONTENTS.map { |row| row[:key] }],
-          [true, ["Window Color", "Button Explanation"], [:bgm, :return]])
+    check("the Display tab shows the window's rows, then the interface's, then Window Color and Button Explanation, which the game's rows no longer hold",
+          [texts, NWConst::Config::CONTENTS.map { |row| row[:key] }],
+          [["Display Mode", "Resolution", "UI Size", "Interface Look", "Look on Game Windows", "Game Screens", "Interface Positions", "Notice Corner",
+            "Animations", "Window Color", "Button Explanation"], [:mf_autosave, :bgm, :return]])
     tell(tree, [[rows.node, "side", texts.index("Button Explanation"), 1]])
     check("Button Explanation steps the save's value", $game_system.conf[:key_text], :keyboard)
     tell(tree, [[rows.node, "submit", texts.index("Window Color")]])
@@ -571,6 +573,6 @@ end
 in_game_folder do
   boot_tree(tree_dll(FakeTree.new), :dll => false, :game => game_with(false)) do
     frame
-    check("without the DLL neither the row Mods nor the row Keybinds is in the game's options", NWConst::Config::CONTENTS.map { |row| row[:key] }, [:bgm, :return])
+    check("without the DLL neither the row Mods nor the row Keybinds is in the game's options", NWConst::Config::CONTENTS.map { |row| row[:key] }, [:mf_autosave, :bgm, :return])
   end
 end

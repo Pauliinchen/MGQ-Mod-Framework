@@ -8,6 +8,7 @@
 #                            - Left the entries of Settings to it and put a row with tab: on the Display tab
 #                            - Named the mod of a row and greyed out a rule of one playthrough at the title
 #                            - Handed a value picked at the title to a row its mod keeps as the row comes
+#                            - Put a row of add with tab: GENERAL_TAB among the game's own rows
 #      Paulinchen  2026-11-18: Added Options.pick and rows whose confirm lists their values
 #      Paulinchen  2026-11-15: Named the options row Keybinds and called hotkeys keybinds in its help and in a key row's
 #                            - Added the game's options row Hotkeys after Mods, named a key row's default in its help, and left the
@@ -75,6 +76,13 @@ module Mod_Framework
     # The tab: of a row that shows on the Display tab of Settings instead of under its mod.
     DISPLAY_TAB = :display
 
+    # The tab: of a row of add that goes among the game's own rows, the General tab of Settings.
+    GENERAL_TAB = :general
+
+    # Where a row goes among the game's own rows: before their last two, Defaults and Return, where
+    # the translation's plugins put theirs.
+    GAME_ROW_PLACE = -3
+
     # The mod whose rows the list of the mods shows right after the framework's own, once it has
     # rows.
     UI_ADDITIONS = "UI Additions"
@@ -104,7 +112,7 @@ module Mod_Framework
     #   :if (a block: the row shows only while true), :list (true: in Options > Mods the row
     #   changes only through the list of its values confirm opens beside it, the one in use greyed
     #   out; Left and Right do not step it), :tab (DISPLAY_TAB: the row shows on the Display tab
-    #   of Settings instead of under its mod) and :rule (true: a rule of one playthrough, kept in
+    #   of Settings instead of under its mod; GENERAL_TAB: the row goes among the game's own rows) and :rule (true: a rule of one playthrough, kept in
     #   each save alone and greyed out at the title).
     # @yield [value] Runs with the new value after the save took it.
     # @return [Boolean] Whether the row was added, or waits for the game's run since the game's
@@ -115,7 +123,9 @@ module Mod_Framework
       return wait(:add, [key, name, help, values, default, options]) if waits?
 
       config = ::NWConst::Config
-      return false unless insert({ :key => key, :name => name, :sub => true, :help => help }.merge(row_options(options)), game_rows)
+      row = { :key => key, :name => name, :sub => true, :help => help }.merge(row_options(options))
+      added = options[:tab] == GENERAL_TAB ? insert(row, own_rows, GAME_ROW_PLACE) : insert(row, game_rows)
+      return false unless added
 
       config::DATA[key] = values.keys
       config::DATA_TEXT[key] = {}
@@ -252,8 +262,9 @@ module Mod_Framework
     # @param row [Hash] The row, as Mod Config Remake reads it.
     # @param rows [Array<Hash>, nil] The rows it goes into, those of Options > Mods without; nil for
     #   none.
+    # @param place [Integer] Where it goes, counted from the end as Array#insert counts.
     # @return [Boolean] Whether it was inserted.
-    def self.insert(row, rows = mod_rows)
+    def self.insert(row, rows = mod_rows, place = -2)
       unless rows
         log("the row #{row[:name]} was not added: Options > Mods is not there")
         return false
@@ -264,7 +275,7 @@ module Mod_Framework
         rows[at] = row
         log("the row #{row[:key]} took the place of the row of that key added before")
       else
-        rows.insert(-2, row)
+        rows.insert([place, -(rows.size + 1)].max, row)
       end
       true
     end
@@ -277,12 +288,20 @@ module Mod_Framework
     end
     private_class_method :mod_rows
 
+    # Finds the game's own rows.
+    #
+    # @return [Array<Hash>, nil] The rows, nil while the game has no options.
+    def self.own_rows
+      defined?(::NWConst::Config::CONTENTS) ? ::NWConst::Config::CONTENTS : nil
+    end
+    private_class_method :own_rows
+
     # Finds the rows a row the game keeps goes into: those of Options > Mods, else the game's own
     # options, as the mods before the framework did.
     #
     # @return [Array<Hash>, nil] The rows, nil while the game has no options.
     def self.game_rows
-      mod_rows || (defined?(::NWConst::Config::CONTENTS) ? ::NWConst::Config::CONTENTS : nil)
+      mod_rows || own_rows
     end
     private_class_method :game_rows
 
