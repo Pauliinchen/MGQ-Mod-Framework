@@ -2,7 +2,9 @@
 #  map_zoom.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Counted the wheel reads by the framework frames instead of the game frame count
+#      Paulinchen  2026-12-02: Put the game's own camera and characters back while the map is at 100% again
+#                            - Counted the wheel reads by the framework frames instead of the game frame count
+#                            - Wrapped the methods the game calls every frame through wraps of Hooks that make no object per call
 #      Paulinchen  2026-11-18: Created
 #
 #----------------------------------------------------------------
@@ -32,6 +34,10 @@ module Mod_Framework
 
     # Who registers the hooks of the game's map with Hooks.
     TAG = "Mod Framework map zoom"
+
+    # The gate of the hooks a zoom step needs, see install_steps, which is off while the map is at
+    # 100% with no step running.
+    STEPS_GATE = "Mod Framework map zoom steps"
 
     # The methods of the map's spriteset that make and update its parts that stay on the screen,
     # which run in the game's space; every other create_ and update_ method runs in the world's.
@@ -114,21 +120,28 @@ module Mod_Framework
     end
 
     # Hooks the camera, the characters and the game's own map zoom the first time the wheel zooms,
-    # so a game that stays at 100% runs without them.
+    # behind STEPS_GATE, so a game that stays at 100% or comes back to it runs without them.
     def self.install_steps
+      Hooks.gate(STEPS_GATE, true)
       return if @steps
 
       @steps = true
       hook_camera
       [:screen_x, :screen_y].each do |name|
-        Hooks.around(::Game_CharacterBase, name, TAG) do |_character, _args, original|
+        Hooks.around(::Game_CharacterBase, name, TAG, nil, :lend => true, :gate => STEPS_GATE) do |_character, _args, original|
           MapZoom.screen_pixels? ? original.call * Screen::Layer.zoom : original.call
         end
       end
-      Hooks.around(::Game_Event, :near_the_screen?, TAG) do |event, args, original|
+      Hooks.around(::Game_Event, :near_the_screen?, TAG, nil, :lend => true, :gate => STEPS_GATE) do |event, args, original|
         Screen::Layer.zoom == 1 ? original.call : MapZoom.near_view?(event, args[0] || 12, args[1] || 8)
       end
       hook_game_zoom
+    end
+
+    # Puts the game's own camera, characters and map zoom back once the map is at 100% with no step
+    # running, see install_steps.
+    def self.uninstall_steps
+      Hooks.gate(STEPS_GATE, false) unless away?
     end
 
     # Runs the map spriteset's parts in the world's space, those of SCREEN_PARTS in the game's,
@@ -142,49 +155,36 @@ module Mod_Framework
         name.to_s =~ /\A(create|update)_/ && spriteset.instance_method(name).inspect !~ /\(\w+\)>\z/ &&
           !SCREEN_PARTS.any? { |part| name.to_s.start_with?("#{part}_") }
       end
-      names.each { |name| wrap(spriteset, name, "Mod_Framework::Screen::Layer.#{SCREEN_PARTS.include?(name) ? 'in_space(false)' : 'in_world'} {", "}") }
-      wrap(spriteset, :update, "Mod_Framework::MapZoom.frame(self);", "")
+      names.each do |name|
+        if SCREEN_PARTS.include?(name)
+          Hooks.around(spriteset, name, TAG, nil, :lend => true) { |_spriteset, _args, original| Screen::Layer.in_space(false) { original.call } }
+        else
+          Hooks.around(spriteset, name, TAG, nil, :lend => true) { |_spriteset, _args, original| Screen::Layer.in_world { original.call } }
+        end
+      end
+      Hooks.before(spriteset, :update, TAG) { Mod_Framework::MapZoom.frame(self) }
       Hooks.after(spriteset, :create_viewports, TAG) { @viewport1.mf_world! if @viewport1 }
       log("the map's spriteset makes and updates in the world's space but #{SCREEN_PARTS.join(', ')}: #{(names - SCREEN_PARTS).join(', ')}")
-    end
-
-    # Wraps a method in code of its own through a plain alias, which makes no object per call as a
-    # wrap of Hooks does, for methods every frame calls.
-    #
-    # @param owner [Class] The class.
-    # @param name [Symbol] The method.
-    # @param before [String] The code before the call of the method's own, such as a block's start.
-    # @param after [String] The code after it.
-    def self.wrap(owner, name, before, after)
-      own = :"mf_zoom_#{name}"
-      return if owner.method_defined?(own) || owner.private_method_defined?(own)
-
-      arity = owner.instance_method(name).arity
-      params = arity < 0 ? "*args, &block" : (1..arity).map { |each| "a#{each}" }.join(", ")
-      hidden = owner.private_method_defined?(name)
-      owner.send(:alias_method, own, name)
-      owner.class_eval("def #{name}(#{params}); #{before} #{own}(#{params}) #{after}; end", __FILE__, __LINE__)
-      owner.send(:private, name) if hidden
     end
 
     # Has the game's camera work with the world's view while zoomed: its size in tiles, the place
     # it keeps the player at, and a map smaller than the view in its middle.
     def self.hook_camera
-      Hooks.around(::Game_Map, :screen_tile_x, TAG) { |_map, _args, original| zoomed_tiles(original, 0) }
-      Hooks.around(::Game_Map, :screen_tile_y, TAG) { |_map, _args, original| zoomed_tiles(original, 1) }
-      Hooks.around(::Game_Map, :set_display_pos, TAG) do |map, args, original|
+      Hooks.around(::Game_Map, :screen_tile_x, TAG, nil, :lend => true, :gate => STEPS_GATE) { |_map, _args, original| zoomed_tiles(original, 0) }
+      Hooks.around(::Game_Map, :screen_tile_y, TAG, nil, :lend => true, :gate => STEPS_GATE) { |_map, _args, original| zoomed_tiles(original, 1) }
+      Hooks.around(::Game_Map, :set_display_pos, TAG, nil, :gate => STEPS_GATE) do |map, args, original|
         Screen::Layer.zoom == 1 ? original.call : MapZoom.display_at(map, args[0], args[1])
       end
       { :scroll_down => [1, 1], :scroll_up => [1, -1], :scroll_right => [0, 1], :scroll_left => [0, -1] }.each do |name, (axis, way)|
-        Hooks.around(::Game_Map, name, TAG) do |map, args, original|
+        Hooks.around(::Game_Map, name, TAG, nil, :lend => true, :gate => STEPS_GATE) do |map, args, original|
           looping = axis == 0 ? map.loop_horizontal? : map.loop_vertical?
           Screen::Layer.zoom == 1 || looping ? original.call : MapZoom.scroll(map, axis, args[0] * way)
         end
       end
-      Hooks.around(::Game_Player, :center_x, TAG) do |_player, _args, original|
+      Hooks.around(::Game_Player, :center_x, TAG, nil, :lend => true, :gate => STEPS_GATE) do |_player, _args, original|
         Screen::Layer.zoom == 1 ? original.call : ($game_map.screen_tile_x - 1) / 2.0
       end
-      Hooks.around(::Game_Player, :center_y, TAG) do |_player, _args, original|
+      Hooks.around(::Game_Player, :center_y, TAG, nil, :lend => true, :gate => STEPS_GATE) do |_player, _args, original|
         Screen::Layer.zoom == 1 ? original.call : ($game_map.screen_tile_y - 1) / 2.0
       end
     end
@@ -193,7 +193,7 @@ module Mod_Framework
     def self.hook_game_zoom
       return unless defined?(::ZoomMap)
 
-      Hooks.around(::ZoomMap, :update, TAG) do |_zoom, _args, original|
+      Hooks.around(::ZoomMap, :update, TAG, nil, :lend => true, :gate => STEPS_GATE) do |_zoom, _args, original|
         Screen::Layer.in_space(false) { MapZoom.screen_pixels { original.call } }
       end
     end
@@ -395,6 +395,7 @@ module Mod_Framework
       remade = Screen::Layer.take_remade
       log("map #{map_id}: drew #{remade} pictures of the world's screen anew at the zoom's sizes") if remade > 0
       log("map #{map_id}: the engine's tilemap draws the map's tiles again at 100%") if Screen::Tilemap.switch_all > 0
+      uninstall_steps
     end
 
     # Tells what the camera keeps in the middle as the zoom changes: the player while the camera sits
@@ -477,6 +478,7 @@ module Mod_Framework
       @anchor = nil
       Screen::Layer.rezoom(1)
       Screen::Tilemap.switch_all
+      uninstall_steps
       log("#{why}: the zoom went from #{percent(zoom)} back to 100%")
     end
 

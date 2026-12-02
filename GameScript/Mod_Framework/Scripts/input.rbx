@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Looked for a marked direction only while a button is marked and borrowed the original of each read
 #      Paulinchen  2026-11-18: Sent the frame from the UI's space and told the pointer in the pixels of the code that asks
 #                            - Wrote what a key does in every hint with a capital first letter (UI.key_action)
 #      Paulinchen  2026-11-16: Left a button a game hotkey answers in its place out of the buttons the game uses
@@ -1369,7 +1370,7 @@ module Mod_Framework
 
           value = layout_value(method, button, original)
           return value || marked?(button) if read
-          return value unless value == 0
+          return value unless value == 0 && !@marks.empty?
 
           marked = DIRECTIONS.keys.find { |button| marked?(button) }
           marked ? DIRECTIONS[marked] : value
@@ -1416,7 +1417,7 @@ module Mod_Framework
           @game_press = ::Input.method(:vxa_press?) if defined?(::WolfPad) && ::WolfPad.respond_to?(:plugged_in?) && ::Input.respond_to?(:vxa_press?)
           input = ::Input.singleton_class
           IDLE.each_key do |method|
-            Hooks.around(input, method, "Mod Framework buttons") { |_input, args, original| Mod_Framework::UI::Engine::Buttons.answer(method, args, original) }
+            Hooks.around(input, method, "Mod Framework buttons", nil, :lend => true) { |_input, args, original| Mod_Framework::UI::Engine::Buttons.answer(method, args, original) }
           end
         end
 

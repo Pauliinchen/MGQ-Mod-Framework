@@ -2,6 +2,9 @@
 #  game_mouse.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Made no list of buttons for an update without a click
+#                            - Made no list of buttons for an amount without a click
+#                            - Followed process_handling and process_cursor_move through wraps that make no object per call
 #      Paulinchen  2026-11-19: Pressed the button a part's press: names for a right click on it, and pressed always with active: true
 #                            - Let the pointer work a window of the off list that a part with press: draws, such as the message's number
 #                            - Let go of the buttons a notch of the wheel holds once its part is gone, the scene changes or ends or
@@ -63,8 +66,8 @@ module Mod_Framework
         # Rows a notch of the wheel scrolls a game list.
         WHEEL_ROWS = 1
 
-        # Whether the mouse works the game's windows; nil until read from the settings.
-        @on = nil
+        # The buttons of no click, which an update without one gets, so it makes no list.
+        NO_BUTTONS = [].freeze
 
         # The frame each click was last taken in, so one click presses for one window.
         @taken = {}
@@ -110,7 +113,7 @@ module Mod_Framework
         # @return [Array<Symbol>] The game's buttons, empty for none.
         def self.clicks_on(window, rules)
           position = Mouse.position
-          return [] unless position && free? && shown?(window) && inside?(window, position)
+          return NO_BUTTONS unless position && free? && shown?(window) && inside?(window, position)
 
           buttons = []
           rules.each do |rule|
@@ -119,10 +122,10 @@ module Mod_Framework
             buttons << rule.click if rule.click && Mouse.clicked? && take(:left)
             buttons << rule.right_click if rule.right_click && Mouse.right_clicked? && take(:right)
           end
-          buttons.uniq
+          buttons.empty? ? NO_BUTTONS : buttons.uniq
         rescue => e
           log_once([:clicks, window.class, e.class], "a click on a #{window.class} FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
-          []
+          NO_BUTTONS
         end
 
         # Runs a game window's update with buttons pressed for a click on it; the windows it updates
@@ -465,13 +468,13 @@ module Mod_Framework
         # @param window [Window_Base] The game window.
         # @return [Array<Symbol>] The buttons, empty for none.
         def self.amount_buttons(window)
-          return [] unless window.active && amount?(window) && free? && shown?(window)
+          return NO_BUTTONS unless window.active && amount?(window) && free? && shown?(window)
 
           position = Mouse.position
-          return [] unless position && inside?(window, position)
+          return NO_BUTTONS unless position && inside?(window, position)
           return [:C] if Mouse.clicked? && take(:left)
           return [:B] if Mouse.right_clicked? && take(:right)
-          return [] if Mouse.wheel == 0 || !take(:wheel)
+          return NO_BUTTONS if Mouse.wheel == 0 || !take(:wheel)
 
           [Mouse.wheel > 0 ? :RIGHT : :LEFT]
         end
@@ -492,7 +495,13 @@ module Mod_Framework
           handlers = owners(:process_handling)
           movers = owners(:process_cursor_move)
           handlers.each do |owner|
-            Hooks.around(owner, :process_handling, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.handling(window, original) }
+            Hooks.around(owner, :process_handling, TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.handling(window, original) }
+          end
+          movers.each do |owner|
+            Hooks.around(owner, :process_cursor_move, TAG, nil, :lend => true) do |window, _args, original|
+              Mod_Framework::UI::Engine::GameMouse.cursor_move(window)
+              original.call
+            end
           end
           Hooks.outermost(::Input.singleton_class, :update, :after, TAG) { Mod_Framework::UI::Engine::GameMouse.follow_presses }
           Hooks.before(::Scene_Base, :terminate, TAG) { Mod_Framework::UI::Engine::GameMouse.scene_ends } if defined?(::Scene_Base)

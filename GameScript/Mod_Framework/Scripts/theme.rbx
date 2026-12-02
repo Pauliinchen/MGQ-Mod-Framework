@@ -2,6 +2,7 @@
 #  theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Dressed a window after its update through a wrap that makes no object per call
 #      Paulinchen  2026-11-18: Painted window skins per scale of the screen's spaces
 #                            - Offered the Game Screens row right after Look on Game Windows
 #      Paulinchen  2026-11-16: Gave the look without the DLL the roles Monarch leaves to C#, such as ally
@@ -1083,7 +1084,11 @@ module Mod_Framework
         def self.start
           load
           Hooks.after(::Window_Base, :initialize, "Mod Framework theme") { |*_args| Mod_Framework::UI::Engine::Theme.dress(self) }
-          Hooks.after(::Window_Base, :update, "Mod Framework theme") { Mod_Framework::UI::Engine::Theme.dress(self) }
+          Hooks.around(::Window_Base, :update, "Mod Framework theme", nil, :lend => true) do |window, _args, original|
+            updated = original.call
+            Mod_Framework::UI::Engine::Theme.dress(window)
+            updated
+          end
           Hooks.outermost(Graphics.singleton_class, :update, :after, "Mod Framework theme") { Mod_Framework::UI::Engine::Theme.follow_game }
         end
 

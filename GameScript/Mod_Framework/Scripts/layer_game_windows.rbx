@@ -9,6 +9,9 @@
 #      Paulinchen  2026-12-02: Read the width the game gave a window through GameDrawing.game_size
 #                            - Sized the view of a help window as a help pane of the screen frame
 #                            - Read a hidden window's visible through its hook instead of a second copy of it
+#                            - Followed a hidden window's visible through wraps that make no object per call
+#                            - Ran the update of a window a patch sets cancel: or amount: on and the visible of the frameless
+#                              window through wraps that make no object per call
 #      Paulinchen  2026-11-20: Told whether a scene class is the game's too, and had a window disposed have the screen frame look anew
 #                            - Forgot the screen's key help line as its scene ends, so a screen without one shows none
 #                            - Had the screen frame look at the key help line anew once it changed
@@ -926,7 +929,7 @@ module Mod_Framework
           return if (@cancel_classes ||= {})[klass]
 
           @cancel_classes[klass] = true
-          Hooks.around(klass, :update, CANCEL_TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows.cancel_as_ok(window, original) }
+          Hooks.around(klass, :update, CANCEL_TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows.cancel_as_ok(window, original) }
         end
         private_class_method :hook_cancel
 
@@ -938,7 +941,7 @@ module Mod_Framework
           return if (@amount_classes ||= {})[klass]
 
           @amount_classes[klass] = true
-          Hooks.around(klass, :update, AMOUNT_TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.amount_update(window, original) }
+          Hooks.around(klass, :update, AMOUNT_TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.amount_update(window, original) }
         end
         private_class_method :hook_amount
 
@@ -1329,8 +1332,8 @@ module Mod_Framework
             return if owner != klass && @classes[owner]
 
             @tellers << owner if owner < ::Window_Base
-            Hooks.around(klass, :visible=, TAG) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.set(window, args[0], original) }
-            Hooks.around(klass, :visible, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.get(window, original) }
+            Hooks.around(klass, :visible=, TAG, nil, :lend => true) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.set(window, args[0], original) }
+            Hooks.around(klass, :visible, TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.get(window, original) }
           end
 
           # Hooks the visible= of the game's frameless window type, once.
@@ -1341,7 +1344,7 @@ module Mod_Framework
             return if @frameless
 
             @frameless = true
-            Hooks.around(::Window::NoFrame, :visible=, TAG) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.set(window, args[0], original) }
+            Hooks.around(::Window::NoFrame, :visible=, TAG, nil, :lend => true) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.set(window, args[0], original) }
           end
 
           # Hides a window for a reason, or shows it again once no reason is left.

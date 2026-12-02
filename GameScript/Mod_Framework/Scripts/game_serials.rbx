@@ -2,6 +2,7 @@
 #  game_serials.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Followed the change points through wraps that make no object per call
 #      Paulinchen  2026-11-10: Kept whether a character can wear each item of the bag in a slot until the character changes
 #      Paulinchen  2026-11-06: Found a character by its id and its first persona's id instead of going through every character
 #                              made on each change
@@ -259,7 +260,7 @@ module Mod_Framework
         # @yieldparam object [Object] The object the method runs on.
         # @yieldreturn [Object] The signature.
         def self.bump_on_change(owner, method, name, &signature)
-          Hooks.around(owner, method, TAG) do |object, _args, original|
+          Hooks.around(owner, method, TAG, nil, :lend => true) do |object, _args, original|
             before = signature.call(object)
             result = original.call
             Mod_Framework::UI::Engine::Serials.bump(name, object) unless signature.call(object) == before
@@ -275,7 +276,7 @@ module Mod_Framework
         # @param method [Symbol] The method, :[]=.
         # @param name [Symbol] The serial.
         def self.bump_id_on_change(owner, method, name)
-          Hooks.around(owner, method, TAG) do |object, args, original|
+          Hooks.around(owner, method, TAG, nil, :lend => true) do |object, args, original|
             id = args[0]
             before = object[id]
             result = original.call

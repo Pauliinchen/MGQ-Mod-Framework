@@ -2,6 +2,9 @@
 #  hooks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that a plugin between two wraps stays through a gate and a later registration
+#                            - Checked that a gate turned off puts the game's own method back and turned on wraps it again
+#                            - Checked that a lending wrap makes no object per call and keeps a waiting call's original apart
 #      Paulinchen  2026-11-04: Kept a few flows of the hooks with a check per outcome that matters
 #                            - Rewrote the checks as flow tests of before, after, around and the report
 #      Paulinchen  2026-10-30: Checked outermost blocks and a registration logged at once after the run
@@ -21,8 +24,12 @@
 
 # Covers hooks.rbx: before and after blocks of two mods on a game method and a module's method, a
 # failing block, around wraps with their arguments and errors, the report, a method defined later
-# and one a plugin defines again, and outermost blocks around a mod that registers late.
+# and one a plugin defines again, outermost blocks around a mod that registers late, and wraps that
+# lend their original to every call of a method the game calls every frame, and a gate that puts
+# the game's own method back while it is off, and a plugin between two wraps that stays in the
+# method while the wraps are linked anew.
 
+require "objspace"
 require_relative "support"
 
 $calls = []
@@ -148,3 +155,108 @@ Scene_Frame.new.update
 check("outermost blocks stay outside the blocks of a tag registered after the run's report, which is logged at once",
       [*$calls, $log.grep(/hooks: late mod: follows 1, wraps 0 game method\(s\): follows Scene_Frame#update\z/).size],
       [:frame_start, :mod_before, :update, :mod_after, :frame_end, 2])
+
+# A wrap that lends serves a method the game calls every frame: no call makes an object, and a call
+# that waits in a fiber inside the method keeps its own original while another call runs. A wrap that
+# does not lend leaves each call's original working after the call, as a handler run later needs.
+class Window_Every_Frame
+  def initialize(name); @name = name; end
+  def update; @name; end
+  def read(button); button; end
+  def wait; Fiber.yield; @name; end
+  def label; @name; end
+end
+
+# Counts the objects a block's code and the code it calls make on the block's second run, after the
+# first made what is made once.
+#
+# @yield The block.
+# @return [Integer] The objects.
+def objects_made
+  yield
+  GC.disable
+  ObjectSpace.trace_object_allocations_clear
+  ObjectSpace.trace_object_allocations { yield }
+  count = 0
+  ObjectSpace.each_object { |object| count += 1 if ObjectSpace.allocation_sourcefile(object) }
+  count
+ensure
+  GC.enable
+end
+
+hooks.around(Window_Every_Frame, :update, "every frame", nil, :lend => true) { |_window, _args, original| original.call }
+hooks.around(Window_Every_Frame, :read, "every frame", nil, :lend => true) { |_window, args, original| args[0] == :C ? original.call : original.call(:B) }
+list = Window_Every_Frame.new(:list)
+made = objects_made { 100.times { list.update; list.read(:C); list.read(:X) } }
+check("a lending wrap makes no object per call, with arguments or without, and runs the original with the method's arguments or others",
+      [made, list.update, list.read(:C), list.read(:X)], [0, :list, :C, :B])
+hooks.around(Window_Every_Frame, :wait, "every frame", nil, :lend => true) { |_window, _args, original| [original.call, original.object] }
+first = Window_Every_Frame.new(:first)
+second = Window_Every_Frame.new(:second)
+waiting = Fiber.new { first.wait }
+waiting.resume
+other = Fiber.new { second.wait }
+other.resume
+by_second = other.resume
+by_first = waiting.resume
+check("a call waiting in a fiber keeps its own original while another call of the method runs",
+      [by_second[0], by_second[1].equal?(second), by_first[0], by_first[1].equal?(first)], [:second, true, :first, true])
+kept = []
+hooks.around(Window_Every_Frame, :label, "kept") { |_window, _args, original| kept << original; original.call }
+first.label
+second.label
+check("a wrap that does not lend leaves each call's original working after the call", kept.map { |original| original.call }, [:first, :second])
+
+# A map method the zoom wraps only while its gate is on, with another tag's wrap outside it that
+# stays: off, the gated wrap and the gated block are left out and, once no wrap runs, the method is
+# the game's own again, while a method a plugin defined again, which no gate changes, is left alone
+# unlogged; on, both run again in their places.
+class Map_Gated
+  def tiles; [:game]; end
+  def width; 20; end
+end
+hooks.around(Map_Gated, :tiles, "zoom", nil, :gate => "zoom steps") { |_map, _args, original| original.call + [:zoom] }
+hooks.around(Map_Gated, :tiles, "other mod") { |_map, _args, original| original.call + [:other] }
+hooks.around(Map_Gated, :width, "zoom", nil, :lend => true, :gate => "zoom steps") { |_map, _args, original| original.call * 2 }
+hooks.after(Map_Gated, :width, "zoom", nil, :gate => "zoom steps") { $calls << :after_width }
+map = Map_Gated.new
+$calls.clear
+on = [map.tiles, map.width, $calls.dup]
+$log.clear
+hooks.gate("zoom steps", false)
+gate_lines = $log.grep(/defined again/)
+$calls.clear
+off = [map.tiles, map.width, $calls.dup]
+width_is_game = Map_Gated.instance_method(:width) == Map_Gated.instance_method(Map_Gated.instance_methods.grep(/\Amod_framework_around_\d+_width\z/).first)
+hooks.gate("zoom steps", true)
+$calls.clear
+again = [map.tiles, map.width, $calls.dup]
+check("a gate turned off leaves its wraps and blocks out and puts the game's own method back, turned on links them again",
+      [on, off, width_is_game, again, gate_lines],
+      [[[:game, :zoom, :other], 40, [:after_width]], [[:game, :other], 20, []], true, [[:game, :zoom, :other], 40, [:after_width]], []])
+
+# A plugin that defines a method again between two wraps, as the game's plugins load after the mods
+# and the framework wraps more methods once the game runs, stays in the method while a gate turns
+# the outer wrap off and on and while a later registration links the wraps anew.
+class Game_Thing
+  def act; [:game]; end
+end
+hooks.after(Game_Thing, :act, "mod") { $calls << :mod_after }
+class Game_Thing
+  alias plugin_act act
+  def act; plugin_act + [:plugin]; end
+end
+hooks.around(Game_Thing, :act, "framework", nil, :gate => "thing steps") { |_thing, _args, original| original.call + [:framework] }
+thing = Game_Thing.new
+$calls.clear
+placed = [thing.act, $calls.dup]
+hooks.before(Game_Thing, :act, "late mod") { $calls << :late_before }
+$calls.clear
+registered = [thing.act, $calls.dup]
+hooks.gate("thing steps", false)
+off = thing.act
+hooks.gate("thing steps", true)
+again = thing.act
+check("a plugin between two wraps stays in the method through a later registration and a gate turned off and on",
+      [placed, registered, off, again],
+      [[[:game, :plugin, :framework], [:mod_after]], [[:game, :plugin, :framework], [:late_before, :mod_after]], [:game, :plugin], [:game, :plugin, :framework]])

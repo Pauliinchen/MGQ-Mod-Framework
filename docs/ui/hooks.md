@@ -60,6 +60,18 @@ module Double_Gold
 end
 ```
 
+- `original.call` with fewer arguments than the method takes passes the method's own for the rest.
+- For a method the game calls every frame, such as a window's `update`, pass `lend: true` after the
+  log, `Hooks.around(owner, method, tag, log, lend: true)`: every call then borrows the `args` and
+  the `original` the call before gave back and makes no object, so your block keeps neither past
+  the call.
+- For hooks your mod needs only now and then, such as while a mode of your mod is on, pass
+  `gate: "Your gate"` to `before`, `after` or `around`, and turn the gate off with
+  `Hooks.gate("Your gate", false)` while they have nothing to do: the gate's blocks and wraps are
+  left out, and a method none of whose hooks runs is the game's own again, so its calls cost
+  nothing. `Hooks.gate("Your gate", true)` puts them back in their places; a gate nobody turned off
+  is on.
+
 ## The game's run
 
 The game ends through its own `ExitProcess`, so Ruby's `at_exit` never runs. Work for the game's end

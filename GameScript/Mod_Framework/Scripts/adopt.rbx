@@ -2,6 +2,7 @@
 #  adopt.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Kept the adoptions that apply to a window per class and borrowed the original of each update
 #      Paulinchen  2026-11-18: Handed a game window beside a joined window the keys back as the pointer moves onto the part that draws it
 #                            - Followed adopted game windows of another UI Size in the UI's pixels
 #      Paulinchen  2026-11-16: Drew the rows of an adopted command window as the game does, which only a patch that changes
@@ -801,6 +802,10 @@ module Mod_Framework
         # The adoptions, in the order the mods made them.
         @rules = []
 
+        # The adoptions that apply to the windows of each class, by the class, until a new adoption
+        # comes.
+        @applying = {}
+
         # The classes whose methods carry the hooks, each true.
         @classes = {}
 
@@ -835,6 +840,7 @@ module Mod_Framework
           end
 
           @rules << rule
+          @applying.clear
           install(target) if @started
           rule
         end
@@ -870,7 +876,7 @@ module Mod_Framework
 
           @classes[klass] = true
           Hooks.after(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::Adopt.made(self) }
-          Hooks.around(klass, :update, TAG) { |window, _args, original| Mod_Framework::UI::Engine::Adopt.update(window, original) }
+          Hooks.around(klass, :update, TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::UI::Engine::Adopt.update(window, original) }
           return unless klass.method_defined?(:make_command_list)
 
           Hooks.after(klass, :make_command_list, TAG) { Mod_Framework::UI::Engine::Adopt.edit_commands(self) }
@@ -948,7 +954,7 @@ module Mod_Framework
         # @param original [Proc] Runs the update.
         # @return [Object] What the update returns.
         def self.update(window, original)
-          rules = @rules.select { |rule| rule.applies_to?(window) }
+          rules = applying(window)
           return original.call if rules.empty?
 
           rules.each { |rule| rule.bind(window) unless rule.bound? }
@@ -957,12 +963,21 @@ module Mod_Framework
           buttons.empty? ? original.call : GameMouse.pressing(window, buttons) { original.call }
         end
 
+        # Lists the adoptions that apply to a game window, kept for its class.
+        #
+        # @param window [Window_Base] The game window.
+        # @return [Array<Adopted>] The adoptions, which the caller leaves as they are.
+        def self.applying(window)
+          @applying[window.class] ||= @rules.select { |rule| rule.applies_to?(window) }
+        end
+        private_class_method :applying
+
         # Sizes a window made before anew as its make_command_list ends, where an adoption keeps its
         # middle.
         #
         # @param window [Window_Command] The window.
         def self.edit_commands(window)
-          rules = @rules.select { |rule| rule.applies_to?(window) }
+          rules = applying(window)
           return unless window.instance_variable_get(:@mf_made)
 
           refit(window) if rules.any? { |rule| rule.keep_center? }

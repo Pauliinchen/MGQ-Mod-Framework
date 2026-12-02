@@ -2,6 +2,7 @@
 #  settings.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Counted the reads and changes of the settings
 #      Paulinchen  2026-11-07: Brought readable? back, which released mods call
 #                            - Removed take_over, which only one mod called
 #      Paulinchen  2026-11-01: Took settings over once per mod instead of once for every mod
@@ -52,6 +53,9 @@ module Mod_Framework
     # Whether a change waits to be written.
     @pending = false
 
+    # How often the values were read or changed.
+    @serial = 0
+
     extend Logging
 
     # What starts this script's lines in the log.
@@ -64,6 +68,14 @@ module Mod_Framework
     def self.setting(key)
       known = values
       known ? known[key.to_s] : nil
+    end
+
+    # Tells how often the values were read or changed, so what is worked out from them is worked out
+    # anew once it changed.
+    #
+    # @return [Integer] The count.
+    def self.serial
+      @serial
     end
 
     # Lists the settings whose keys start with a prefix, such as the stored places.
@@ -120,6 +132,7 @@ module Mod_Framework
         known.delete(key.to_s)
         known[key.to_s] = value.to_s.gsub(TRIMMED, "") unless value.nil?
       end
+      @serial += 1
       @pending = true
       true
     end
@@ -162,6 +175,7 @@ module Mod_Framework
       read = Mod_Framework.bridge.call(READ_TOPIC, [FILE])
       @readable = read.is_a?(Hash)
       @values = @readable ? read : (@values || {})
+      @serial += 1
       log("#{FILE} could not be read, so the settings stay as they are until it can") unless @readable
     end
 

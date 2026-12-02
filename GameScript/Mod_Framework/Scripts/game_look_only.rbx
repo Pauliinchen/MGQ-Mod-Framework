@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Counted the refusal buzz by the framework frames instead of the game frame count
+#                            - Followed the game's characters through a wrap that makes no object per call
 #      Paulinchen  2026-11-16: Dropped the recruited companions given apart from the party, which nothing uses any more
 #                            - Asked only the favorite key help entry with a state, since the keybinds' wrap hides the arguments
 #                            - Left the keybinds of every refused change out of the key help of each look-only game screen
@@ -545,7 +546,7 @@ module Mod_Framework
           if defined?(::Game_Player) && ::Game_Player.method_defined?(HERO_REFRESH)
             Hooks.around(::Game_Player, HERO_REFRESH, TAG) { |_player, _args, original| Mod_Framework::UI::Engine::LookOnly.frame(original) }
           end
-          Hooks.around(::Game_Actors, :[], TAG) { |_actors, args, original| Mod_Framework::UI::Engine::LookOnly.actor(original, args[0]) }
+          Hooks.around(::Game_Actors, :[], TAG, nil, :lend => true) { |_actors, args, original| Mod_Framework::UI::Engine::LookOnly.actor(original, args[0]) }
           install_party
           install_changes
           Hooks.after(::Window_EquipCommand, :make_command_list, TAG) { Mod_Framework::UI::Engine::LookOnly.equip_commands(self) } if defined?(::Window_EquipCommand)

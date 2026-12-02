@@ -2,7 +2,8 @@
 #  game_hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Said in the Engine Fullscreen row's help that it does what Fullscreen does
+#      Paulinchen  2026-12-02: Found the uses of a call without a list as their key and borrowed the original of each call of a place
+#                            - Said in the Engine Fullscreen row's help that it does what Fullscreen does
 #      Paulinchen  2026-11-16: Watched the keyboard keys of every gamepad button before one is held, so a number key held the
 #                              first time in WASD no longer counts as a gamepad's press
 #      Paulinchen  2026-11-15: Added the WASD rows Up, Down, Left, Right, Confirm and Cancel, which bind the keys of WASD's
@@ -287,7 +288,8 @@ module Mod_Framework
     @stack = []
     @help_stack = []
 
-    # Which use each button belongs to on each kind of call, by [kind, class, method, scene].
+    # Which use each button belongs to on each kind of call, by kind, method, the scene's class and
+    # the class of what the call runs on, so a call finds it without a list as its key.
     @mappings = {}
 
     # The keys' serial @active was worked out at, whether a game hotkey is bound in the layout in use,
@@ -740,7 +742,7 @@ module Mod_Framework
           next if wrapped[[owner, method]]
 
           wrapped[[owner, method]] = true
-          Hooks.around(owner, method, tag) { |object, _args, original| Mod_Framework::GameHotkeys.run(kind, method, object, original) }
+          Hooks.around(owner, method, tag, nil, :lend => true) { |object, _args, original| Mod_Framework::GameHotkeys.run(kind, method, object, original) }
         end
       end
     end
@@ -784,8 +786,9 @@ module Mod_Framework
     # @return [Hash{Symbol => Use}, nil] Each button with its use, nil for none.
     def self.mapping(kind, method, object)
       scene = UI::Game.current_scene
-      key = [kind, object.is_a?(Module) ? object : object.class, method, scene.class]
-      return @mappings[key] if @mappings.key?(key)
+      klass = object.is_a?(Module) ? object : object.class
+      known = ((@mappings[kind] ||= {})[method] ||= {})[scene.class] ||= {}
+      return known[klass] if known.key?(klass)
 
       best = {}
       ((kind == :place ? @places : @help_places)[method] || []).each do |place|
@@ -796,7 +799,7 @@ module Mod_Framework
       end
       mapped = {}
       best.each { |button, ranked| mapped[button] = ranked[1] }
-      @mappings[key] = mapped.empty? ? nil : mapped
+      known[klass] = mapped.empty? ? nil : mapped
     end
     private_class_method :mapping
 

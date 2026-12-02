@@ -2,6 +2,7 @@
 #  game_messages.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Told the digits of the number input through a wrap that makes no object per call
 #      Paulinchen  2026-11-19: Drew the map's windows and the novel's message through the framework's view of the game's windows, placed by patch rows
 #                            - Rolled the rolling text over the framework's whole screen
 #                            - Drew the novel's message, its backlog with the pages as the framework drew them and the rolling text
@@ -80,7 +81,7 @@ module Mod_Framework
       Hooks.after(::Window_Message, :close_and_wait, LOG_TAG) { Mod_Framework::GameMessages.closed(self) }
       if defined?(::Window_NumberInput)
         [:item_max, :col_max].each do |name|
-          Hooks.around(::Window_NumberInput, name, LOG_TAG) { |window, _args, original| Mod_Framework::GameMessages.digits(window, original) }
+          Hooks.around(::Window_NumberInput, name, LOG_TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::GameMessages.digits(window, original) }
         end
       end
       Hooks.after(::Window_KeyItem, :update_placement, LOG_TAG) { Mod_Framework::GameMessages.beside_message(self) } if defined?(::Window_KeyItem)

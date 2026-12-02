@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Walked the leader on a left click on the free map, up to an event to act on it
+#                            - Followed the hero's move_by_input through a wrap that makes no object per call
 #      Paulinchen  2026-11-18: Planned walks across the edge of a looping map
 #      Paulinchen  2026-11-16: Created
 #
@@ -250,7 +251,7 @@ module Mod_Framework
         def self.install
           return unless defined?(::Game_Player) && ::Game_Player.method_defined?(:move_by_input)
 
-          Hooks.around(::Game_Player, :move_by_input, TAG) { |player, _args, original| Mod_Framework::UI::Engine::MapWalk.player_moves(player, original) }
+          Hooks.around(::Game_Player, :move_by_input, TAG, nil, :lend => true) { |player, _args, original| Mod_Framework::UI::Engine::MapWalk.player_moves(player, original) }
           @hooked = true
         end
 

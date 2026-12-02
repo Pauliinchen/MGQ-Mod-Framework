@@ -2,7 +2,12 @@
 #  idle_frame_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Checked that the screen layer wraps none of the originals the map zoom's hooks keep
+#      Paulinchen  2026-12-02: Checked that a game method followed before and after makes no object
+#                            - Checked that asking for the keys of the hotkeys makes no object
+#                            - Checked that a map back at 100% after a zoom runs the game's own camera and characters and makes no object
+#                            - Checked that the screen layer wraps none of the originals the map zoom's hooks keep
+#                            - Counted the objects of the hooks on the methods the game's map calls every frame
+#                            - Counted the objects of a map frame the screen layer runs in the game's space from the UI's
 #      Paulinchen  2026-11-18: Counted the objects of an idle frame of the rebuilt Gem screen with its fifteen sockets
 #                            - Counted the objects of a map frame with the map zoom at 100%
 #      Paulinchen  2026-11-11: Loaded the Mod Collection's Equipment Window from Bundled
@@ -12,9 +17,15 @@
 #----------------------------------------------------------------
 
 # Covers the objects the framework's scripts make in an idle frame, in a booted game against
-# FakeTree: the Mod Collection's Equipment Window open and nothing pressed, as the in-game suite probes it;
-# the rebuilt Gem screen, whose fifteen sockets a part follows, most of them out of sight; and a map frame with the map zoom at 100%, whose hero and map spriteset make no object at all.
-# Every object brings the game's next garbage collection closer.
+# FakeTree: the hooks on what the game's map calls every frame, the hero's dash and walk and a
+# message with its choices, make none; the Mod Collection's Equipment Window open with nothing
+# pressed stays within a few, as the in-game suite probes it, and so does the rebuilt Gem screen,
+# whose fifteen sockets a part follows, most of them out of sight; and a map frame with the map
+# zoom at 100% makes none in its hero and map spriteset, nor once the screen layer runs the
+# spriteset in the game's space from the UI's, which wraps none of the originals the map zoom's
+# hooks keep, as each wrap adds a call to every frame; nor after the map zoomed out and back, when
+# the game's own camera and characters run again. Every object brings the game's next garbage
+# collection closer.
 
 require "objspace"
 require_relative "scene_views_support"
@@ -30,35 +41,40 @@ MOST_OBJECTS = 12
 # too, and the hooks on its windows and the game's key help line add their own.
 MOST_SCREEN_OBJECTS = 36
 
-# Counts the objects the framework's scripts make over a number of frames.
+# The hotkeys whose keys a frame asks for: the notices' answers and the jump hotkey.
+ASKED_HOTKEYS = [:accept, :decline, :list_jump]
+
+# Counts the objects the framework's scripts make while a block runs, and the lists of arguments
+# a call made here makes for a wrap.
 #
-# @param frames [Integer] The frames.
-# @return [Integer] The objects, made in a file of the framework's scripts.
-def framework_objects(frames)
+# @yield The block.
+# @return [Integer] The objects, made in a file of the framework's scripts or here.
+def framework_objects
   GC.disable
-  ObjectSpace.trace_object_allocations { frames.times { frame } }
+  ObjectSpace.trace_object_allocations_clear
+  ObjectSpace.trace_object_allocations { yield }
   count = 0
-  ObjectSpace.each_object { |object| count += 1 if ObjectSpace.allocation_sourcefile(object).to_s.end_with?(".rbx") }
+  ObjectSpace.each_object do |object|
+    file = ObjectSpace.allocation_sourcefile(object).to_s
+    count += 1 if file.end_with?(".rbx") || file == __FILE__
+  end
   count
 ensure
   GC.enable
 end
 
-# Counts the objects a block makes over a number of runs, wherever they are made, after a first
-# run that fills Ruby's caches of the methods it calls.
+# Counts every object a block makes, also those Ruby makes for itself, such as for instance_exec,
+# less those counting makes.
 #
-# @param runs [Integer] The runs.
+# @yield The block, run once before it is counted.
 # @return [Integer] The objects.
-def objects_made(runs)
-  GC.disable
-  counts = [1, runs].map do |each|
-    before = GC.stat(:total_allocated_objects)
-    each.times { yield }
-    GC.stat(:total_allocated_objects) - before
-  end
-  counts.last
-ensure
-  GC.enable
+def all_objects
+  counting = GC.stat(:total_allocated_objects)
+  counting = GC.stat(:total_allocated_objects) - counting
+  yield
+  before = GC.stat(:total_allocated_objects)
+  yield
+  GC.stat(:total_allocated_objects) - before - counting
 end
 
 # Defines the game's Gem screen of a member as far as the framework reaches into it: its help, the
@@ -84,8 +100,9 @@ def define_gem_scene
   RUBY
 end
 
-# Defines the game's map, hero and map spriteset as far as the map zoom hooks them, each doing
-# nothing, the save the zoom keeps at 100% and the frame's count.
+# Defines the game's map, hero, events and map spriteset as far as the map zoom hooks them, a map
+# of 60x60 tiles whose camera sits at its corner, the save the zoom keeps at 100% and the frame's
+# count.
 def define_map
   Object.class_eval <<-RUBY
     class Game_Map; def setup(_map_id); end; end
@@ -104,13 +121,41 @@ end
 
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree), :game => lambda { define_game_lists }, :plugins => lambda { define_item_scene; define_gem_scene }) do
+  game = lambda do
+    define_game_lists
+    Object.class_eval "class Game_CharacterBase; end; class Game_Player < Game_CharacterBase; def dash?; Input.press?(:A); end; def move_by_input; Input.dir4; end; end"
+  end
+  boot_tree(tree_dll(tree), :game => game, :plugins => lambda { define_item_scene; define_gem_scene }) do
+    hero = Game_Player.new
+    message = Window_Message.new
+    message.choices = Window_Selectable.new(0, 0, 200, 100)
+    map_frame = lambda { IDLE_FRAMES.times { hero.dash?; hero.move_by_input; message.update } }
+    map_frame.call
+    check("the hooks on what the game's map calls every frame make no object", framework_objects(&map_frame), 0)
+
+    # The frame's hotkeys, the notices and every button that shows its key ask for keys in both
+    # layouts every frame.
+    hotkeys = Mod_Framework::Hotkeys
+    keys_frame = lambda { IDLE_FRAMES.times { ASKED_HOTKEYS.each { |action| hotkeys.code(action); hotkeys.code(action, :wasd) } } }
+    keys_frame.call
+    check("asking for the keys of the hotkeys in both layouts makes no object while no key changes", framework_objects(&keys_frame), 0)
+
+    # A mod follows a game method of two arguments, as the game calls it every frame, with a block
+    # before it that takes none and one after it that takes both.
+    followed = Class.new { def place(x, y); x + y; end }
+    Mod_Framework::Hooks.before(followed, :place, "Idle test") { @placing = true }
+    Mod_Framework::Hooks.after(followed, :place, "Idle test") { |x, _y| @placed = x }
+    probe = followed.new
+    follow_frame = lambda { IDLE_FRAMES.times { probe.place(1, 2) } }
+    check("a game method followed before and after makes no object, its blocks run on it with its arguments",
+          [all_objects(&follow_frame), probe.place(3, 4), probe.instance_variable_get(:@placed)], [0, 7, 3])
+
     [:Scene_Map, :Scene_Equip].each { |name| Object.const_set(name, Class.new(Scene_Base)) unless Object.const_defined?(name) }
     luka = equip_party
     load_mod("Patch/Equipment_Window.rb", equipment_window_source)
     equipment = Mod_Framework::UI.open(Equipment_Window::EquipWindow, actor: luka)
     40.times { frame }
-    each_frame = (framework_objects(IDLE_FRAMES) / IDLE_FRAMES.to_f).round
+    each_frame = (framework_objects { IDLE_FRAMES.times { frame } } / IDLE_FRAMES.to_f).round
     check("an idle frame of the Equipment Window makes at most #{MOST_OBJECTS} objects in the framework's scripts", each_frame <= MOST_OBJECTS ? :within : each_frame, :within)
     equipment.close
 
@@ -119,20 +164,26 @@ in_game_folder do
     SceneManager.snapshot_for_background
     gem = start_scene(Scene_EquipStoneActor)
     40.times { frame }
-    each_frame = (framework_objects(IDLE_FRAMES) / IDLE_FRAMES.to_f).round
+    each_frame = (framework_objects { IDLE_FRAMES.times { frame } } / IDLE_FRAMES.to_f).round
     check("an idle frame of the rebuilt Gem screen with fifteen sockets makes at most #{MOST_SCREEN_OBJECTS} objects in the framework's scripts",
           [Mod_Framework::UI::Engine::Layer.tops.last.id, each_frame <= MOST_SCREEN_OBJECTS ? :within : each_frame], ["mf_gem_screen", :within])
     gem.terminate
 
     define_map
     Mod_Framework::MapZoom.install
-    hero = Game_Player.new
     spriteset = Spriteset_Map.new
-    made = objects_made(IDLE_FRAMES) do
-      hero.screen_x
-      hero.screen_y
-      spriteset.update
-    end
-    check("a map frame with the map zoom at 100% makes no object in the hero's place or the map's spriteset", made, 0)
+    zoom_frame = lambda { IDLE_FRAMES.times { hero.screen_x; hero.screen_y; spriteset.update } }
+    zoom_frame.call
+    check("a map frame with the map zoom at 100% makes no object in the hero's place or the map's spriteset", framework_objects(&zoom_frame), 0)
+
+    # Above 640x480 the screen layer runs the map's spriteset in the game's space from the UI's.
+    originals = Spriteset_Map.public_instance_methods(false).select { |name| Spriteset_Map.instance_method(name).original_name != name }
+    Mod_Framework::Screen::Layouts.install
+    check("the screen layer wraps none of the originals the map zoom's hooks keep of the map's spriteset",
+          [originals.empty?, originals.select { |name| Mod_Framework::Hooks.hooked(Spriteset_Map, name) > 0 }], [false, []])
+    layer = Mod_Framework::Screen::Layer
+    ui_frame = lambda { IDLE_FRAMES.times { layer.in_ui { spriteset.update } } }
+    ui_frame.call
+    check("a map frame the screen layer runs in the game's space from the UI's makes no object in the map's spriteset", framework_objects(&ui_frame), 0)
   end
 end

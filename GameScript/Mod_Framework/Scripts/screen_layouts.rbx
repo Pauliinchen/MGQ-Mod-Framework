@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Left the originals the wraps of Hooks keep unwrapped
+#                            - Ran the hooked methods through wraps of Hooks that make no object per call
 #      Paulinchen  2026-11-20: Removed the fixes of the screens the framework draws, which run as on the game's 640x480 screen now
 #      Paulinchen  2026-11-19: Ran the battle's Status rows' height, which reads the screen's height, in its window's space
 #                            - Kept a box of the game over the middle of a screen the framework draws inside its window
@@ -101,7 +102,10 @@ module Mod_Framework
       # room the UI's screen has beyond the game's.
       PLACES = { :middle => [0.5, 0.5, 0], :right => [1, 0, 0], :column => [0.5, 0, 1] }
 
-      # The hooks, each the hook's own method by [class or singleton class, the method].
+      # Who the hooks are registered by.
+      TAG = "Mod Framework screen layouts"
+
+      # The methods hooked, each true by [class or singleton class, the method].
       @wrapped = {}
 
       # The windows and viewports the method a placement runs makes, nil outside one, see place.
@@ -154,7 +158,7 @@ module Mod_Framework
         owner = own ? holder.singleton_class : holder
         return wrap(owner, name, kind) if name
 
-        names = [:initialize] + owner.public_instance_methods(false).reject { |each| each.to_s.start_with?("mf_") }
+        names = [:initialize] + owner.public_instance_methods(false).reject { |each| each.to_s.start_with?("mf_") || Hooks.original?(each) }
         names.each { |each| wrap(owner, each, kind == :sprite && each != :initialize ? :own : kind) }
         true
       rescue StandardError => error
@@ -162,11 +166,10 @@ module Mod_Framework
         false
       end
 
-      # Runs a method by how it runs, keeping its visibility; a method hooked already on the same
-      # class stays as it is.
+      # Runs a method by how it runs, through a wrap of Hooks that makes no object per call, since
+      # the game calls many of them every frame; a method hooked already on the same class stays as
+      # it is.
       #
-      # @remarks The hook calls the method's own code it took, never a name, since a subclass whose
-      #   method calls super would else run its own code again from the class above, endlessly.
       # @param owner [Module] The class, or the module's singleton class.
       # @param name [Symbol] The method.
       # @param kind [Symbol] How it runs.
@@ -175,16 +178,9 @@ module Mod_Framework
         return false unless owner.method_defined?(name) || owner.private_method_defined?(name)
         return true if @wrapped[[owner, name]]
 
-        visibility = if owner.private_method_defined?(name) then :private
-                     elsif owner.protected_method_defined?(name) then :protected
-                     else :public
-                     end
         kind = :game if kind == :sprite
-        native = owner.instance_method(name)
-        owner.send(:define_method, name) { |*args, &block| Layouts.run(kind, native.bind(self), args, block) }
-        owner.send(visibility, name)
-        @wrapped[[owner, name]] = owner.instance_method(name)
-        true
+        Hooks.around(owner, name, TAG, nil, :lend => true) { |object, _args, original| Mod_Framework::Screen::Layouts.run(kind, object, name, original) }
+        @wrapped[[owner, name]] = true
       end
 
       # Runs a hooked method by how it runs.
@@ -192,29 +188,28 @@ module Mod_Framework
       # @param kind [Symbol] How it runs: :screen runs a game screen, see Layer.run_scene; :game,
       #   :game_screen, :own, :made, :placed, :measured, :centered and :gold, see PINS and BANDS;
       #   the layout fixes, see LAYOUTS.
-      # @param native [Method] The method's own code, bound to what it runs on.
-      # @param args [Array] Its arguments.
-      # @param block [Proc, nil] Its block.
+      # @param object [Object] What the method runs on.
+      # @param name [Symbol] The method.
+      # @param original [Hooks::Original] Runs the method's own code.
       # @return [Object] What it answers.
-      def self.run(kind, native, args, block)
-        object = native.receiver
+      def self.run(kind, object, name, original)
         case kind
-        when :screen then Layer.run_scene(object, UI::Engine::SceneViews.drawn?(object)) { native.call(*args, &block) }
-        when :game then Layer.ui? ? Layer.in_space(false) { native.call(*args, &block) } : native.call(*args, &block)
-        when :game_screen then Layer.in_game_screen { native.call(*args, &block) }
-        when :own then Layer.in_own_space(object) { native.call(*args, &block) }
-        when :made then Layer.in_band(object, true) { native.call(*args, &block) }
-        when :placed then Layer.in_band(object) { native.call(*args, &block) }
-        when :measured then Layer.in_band(nil) { native.call(*args, &block) }
-        when :centered then center(object) { native.call(*args, &block) }
-        when :gold then gold_to_band(object) { native.call(*args, &block) }
-        when :narrow then narrow(native) { native.call(*args, &block) }
-        when :rows then rows(object, native) { native.call(*args, &block) }
-        when :columns then columns(object, native, native.call(*args, &block))
-        when :more_rows then more_rows(native, native.call(*args, &block))
-        when :wider then wider(native, native.call(*args, &block))
-        when :middle, :right, :column then place(kind, native) { native.call(*args, &block) }
-        else native.call(*args, &block)
+        when :screen then Layer.run_scene(object, UI::Engine::SceneViews.drawn?(object)) { original.call }
+        when :game then Layer.ui? ? Layer.in_space(false) { original.call } : original.call
+        when :game_screen then Layer.in_game_screen { original.call }
+        when :own then Layer.in_own_space(object) { original.call }
+        when :made then Layer.in_band(object, true) { original.call }
+        when :placed then Layer.in_band(object) { original.call }
+        when :measured then Layer.in_band(nil) { original.call }
+        when :centered then center(object) { original.call }
+        when :gold then gold_to_band(object) { original.call }
+        when :narrow then narrow(object, name) { original.call }
+        when :rows then rows(object, name) { original.call }
+        when :columns then columns(object, name, original.call)
+        when :more_rows then more_rows(object, name, original.call)
+        when :wider then wider(object, name, original.call)
+        when :middle, :right, :column then place(kind, object, name) { original.call }
+        else original.call
         end
       end
 
@@ -231,27 +226,29 @@ module Mod_Framework
 
       # Logs a layout fix the first time it changes a screen at a share.
       #
-      # @param native [Method] The fixed method.
+      # @param object [Object] What the fixed method runs on.
+      # @param name [Symbol] The fixed method.
       # @param share [Numeric] The share.
       # @param text [String] What the fix did.
-      def self.fixed(native, share, text)
-        key = [native.receiver.class, native.name, share]
+      def self.fixed(object, name, share, text)
+        key = [object.class, name, share]
         return if @logged[key]
 
         @logged[key] = true
-        Screen.log("#{key[0].name}##{native.name} at UI Size #{UI_SIZES.key(share)}: #{text}")
+        Screen.log("#{key[0].name}##{name} at UI Size #{UI_SIZES.key(share)}: #{text}")
       end
 
       # Runs a method with Graphics telling the game's width, for a window whose contents the game
       # draws at fixed columns, which keeps its width then.
       #
-      # @param native [Method] The method.
+      # @param object [Object] What the method runs on.
+      # @param name [Symbol] The method.
       # @return [Object] What the method answers.
-      def self.narrow(native)
+      def self.narrow(object, name)
         share = Layer.scene_share
         return yield if room(share) == [0, 0]
 
-        fixed(native, share, "ran with Graphics telling the game's width")
+        fixed(object, name, share, "ran with Graphics telling the game's width")
         Layer.in_told(true, false) { yield }
       end
 
@@ -259,16 +256,16 @@ module Mod_Framework
       # rows the game spaces by the window's height, which keep their height then.
       #
       # @param window [Window] The window.
-      # @param native [Method] The method.
+      # @param name [Symbol] The method.
       # @return [Object] What the method answers.
-      def self.rows(window, native)
+      def self.rows(window, name)
         extra = room(window.mf_share)[1]
         return yield if extra <= 0
 
         kept = window.mf_told_height
         window.mf_told_height = (kept || window.height) - extra
         answer = yield
-        fixed(native, window.mf_share, "answered #{answer}, the rows' height on the game's screen")
+        fixed(window, name, window.mf_share, "answered #{answer}, the rows' height on the game's screen")
         answer
       ensure
         window.mf_told_height = kept if extra > 0
@@ -279,10 +276,10 @@ module Mod_Framework
       # no wider than the game's screen, such as one in the message band, keeps the game's.
       #
       # @param window [Window_Base] The list.
-      # @param native [Method] The method.
+      # @param name [Symbol] The method.
       # @param columns [Integer] The game's columns.
       # @return [Integer] The columns, the game's at least.
-      def self.columns(window, native, columns)
+      def self.columns(window, name, columns)
         extra = room(window.mf_share)[0]
         return columns unless extra > 0 && columns.is_a?(Integer) && window.width > Layer.logical[0]
 
@@ -291,37 +288,39 @@ module Mod_Framework
         return columns if games <= 0
 
         answer = [columns, columns * inner / games].max
-        fixed(native, window.mf_share, "#{answer} columns where the game has #{columns}") unless answer == columns
+        fixed(window, name, window.mf_share, "#{answer} columns where the game has #{columns}") unless answer == columns
         answer
       end
 
       # Tells a screen's rows: as many more as its height holds, for rows the screen spaces by its
       # height, which keep their height then.
       #
-      # @param native [Method] The method.
+      # @param object [Object] What the method runs on.
+      # @param name [Symbol] The method.
       # @param count [Integer] The game's rows.
       # @return [Integer] The rows.
-      def self.more_rows(native, count)
+      def self.more_rows(object, name, count)
         share = Layer.scene_share
         extra = room(share)[1]
         return count unless extra > 0 && count.is_a?(Integer)
 
         answer = count * (Layer.logical[1] + extra) / Layer.logical[1]
-        fixed(native, share, "#{answer} rows where the game has #{count}")
+        fixed(object, name, share, "#{answer} rows where the game has #{count}")
         answer
       end
 
       # Tells a width that grows with the screen's room, for a window beside another at the edge.
       #
-      # @param native [Method] The method.
+      # @param object [Object] What the method runs on.
+      # @param name [Symbol] The method.
       # @param width [Integer] The game's width.
       # @return [Integer] The width.
-      def self.wider(native, width)
+      def self.wider(object, name, width)
         share = Layer.scene_share
         extra = room(share)[0]
         return width unless extra > 0 && width.is_a?(Integer)
 
-        fixed(native, share, "#{width + extra} wide where the game has #{width}")
+        fixed(object, name, share, "#{width + extra} wide where the game has #{width}")
         width + extra
       end
 
@@ -338,9 +337,10 @@ module Mod_Framework
       # runs as it is, and the outer one places what it made.
       #
       # @param kind [Symbol] A key of PLACES.
-      # @param native [Method] The method.
+      # @param object [Object] What the method runs on.
+      # @param name [Symbol] The method.
       # @return [Object] What the method answers.
-      def self.place(kind, native)
+      def self.place(kind, object, name)
         share = Layer.scene_share
         extra = room(share)
         return yield if @placing || extra == [0, 0]
@@ -354,7 +354,7 @@ module Mod_Framework
           @placing = nil
         end
         move_made(made, (extra[0] * right).round, (extra[1] * down).round, (extra[1] * taller).round)
-        fixed(native, share, "placed #{made.size} windows and viewports #{kind == :column ? 'in the middle column' : "at the #{kind}"}")
+        fixed(object, name, share, "placed #{made.size} windows and viewports #{kind == :column ? 'in the middle column' : "at the #{kind}"}")
         answer
       end
 
