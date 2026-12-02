@@ -4,7 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-12: Read a text color of the window skin where the theme says the skin keeps it
 #      Paulinchen  2026-12-03: Took every color name from the theme's palette, which holds the roles that follow another
-#      Paulinchen  2026-12-02: Let go of the width asked for least recently past the most widths kept instead of every width
+#      Paulinchen  2026-12-02: Ringed a pill in a darker shade of its fill with :edge => :shade, as a border draws it
+#                            - Let go of the width asked for least recently past the most widths kept instead of every width
 #                            - Filled a shape given by its corners row by row of the screen's real pixels, so it stays sharp at
 #                              every size
 #                            - Filled a round spot row by row of the screen's real pixels
@@ -658,12 +659,13 @@ module Mod_Framework
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
-        # @param options [Hash] :fill (a color, see color), :edge (a color for the ring), :thick (the
-        #   ring's pixels, 1 by default).
+        # @param options [Hash] :fill (a color, see color), :edge (a color for the ring, :shade a darker
+        #   shade of the fill as border draws it), :thick (the ring's pixels, 1 by default).
         def pill(x, y, width, height, options = {})
-          ring = options[:edge] ? options[:thick] || 1 : 0
+          edge = options[:edge] == :shade ? darker(color(options[:fill])) : options[:edge]
+          ring = edge ? options[:thick] || 1 : 0
           pill_rows(x + ring, y + ring, width - 2 * ring, height - 2 * ring, options[:fill], 0) if options[:fill]
-          pill_rows(x, y, width, height, options[:edge], ring) if options[:edge]
+          pill_rows(x, y, width, height, edge, ring) if edge
         end
 
         # Fills a rectangle.

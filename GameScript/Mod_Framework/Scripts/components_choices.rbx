@@ -2,6 +2,7 @@
 #  components_choices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Ringed a chip in a darker shade of its own color
 #      Paulinchen  2026-11-09: Let a chip show several icons side by side
 #                            - Filled the tooltip of a slot that stands for markup through :tips
 #                            - Split the room of a chip and a check box into the room padding replaces and the room of their marks
@@ -494,12 +495,13 @@ module Mod_Framework
           draw_mark(canvas, (canvas.width - icons_width) / 2, 0) if marked?
         end
 
-        # Draws its pill in the look of the theme: its fill, ringed in its edge.
+        # Draws its pill in the look of the theme: its fill, ringed in a darker shade of it, or in its
+        # edge where it has no fill.
         #
         # @param canvas [Canvas] Where it draws.
         # @param look [Hash] The look, see Theme.button_look.
         def draw_look(canvas, look)
-          canvas.pill(0, 0, canvas.width, canvas.height, :fill => look[:fill], :edge => look[:edge])
+          canvas.pill(0, 0, canvas.width, canvas.height, :fill => look[:fill], :edge => look[:fill] ? :shade : look[:edge])
         end
 
         private
@@ -511,11 +513,12 @@ module Mod_Framework
           false
         end
 
-        # Draws its pill in its plate's color where the theme gives no look, without the DLL.
+        # Draws its pill in its plate's color, ringed in a darker shade of it, where the theme gives no
+        # look, without the DLL.
         #
         # @param canvas [Canvas] Where it draws.
         def draw_plate(canvas)
-          canvas.pill(0, 0, canvas.width, canvas.height, :fill => plate_fill)
+          canvas.pill(0, 0, canvas.width, canvas.height, :fill => plate_fill, :edge => :shade)
         end
 
         # Tells the plate's color where the theme gives no look: its :color.

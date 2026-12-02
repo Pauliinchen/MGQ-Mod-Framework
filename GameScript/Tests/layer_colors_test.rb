@@ -2,6 +2,7 @@
 #  layer_colors_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that a chip is ringed in a darker shade of its own color
 #      Paulinchen  2026-11-07: Checked a pulse through the rainbow's colors past its first two
 #                            - Checked that every text on a fill is white with the black outline unless its part has contrast
 #                            - Checked that texts are outlined in black unless a part asks for the contrasting outline or a color
@@ -25,7 +26,7 @@
 # plain color, a slide, a pulse through UI::RAINBOW and two lambdas named once as the mod loads, the plain color and
 # the slide used as a text's color: and as text codes, the pulse as a text's color, a misspelt name in a code, a game color number past
 # the window skin's, a lambda that fails, the built-in rainbow filling a button that lights, a
-# chip filled in the plain color, the animated parts drawn anew every few frames while they show and no longer once the window closed,
+# chip filled in the plain color and ringed in a darker shade of it, the animated parts drawn anew every few frames while they show and no longer once the window closed,
 # the plain text with the black outline on every fill (a filled button, a chip, tabs, a bar's texts),
 # a mod whose UI.defaults give its buttons contrast: true, a button's own text color, an outline color
 # set by hand;
@@ -299,20 +300,24 @@ in_game_folder do
           [on_fills.uniq, halves], [[white], [white]])
     check("an outline color set by hand draws", $drawn.assoc("Ink").drop(1), [[0, 0, 0, 255], [200, 40, 40, 255]])
 
-    # A chip's color fills it row by row with round ends, and C# lays it out lower than a button's
-    # line and padding.
+    # A chip's color fills it row by row with round ends inside a ring of a darker shade of it, as a
+    # bar's :shade border, and C# lays it out lower than a button's line and padding.
     rare = every_part(engine::Layer.tops.last.root.engine).find { |part| part.is_a?(engine::Chip) }
     place = rare.rect
     chip_left = place.x - rare.surface.x
     chip_top = place.y - rare.surface.y
     claim_props = tree.nodes[claim.node][:props]
     button_height = claim_props["row_height"] + claim_props["padding"][0] + claim_props["padding"][2]
-    rows = rare.surface.bitmap.fills.select do |x, y, _width, height, color|
-      height == 1 && y >= chip_top && y < chip_top + place.height && x >= chip_left && x < chip_left + place.width && color.map { |value| value.to_i } == [181, 162, 21, 255]
+    rows_in = lambda do |look|
+      rare.surface.bitmap.fills.select do |x, y, _width, height, color|
+        height == 1 && y >= chip_top && y < chip_top + place.height && x >= chip_left && x < chip_left + place.width && color.map { |value| value.to_i } == look
+      end
     end
-    check("a chip's color fills it with round ends and it is lower than a button",
-          [rows.map { |fill| fill[1] }.uniq.size, rows.first[0] > chip_left, tree.nodes[rare.node][:props]["size"][1] < button_height],
-          [place.height, true, true])
+    rows = rows_in.call([181, 162, 21, 255])
+    ring = rows_in.call([90, 81, 10, 255])
+    check("a chip's color fills it with round ends inside a ring of a darker shade of it, and it is lower than a button [rows filled, round ends, rows ringed, lower]",
+          [rows.map { |fill| fill[1] }.uniq.size, rows.first[0] > chip_left, ring.map { |fill| fill[1] }.uniq.size, tree.nodes[rare.node][:props]["size"][1] < button_height],
+          [place.height - 2, true, place.height, true])
 
     # Lit by the pointer, each band lightens 5 % toward white.
     tree.post("states", claim.node => engine::Tree::HOVERED)

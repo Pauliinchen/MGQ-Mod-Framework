@@ -6,7 +6,8 @@
 
 `chip_set` is a wrapping row of chips that show facts, such as a mod's or a world's tags. Each chip
 is a `chip`: an oval with round ends, lower than a button and in a smaller font, as MudBlazor draws
-a chip. Its `color:` fills it, the theme's primary color without one, and its text is the plain
+a chip. Its `color:` fills it, the theme's primary color without one, ringed by a line of a darker
+shade of the same color, as a bar's `border: :shade`, and its text is the plain
 text color with the black outline (with `contrast: true` the dark or the light text, whichever
 reads better on the fill); `variant: :outlined` draws only its edge and text in the
 color, `variant: :text` only its text. It shows as many chips as one row holds (`most: :fit`) or
