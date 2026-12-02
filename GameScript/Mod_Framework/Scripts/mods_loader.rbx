@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Found a mod's folder without listing the mods of Patch again for a mod listed before
+#      Paulinchen  2026-12-02: Let go of the old read of the database once it is read again, its objects and entries taking the new content
 #      Paulinchen  2026-11-18: Let the player enter the game again at every title that comes back, loading the mods turned on since
 #                            - Removed entering_ran?, which nothing asks any more
 #      Paulinchen  2026-11-11: Counted a mod as run before the framework booted only when the game's loader listed its scripts
@@ -437,6 +438,9 @@ module Mod_Framework
       # The methods of DataManager that reading the database runs, the game's load_database calling
       # load_normal_database; a mod that wraps either changes what the read gives.
       DATABASE_READS = [:load_database, :load_normal_database]
+
+      # What the names of the database's globals match, such as $data_actors.
+      DATABASE_GLOBALS = /\A\$data_/
 
       # The managed mods loaded, in the order they loaded.
       @loaded = []
@@ -912,11 +916,129 @@ module Mod_Framework
         return nil unless defined?(::DataManager) && ::DataManager.respond_to?(:load_database)
 
         started = Time.now
+        old = database_globals
         ::DataManager.load_database
-        "read the database again in #{((Time.now - started) * 1000).round} ms"
+        "read the database again in #{((Time.now - started) * 1000).round} ms#{let_go_of(old)}"
       rescue => e
         log("reading the database again failed: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
         nil
+      end
+
+      # Tells the database's globals, such as $data_actors, and what each holds.
+      #
+      # @return [Array<Array(Symbol, Object)>] Each global's name and value.
+      def self.database_globals
+        global_variables.select { |name| name.to_s =~ DATABASE_GLOBALS }.map { |name| [name, eval(name.to_s)] }
+      end
+
+      # Lets go of the read before the one just made: each object of the database the read replaced
+      # takes the content of the new one in its place, and so does each entry of its lists.
+      #
+      # The engine keeps holding lists of the old read's entries where no Ruby code reaches them, so
+      # the old entries let their content go only once they hold the new entries' fields.
+      #
+      # @param old [Array] The database's globals before the read, see database_globals.
+      # @return [String] What it let go of, for the log; empty when the read replaced nothing.
+      def self.let_go_of(old)
+        started = Time.now
+        parts = entries = 0
+        old.each do |name, was|
+          now = eval(name.to_s)
+          taken = was.equal?(now) ? nil : adopt(was, now)
+          next unless taken
+
+          parts += 1
+          entries += taken
+        end
+        parts > 0 ? " and let go of the old read in #{((Time.now - started) * 1000).round} ms (#{parts} parts, #{entries} entries)" : ""
+      rescue => e
+        log("letting go of the old read of the database failed: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+        ""
+      end
+
+      # Gives an object of the old read the content of the new one in its place: a list or table
+      # takes the new one's entries, see take_entries; another object the new one's fields, its own
+      # lists and tables first taking the new ones' entries.
+      #
+      # @param old [Object] The old read's object.
+      # @param new [Object] The new read's object in its place.
+      # @return [Integer, nil] The old entries that took new fields; nil when the old object took
+      #   nothing, as one of another kind or a frozen one.
+      def self.adopt(old, new)
+        return old.frozen? ? nil : take_entries(old, new) if same_kind_of_list?(old, new)
+        return nil unless fields_fit?(old, new)
+
+        entries = 0
+        old.instance_variables.each do |name|
+          was = old.instance_variable_get(name)
+          now = new.instance_variable_defined?(name) ? new.instance_variable_get(name) : nil
+          entries += adopt(was, now) || 0 if same_kind_of_list?(was, now) && !was.equal?(now)
+        end
+        take_fields(old, new)
+        entries
+      end
+
+      # Gives each entry of an old list or table the fields of the new entry in its place, then the
+      # old list or table the new one's entries.
+      #
+      # An entry both reads hold, such as a skill the game adds to every read, keeps its fields.
+      #
+      # @param old [Array, Hash] The old read's list or table.
+      # @param new [Array, Hash] The new read's of the same kind.
+      # @return [Integer] The old entries that took new fields.
+      def self.take_entries(old, new)
+        shared = {}.compare_by_identity
+        each_entry(new) { |_key, entry| shared[entry] = true }
+        taken = 0
+        each_entry(old) do |key, entry|
+          other = new.is_a?(Hash) ? new.fetch(key, nil) : new[key]
+          next if shared[entry] || !fields_fit?(entry, other)
+
+          take_fields(entry, other)
+          taken += 1
+        end
+        old.replace(new)
+        taken
+      end
+
+      # Walks the entries of a list with their indexes, or of a table with their keys.
+      #
+      # @param list [Array, Hash] The list or table.
+      # @yield [key, entry] Each entry with its index or key.
+      def self.each_entry(list)
+        if list.is_a?(Hash)
+          list.each { |key, entry| yield key, entry }
+        else
+          list.each_with_index { |entry, index| yield index, entry }
+        end
+      end
+
+      # Tells whether an object can take the fields of another: both of one class, which is no
+      # module, with fields, and the first not frozen.
+      #
+      # @param old [Object] The object that would take them.
+      # @param new [Object] The object that gives them.
+      # @return [Boolean] Whether it can.
+      def self.fields_fit?(old, new)
+        old.class.equal?(new.class) && !old.is_a?(Module) && !old.frozen? && !(old.instance_variables.empty? && new.instance_variables.empty?)
+      end
+
+      # Gives an object the fields of another, see fields_fit?, dropping those the other lacks.
+      #
+      # @param old [Object] The object that takes them.
+      # @param new [Object] The object that gives them.
+      def self.take_fields(old, new)
+        old.instance_variables.each { |name| old.send(:remove_instance_variable, name) unless new.instance_variable_defined?(name) }
+        new.instance_variables.each { |name| old.instance_variable_set(name, new.instance_variable_get(name)) }
+      end
+
+      # Tells whether two objects are both lists or both tables.
+      #
+      # @param one [Object] The one object.
+      # @param other [Object] The other object.
+      # @return [Boolean] Whether they are.
+      def self.same_kind_of_list?(one, other)
+        (one.is_a?(Array) && other.is_a?(Array)) || (one.is_a?(Hash) && other.is_a?(Hash))
       end
 
       # Finds the mod whose script calls: the nearest line of the call stack in a mod's script or

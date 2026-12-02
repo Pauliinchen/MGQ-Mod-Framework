@@ -2,6 +2,7 @@
 #  mods_loader_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Covered the old read of the database let go once entering reads it again
 #      Paulinchen  2026-11-18: Covered the titles that come back without a restart, the mods kept running
 #                            - Covered each mod's tag read from its code without the DLL, whatever Mods.ini says
 #                            - Stated the tags of the mods in their code instead of Mods.ini
@@ -105,7 +106,10 @@ in_game_folder do
   boot_with_mods(MODS, MODS_INI)
   mods = Mod_Framework::Mods
   check("while the game's loader runs every mod is held back in its order", [$order, mods::Hold.held.first(2)], [[], %w[Patch/Broken.rb Patch/Core.rb]])
+  first_read = nil
   $scenes = lambda do
+    DataManager.load_database
+    first_read = [$data_actors, $data_armors, $data_armors.list, $data_actors.compact]
     title = Window_TitleCommand.new
     title.call_handler(:mods_menu_menu)
     check("a Title mod's command loads its part once", [$part, $part_again], [true, false])
@@ -119,7 +123,12 @@ in_game_folder do
   check("a failing mod is named with why while the others go on", [mods.failed["Broken"].include?("Patch/Broken.rb: RuntimeError: broken on purpose"), mods.loaded],
         [true, %w[Core Menu Hero Level_Cap]])
   check("a wrapper of SceneManager.run sets up once without counting as a run", [$level_cap_set_up, $runs_after], [1, 1])
-  check("the database is read again once for a mod that wrapped load_normal_database", [$database_reads, $level_cap_notes], [1, true])
+  check("the database is read again once for a mod that wrapped load_normal_database", [$database_reads, $level_cap_notes], [2, true])
+  actors, armors, armor_list, copied = first_read
+  check("the first read's lists, its armors' wrapper and a copy of its actors, still held, read the new read's entries, so the old content is let go",
+        [actors[1].name, armors.list[1].name, armor_list[1].name, copied[0].name, actors.equal?($data_actors), armors.equal?($data_armors)],
+        ["Luka of read 2", "Robe of read 2", "Robe of read 2", "Luka of read 2", false, false])
+  check("a skill every read adds stays as it is, also where another skill took its place", [$data_skills[3].equal?(REVIVE), REVIVE.name], [true, "Revive"])
   check("New Game runs again for a mod that wrapped it while the game is set up once", [$hero_chosen, $new_games], [true, 1])
   ran = false
   mods.on_enter("late") { ran = true }
