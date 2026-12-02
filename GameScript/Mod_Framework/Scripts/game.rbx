@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Kept the item rows of a slot, the type filters, the type keys and the favorites until the gear, the bag or the favorites change
 #      Paulinchen  2026-11-18: Told places on the map in the pixels of the code that asks and at the map's zoom
 #      Paulinchen  2026-11-17: Greyed every slot of a character shown only to look at
 #      Paulinchen  2026-11-15: Handed a mod the sprite the game draws a map character with
@@ -206,6 +207,29 @@ module Mod_Framework
       # character whose sprite lies outside the scene's own map, such as on the live map behind a
       # menu or among a mod's own sprites.
       @character_sprites = []
+
+      # The serials whose change may change the rows equip_rows tells: the gear, the bag and the
+      # favorites.
+      EQUIP_ROW_SERIALS = [:gear, :items, :favorites]
+
+      # The rows equip_rows told last and what they were read from: the character, the slot, the
+      # remove text, the kept answers of what fits (renewed as the character changes) and the
+      # serials of EQUIP_ROW_SERIALS.
+      EquipRows = Struct.new(:actor, :slot, :remove, :fits, :serials, :rows)
+
+      # The rows equip_rows told last, nil for none.
+      @equip_rows = nil
+
+      # The rows or items type_filters was asked about last and its answer, nil for none.
+      @type_filters = nil
+
+      # The frozen key of each weapon and armor type, by :weapon or :armor and the type's id.
+      @type_keys = { :weapon => {}, :armor => {} }
+
+      # Whether the party marked each item a favorite, by item, and the favorites' serial and the
+      # party they were read at.
+      @favorites = {}.compare_by_identity
+      @favorites_read = nil
 
       # Notes a sprite of a map character as it is made, letting go of the disposed ones once
       # CHARACTER_SPRITES_KEPT are kept.
@@ -457,7 +481,8 @@ module Mod_Framework
       # chooses them from the bag: each with its count and found by its name, a favorite with the
       # star before its count (and its name in FAVORITE_COLOR, as :bag colors
       # it), after a row that takes the slot's item out while it holds one. A row's :data is its
-      # item, the remove row's REMOVE.
+      # item, the remove row's REMOVE. A character's rows stay the same frozen Array until the gear,
+      # the bag, the favorites or the character change.
       #
       # @param actor [Game_Actor] The character.
       # @param slot [Integer] The slot.
@@ -465,9 +490,26 @@ module Mod_Framework
       # @return [Array<Hash>] The rows.
       def self.equip_rows(actor, slot, options = {})
         remove = options.fetch(:remove_text, REMOVE_TEXT)
+        kept = kept_fits(actor, slot)
+        serials = EQUIP_ROW_SERIALS.map { |name| Engine::Serials.serial(name) }
+        held = @equip_rows
+        return held.rows if kept && held && held.fits.equal?(kept) && held.actor.equal?(actor) && held.slot == slot && held.remove == remove && held.serials == serials
+
+        rows = read_equip_rows(actor, slot, remove, kept).freeze
+        @equip_rows = kept ? EquipRows.new(actor, slot, remove, kept, serials, rows) : nil
+        rows
+      end
+
+      # Reads the rows of equip_rows from the bag.
+      #
+      # @param actor [Game_Actor] The character.
+      # @param slot [Integer] The slot.
+      # @param remove [String, nil] The text of the row that takes the slot's item out, nil for none.
+      # @param kept [Hash, nil] The kept answers of what fits, see kept_fits.
+      # @return [Array<Hash>] The rows.
+      def self.read_equip_rows(actor, slot, remove, kept)
         rows = actor.equips[slot] && !remove.nil? ? [{ :text => remove.to_s, :remove => true, :search => false, :data => REMOVE }] : []
         items = $game_party ? $game_party.equip_items.uniq : []
-        kept = kept_fits(actor, slot)
         items.each do |item|
           next unless kept_fit?(kept, actor, slot, item)
 
@@ -477,6 +519,7 @@ module Mod_Framework
         end
         rows
       end
+      private_class_method :read_equip_rows
 
       # Tells the icon of a favorite, where the game's icon sheet has it.
       #
@@ -485,14 +528,23 @@ module Mod_Framework
         icon?(FAVORITE_ICON) ? FAVORITE_ICON : nil
       end
 
-      # Tells whether the party marked an item a favorite, as the game's item lists show it.
+      # Tells whether the party marked an item a favorite, as the game's item lists show it, asking
+      # the game once per item until the favorites change.
       #
       # @param item [RPG::BaseItem, nil] The item.
       # @return [Boolean] Whether it did; false in a game without favorites.
       def self.favorite?(item)
         return false unless item && $game_party && $game_party.respond_to?(:favorite_item?)
 
-        $game_party.favorite_item?(item) ? true : false
+        serial = Engine::Serials.serial(:favorites)
+        unless @favorites_read && @favorites_read[0] == serial && @favorites_read[1].equal?($game_party)
+          @favorites.clear
+          @favorites_read = [serial, $game_party]
+        end
+        known = @favorites[item]
+        return known unless known.nil?
+
+        @favorites[item] = $game_party.favorite_item?(item) ? true : false
       rescue => e
         log_once([:favorite, e.class], "whether an item is a favorite could not be read: #{Logging.failure(e)}")
         false
@@ -512,25 +564,44 @@ module Mod_Framework
       # Array itself, a block that steers a filter by it answers it inside an Array.
       #
       # @param item [RPG::BaseItem, nil] The item.
-      # @return [Array, nil] [:weapon, id] or [:armor, id]; nil for anything else.
+      # @return [Array, nil] [:weapon, id] or [:armor, id], the same frozen Array for each type; nil
+      #   for anything else.
       def self.type_key(item)
-        return [:weapon, item.wtype_id] if item.respond_to?(:wtype_id)
+        return frozen_type_key(:weapon, item.wtype_id) if item.respond_to?(:wtype_id)
 
-        item.respond_to?(:atype_id) ? [:armor, item.atype_id] : nil
+        item.respond_to?(:atype_id) ? frozen_type_key(:armor, item.atype_id) : nil
       end
 
+      # Hands out the frozen key of a weapon or armor type, see type_key.
+      #
+      # @param kind [Symbol] :weapon or :armor.
+      # @param id [Integer] The type's id.
+      # @return [Array] The key.
+      def self.frozen_type_key(kind, id)
+        @type_keys[kind][id] ||= [kind, id].freeze
+      end
+      private_class_method :frozen_type_key
+
       # Tells a filter per weapon or armor type among some items, as the game's database names it, the
-      # weapons' first, each in the order of its type's id; a type without a name has none.
+      # weapons' first, each in the order of its type's id; a type without a name has none. Asked
+      # again about the same frozen Array, such as equip_rows, it hands out the same frozen answer.
       #
       # @param rows_or_items [Array] The items, or rows whose :data are items (other rows are
       #   left out), such as equip_rows.
       # @return [Array<Hash>] Each type's :text and :value (type_key).
       def self.type_filters(rows_or_items)
+        held = @type_filters
+        return held[1] if held && held[0].equal?(rows_or_items) && rows_or_items.frozen?
+
         items = Array(rows_or_items).map { |each| each.is_a?(Hash) ? each[:data] : each }.select { |item| type_key(item) }
         found = {}
         items.each { |item| found[type_key(item)] ||= type_name(item) }
         keys = found.keys.reject { |key| found[key].empty? }.sort_by { |kind, id| [kind == :weapon ? 0 : 1, id.to_i] }
-        keys.map { |key| { :text => found[key], :value => key } }
+        filters = keys.map { |key| { :text => found[key], :value => key } }
+        return filters unless rows_or_items.frozen?
+
+        @type_filters = [rows_or_items, filters.freeze]
+        filters
       end
 
       # Names an item for the log: its name and its kind and id in the game's data.

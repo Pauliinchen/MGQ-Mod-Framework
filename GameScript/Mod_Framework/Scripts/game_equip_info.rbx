@@ -2,6 +2,8 @@
 #  game_equip_info.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Told whether the database changed since a gem was read without making an object per read
+#                            - Told the parts of an item, the stat cell each feature adds to and the cells parts likely show
 #      Paulinchen  2026-11-10: Read the size of the armors without copying them on every gem read
 #      Paulinchen  2026-11-09: Removed the lines and the summary of gems in a tooltip's box, which the Equipment Window builds itself
 #                            - Told a gem's description without its tag to anyone who asks
@@ -111,7 +113,73 @@ module Mod_Framework
           return new(nil, [], []) unless item
 
           gems ||= gems_of(item)
-          new(item, gems, [item] + armors_of(gems))
+          new(item, gems, parts_of(item, gems))
+        end
+
+        # Tells the parts whose stats and features an item adds up: the item and the armors that
+        # stand for its gems.
+        #
+        # @param item [RPG::EquipItem] The item.
+        # @param gems [Array<RPG::Item, nil>, nil] The gem in each socket; nil for those it holds.
+        # @return [Array<RPG::BaseItem>] The parts.
+        def self.parts_of(item, gems = nil)
+          [item] + armors_of(gems || gems_of(item))
+        end
+
+        # Tells the key of the stat cell a feature adds to, as stat_cells keys its cells: a
+        # parameter's percent, a rate, or a weapon's base hit rate (HIT_BASE).
+        #
+        # @param feature [RPG::BaseItem::Feature] The feature.
+        # @return [Array, nil] [:param, id] or [:rate, id]; nil for a feature no cell shows.
+        def self.cell_key(feature)
+          case feature.code
+          when feature_code(:PARAM) then [:param, feature.data_id]
+          when feature_code(:XPARAM_EX) then feature.data_id == 0 ? [:rate, HIT_BASE] : rate_key(feature.data_id)
+          when feature_code(:XPARAM) then rate_key(feature.data_id)
+          end
+        end
+
+        # Tells the key of a rate's cell.
+        #
+        # @param id [Integer] The extra parameter.
+        # @return [Array, nil] [:rate, id]; nil for a rate RATE_NAMES does not name.
+        def self.rate_key(id)
+          RATE_NAMES[id] ? [:rate, id] : nil
+        end
+        private_class_method :rate_key
+
+        # Tells the keys of the stat cells some parts likely show, without reading their lines: each
+        # parameter their values change and the cell of each of their features.
+        #
+        # @param parts [Array<RPG::BaseItem>] The parts, see parts_of.
+        # @return [Array<Array>] The keys, each once.
+        def self.cell_keys(parts)
+          flat = flat_params(parts)
+          keys = (0...flat.size).select { |id| flat[id] != 0 }.map { |id| [:param, id] }
+          parts.each { |part| features_of(part).each { |feature| keys << cell_key(feature) } }
+          keys.compact.uniq
+        end
+
+        # Adds up the eight parameters of some parts.
+        #
+        # @param parts [Array<RPG::BaseItem>] The parts, see parts_of.
+        # @return [Array<Integer>] The sum of each parameter.
+        def self.flat_params(parts)
+          Array.new(8) { |id| parts.inject(0) { |sum, part| sum + (part.respond_to?(:params) ? part.params[id].to_i : 0) } }
+        end
+
+        # The feature codes feature_code found, by their names.
+        @feature_codes = {}
+
+        # Finds a feature code of the game by its name, once per name.
+        #
+        # @param name [Symbol] The name after FEATURE_, such as :PARAM.
+        # @return [Integer, nil] The code, nil in a game without it.
+        def self.feature_code(name)
+          @feature_codes[name] ||= begin
+            constant = "FEATURE_#{name}"
+            defined?(::NWFeature) && ::NWFeature.const_defined?(constant) ? ::NWFeature.const_get(constant) : nil
+          end
         end
 
         # Reads a gem alone, once per gem while the database stays the same.
@@ -121,9 +189,13 @@ module Mod_Framework
         # @param gem [RPG::Item] The gem.
         # @return [EquipInfo] What it reads.
         def self.of_gem(gem)
-          stamp = [$data_armors.object_id, $data_armors.respond_to?(:size) ? $data_armors.size : 0]
-          @gem_reads = {} unless @gem_stamp == stamp
-          @gem_stamp = stamp
+          armors = $data_armors.object_id
+          size = $data_armors.respond_to?(:size) ? $data_armors.size : 0
+          unless @gem_armors == armors && @gem_armors_size == size
+            @gem_reads = {}
+            @gem_armors = armors
+            @gem_armors_size = size
+          end
           @gem_reads[gem] ||= new(nil, [], armors_of([gem]), gem)
         end
 
@@ -420,7 +492,7 @@ module Mod_Framework
           @gem = gem
           @gem_list = gems
           @parts = parts
-          @flat = Array.new(8) { |id| parts.inject(0) { |sum, part| sum + part_param(part, id) } }
+          @flat = EquipInfo.flat_params(parts)
           @factors = {}
           @rates = {}
           @hit_base = nil
@@ -566,7 +638,8 @@ module Mod_Framework
         def base_stats
           return [] unless @item
 
-          (0...8).map { |id| [Vocab.param(id).to_s, part_param(@item, id)] }.reject { |_name, value| value == 0 }.map { |name, value| [name, Game.added(value)] }
+          flat = EquipInfo.flat_params([@item])
+          (0...8).map { |id| [Vocab.param(id).to_s, flat[id]] }.reject { |_name, value| value == 0 }.map { |name, value| [name, Game.added(value)] }
         end
 
         # Tells the game's own Base Stats as rows of Stats.
@@ -702,15 +775,6 @@ module Mod_Framework
 
         private
 
-        # Reads a parameter of an item or an armor.
-        #
-        # @param part [RPG::BaseItem] The item or the armor.
-        # @param id [Integer] The parameter.
-        # @return [Integer] Its value, 0 for none.
-        def part_param(part, id)
-          part.respond_to?(:params) ? part.params[id].to_i : 0
-        end
-
         # Tells the item's sets.
         #
         # @return [Array] The game's set effects, empty for none.
@@ -734,20 +798,17 @@ module Mod_Framework
         # @param part [RPG::BaseItem] The item or the armor.
         def read(part)
           EquipInfo.features_of(part).each do |feature|
-            case feature.code
-            when code(:PARAM) then @factors[feature.data_id] = (@factors[feature.data_id] || 1.0) * feature.value
-            when code(:XPARAM_EX) then feature.data_id == 0 ? @hit_base = feature.value.to_f : add_rate(feature)
-            when code(:XPARAM) then add_rate(feature)
-            when code(:ATK_ELEMENT) then @elements << feature.data_id if STRIKE_ELEMENTS.include?(feature.data_id) && !@elements.include?(feature.data_id)
+            kind, id = EquipInfo.cell_key(feature)
+            if kind == :param
+              @factors[id] = (@factors[id] || 1.0) * feature.value
+            elsif id == HIT_BASE
+              @hit_base = feature.value.to_f
+            elsif kind == :rate
+              @rates[id] = (@rates[id] || 0) + feature.value * 100
+            elsif feature.code == code(:ATK_ELEMENT)
+              @elements << feature.data_id if STRIKE_ELEMENTS.include?(feature.data_id) && !@elements.include?(feature.data_id)
             end
           end
-        end
-
-        # Adds an extra parameter's bonus to its rate cell.
-        #
-        # @param feature [RPG::BaseItem::Feature] The feature.
-        def add_rate(feature)
-          @rates[feature.data_id] = (@rates[feature.data_id] || 0) + feature.value * 100 if RATE_NAMES[feature.data_id]
         end
 
         # Sorts the effect lines of the item or an armor into their groups, as the game names them.
@@ -877,8 +938,7 @@ module Mod_Framework
         # @param name [Symbol] The name after FEATURE_, such as :PARAM.
         # @return [Integer, nil] The code, nil in a game without it.
         def code(name)
-          constant = "FEATURE_#{name}"
-          defined?(::NWFeature) && ::NWFeature.const_defined?(constant) ? ::NWFeature.const_get(constant) : nil
+          EquipInfo.feature_code(name)
         end
 
         # Finds feature codes of the game by their names.

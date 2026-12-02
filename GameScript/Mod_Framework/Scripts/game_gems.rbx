@@ -2,6 +2,7 @@
 #  game_gems.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Kept the bag's gems, the gem rows and the color filters until the bag or the gear change
 #      Paulinchen  2026-11-10: Read the bag's gems from its items alone
 #      Paulinchen  2026-11-09: Removed setting, taking out and clearing gems, which the Equipment Window does itself
 #      Paulinchen  2026-11-07: Named the color helper color_filters, as chips no longer filter
@@ -52,6 +53,22 @@ module Mod_Framework
         # The name of a color COLORS does not know.
         OTHER_COLOR = "Other"
 
+        # The most sets of options rows keeps the rows of; more start them anew.
+        MOST_ROW_SETS = 32
+
+        # The serials of the bag and the gear, the party and the database's armors the kept gems and
+        # rows were read at; nil before the first read.
+        @kept_at = nil
+
+        # The gems of the bag as bag told them last, nil until it is asked again.
+        @bag = nil
+
+        # The rows rows told, by their options.
+        @rows = {}
+
+        # The gems and options color_filters was asked about last and its answer, nil for none.
+        @filters = nil
+
         # Tells a gem's color, as its icon shows it.
         #
         # @param gem [RPG::Item] The gem.
@@ -85,10 +102,25 @@ module Mod_Framework
         # Gems are items, so the weapons and armors stay unread, which a late-game bag holds
         # thousands of.
         #
-        # @return [Array<RPG::Item>] The gems.
+        # @return [Array<RPG::Item>] The gems, the same frozen Array until the bag or the gear change.
         def self.bag
-          $game_party ? $game_party.items.select { |item| gem?(item) } : []
+          renew_kept
+          @bag ||= ($game_party ? $game_party.items.select { |item| gem?(item) } : []).freeze
         end
+
+        # Forgets the kept gems and rows once the bag, the gear, the party or the database changed
+        # since they were read.
+        def self.renew_kept
+          items = Serials.serial(:items)
+          gear = Serials.serial(:gear)
+          held = @kept_at
+          return if held && held[0] == items && held[1] == gear && held[2].equal?($game_party) && held[3].equal?($data_armors)
+
+          @kept_at = [items, gear, $game_party, $data_armors]
+          @bag = nil
+          @rows = {}
+        end
+        private_class_method :renew_kept
 
         # Tells whether an item is a gem, as the game's gem list takes it.
         #
@@ -209,8 +241,22 @@ module Mod_Framework
         # @param options [Hash] :remove_text (REMOVE_ROW_TEXT; nil leaves the row out),
         #   :remove_disabled (true greys it, such as while the socket is empty), :empty_text
         #   (NO_GEMS_TEXT), :item, :socket and :all_taken_text (ALL_TAKEN_TEXT).
-        # @return [Array<Hash>] The rows.
+        # @return [Array<Hash>] The rows, the same frozen Array for the same options until the bag or
+        #   the gear change.
         def self.rows(options = {})
+          renew_kept
+          kept = @rows[options]
+          return kept if kept
+
+          @rows = {} if @rows.size >= MOST_ROW_SETS
+          @rows[options.dup] = read_rows(options).freeze
+        end
+
+        # Reads the rows of rows from the bag.
+        #
+        # @param options [Hash] See rows.
+        # @return [Array<Hash>] The rows.
+        def self.read_rows(options)
           remove = options.fetch(:remove_text, REMOVE_ROW_TEXT)
           rows = []
           unless remove.nil?
@@ -230,6 +276,7 @@ module Mod_Framework
           end
           rows
         end
+        private_class_method :read_rows
 
         # Tells a filter per color of some gems, in the order of colors, such as for the toggles that
         # filter a gem list. With :every_color each color of COLORS and of :taken has a filter too, so
@@ -240,8 +287,25 @@ module Mod_Framework
         # @param options [Hash] :tooltip (a filter's tooltip by the color's name, "%s" unless given),
         #   :every_color (false), :taken (colors whose filters are disabled, such as taken_colors),
         #   :taken_tooltip (TAKEN_COLOR_TEXT) and :missing_tooltip (MISSING_COLOR_TEXT).
-        # @return [Array<Hash>] Each color's :icon, :value (its icon), :tooltip and :disabled.
+        # @return [Array<Hash>] Each color's :icon, :value (its icon), :tooltip and :disabled; for the
+        #   same frozen gems, such as bag, and the same options the same frozen answer.
         def self.color_filters(gems, options = {})
+          held = @filters
+          return held[2] if held && held[0].equal?(gems) && gems.frozen? && held[1] == options
+
+          filters = read_filters(gems, options)
+          return filters unless gems.frozen?
+
+          @filters = [gems, options.dup, filters.freeze]
+          filters
+        end
+
+        # Reads the filters of color_filters.
+        #
+        # @param gems [Array<RPG::Item>] The gems.
+        # @param options [Hash] See color_filters.
+        # @return [Array<Hash>] The filters.
+        def self.read_filters(gems, options)
           found = colors(gems)
           taken = Array(options[:taken])
           shown = options[:every_color] ? (COLORS.map { |icon, _name| icon } + found + taken).uniq : found
@@ -250,6 +314,7 @@ module Mod_Framework
             { :icon => icon, :value => icon, :tooltip => format(tip, color_name(icon)), :disabled => !found.include?(icon) || taken.include?(icon) }
           end
         end
+        private_class_method :read_filters
 
         # Tells the sockets of an item that hold a gem.
         #

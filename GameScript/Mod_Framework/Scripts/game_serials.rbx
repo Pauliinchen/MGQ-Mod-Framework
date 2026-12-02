@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Followed the change points through wraps that make no object per call
+#                            - Added the favorites' serial, bumped once the party marks an item a favorite or takes the mark away
 #      Paulinchen  2026-11-10: Kept whether a character can wear each item of the bag in a slot until the character changes
 #      Paulinchen  2026-11-06: Found a character by its id and its first persona's id instead of going through every character
 #                              made on each change
@@ -42,6 +43,7 @@ module Mod_Framework
         #            levels among them
         #   :gold    Game_Party#gain_gold
         #   :items   Game_Party#gain_item
+        #   :favorites Game_Party#set_favorite_item
         #   :variable  Game_Variables#[]= (only when the value changed), counted per id
         #   :switch    Game_Switches#[]= (only when the value changed), counted per id
         #   :map     Game_Map#setup
@@ -52,8 +54,8 @@ module Mod_Framework
         #   :windows a game window whose drawing UI.replace_window replaced draws its contents anew,
         #            counted per window
         #   :notices the framework itself: the notice stack starts or stops showing (UI.notices_shown?)
-        # A new game and a loaded save bump :variable, :switch and :map for every id.
-        NAMES = [:party, :gear, :vitals, :states, :level, :gold, :items, :variable, :switch, :map, :keys, :theme, :windows, :notices]
+        # A new game and a loaded save bump :variable, :switch, :map and :favorites for every id.
+        NAMES = [:party, :gear, :vitals, :states, :level, :gold, :items, :favorites, :variable, :switch, :map, :keys, :theme, :windows, :notices]
 
         # The methods that bump a serial on the object they run on, by serial and class name.
         AFTER = { :party => { "Game_Party" => [:add_actor, :remove_actor, :swap_order] },
@@ -62,6 +64,7 @@ module Mod_Framework
                   :level => { "Game_Actor" => [:change_exp, :level_up, :level_down, :change_class] },
                   :gold => { "Game_Party" => [:gain_gold] },
                   :items => { "Game_Party" => [:gain_item] },
+                  :favorites => { "Game_Party" => [:set_favorite_item] },
                   :map => { "Game_Map" => [:setup] } }
 
         # The methods that bump a serial only when what a signature reads changed.
@@ -72,7 +75,7 @@ module Mod_Framework
         BY_ID = { :variable => ["Game_Variables", :[]=], :switch => ["Game_Switches", :[]=] }
 
         # The serials a new game or a loaded save bumps for every id, by DataManager's method.
-        REPLACED = { :create_game_objects => [:variable, :switch, :map], :extract_save_contents => [:variable, :switch, :map] }
+        REPLACED = { :create_game_objects => [:variable, :switch, :map, :favorites], :extract_save_contents => [:variable, :switch, :map, :favorites] }
 
         # The game's items that take a gem; a gem set bumps :gear for every character.
         GEM_HOLDERS = ["RPG::Uniq_Item"]

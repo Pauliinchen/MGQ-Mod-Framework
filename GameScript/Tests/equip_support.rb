@@ -2,6 +2,7 @@
 #  equip_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Bumped the serials of the bag and the gear on a trade and a gem set, as the game hooked by the framework does
 #      Paulinchen  2026-11-11: Read the Mod Collection's Equipment Window from Bundled once a test first loads it
 #      Paulinchen  2026-11-10: Gave the bag the items the gems are read from
 #      Paulinchen  2026-11-09: Gave the characters no states, which the Equipment Window reads for its stats
@@ -221,7 +222,8 @@ end
 # A worn item with sockets whose gems change as the game's RPG::Uniq_Item#change_stone changes
 # them, the gem itself in each socket instead of its id.
 class FakeSocketed < FakeItem
-  # Puts a gem into a socket, or nil to empty it, as the game does.
+  # Puts a gem into a socket, or nil to empty it, as the game does, and bumps the gear serial as the
+  # framework hook on the game method does.
   #
   # @param slot_id [Integer] The socket.
   # @param item [FakeGem, nil] The gem.
@@ -235,6 +237,7 @@ class FakeSocketed < FakeItem
       end
     end
     @stones[slot_id] = item
+    Mod_Framework::UI::Engine::Serials.bump(:gear)
   end
 
   # Empties every socket, as the game does.
@@ -275,7 +278,8 @@ class FakeParty
     item_number(item) > 0
   end
 
-  # Trades an item of the bag for another, as the game's Game_Party#trade_item does.
+  # Trades an item of the bag for another, as the game's Game_Party#trade_item does, bumping the
+  # serial of the items as its gain_item does.
   #
   # @param new_item [Object, nil] The item that leaves the bag.
   # @param old_item [Object, nil] The item that comes in.
@@ -285,6 +289,7 @@ class FakeParty
 
     @counts[old_item] = item_number(old_item) + 1 if old_item
     @counts[new_item] = item_number(new_item) - 1 if new_item
+    Mod_Framework::UI::Engine::Serials.bump(:items)
     true
   end
 

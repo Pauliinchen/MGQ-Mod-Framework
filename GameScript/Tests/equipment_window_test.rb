@@ -2,6 +2,8 @@
 #  equipment_window_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Bumped the favorites serial in the party standing in for the game, as the game does
+#                            - Covered that a gem set leaves the gems of the bag at once
 #      Paulinchen  2026-11-17: Covered the greyed slots of characters shown only to look at
 #      Paulinchen  2026-11-16: Covered the window on characters shown only to look at
 #      Paulinchen  2026-11-11: Loaded the Mod Collection's Equipment Window from Bundled
@@ -187,7 +189,10 @@ in_game_folder do
     favorites = []
     ui::Game.define_singleton_method(:favorite_icon) { ui::Game::FAVORITE_ICON }
     $game_party.define_singleton_method(:favorite_item?) { |item| favorites.include?(item) }
-    $game_party.define_singleton_method(:set_favorite_item) { |item| favorites.include?(item) ? favorites.delete(item) : favorites << item }
+    $game_party.define_singleton_method(:set_favorite_item) do |item|
+      favorites.include?(item) ? favorites.delete(item) : favorites << item
+      ui::Engine::Serials.bump(:favorites)
+    end
     $game_party.define_singleton_method(:equip_items) { [plain, kusanagi, rich] }
     def luka.equippable?(_item); true; end
     def luka.change_equip(slot, item); @equips[slot] = item; end
@@ -314,9 +319,9 @@ in_game_folder do
     $sounds = []
     pick.call(lambda { |row| row[:item] == sapphire })
     frame
-    check("a gem picked goes into the socket from the bag, the dialog closes and the socket's line pulses",
-          [luka.equips[0].stones, party.item_number(sapphire), $sounds, top.call.id, lines.instance_variable_get(:@labels)[1].opacity < 255],
-          [[luka.equips[0].stones[0], sapphire], 0, [:equip], "ew_equipment_window", true])
+    check("a gem picked goes into the socket from the bag and leaves its gems, the dialog closes and the socket's line pulses",
+          [luka.equips[0].stones, party.item_number(sapphire), ui::Equip.gem_bag.include?(sapphire), $sounds, top.call.id, lines.instance_variable_get(:@labels)[1].opacity < 255],
+          [[luka.equips[0].stones[0], sapphire], 0, false, [:equip], "ew_equipment_window", true])
 
     # The remove row sends it back; a set the game refuses buzzes and keeps the dialog open.
     open_second = lambda { tell(tree, [[lines.children.select { |part| part.is_a?(ui::Engine::Button) }[1].node, "click"]]) }

@@ -2,6 +2,7 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Let go of the width asked for least recently past the most widths kept instead of every width
 #      Paulinchen  2026-11-20: Filled a rectangle in a color dimmed on another where told
 #                            - Drew rings and filled shapes given by their corners, such as a dial's ring and needle
 #      Paulinchen  2026-11-19: Thinned a background toward both sides across or both ends down
@@ -75,7 +76,8 @@ module Mod_Framework
         # its texts.
         @sheets = Sheets.new(SHEET_WIDTH, SHEET_HEIGHT, MOST_SHEETS) { |sheet| forget(sheet) }
 
-        # The widths of texts measured, by the text and the font size.
+        # The texts measured, each [[text, font size], width] by its text and font size, the one asked
+        # for least recently first.
         @widths = {}
 
         # Hands out the text drawn of a key, drawing it with the block the first time.
@@ -163,17 +165,20 @@ module Mod_Framework
         end
         private_class_method :draw_lined_up
 
-        # Measures a text in a font size, kept for the next time.
+        # Measures a text in a font size, kept for the next time; past MOST_WIDTHS the text asked for
+        # least recently is let go.
         #
         # @param text [String] The text.
         # @param size [Integer] The font size in pixels.
         # @return [Integer] Its width in pixels.
         def self.width(text, size)
-          key = [text, size]
-          @widths.fetch(key) do
-            @widths.clear if @widths.size >= MOST_WIDTHS
-            @widths[[text.dup.freeze, size]] = measured(UI.font_bitmap(size), text)
+          kept = @widths.delete([text, size])
+          unless kept
+            @widths.shift if @widths.size >= MOST_WIDTHS
+            kept = [[text.dup.freeze, size], measured(UI.font_bitmap(size), text)]
           end
+          @widths[kept[0]] = kept
+          kept[1]
         end
 
         # Measures a text in a picture's font: from the widths of its characters where texts are

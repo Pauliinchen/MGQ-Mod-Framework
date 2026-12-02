@@ -2,6 +2,7 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Kept the width of each row by how it shows and sent toggles and box ends only for rows that have them
 #      Paulinchen  2026-11-18: Showed the cursor lit or unlit, or every row lit, as :lit says, and scrolled to :top_row
 #                            - Told the row under a point of the screen
 #                            - Drew a row's :line_above along its top
@@ -226,6 +227,12 @@ module Mod_Framework
 
         # The most rows in an animated color it notes; more start the notes anew.
         MOST_MOVING_ROWS = 256
+
+        # The most widths of rows it keeps, see row_widths; more start them anew.
+        MOST_ROW_WIDTHS = 4096
+
+        # What C#'s tree takes for the toggles and the box ends of rows that have none.
+        NO_ROWS = [].freeze
 
         # Where a cell draws: its own picture and where that picture's top left lies on the screen.
         CellSurface = Struct.new(:bitmap, :x, :y)
@@ -499,8 +506,8 @@ module Mod_Framework
           props["click_picks"] = @options[:click_picks] ? true : false
           props["pages_beside"] = @options[:pages_beside] ? true : false
           props["scroll_top"] = @options[:top_row] if @options[:top_row]
-          props["toggle_rows"] = rows.map { |row| row.is_a?(Hash) ? Array(row[:toggles]).size : 0 }
-          props["box_ends"] = rows.map { |row| row.is_a?(Hash) && !row[:checked].nil? ? row_inset + row[:indent].to_i + CHECK + Style::GAP : 0 }
+          props["toggle_rows"] = rows.any? { |row| toggled?(row) } ? rows.map { |row| row.is_a?(Hash) ? Array(row[:toggles]).size : 0 } : NO_ROWS
+          props["box_ends"] = rows.any? { |row| boxed?(row) } ? rows.map { |row| boxed?(row) ? row_inset + row[:indent].to_i + CHECK + Style::GAP : 0 } : NO_ROWS
           props
         end
 
@@ -1139,14 +1146,43 @@ module Mod_Framework
           icons = rows.any? { |row| row.is_a?(Hash) && (row[:icon] || row[:item]) }
           checks = rows.any? { |row| row.is_a?(Hash) && !row[:checked].nil? }
           lead = 2 * row_inset + label_room + (icons ? ICON_STEP : 0) + (checks ? CHECK + Style::GAP : 0)
+          widths = row_widths
           widest = rows.map do |row|
             next 0 if card?(row)
             next 2 * row_inset + INSET + text_width(row[:heading], row[:size] || :small) + Canvas::OUTLINE_ROOM if heading?(row)
 
             entry = shown_row(row)
-            lead + entry[:indent].to_i + (entry[:cells] && @options[:cells] ? cells_width(entry) : row_width(entry))
+            lead + entry[:indent].to_i + (entry[:cells] && @options[:cells] ? cells_width(entry) : widths[entry.hash] ||= row_width(entry))
           end.max.to_i
           widest * across + UI.whole(@options[:cell_gap]) * (across - 1) + (lines_of(rows.size) > shown ? Style::SCROLLBAR_WIDTH + BAR_GAP : 0)
+        end
+
+        # Hands out the widths of rows row_width measured, by the hash of each row as it draws, as
+        # cell_of keeps its cells, so a change of the rows measures only the rows not seen before; they
+        # start anew once the look they were measured in changes or MOST_ROW_WIDTHS are kept.
+        #
+        # @return [Hash{Integer => Integer}] The widths.
+        def row_widths
+          look = [@options[:escapes], game_look?, UI.game_font_px, note_from_text]
+          @row_widths = nil unless @row_widths_look == look && @row_widths.size < MOST_ROW_WIDTHS
+          @row_widths_look = look
+          @row_widths ||= {}
+        end
+
+        # Tells whether a row has toggles.
+        #
+        # @param row [Hash, String] The row.
+        # @return [Boolean] Whether it has.
+        def toggled?(row)
+          row.is_a?(Hash) && !row[:toggles].nil? && !Array(row[:toggles]).empty?
+        end
+
+        # Tells whether a row draws a box before its icon, see :checked.
+        #
+        # @param row [Hash, String] The row.
+        # @return [Boolean] Whether it does.
+        def boxed?(row)
+          row.is_a?(Hash) && !row[:checked].nil?
         end
 
         # Tells the width a row's texts and marks take drawn whole after its icon, as draw_row lays
@@ -1252,7 +1288,7 @@ module Mod_Framework
           return @label_room[3] if @label_room && @label_room[0].equal?(rows) && @label_room[1].equal?(given) && @label_room[2] == px
 
           labels = given || Array(rows).map { |row| row.is_a?(Hash) ? row[:label] : nil }
-          texts = Array(labels).map { |label| plain(label.to_s) }.reject { |label| label.empty? }
+          texts = Array(labels).compact.map { |label| plain(label.to_s) }.reject { |label| label.empty? }
           @label_room = [rows, given, px, texts.empty? ? 0 : UI.measured_width(texts, px) + Style::GAP]
           @label_room[3]
         end
@@ -1599,7 +1635,7 @@ module Mod_Framework
         def toggle_widths(canvas, rows)
           widths = []
           rows.each do |row|
-            next unless row.is_a?(Hash)
+            next unless toggled?(row) || (row.is_a?(Hash) && row[:toggle_titles])
 
             texts = Array(row[:toggles]).map { |toggle| toggle.is_a?(Hash) ? toggle[:text] : toggle } + Array(row[:toggle_titles])
             texts.each_with_index do |text, index|

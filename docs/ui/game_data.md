@@ -121,7 +121,7 @@ Another scene class, an empty list or a second screen while one runs is refused 
 |---|---|
 | `item(actor, slot)` | the item a character wears in a slot, nil for an empty one |
 | `slot_rows(actor)` | a character's slots as rows of a `list`, an empty slot as a faint row; a fixed slot, and every slot while `UI::Game.look_only?`, greyed |
-| `item_rows(actor, slot)` | the items a character can wear in a slot as rows of a `list`: a Remove row while the slot holds an item, then the bag's items with their counts |
+| `item_rows(actor, slot)` | the items a character can wear in a slot as rows of a `list`: a Remove row while the slot holds an item, then the bag's items with their counts; the same frozen Array until the gear, the bag or the favorites change, so a list on it never reads the bag again |
 | `gem_rows(item, socket)` | the bag's gems that go into a socket as rows of a `list`, after a Remove gem row |
 | `slot_note(actor, slot)` | the line under an item's name: the slot's name and the item's type, and the color it shows in, the warning color when the slot is fixed |
 | `socketed?(item)` | whether an item has sockets |
@@ -134,7 +134,7 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `elements(item)` | the elements an item strikes with that show by its name, at most three with an icon: each `{ id:, name:, icon: }` |
 | `compare(worn, item, gems: ...)` | both items' stats, paired so each stat has a row on both sides: `{ worn:, item:, shared: }`, `shared:` the effect lines both have |
 | `gems_after(worn, item)` | what putting the item on does with the gems: `{ gems:, kept:, moved:, worn_notes:, worn_note:, item_notes:, item_note: }`, each note a text and its color |
-| `room(items, worn)` | the items of a list that likely need the most room set against the worn one, for `compact_for:`; given one item, what it likely takes |
+| `room(items, worn)` | the items of a list that likely need the most room set against the worn one, for `compact_for:`; given one item, what it likely takes; for the same rows of `item_rows` the same answer until the gear changes |
 | `effects(item, actor: ..., shared: ..., gems: ...)` | an item's effect lines in groups for `lines`; with `actor:` a gold line per set, with `shared:` the lines another item has fold into one |
 | `base_stats(item)` | the game's own Base Stats of the item, without its gems, as `stat_grid` rows |
 | `special_effects(item)` | the game's own Special Effects in groups for `lines`, without the traits of its type |
@@ -154,8 +154,8 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `item_name(item)` | an item's name as the game's menus show it |
 | `item_color(item)` | the game's text color of an item's name, for `title_color:` or `color:` |
 | `type_name(item)` | an equipment's weapon or armor type, such as `"Sword"` |
-| `type_key(item)` | an equipment's type as a value, `[:weapon, id]` or `[:armor, id]` |
-| `type_filters(rows)` | a filter per weapon or armor type of some items or rows, such as for a `select`: `{ text:, value: }` |
+| `type_key(item)` | an equipment's type as a value, `[:weapon, id]` or `[:armor, id]`, the same frozen Array for each type |
+| `type_filters(rows)` | a filter per weapon or armor type of some items or rows, such as for a `select`: `{ text:, value: }`; for the same rows of `item_rows` the same answer |
 | `element_icon(element)` | the icon of an element, by its id or name |
 | `element_name(id)` | an element's name |
 | `favorite?(item)` | whether the party marked an item a favorite |

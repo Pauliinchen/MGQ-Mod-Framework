@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Bound a list to the items its options kept and found a bound row by itself first
 #      Paulinchen  2026-11-20: Read only a live param's lambda without arguments, so a lambda of the value stays as given
 #      Paulinchen  2026-11-19: Gave the game's windows made since the frame before their views before rendering
 #                            - Showed the key help a game window shows as its text in a key_help with game_window:
@@ -1683,9 +1684,9 @@ module Mod_Framework
         # writes that row's item back.
         #
         # @param part [Part] The list's or the table's part.
-        # @param items [Array] The items of its rows: the items a list's filter: keeps, the items a
-        #   table's page shows.
-        def self.bind_list(part, items = Builtins.list_items(part.node.params))
+        # @param items [Array] The items of its rows: the items a list's filter: kept as its options
+        #   were worked out, the items a table's page shows.
+        def self.bind_list(part, items = Builtins.listed_items(part.node.params))
           params = part.node.params
           part.items = items
           owner = part.node.owner
@@ -1693,7 +1694,7 @@ module Mod_Framework
           return unless bind && bound_state?(owner, bind)
 
           value = owner.__send__(bind)
-          index = params[:bind] ? items.index(value) : (value.is_a?(Integer) && value >= 0 && value < items.size ? value : nil)
+          index = params[:bind] ? bound_index(items, value) : (value.is_a?(Integer) && value >= 0 && value < items.size ? value : nil)
           index ||= items.empty? ? -1 : [[part.index.to_i, 0].max, items.size - 1].min
           @applying = true
           begin
@@ -1706,6 +1707,19 @@ module Mod_Framework
           write_bound(owner, params[:bind_index], index < 0 ? nil : index) if params[:bind_index]
         end
         private_class_method :bind_list
+
+        # Finds the place of a bound item among a list's items: the item itself first, else an equal
+        # one.
+        #
+        # Comparing a row Hash with each row before it by its contents made objects for every row.
+        #
+        # @param items [Array] The items.
+        # @param value [Object] The bound item.
+        # @return [Integer, nil] Its place, nil for none.
+        def self.bound_index(items, value)
+          items.index { |item| item.equal?(value) } || items.index(value)
+        end
+        private_class_method :bound_index
 
         # Tells whether a bind: names a state of the component that wrote it, logging it once when
         # it does not.

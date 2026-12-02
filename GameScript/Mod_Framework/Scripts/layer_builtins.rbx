@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-02: Named the padding by which a part over a game arrangement reaches past it at an edge
 #                            - Passed steady: on to every built-in
+#                            - Kept the items a list filter: keeps once per render, and read labels and avatar heights only of rows that have them
 #      Paulinchen  2026-11-20: Gave stack game:, its parts laid out as the game lays out the windows they draw
 #      Paulinchen  2026-11-19: Gave a game window draw:, id:, box:, zone:, press: and z: for the framework's view of it
 #                            - Showed a hud with at: :game_window over a CG, as the game's windows it draws in place of
@@ -700,11 +701,17 @@ module Mod_Framework
         # @param rows [Array<String, Hash>] The engine's rows.
         # @return [Integer] The pixels, 0 without an avatar.
         def self.avatar_height(rows)
+          return 0 unless rows.any? { |row| row.is_a?(Hash) && row[:cells] }
+
           rows.map do |row|
             cells = row.is_a?(Hash) ? Array(row[:cells]) : []
             cells.map { |cell| cell.is_a?(Hash) && cell[:avatar].is_a?(Hash) ? cell[:avatar][:height].to_i + 2 * List::AVATAR_ROOM : 0 }.max.to_i
           end.max.to_i
         end
+
+        # The items list_items kept last, after the items:, filter: and no_match: it kept them by;
+        # nil once listed_items took them.
+        @listed = nil
 
         # Tells the items a list shows: those its filter: keeps, as a table's filter: keeps them, an
         # item a search cannot find (a row of search: false or a heading) always, and after them the
@@ -726,21 +733,46 @@ module Mod_Framework
             keep ? found = true : left_out = true
             keep
           end
-          return kept if found || !left_out || params[:no_match].nil?
+          kept += [{ :text => params[:no_match].to_s, :color => :dim, :faint => true, :disabled => true, :search => false }] unless found || !left_out || params[:no_match].nil?
+          @listed = [params[:items], filter, params[:no_match], kept]
+          kept
+        end
 
-          kept + [{ :text => params[:no_match].to_s, :color => :dim, :faint => true, :disabled => true, :search => false }]
+        # Tells the items list_items kept last for a list's params, as a render works out its
+        # options just before it binds the list's cursor, else keeps them anew.
+        #
+        # @param params [Hash] The list's params.
+        # @return [Array] The items.
+        def self.listed_items(params)
+          listed = @listed
+          @listed = nil
+          return list_items(params) unless listed && listed[0].equal?(params[:items]) && listed[1].equal?(params[:filter]) && listed[2].equal?(params[:no_match])
+
+          listed[3]
         end
 
         # Tells the labels of all a list's items, kept or not, which size the labels' column of a list
         # with filter:, so the filter never moves it.
         #
         # @param params [Hash] The list's params.
-        # @return [Array<String, nil>] The labels, nil for an item without one.
+        # @return [Array<String, nil>, nil] The labels, nil for an item without one; nil while no item
+        #   has one.
         def self.list_labels(params)
-          Array(params[:items]).map do |item|
+          items = Array(params[:items])
+          return nil unless items.any? { |item| labelled?(list_row(params, item)) }
+
+          items.map do |item|
             row = list_row(params, item)
             row[:label] if row.is_a?(Hash)
           end
+        end
+
+        # Tells whether a row has a label.
+        #
+        # @param row [String, Hash] The row.
+        # @return [Boolean] Whether it has.
+        def self.labelled?(row)
+          row.is_a?(Hash) && !row[:label].nil?
         end
 
         # Turns a list's items into the engine's rows: a heading row's text becomes its heading, a

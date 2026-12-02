@@ -2,6 +2,9 @@
 #  layer_equip.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Read the stat cells and the features of the room of a comparison through the equip info instead of a copy
+#                            - Let go of the item reading used least recently instead of every reading
+#                            - Kept the items of a list that take the most room until the gear changes
 #      Paulinchen  2026-11-16: Answered that no gems can change while a look-only scene runs
 #      Paulinchen  2026-11-09: Let every reader note the gear of anyone, so its render renders again after a gem set
 #                            - Removed the slots and the tooltip of an item's sockets, Optimize and Clear, which the Equipment Window does itself
@@ -124,8 +127,19 @@ module Mod_Framework
       # The columns the stat cells of a comparison lie in, which room counts the rows of.
       CELL_COLUMNS = 2
 
-      # How many readings of an item info_of keeps before it starts anew.
+      # How many readings of an item info_of keeps; past them the one read least recently is let go.
       INFOS_KEPT = 64
+
+      # The readings info_of keeps, by item, gems, the gear's serial and the database, the one read
+      # least recently first.
+      @infos = {}
+
+      # The list room was asked about last, what it was read with (the worn item, the gear's serial
+      # and the database's armors) and its answer.
+      Room = Struct.new(:list, :worn, :gear, :armors, :items)
+
+      # The answer room told last for a list, nil for none.
+      @room = nil
 
       # Tells the stats an item adds with its gems, as rows of a stat_grid: the parameters, then the
       # rates, each row with the number a comparison judges it by.
@@ -206,13 +220,29 @@ module Mod_Framework
       # @param worn [RPG::EquipItem, nil] The worn item, whose stat cells pair with each item's.
       # @return [Array] For an item its rows of stat cells beside the worn item's, all its features
       #   and 1 with sockets or 0; for a list up to twice MEASURED_ITEMS items: those with the most
-      #   rows of stat cells, which never fold, and those with the most features, sockets first.
+      #   rows of stat cells, which never fold, and those with the most features, sockets first. For
+      #   the same frozen list, such as item_rows, the same frozen answer until the gear changes.
       def self.room(item, worn)
         read_gear
-        worn_keys = cell_keys(worn)
-        return room_of(item, worn_keys) unless item.is_a?(Array)
+        return room_of(item, cell_keys(worn)) unless item.is_a?(Array)
 
-        counted = item.map { |each| each.is_a?(Hash) ? each[:item] : each }.compact.map { |each| [each, room_of(each, worn_keys)] }
+        held = @room
+        gear = Engine::Serials.serial(:gear)
+        return held.items if item.frozen? && held && held.list.equal?(item) && held.worn.equal?(worn) && held.gear == gear && held.armors.equal?($data_armors)
+
+        items = tallest(item, worn)
+        @room = Room.new(item, worn, gear, $data_armors, items.freeze) if item.frozen?
+        items
+      end
+
+      # Tells the items of a list that likely take the most room, see room.
+      #
+      # @param list [Array] The items or rows of item_rows.
+      # @param worn [RPG::EquipItem, nil] The worn item.
+      # @return [Array<RPG::EquipItem>] The items.
+      def self.tallest(list, worn)
+        worn_keys = cell_keys(worn)
+        counted = list.map { |each| each.is_a?(Hash) ? each[:item] : each }.compact.map { |each| [each, room_of(each, worn_keys)] }
         by_cells = counted.sort_by { |_each, room| [-room[0], -room[2]] }.first(MEASURED_ITEMS)
         by_features = counted.sort_by { |_each, room| [-room[1], -room[2]] }.first(MEASURED_ITEMS)
         (by_cells + by_features).map { |each, _room| each }.uniq
@@ -365,46 +395,21 @@ module Mod_Framework
       # @return [Array<Integer>] Its rows of stat cells beside the worn item's, all its features, and
       #   1 with sockets or 0.
       def self.room_of(item, worn)
-        keys = (cell_keys(item) | worn).group_by { |kind, _id| kind }.values
+        parts = Engine::EquipInfo.parts_of(item)
+        keys = (Engine::EquipInfo.cell_keys(parts) | worn).group_by { |kind, _id| kind }.values
         rows = keys.inject(0) { |sum, group| sum + (group.size + CELL_COLUMNS - 1) / CELL_COLUMNS }
-        [rows, features_of(item).size, item.respond_to?(:socket?) && item.socket? ? 1 : 0]
+        [rows, parts.inject(0) { |sum, part| sum + Engine::EquipInfo.features_of(part).size }, item.respond_to?(:socket?) && item.socket? ? 1 : 0]
       end
 
-      # Tells the keys of the stat cells an item likely shows: a parameter it changes and a rate it
-      # adds, its gems' among them.
+      # Tells the keys of the stat cells an item likely shows with its gems, see
+      # Engine::EquipInfo.cell_keys.
       #
       # @param item [RPG::EquipItem, nil] The item.
-      # @return [Array<Array>] [:param, id] and [:rate, id] keys.
+      # @return [Array<Array>] The keys, empty for no item.
       def self.cell_keys(item)
-        return [] unless item
-
-        params = Array(item.respond_to?(:params) ? item.params : nil)
-        keys = (0...params.size).select { |id| params[id].to_i != 0 }.map { |id| [:param, id] }
-        features_of(item).each do |feature|
-          kind = stat_codes[feature.code]
-          keys << [kind, feature.data_id] if kind
-        end
-        keys.uniq
+        item ? Engine::EquipInfo.cell_keys(Engine::EquipInfo.parts_of(item)) : []
       end
-
-      # Tells the features of an item and of its gems.
-      #
-      # @param item [RPG::EquipItem] The item.
-      # @return [Array<RPG::BaseItem::Feature>] The features.
-      def self.features_of(item)
-        ([item] + Engine::EquipInfo.armors_of(Engine::EquipInfo.gems_of(item))).map { |part| Array(part.respond_to?(:features) ? part.features : nil) }.flatten
-      end
-
-      # Tells the kind of stat cell of each of the game's feature codes a comparison shows as cells.
-      #
-      # @return [Hash{Integer => Symbol}] :param or :rate by code.
-      def self.stat_codes
-        @stat_codes ||= Hash[{ :PARAM => :param, :XPARAM => :rate, :XPARAM_EX => :rate }.map do |name, kind|
-          constant = "FEATURE_#{name}"
-          defined?(::NWFeature) && ::NWFeature.const_defined?(constant) ? [::NWFeature.const_get(constant), kind] : nil
-        end.compact]
-      end
-      private_class_method :room_of, :cell_keys, :features_of, :stat_codes
+      private_class_method :tallest, :room_of, :cell_keys
 
       # Reads an item with its gems once while they, anyone's gear and the database stay the same,
       # since a comparison and its compact copies ask several readers of the same items on every
@@ -416,8 +421,12 @@ module Mod_Framework
       def self.info_of(item, gems = nil)
         gems ||= Engine::EquipInfo.gems_of(item)
         key = [item, gems, Engine::Serials.serial(:gear), $data_armors.object_id]
-        @infos = {} if @infos.nil? || @infos.size >= INFOS_KEPT
-        @infos[key] ||= Engine::EquipInfo.of(item, gems)
+        info = @infos.delete(key)
+        unless info
+          @infos.shift if @infos.size >= INFOS_KEPT
+          info = Engine::EquipInfo.of(item, gems)
+        end
+        @infos[key] = info
       end
 
       # Notes that the render reads an item or its gems, so it renders again once a piece or a gem of

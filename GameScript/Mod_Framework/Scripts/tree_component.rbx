@@ -2,6 +2,7 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Stopped copying an option at its first value that is no plain data
 #      Paulinchen  2026-11-18: Told whether a component shows anything
 #      Paulinchen  2026-11-15: Let a component take a right click itself
 #      Paulinchen  2026-11-14: Counted a lambda's optional values in what a mod's block takes
@@ -1204,8 +1205,14 @@ module Mod_Framework
       return value.frozen? ? value : value.dup.freeze if value.is_a?(String)
       return NOT_PLAIN unless value.is_a?(Array)
 
-      copies = value.map { |each| plain_copy(each) }
-      copies.any? { |each| each.equal?(NOT_PLAIN) } ? NOT_PLAIN : copies.freeze
+      copies = []
+      value.each do |each|
+        copy = plain_copy(each)
+        return NOT_PLAIN if copy.equal?(NOT_PLAIN)
+
+        copies << copy
+      end
+      copies.freeze
     end
 
     # Reads a size or a place option as C# takes it.
