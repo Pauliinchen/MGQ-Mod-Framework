@@ -2,7 +2,9 @@
 #  screen_classes.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Sent Fullscreen++'s fullscreen to the framework's at 640x480 too
+#      Paulinchen  2026-12-02: Stretched a sprite's picture of the world's screen over it while a zoom step runs
+#                            - Left a sprite's and a viewport's values on the canvas alone where the game's did not change
+#                            - Sent Fullscreen++'s fullscreen to the framework's at 640x480 too
 #      Paulinchen  2026-11-19: Copied a box of a bitmap over the pixels a box covers by its edges
 #      Paulinchen  2026-11-18: Kept the descenders of a text whose font rounded up to its box's height
 #                            - Created
@@ -19,9 +21,14 @@ module Mod_Framework
       # The object told of each change, which answers mf_rect_changed.
       attr_accessor :owner
 
-      # Each change of a Rect, which also tells the owner and answers self.
-      %w[set empty x= y= width= height=].each do |name|
-        class_eval("def #{name}(*args); super; @owner.mf_rect_changed(self) if @owner; self; end")
+      # Each change of a Rect, which also tells the owner and answers self; each takes its arguments
+      # one by one, since a sprite's source box changes every frame and a list of them is an object.
+      {
+        "set" => "x, y = nil, width = nil, height = nil", "empty" => "", "x=" => "value", "y=" => "value",
+        "width=" => "value", "height=" => "value"
+      }.each do |name, params|
+        passed = name == "set" ? "y.nil? ? super(x) : super(x, y, width, height)" : "super"
+        class_eval("def #{name}(#{params}); #{passed}; @owner.mf_rect_changed(self) if @owner; self; end")
       end
     end
 
@@ -29,7 +36,9 @@ module Mod_Framework
     # Window.
     module Scaled
       # Defines a reader and a writer of a class' values in the game's pixels once the scale layer
-      # took an object over, the engine's own kept as mf_native_.
+      # took an object over, the engine's own kept as mf_native_. The writer leaves the engine's value
+      # alone while the game's stays the same, as the game sets most of them every frame; whatever
+      # else changes the engine's value, the factor, the zoom or the bitmap's scale, sets it anew.
       #
       # @param klass [Class] The class.
       # @param scale [String, Symbol] The variable of the scale the engine's value is the game's
@@ -50,7 +59,10 @@ module Mod_Framework
             def #{name}=(value)
               return self.#{native} = value unless @logical
 
-              @logical_#{name} = #{kept}
+              kept = #{kept}
+              return if kept == @logical_#{name}
+
+              @logical_#{name} = kept
               self.#{native} = Mod_Framework::Screen::Layer.#{engine}
             end
           CODE
@@ -643,18 +655,26 @@ class Sprite
 
   # Sets the source box, the origin and the zoom on the canvas for the bitmap's scale.
   def mf_scale_source
+    @mf_source = nil
     self.mf_native_ox = Mod_Framework::Screen::Layer.real(@logical_ox, @bitmap_scale)
     self.mf_native_oy = Mod_Framework::Screen::Layer.real(@logical_oy, @bitmap_scale)
     mf_set_zoom
     mf_rect_changed(@logical_src_rect)
   end
 
-  # Sets the source box on the canvas once the game's changed.
+  # Sets the source box on the canvas once the game's changed; one set to the box it holds, as the
+  # game's characters set theirs every frame, is left alone.
   #
   # @remarks The engine's own source box calls src_rect= back as it is set, so a new Rect goes to
   #   the engine's setter instead.
   # @param rect [Rect] The source box in the game's pixels.
   def mf_rect_changed(rect)
+    source = @mf_source
+    if source && source[0] == rect.x && source[1] == rect.y && source[2] == rect.width && source[3] == rect.height
+      return
+    end
+
+    @mf_source = [rect.x, rect.y, rect.width, rect.height]
     self.mf_native_src_rect = Rect.new(*Mod_Framework::Screen::Layer.box(rect.x, rect.y, rect.width, rect.height, @bitmap_scale))
   end
 
@@ -716,6 +736,19 @@ class Sprite
     old.dispose
     mf_screen_remade
     true
+  end
+
+  # Shows the sprite's picture of the world's screen stretched over the world's screen now, while a
+  # zoom step runs, which makes it anew only at its end, see mf_fit_screen.
+  def mf_stretch_screen
+    old = bitmap
+    return unless @logical && old && !old.disposed? && old.mf_world_screen?
+
+    size = Mod_Framework::Screen::Layer.world_screen
+    return if old.width == size[0] && old.height == size[1]
+
+    self.mf_native_zoom_x = Mod_Framework::Screen::Layer.zoomed(@logical_zoom_x * size[0] / old.width.to_f, @mf_factor, @bitmap_scale)
+    self.mf_native_zoom_y = Mod_Framework::Screen::Layer.zoomed(@logical_zoom_y * size[1] / old.height.to_f, @mf_factor, @bitmap_scale)
   end
 
   # Called once the sprite's picture of the world's screen was made anew for a zoom; a sprite that
@@ -1180,7 +1213,8 @@ end
 class Table
   alias_method :mf_native_set, :[]= unless method_defined?(:mf_native_set)
 
-  # Sets a value and tells the tilemap that draws from the table, which draws its tiles anew.
+  # Sets a value and tells the chunks of the framework's tilemap that draw from the table, which
+  # draw the tiles written anew.
   #
   # @param args [Array] The place and the value.
   def []=(*args)

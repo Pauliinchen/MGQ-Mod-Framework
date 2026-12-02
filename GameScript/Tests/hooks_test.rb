@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Checked that a plugin between two wraps stays through a gate and a later registration
+#                            - Checked that a lending wrap of a method with optional arguments makes no object per call
 #                            - Checked that a gate turned off puts the game's own method back and turned on wraps it again
 #                            - Checked that a lending wrap makes no object per call and keeps a waiting call's original apart
 #      Paulinchen  2026-11-04: Kept a few flows of the hooks with a check per outcome that matters
@@ -165,6 +166,7 @@ class Window_Every_Frame
   def read(button); button; end
   def wait; Fiber.yield; @name; end
   def label; @name; end
+  def near(dx = 12, dy = 8); dx * 100 + dy; end
 end
 
 # Counts the objects a block's code and the code it calls make on the block's second run, after the
@@ -186,10 +188,11 @@ end
 
 hooks.around(Window_Every_Frame, :update, "every frame", nil, :lend => true) { |_window, _args, original| original.call }
 hooks.around(Window_Every_Frame, :read, "every frame", nil, :lend => true) { |_window, args, original| args[0] == :C ? original.call : original.call(:B) }
+hooks.around(Window_Every_Frame, :near, "every frame", nil, :lend => true) { |_window, args, original| args[1] == 1 ? original.call(args[0] || 12, 2) : original.call }
 list = Window_Every_Frame.new(:list)
-made = objects_made { 100.times { list.update; list.read(:C); list.read(:X) } }
-check("a lending wrap makes no object per call, with arguments or without, and runs the original with the method's arguments or others",
-      [made, list.update, list.read(:C), list.read(:X)], [0, :list, :C, :B])
+made = objects_made { 100.times { list.update; list.read(:C); list.read(:X); list.near; list.near(5) } }
+check("a lending wrap makes no object per call, with arguments, without or with optional ones left out, and runs the original with the method's arguments or others",
+      [made, list.update, list.read(:C), list.read(:X), list.near, list.near(5), list.near(5, 6), list.near(nil, 1)], [0, :list, :C, :B, 1208, 508, 506, 1202])
 hooks.around(Window_Every_Frame, :wait, "every frame", nil, :lend => true) { |_window, _args, original| [original.call, original.object] }
 first = Window_Every_Frame.new(:first)
 second = Window_Every_Frame.new(:second)

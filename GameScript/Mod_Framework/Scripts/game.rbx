@@ -2,7 +2,8 @@
 #  game.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Kept the item rows of a slot, the type filters, the type keys and the favorites until the gear, the bag or the favorites change
+#      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
+#                            - Kept the item rows of a slot, the type filters, the type keys and the favorites until the gear, the bag or the favorites change
 #      Paulinchen  2026-11-18: Told places on the map in the pixels of the code that asks and at the map's zoom
 #      Paulinchen  2026-11-17: Greyed every slot of a character shown only to look at
 #      Paulinchen  2026-11-15: Handed a mod the sprite the game draws a map character with
@@ -675,12 +676,10 @@ module Mod_Framework
         return nil unless sprite && !sprite.disposed? && sprite.visible && sprite.opacity.to_i > 0 && !UI.freed?(sprite.viewport)
 
         x, y = on_screen(sprite.viewport, target.screen_x.round, target.screen_y.round)
-        { :x => x, :y => y, :height => sprite.src_rect ? sprite.src_rect.height : TILE, :viewport => sprite.viewport, :tile => [target.x, target.y] }
+        { :x => x, :y => y, :height => sprite.src_rect ? sprite.src_rect.height : Screen::Tilemap::TILE, :viewport => sprite.viewport, :tile => [target.x, target.y] }
       end
       private_class_method :world_anchor
 
-      # The side of a map tile in pixels.
-      TILE = 32
 
       # Finds where a sprite shows on the screen.
       #

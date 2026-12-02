@@ -2,6 +2,7 @@
 #  markers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #      Paulinchen  2026-11-18: Placed markers in the pixels of the code that asks and at the map's zoom
 #      Paulinchen  2026-11-16: Kept a marker clear of the parts docked along every edge, in the room the docks leave free
 #      Paulinchen  2026-11-11: Drew a marker's triangle from the arrow of its angle, so its place carries no rows
@@ -306,12 +307,6 @@ module Mod_Framework
       # takes no margin of it, as it places itself by :at. Its angle steps by 10 degrees, and it
       # slides in as it fades in.
       class Marker < Box
-        # Pixels from a character's feet up to the middle of its tile.
-        HALF_TILE = 16
-
-        # The side of a map tile.
-        TILE = 32
-
         # Tells the defaults of the options: toward nothing, from the player, under the windows.
         #
         # @return [Hash] The defaults.
@@ -406,10 +401,11 @@ module Mod_Framework
           if target.is_a?(Array)
             return nil unless $game_map
 
-            return [($game_map.adjust_x(target[0]) * TILE + TILE / 2).round, ($game_map.adjust_y(target[1]) * TILE + TILE / 2).round]
+            tile = Screen::Tilemap::TILE
+            return [($game_map.adjust_x(target[0]) * tile + tile / 2).round, ($game_map.adjust_y(target[1]) * tile + tile / 2).round]
           end
           anchor = Game.anchor_of(target)
-          anchor && [anchor[:x], anchor[:y] - HALF_TILE]
+          anchor && [anchor[:x], anchor[:y] - Screen::Tilemap::TILE / 2]
         end
 
         # Tells whether a spot lies on the screen.

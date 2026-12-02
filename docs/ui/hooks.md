@@ -64,7 +64,8 @@ end
 - For a method the game calls every frame, such as a window's `update`, pass `lend: true` after the
   log, `Hooks.around(owner, method, tag, log, lend: true)`: every call then borrows the `args` and
   the `original` the call before gave back and makes no object, so your block keeps neither past
-  the call.
+  the call. An optional argument the call left out is `nil` in `args`, and `original.call` leaves
+  it out too.
 - For hooks your mod needs only now and then, such as while a mode of your mod is on, pass
   `gate: "Your gate"` to `before`, `after` or `around`, and turn the gate off with
   `Hooks.gate("Your gate", false)` while they have nothing to do: the gate's blocks and wraps are

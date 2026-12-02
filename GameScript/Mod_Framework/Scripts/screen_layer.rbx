@@ -3,6 +3,9 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Told the factor an object draws at
+#      Paulinchen  2026-12-02: Told whether the framework's tilemap draws the map now from whether it draws it at a zoom
+#                            - Told whether the framework's tilemap draws the map at a zoom
+#                            - Made the pictures of the world's screen at the world's factor, anew once a zoom step ended
 #      Paulinchen  2026-11-20: Ran the game's menu screens the framework draws as on the game's 640x480 screen, its stand-ins at the framework's share
 #      Paulinchen  2026-11-19: Told where the framework's views of the windows of a screen laid out as on the game's 640x480 screen lie
 #                            - Ran a game screen the framework names, such as the battle under New Look, as on the game's 640x480 screen
@@ -515,7 +518,15 @@ module Mod_Framework
       #
       # @return [Boolean] Whether they do.
       def self.own_tilemap?
-        @factor != 1 || MapZoom.away?
+        own_tilemap_at?(@zoom) || own_tilemap_at?(MapZoom.target)
+      end
+
+      # Tells whether the map's tiles take the framework's tilemap at a zoom once a step to it ended.
+      #
+      # @param zoom [Numeric] The zoom.
+      # @return [Boolean] Whether they do.
+      def self.own_tilemap_at?(zoom)
+        @factor != 1 || zoom != 1
       end
 
       # Keeps an object of the world's, clearing the freed ones once the list doubled.
@@ -547,11 +558,13 @@ module Mod_Framework
       end
 
       # Shows the world at a zoom: sets every object of the world's at its factor and makes its
-      # sprites' pictures of the world's screen anew; one that fails is logged by its class once.
+      # sprites' pictures of the world's screen anew at the zoom a step ends at, showing them
+      # stretched over the world's screen meanwhile; one that fails is logged by its class once.
       #
       # @param zoom [Numeric] The zoom.
+      # @param final [Boolean] Whether the zoom is the one a step ends at.
       # @return [Integer] How many objects took it.
-      def self.rezoom(zoom)
+      def self.rezoom(zoom, final = true)
         turn_on unless @on
         @zoom = zoom
         clear_world
@@ -560,7 +573,13 @@ module Mod_Framework
           @world.each do |object|
             begin
               object.mf_scaled
-              @remade += 1 if object.is_a?(::Sprite) && object.mf_fit_screen
+              next unless object.is_a?(::Sprite)
+
+              if final
+                @remade += 1 if object.mf_fit_screen
+              else
+                object.mf_stretch_screen
+              end
             rescue StandardError => error
               failed[object.class.name] ||= error
             end
@@ -709,10 +728,12 @@ module Mod_Framework
       # @param height [Numeric] Its height.
       # @param ui [Boolean] Whether it is made in the UI's space.
       # @param share [Numeric, nil] The UI's share, nil for the framework's.
+      # @param world [Boolean] Whether it is a picture of the world's screen, which takes the world's
+      #   factor, see world_screen_sized?.
       # @return [Numeric] The space's factor, less for a huge bitmap but never less than 1 or the
       #   factor below 1; 1 while the layer is off.
-      def self.bitmap_scale(width, height, ui = ui?, share = scene_share)
-        factor = factor_of(ui, false, share)
+      def self.bitmap_scale(width, height, ui = ui?, share = scene_share, world = world_screen_sized?(width, height))
+        factor = factor_of(ui, world, share)
         return 1 if factor == 1 || @plain > 0 || !@on
 
         area = width.to_f * height

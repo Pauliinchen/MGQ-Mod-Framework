@@ -2,7 +2,8 @@
 #  map_clicks.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Walked the leader on a left click on the free map that no mod took
+#      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
+#                            - Walked the leader on a left click on the free map that no mod took
 #      Paulinchen  2026-11-20: Told whether a scene is of a class click_scene kept, for the screen frame that leaves it alone
 #      Paulinchen  2026-11-19: Let the pointer work a cursor the game moves over pictures of its scene, such as the poker's cards
 #                            - Found a game window under a click on the part that draws it, where a part of the framework draws it
@@ -121,9 +122,6 @@ module Mod_Framework
 
         # The topic that picks the character under the pointer, CharacterTopics.HitTopic in C#.
         HIT_TOPIC = "game.character_hit"
-
-        # The game's tile on the map in pixels, the frame of a character drawn from a tile.
-        TILE = 32
 
         # The registrations by id, in the order they were made.
         @registrations = {}
@@ -618,7 +616,7 @@ module Mod_Framework
         # @param character [Game_Character] The character.
         # @return [Array<Integer>, nil] Width and height; nil for a character that draws nothing.
         def self.frame_size(character)
-          return [TILE, TILE] if character.respond_to?(:tile_id) && character.tile_id.to_i > 0
+          return [Screen::Tilemap::TILE, Screen::Tilemap::TILE] if character.respond_to?(:tile_id) && character.tile_id.to_i > 0
 
           name = character.character_name.to_s
           return nil if name.empty?

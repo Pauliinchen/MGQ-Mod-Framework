@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-02: Checked that a game method followed before and after makes no object
 #                            - Checked that asking for the keys of the hotkeys makes no object
+#                            - Checked that a map frame at 50% makes no object in the view's size and the events near it
 #                            - Checked that a map back at 100% after a zoom runs the game's own camera and characters and makes no object
 #                            - Checked that the screen layer wraps none of the originals the map zoom's hooks keep
 #                            - Counted the objects of the hooks on the methods the game's map calls every frame
@@ -23,9 +24,10 @@
 # whose fifteen sockets a part follows, most of them out of sight; and a map frame with the map
 # zoom at 100% makes none in its hero and map spriteset, nor once the screen layer runs the
 # spriteset in the game's space from the UI's, which wraps none of the originals the map zoom's
-# hooks keep, as each wrap adds a call to every frame; nor after the map zoomed out and back, when
-# the game's own camera and characters run again. Every object brings the game's next garbage
-# collection closer.
+# hooks keep, as each wrap adds a call to every frame; nor zoomed out, as the camera reads the view's
+# size and every event asks whether it is near the view; nor after the map zoomed out and back, when
+# the game's own camera and characters run again. Asking for the keys of the hotkeys, as every
+# frame does, makes none either. Every object brings the game's next garbage collection closer.
 
 require "objspace"
 require_relative "scene_views_support"
@@ -128,7 +130,11 @@ def define_map
       def center_x; (Graphics.width / 32 - 1) / 2.0; end
       def center_y; (Graphics.height / 32 - 1) / 2.0; end
     end
-    class Game_Event < Game_CharacterBase; def near_the_screen?(dx = 12, dy = 8); true; end; end
+    class Game_Event < Game_CharacterBase
+      attr_writer :real_x
+      def real_x; @real_x || 1; end
+      def near_the_screen?(dx = 12, dy = 8); true; end
+    end
     class Spriteset_Map
       def create_viewports; @viewport1 = nil; end
       def update_characters; end
@@ -204,10 +210,17 @@ in_game_folder do
     event = Game_Event.new
     hooked = [[Game_Map, :screen_tile_x], [Game_Player, :center_x], [Game_CharacterBase, :screen_x], [Game_Event, :near_the_screen?]]
     own = hooked.map { |owner, name| owner.instance_method(name) }
-    [zoom::HOME - 1, zoom::HOME].each do |step|
-      zoom.go(step)
-      zoom::FRAMES.times { zoom.advance }
-    end
+    far = Game_Event.new
+    far.real_x = 55
+    zoom.go(zoom::HOME - 2)
+    zoom::FRAMES.times { zoom.advance }
+    zoomed_frame = lambda { IDLE_FRAMES.times { $game_map.screen_tile_x; $game_map.screen_tile_y; event.near_the_screen?; far.near_the_screen? } }
+    zoomed_frame.call
+    check("a map frame at 50% makes no object as the camera reads the view and the events ask whether they are near it",
+          [Mod_Framework::Screen::Layer.zoom, $game_map.screen_tile_x, event.near_the_screen?, far.near_the_screen?, framework_objects(&zoomed_frame)],
+          [0.5, 40.0, true, false, 0])
+    zoom.go(zoom::HOME)
+    zoom::FRAMES.times { zoom.advance }
     home_frame = lambda { IDLE_FRAMES.times { hero.screen_x; $game_map.screen_tile_x; hero.center_x; event.near_the_screen?; spriteset.update } }
     home_frame.call
     check("a map back at 100% after a zoom runs the game's own camera, characters and events and makes no object in them",

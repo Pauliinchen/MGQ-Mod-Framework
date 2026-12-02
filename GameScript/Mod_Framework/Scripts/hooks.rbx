@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-02: Kept a later definition between two wraps in the method when the wraps are linked anew
 #                            - Ran the blocks before and after a method as methods of its class and lent their wrap its list of arguments
 #                            - Left a method a gate does not change alone, its later definition unlogged
+#                            - Lent a wrap of a method with optional arguments its arguments one by one, making no list of them
 #                            - Put the original of a method back while the gate of its hooks is off
 #                            - Told whether a method is the original a wrap keeps
 #                            - Kept the wraps where the methods a first load wrapped reach them after a second load
@@ -60,6 +61,10 @@ module Mod_Framework
     # The names original_name gives.
     ORIGINAL_NAME = /\A#{ORIGINAL}[a-z]+_\d+_/
 
+    # What a lending wrap's code takes for an optional argument the call did not give; a global, as
+    # WRAPS is, since the wrapped methods' code names it.
+    UNSET = ($mod_framework_unset ||= Object.new.freeze)
+
     # The code that names UNSET in the code of the wrapped methods.
     UNSET_CODE = "::Mod_Framework::Hooks::UNSET"
 
@@ -81,6 +86,9 @@ module Mod_Framework
       # @return [Exception, nil] What the original raised, so the wrap does not log it as its block's
       #   failure.
       attr_reader :raised
+
+      # @return [Integer] How many arguments the call gave, of a method with optional ones.
+      attr_accessor :given
 
       # The class of the originals of a method of each fixed number of arguments, by that number.
       @sized = {}
@@ -142,6 +150,42 @@ module Mod_Framework
           end
         RUBY
         @sized[arity] = sized
+      end
+
+      # Tells the class of the originals of a method of required and optional arguments, whose call
+      # takes each on its own and runs the original with as many as the call gave, or as it is given.
+      #
+      # @param required [Integer] The required arguments.
+      # @param total [Integer] The arguments in all.
+      # @return [Class] The class made for the numbers.
+      def self.optional(required, total)
+        key = [required, total]
+        return @sized[key] if @sized[key]
+
+        params = (0...total).map { |each| "a#{each} = #{UNSET_CODE}" }.join(", ")
+        taken = (0...total).map { |each| "a#{each} = @args[#{each}] if a#{each}.equal?(#{UNSET_CODE}) && @given > #{each}\n" }.join
+        sized = Class.new(self)
+        sized.class_eval(<<-RUBY, __FILE__, __LINE__ + 1)
+          def call(#{params})
+            #{taken}#{nested_send(required, total)}
+          rescue Exception => raised
+            @raised = raised
+            raise
+          end
+        RUBY
+        @sized[key] = sized
+      end
+
+      # Writes the call of the original with the arguments up to the last one given.
+      #
+      # @param required [Integer] The required arguments.
+      # @param total [Integer] The arguments in all.
+      # @return [String] The code.
+      def self.nested_send(required, total)
+        sends = (required..total).map { |count| "@object.__send__(@name#{(0...count).map { |each| ", a#{each}" }.join}, &@block)" }
+        code = sends[total - required]
+        (total - 1).downto(required) { |index| code = "(a#{index}.equal?(#{UNSET_CODE}) ? #{sends[index - required]} : #{code})" }
+        code
       end
     end
 
@@ -247,16 +291,23 @@ module Mod_Framework
       # @return [String, nil] The gate the wrap runs behind, nil for none.
       attr_reader :gate
 
+      # @return [Array<Integer>, nil] The required and all arguments of a method with optional ones
+      #   whose code takes them one by one, nil for any other.
+      attr_reader :optional
+
       # Keeps what the wrap runs.
       #
       # @param original [Symbol] The original's name.
       # @param arity [Integer] The method's arity.
       # @param tag [String] Who registered.
       # @param label [String] "around" and the method, for the log.
-      def initialize(original, arity, tag, label)
+      # @param optional [Array<Integer>, nil] The required and all arguments of a method with optional
+      #   ones whose code takes them one by one, nil for any other.
+      def initialize(original, arity, tag, label, optional = nil)
         @original = original
         @arity = arity
-        @sized = Original.sized(arity)
+        @optional = optional
+        @sized = optional ? Original.optional(*optional) : Original.sized(arity)
         @tag = tag
         @label = label
         @ran = false
@@ -294,7 +345,7 @@ module Mod_Framework
       #   own list, which the method's code fills.
       # @return [Original] The original.
       def lend(object, block, args)
-        original = @spare || @sized.new(@original, @arity == 0 ? NO_ARGS : @arity > 0 ? Array.new(@arity) : nil)
+        original = @spare || @sized.new(@original, @arity == 0 ? NO_ARGS : @arity > 0 ? Array.new(@arity) : (@optional && Array.new(@optional[1])))
         @spare = nil
         original.start(object, block, args)
       end
@@ -318,15 +369,34 @@ module Mod_Framework
 
       # Writes the body of the wrapped method, which hands each call to the wrap.
       #
+      # An optional argument the call did not give is nil in the block's args.
+      #
       # @param wrap [String] The code that reaches the wrap.
       # @param params [Array<String>] The names of a fixed number of arguments, nil for a varying
       #   number, which the method then takes as args.
       # @return [String] The code.
       def code(wrap, params)
         return "wrap = #{wrap}\nwrap.run(wrap.lend(self, block, args))" if params.nil?
+        return code_of_optional(wrap, params) if @optional
 
         filled = params.each_with_index.map { |param, index| "original.args[#{index}] = #{param}\n" }.join
         "wrap = #{wrap}\noriginal = wrap.lend(self, block, nil)\n#{filled}wrap.run(original)"
+      end
+
+      # Writes the body of a wrapped method with optional arguments, which tells the original how
+      # many the call gave.
+      #
+      # @param wrap [String] The code that reaches the wrap.
+      # @param params [Array<String>] The names of all the arguments.
+      # @return [String] The code.
+      def code_of_optional(wrap, params)
+        required, total = @optional
+        filled = params.each_with_index.map do |param, index|
+          index < required ? "original.args[#{index}] = #{param}\n" : "original.args[#{index}] = #{param}.equal?(#{UNSET_CODE}) ? nil : #{param}\n"
+        end.join
+        given = total.to_s
+        (total - 1).downto(required) { |index| given = "(#{params[index]}.equal?(#{UNSET_CODE}) ? #{index} : #{given})" }
+        "wrap = #{wrap}\noriginal = wrap.lend(self, block, nil)\n#{filled}original.given = #{given}\nwrap.run(original)"
       end
     end
 
@@ -467,13 +537,27 @@ module Mod_Framework
 
       original = original_name("around", @arounds + 1, name)
       arity = owner.instance_method(name).arity
-      wrap = Around.new(original, arity, tag, "around #{named(owner, name)}")
+      optional = options[:lend] == true && arity < 0 ? optional_of(owner, name) : nil
+      wrap = Around.new(original, arity, tag, "around #{named(owner, name)}", optional)
       wrap.place(body, logger, options[:lend] == true, options[:gate])
       define(owner, name, original, arity, wrap)
       @arounds += 1
       @bodies[key] = wrap
       relink(owner, name) unless wrap.on?
       count(tag, 1, owner, name)
+    end
+
+    # Tells the required and all arguments of a method that takes optional ones and nothing else of
+    # a varying number.
+    #
+    # @param owner [Module] The class that has the method.
+    # @param name [Symbol] The method.
+    # @return [Array<Integer>, nil] The numbers, nil for a method that takes more, such as *args.
+    def self.optional_of(owner, name)
+      kinds = owner.instance_method(name).parameters.map { |kind, _name| kind }
+      return nil unless kinds.include?(:opt) && (kinds - [:req, :opt, :block]).empty?
+
+      [kinds.count(:req), kinds.count(:req) + kinds.count(:opt)]
     end
 
     # Turns a gate on or off: while it is off, every block and wrap registered behind it is left
@@ -632,7 +716,10 @@ module Mod_Framework
     # @param arity [Integer] The method's arity.
     # @param wrap [Follow, Around] The wrap.
     def self.define(owner, name, original, arity, wrap)
-      params = arity < 0 ? nil : (1..arity).map { |each| "a#{each}" }
+      optional = wrap.is_a?(Around) ? wrap.optional : nil
+      params = if optional then (1..optional[1]).map { |each| "a#{each}" }
+               elsif arity >= 0 then (1..arity).map { |each| "a#{each}" }
+               end
       hidden = if owner.private_method_defined?(name) then :private
                elsif owner.protected_method_defined?(name) then :protected
                end
@@ -641,7 +728,8 @@ module Mod_Framework
       owner.send(:alias_method, original, name)
       WRAPS << wrap
       body = wrap.code("$mod_framework_wraps[#{WRAPS.size - 1}]", params)
-      owner.class_eval("def #{name}(#{((params || ['*args']) + ['&block']).join(', ')})\n#{body}\nend", __FILE__, __LINE__)
+      signature = params ? params.each_with_index.map { |param, index| optional && index >= optional[0] ? "#{param} = #{UNSET_CODE}" : param } : ['*args']
+      owner.class_eval("def #{name}(#{(signature + ['&block']).join(', ')})\n#{body}\nend", __FILE__, __LINE__)
       owner.send(hidden, name) if hidden
       wrap.own_name = original_name(original.to_s[ORIGINAL_KIND, 1] + "wrap", original.to_s[ORIGINAL_NUMBER, 1].to_i, name)
       owner.send(:alias_method, wrap.own_name, name)

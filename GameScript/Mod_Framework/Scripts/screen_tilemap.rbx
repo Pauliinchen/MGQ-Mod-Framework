@@ -2,257 +2,42 @@
 #  screen_tilemap.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Drew the map's tiles in chunks kept by zoom, planned in C#, the missing ones a few a frame
+#                            - Kept the map spritesets as they make their tilemap instead of walking the heap
 #      Paulinchen  2026-11-18: Created
 #
 #----------------------------------------------------------------
 
 module Mod_Framework
   module Screen
-    # The shapes of the tiles a tileset draws from: where each piece of a tile lies on its sheet and
-    # where it goes in the tile, as the engine's Tilemap of RGSS3 lays them out.
-    module TileShapes
-      # The pixels of a tile's side and of a quarter's; autotiles are drawn by quarters.
-      TILE, HALF = 32, 16
-
-      # How far the front of a counter reaches into the tile below.
-      COUNTER_DROP = 8
-
-      # The sides an autotile is open on, as bits.
-      LEFT, TOP, RIGHT, BOTTOM = 1, 2, 4, 8
-
-      # The quarters of a tile, as bits.
-      TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT = 1, 2, 4, 8
-
-      # Each quarter's column and row in a tile, top left, top right, bottom left, bottom right.
-      QUARTERS = [[0, 0], [1, 0], [0, 1], [1, 1]]
-
-      # The tileset flags of a tile drawn above the characters and of an A2 tile drawn as a counter.
-      STAR, COUNTER = 0x10, 0x80
-
-      # The tile ids where A5, A1, A2, A3 and A4 start, and those after A5's and A4's last; B to E
-      # come before A5.
-      A5_FIRST, A5_END, A1_FIRST, A2_FIRST, A3_FIRST, A4_FIRST, A4_END = 1536, 1664, 2048, 2816, 4352, 5888, 8192
-
-      # The tiles of one of B to E.
-      SHEET_TILES = 256
-
-      # The shapes of one autotile, and the shape drawn as its sheet's first tile.
-      SHAPES, ICON_SHAPE = 48, 47
-
-      # The places of A1 to A5 and of B in Tilemap#bitmaps, C to E following B.
-      A1, A2, A3, A4, A5, B = 0, 1, 2, 3, 4, 5
-
-      # Each A1 kind's corner on its sheet, in tiles.
-      A1_ORIGINS = [[0, 0], [0, 3], [6, 0], [6, 3], [8, 0], [14, 0], [8, 3], [14, 3],
-                    [0, 6], [6, 6], [0, 9], [6, 9], [8, 6], [14, 6], [8, 9], [14, 9]]
-
-      # The A1 kinds that do not move.
-      A1_STILL = [2, 3]
-
-      # The rows of the A4 kinds' corners on their sheet, in tiles, by row of kinds: wall tops drawn
-      # as floors, then wall sides, in turn.
-      A4_ROWS = [0, 3, 5, 8, 10, 13]
-
-      # The autotile kinds a sheet's row holds.
-      KINDS_PER_ROW = 8
-
-      # How a tile draws: its sheet, its pieces (each [sheet x, sheet y, width, height, x in the tile,
-      # y in the tile]), its animation (:water, :fall or nil) and whether it lies above the characters.
-      Tile = Struct.new(:sheet, :pieces, :animation, :star)
-
-      # Tells the corners whose bits are set, in the order of the bits.
-      #
-      # @param bits [Integer] The bits.
-      # @param corners [Array<Integer>] A quarter's bit for each bit.
-      # @return [Integer] The quarters, as bits.
-      def self.corners(bits, corners)
-        picked = 0
-        corners.each_with_index { |corner, index| picked |= corner if bits[index] == 1 }
-        picked
-      end
-
-      # The floor shapes, each [open sides, inner corners], by shape: closed on every side with
-      # inner corners, open on one side, two, three or all four.
-      FLOOR = begin
-        shapes = (0...16).map { |bits| [0, corners(bits, [TOP_LEFT, TOP_RIGHT, BOTTOM_RIGHT, BOTTOM_LEFT])] }
-        [[LEFT, [TOP_RIGHT, BOTTOM_RIGHT]], [TOP, [BOTTOM_RIGHT, BOTTOM_LEFT]], [RIGHT, [BOTTOM_LEFT, TOP_LEFT]],
-         [BOTTOM, [TOP_LEFT, TOP_RIGHT]]].each do |side, inner|
-          4.times { |bits| shapes << [side, corners(bits, inner)] }
-        end
-        shapes << [LEFT | RIGHT, 0] << [TOP | BOTTOM, 0]
-        [[TOP | LEFT, BOTTOM_RIGHT], [TOP | RIGHT, BOTTOM_LEFT], [BOTTOM | RIGHT, TOP_LEFT], [BOTTOM | LEFT, TOP_RIGHT]].each do |sides, inner|
-          shapes << [sides, 0] << [sides, inner]
-        end
-        shapes << [TOP | LEFT | RIGHT, 0] << [TOP | LEFT | BOTTOM, 0] << [LEFT | BOTTOM | RIGHT, 0] << [TOP | RIGHT | BOTTOM, 0]
-        shapes << [LEFT | TOP | RIGHT | BOTTOM, 0]
-      end
-
-      # Tells how a tile draws.
-      #
-      # @param id [Integer] The tile id.
-      # @param flags [Integer] Its tileset flags.
-      # @return [Tile, nil] How it draws, nil for an id that draws nothing.
-      def self.tile(id, flags)
-        if id <= 0 || id >= A4_END || (id >= SHEET_TILES * 4 && id < A5_FIRST) || (id >= A5_END && id < A1_FIRST)
-          nil
-        elsif id < A5_END
-          whole(id, flags & STAR != 0)
-        else
-          autotile(id, flags & COUNTER != 0)
-        end
-      end
-
-      # Tells how a whole tile of A5 or B to E draws.
-      #
-      # @param id [Integer] The tile id.
-      # @param star [Boolean] Whether it lies above the characters.
-      # @return [Tile] How it draws.
-      def self.whole(id, star)
-        if id >= A5_FIRST
-          place = id - A5_FIRST
-          sheet, column, row = A5, place % KINDS_PER_ROW, place / KINDS_PER_ROW
-        else
-          sheet = B + id / SHEET_TILES
-          place = id % SHEET_TILES
-          column = place % KINDS_PER_ROW + (place / (SHEET_TILES / 2)) * KINDS_PER_ROW
-          row = (place / KINDS_PER_ROW) % (SHEET_TILES / 2 / KINDS_PER_ROW)
-        end
-        Tile.new(sheet, [[column * TILE, row * TILE, TILE, TILE, 0, 0]], nil, star)
-      end
-
-      # Tells how an autotile of A1 to A4 draws.
-      #
-      # @param id [Integer] The tile id.
-      # @param counter [Boolean] Whether an A2 tile is drawn as a counter.
-      # @return [Tile, nil] How it draws, nil for a shape its kind lacks.
-      def self.autotile(id, counter)
-        shape = (id - A1_FIRST) % SHAPES
-        if id < A2_FIRST
-          kind = (id - A1_FIRST) / SHAPES
-          x, y = A1_ORIGINS[kind].map { |tiles| tiles * TILE }
-          return fall(x, y, shape) if kind >= 5 && kind.odd?
-
-          Tile.new(A1, floor(x, y, shape, false), A1_STILL.include?(kind) ? nil : :water, false)
-        elsif id < A3_FIRST
-          kind = (id - A2_FIRST) / SHAPES
-          Tile.new(A2, floor((kind % KINDS_PER_ROW) * 2 * TILE, (kind / KINDS_PER_ROW) * 3 * TILE, shape, counter), nil, false)
-        elsif id < A4_FIRST
-          kind = (id - A3_FIRST) / SHAPES
-          pieces = wall((kind % KINDS_PER_ROW) * 2 * TILE, (kind / KINDS_PER_ROW) * 2 * TILE, shape)
-          pieces && Tile.new(A3, pieces, nil, false)
-        else
-          kind = (id - A4_FIRST) / SHAPES
-          row = kind / KINDS_PER_ROW
-          x = (kind % KINDS_PER_ROW) * 2 * TILE
-          y = A4_ROWS[row] * TILE
-          pieces = row.even? ? floor(x, y, shape, false) : wall(x, y, shape)
-          pieces && Tile.new(A4, pieces, nil, false)
-        end
-      end
-
-      # Tells the pieces of a floor autotile; a counter draws its lower quarters closed and its front
-      # COUNTER_DROP lower, over the tile below.
-      #
-      # @param x [Integer] The block's left on the sheet.
-      # @param y [Integer] Its top.
-      # @param shape [Integer] The shape.
-      # @param counter [Boolean] Whether it draws as a counter.
-      # @return [Array<Array>] The pieces.
-      def self.floor(x, y, shape, counter)
-        if shape == ICON_SHAPE
-          return QUARTERS.map { |column, row| [x + column * HALF, y + row * HALF, HALF, HALF, column * HALF, row * HALF] }
-        end
-
-        sides, inner = FLOOR[shape]
-        pieces = QUARTERS.each_with_index.map do |(column, row), quarter|
-          place = floor_quarter(sides, inner, column, row)
-          place = [sides & (column == 0 ? LEFT : RIGHT) != 0 ? 3 * column : 2 - column, 3] if counter && row == 1
-          [x + place[0] * HALF, y + place[1] * HALF, HALF, HALF, column * HALF, row * HALF]
-        end
-        return pieces unless counter
-
-        [0, 1].each do |column|
-          next unless sides & BOTTOM != 0 || inner & (BOTTOM_LEFT << column) != 0
-
-          place = floor_quarter(sides, inner, column, 1)
-          pieces << [x + place[0] * HALF, y + place[1] * HALF, HALF, HALF, column * HALF, HALF + COUNTER_DROP]
-        end
-        pieces
-      end
-
-      # Tells where a floor quarter lies in its block, in quarters: an inner corner, else the side,
-      # corner or middle its open sides pick, from the side of the block across from it.
-      #
-      # @param sides [Integer] The open sides.
-      # @param inner [Integer] The inner corners.
-      # @param column [Integer] The quarter's column, 0 or 1.
-      # @param row [Integer] Its row, 0 or 1.
-      # @return [Array<Integer>] Its column and row in the block.
-      def self.floor_quarter(sides, inner, column, row)
-        return [2 + column, row] if inner & (1 << (row * 2 + column)) != 0
-
-        across = sides & (column == 0 ? LEFT : RIGHT) != 0
-        down = sides & (row == 0 ? TOP : BOTTOM) != 0
-        [across ? 3 * column : 2 - column, down ? 2 + 3 * row : 4 - row]
-      end
-
-      # Tells the pieces of a wall autotile, whose 2x2 tile block holds its sides, corners and middle.
-      #
-      # @param x [Integer] The block's left on the sheet.
-      # @param y [Integer] Its top.
-      # @param shape [Integer] The shape, its open sides as bits.
-      # @return [Array<Array>, nil] The pieces, nil for a shape walls lack.
-      def self.wall(x, y, shape)
-        return nil if shape > (LEFT | TOP | RIGHT | BOTTOM)
-
-        QUARTERS.map do |column, row|
-          across = shape & (column == 0 ? LEFT : RIGHT) != 0
-          down = shape & (row == 0 ? TOP : BOTTOM) != 0
-          [x + (across ? 3 * column : 2 - column) * HALF, y + (down ? 3 * row : 2 - row) * HALF, HALF, HALF, column * HALF, row * HALF]
-        end
-      end
-
-      # Tells how a waterfall draws: its left and right halves, each a column of the frame.
-      #
-      # @param x [Integer] The block's left on the sheet.
-      # @param y [Integer] Its top.
-      # @param shape [Integer] The shape: bit 1 open on the left, bit 2 on the right.
-      # @return [Tile, nil] How it draws, nil for a shape waterfalls lack.
-      def self.fall(x, y, shape)
-        return nil if shape > 3
-
-        left = shape & 1 != 0 ? 0 : 2 * HALF
-        right = shape & 2 != 0 ? 3 * HALF : HALF
-        Tile.new(A1, [[x + left, y, HALF, TILE, 0, 0], [x + right, y, HALF, TILE, HALF, 0]], :fall, false)
-      end
-    end
-
     # The map's tiles drawn at the factor, in place of the engine's Tilemap, which takes 32-pixel tiles
     # and covers 640x480 alone: the same methods, tiles, shapes, animation and depths.
     #
-    # The tiles in view, and a margin, are drawn into rings: pictures at the canvas' pixels where tile
-    # column i lies at column i mod their columns, so a scroll draws only the tiles that come into view.
-    # Water drawn first in a tile has a ring for each of its frames, which take turns showing.
+    # The tiles are drawn in chunks, squares of tiles each with pictures of its own: the water's three
+    # frames, which take turns showing, the ground, the tiles above the characters and the flash. C#
+    # plans each chunk's copies (TileChunks), one call a chunk, and the chunk carries them out with the
+    # engine's blt. The chunks of a map stay kept by the zoom they are drawn at, across the tilemaps of
+    # its spritesets, up to CACHE_SCREENS canvases of pixels, so stepping back to a zoom or coming back
+    # from a menu shows them at once.
     #
     # A tilemap of the world's space draws at the factor times the zoom it is drawn at, see
-    # MapZoom.drawn, and shows its rings stretched to the zoom now while a zoom changes. Zoomed, a map
-    # that does not loop shows nothing beyond its edges.
+    # MapZoom.drawn. While chunks the view needs are missing it shows the chunks of the zoom it showed
+    # before, stretched to the zoom now, as long as they cover the view, and draws the missing ones a
+    # few a frame; ahead of the view, and of the view of the next step out, it draws them the same way.
+    # Zoomed, a map that does not loop shows nothing beyond its edges.
     class Tilemap
-      # The pixels of a tile's side and of a quarter's.
-      TILE, HALF = TileShapes::TILE, TileShapes::HALF
+      # The pixels of a tile's side in the game's: the map's grid, which C# lays the tile shapes out
+      # for.
+      TILE = 32
 
       # The tiles drawn beyond each edge of the view, for the screen's shake.
       MARGIN = 1
 
-      # The layers of map_data that hold tiles; a fourth holds the shadows and the regions.
-      TILE_LAYERS = 3
+      # The tiles kept drawn beyond the view each way, so a scroll finds them drawn.
+      AHEAD = 2
 
-      # The layer that holds the shadows in its low bits, the layer they are drawn after, and those
-      # bits.
-      SHADOW_LAYER, SHADOW_AFTER, SHADOW_BITS = 3, 1, 0x0F
-
-      # A shadow's color: black at half opacity, red, green, blue and alpha.
-      SHADOW_COLOR = [0, 0, 0, 128]
+      # The layers of map_data sent to C#: three of tiles and the one of the shadows and the regions.
+      MAP_LAYERS = 4
 
       # The depths of the ground, below the characters, and of the tiles above them.
       GROUND_Z, ABOVE_Z = 0, 200
@@ -263,29 +48,48 @@ module Mod_Framework
       # The frames of the water and of the waterfalls in their order.
       WATER_FRAMES, FALL_FRAMES = [0, 1, 2, 1], [0, 1, 2]
 
-      # The pixels between two frames of water on the sheet, sideways, and of a waterfall, downward.
-      WATER_SHIFT, FALL_SHIFT = 2 * TILE, TILE
-
-      # The different water frames, each with a ring of its own.
-      WATER_RINGS = 3
-
       # The flash's brightness in its order, drawn added at half, and the updates each step lasts.
       FLASH_STEPS, FLASH_UPDATES = [120, 150, 180, 210, 240, 210, 180, 150], 4
 
-      # The bits of a flash value per color and a flash color's largest value.
-      FLASH_BITS, FLASH_MAX = 4, 15
+      # The topic that plans a chunk, TileChunks.Topic in C#.
+      TOPIC = "screen.tile_chunk"
 
-      # The tile ids the cache of shapes holds.
-      TILE_IDS = TileShapes::A4_END
+      # A chunk's pictures as TileChunks numbers them: the water's three frames, the ground and the
+      # tiles above; the flash's after them.
+      WATER, GROUND, ABOVE, FLASH = [0, 1, 2], 3, 4, 5
 
-      # The engine's Tilemap#bitmaps: the tileset sheets by place, each change drawing everything anew.
+      # The pictures of a chunk.
+      PICTURES = 6
+
+      # The engine's tileset sheets; the shadow is the source after them, as TileChunks numbers it.
+      SHEETS = 9
+
+      # A shadow's color: black at half opacity, red, green, blue and alpha.
+      SHADOW_COLOR = [0, 0, 0, 128]
+
+      # The most pixels a chunk's side takes, and the least and the most tiles it holds.
+      CHUNK_PIXELS, LEAST_CHUNK_TILES, MOST_CHUNK_TILES = 512, 4, 8
+
+      # What a chunk's row is multiplied by in its key, more than any chunk column.
+      KEY_SPAN = 65536
+
+      # The seconds a frame spends drawing chunks ahead of the view.
+      BUDGET = 0.005
+
+      # The pixels the kept chunks may hold, in canvases.
+      CACHE_SCREENS = 12
+
+      # Who registers the hook that keeps the map's spritesets with Hooks.
+      TAG = "Mod Framework tilemap"
+
+      # The engine's Tilemap#bitmaps: the tileset sheets by place.
       class Sheets
         # Takes the tilemap the sheets belong to.
         #
         # @param owner [Tilemap] The tilemap.
         def initialize(owner)
           @owner = owner
-          @sheets = Array.new(9)
+          @sheets = Array.new(SHEETS)
         end
 
         # Tells a sheet.
@@ -308,158 +112,724 @@ module Mod_Framework
         end
       end
 
-      # A picture on a torus, at the canvas' pixels, shown by four sprites per depth: tile column i of
-      # the view lies at column i mod its columns, row j at row j mod its rows.
-      class Ring
-        # @return [Bitmap, nil] The picture, nil until something is drawn on it.
-        attr_reader :bitmap
+      # A chunk of the map's tiles drawn at a zoom: its pictures, made at first need, the squares that
+      # draw anew at each frame of the animation and those written since it was drawn.
+      class Chunk
+        # @return [Integer] Its column and row among the chunks, which the view's columns run on across a
+        #   looping map's seam.
+        attr_reader :column, :row
 
-        # Makes the sprites, which show nothing yet.
+        # @return [Array<Bitmap, nil>] The pictures by number, see PICTURES.
+        attr_reader :pictures
+
+        # @return [Integer] How often a picture was made, so a view of the chunk knows to show it.
+        attr_reader :version
+
+        # @return [Array<Integer>] The squares that move, row by row in the chunk.
+        attr_accessor :moving
+
+        # @return [Array<Integer>, nil] The squares written since they were drawn.
+        attr_accessor :dirty
+
+        # @return [Boolean] Whether it was drawn.
+        attr_accessor :drawn
+
+        # @return [Integer] The animation frames its moving squares are drawn at, see Tilemap#frames.
+        attr_accessor :frames
+
+        # @return [Integer] The cache's count when the chunk was last needed.
+        attr_accessor :used
+
+        # Makes an empty chunk.
+        #
+        # @param column [Integer] Its column among the chunks.
+        # @param row [Integer] Its row.
+        # @param side [Integer] Its side in the canvas' pixels.
+        def initialize(column, row, side)
+          @column = column
+          @row = row
+          @side = side
+          @pictures = Array.new(PICTURES)
+          @version = 0
+          @moving = []
+          @drawn = false
+          @frames = 0
+          @used = 0
+        end
+
+        # Tells a picture, made at first need.
+        #
+        # @param index [Integer] Its number.
+        # @return [Bitmap] The picture.
+        def picture!(index)
+          found = @pictures[index]
+          return found if found
+
+          @version += 1
+          @pictures[index] = Layer.plain { ::Bitmap.new(@side, @side) }
+        end
+
+        # Tells the pixels its pictures hold.
+        #
+        # @return [Integer] The pixels.
+        def pixels
+          @pictures.count { |picture| picture } * @side * @side
+        end
+
+        # Tells whether a picture was freed without the chunk, as the engine frees them at F12.
+        #
+        # @return [Boolean] Whether one was.
+        def freed?
+          @pictures.any? { |picture| picture && picture.disposed? }
+        end
+
+        # Frees the pictures.
+        def dispose
+          @pictures.each { |picture| picture.dispose if picture && !picture.disposed? }
+          @pictures.fill(nil)
+          @drawn = false
+          @version += 1
+        end
+
+        # Tells whether it was freed.
+        #
+        # @return [Boolean] Whether it was.
+        def disposed?
+          @drawn == false && @pictures.none?
+        end
+      end
+
+      # The chunks of one zoom: its factor, the tile's side and each of a tile's pixels on the canvas,
+      # the chunk's side in tiles and the chunks by key.
+      class Drawn
+        # @return [Numeric] The zoom.
+        attr_reader :zoom
+
+        # @return [Numeric] The factor the chunks are drawn at.
+        attr_reader :factor
+
+        # @return [Integer] A tile's side on the canvas.
+        attr_reader :tile
+
+        # @return [Array<Integer>] The canvas' pixel of each of a tile's pixels, 0 to TILE.
+        attr_reader :edges
+
+        # @return [Integer] A chunk's side in tiles.
+        attr_reader :side
+
+        # @return [Hash{Integer => Chunk}] The chunks by key, see Tilemap.key.
+        attr_reader :chunks
+
+        # @return [Boolean] Whether the world beyond a map that does not loop stays empty, as it does
+        #   zoomed, since the engine's tilemap repeats the map there.
+        attr_reader :blank_outside
+
+        # Lays a zoom's chunks out.
+        #
+        # @param zoom [Numeric] The zoom.
+        # @param base [Numeric] The layer's factor.
+        def initialize(zoom, base)
+          @zoom = zoom
+          @factor = zoom == 1 ? base : base * zoom
+          @tile = Layer.real(TILE, @factor)
+          @edges = (0..TILE).map { |pixel| Layer.real(pixel, @factor) }
+          @side = [[CHUNK_PIXELS / @tile, MOST_CHUNK_TILES].min, LEAST_CHUNK_TILES].max
+          @chunks = {}
+          @blank_outside = zoom != 1
+        end
+
+        # Tells the shadow, a tile black at half opacity, made at first need; C# copies a quarter of it.
+        #
+        # @return [Bitmap] The shadow.
+        def shadow
+          return @shadow if @shadow && !@shadow.disposed?
+
+          @shadow = Layer.plain { ::Bitmap.new(@tile, @tile) }
+          @shadow.mf_native_fill_rect(0, 0, @tile, @tile, ::Color.new(*SHADOW_COLOR))
+          @shadow
+        end
+
+        # Frees the chunks and the shadow.
+        def dispose
+          @chunks.each_value(&:dispose)
+          @chunks.clear
+          @shadow.dispose if @shadow && !@shadow.disposed?
+        end
+      end
+
+      # The chunks of one map's tiles at every zoom drawn, for its map data, flags, flashes, sheets and
+      # factor, kept across the tilemaps of its spritesets; it watches the tables, so a write in place
+      # draws the squares written anew wherever they show.
+      class Chunks
+        # @return [Table] The map's tiles.
+        attr_reader :map_data
+
+        # @return [Integer] Grows whenever chunks were written, dropped or freed, so the tilemaps
+        #   showing them look again.
+        attr_reader :version
+
+        # @return [Integer] Grows with every frame that needed chunks, see Chunk#used.
+        attr_reader :count
+
+        # Takes what the chunks draw from and watches its tables.
+        #
+        # @param tilemap [Tilemap] The tilemap that asks first.
+        def initialize(tilemap)
+          @map_data = tilemap.map_data
+          @flags = tilemap.flags
+          @flash_data = tilemap.flash_data
+          @sheets = (0...SHEETS).map { |index| tilemap.bitmaps[index] }
+          @factor = Layer.factor
+          @loops = tilemap.loops
+          @map_id = tilemap.map_id
+          @zooms = {}
+          @version = 0
+          @count = 0
+          @values = []
+          @present = Array.new(SHEETS)
+          @sources = Array.new(SHEETS + 1)
+          @source = ::Rect.new(0, 0, 0, 0)
+          @target = ::Rect.new(0, 0, 0, 0)
+          @drawn_chunks = @drawn_squares = @parts = @dropped = 0
+          @missing = Hash.new(0)
+          @blank = {}
+          [@map_data, @flags, @flash_data].each { |table| Tilemap.watchers[table] = self if table }
+        end
+
+        # Tells whether the chunks draw what a tilemap draws.
+        #
+        # @param tilemap [Tilemap] The tilemap.
+        # @return [Boolean] Whether they do.
+        def matches?(tilemap)
+          return false unless tilemap.map_data.equal?(@map_data) && tilemap.flags.equal?(@flags) &&
+                              tilemap.flash_data.equal?(@flash_data) && Layer.factor == @factor && tilemap.loops == @loops
+
+          index = 0
+          while index < SHEETS
+            return false unless tilemap.bitmaps[index].equal?(@sheets[index])
+
+            index += 1
+          end
+          true
+        end
+
+        # Tells the chunks of a zoom.
+        #
+        # @param zoom [Numeric] The zoom.
+        # @return [Drawn] Its chunks.
+        def drawn(zoom)
+          found = @zooms[zoom]
+          return found if found
+
+          made = @zooms[zoom] = Drawn.new(zoom, @factor)
+          Screen.log("drew the tiles of map #{@map_id.inspect} at zoom #{zoom}: factor #{made.factor.round(4)}, " \
+                     "chunks of #{made.side}x#{made.side} tiles of #{made.tile} pixels")
+          made
+        end
+
+        # Tells a chunk that was drawn and still holds its pictures.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param key [Integer] The chunk's key.
+        # @return [Chunk, nil] The chunk.
+        def ready(drawn, key)
+          chunk = drawn.chunks[key]
+          return nil unless chunk && chunk.drawn
+          return chunk unless chunk.freed?
+
+          drawn.chunks.delete(key)
+          chunk.dispose
+          @version += 1
+          nil
+        end
+
+        # Counts a frame that needs chunks, see Chunk#used.
+        def tick
+          @count += 1
+        end
+
+        # Draws a chunk, whole or the squares it is given.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param column [Integer] The chunk's column.
+        # @param row [Integer] Its row.
+        # @param frames [Array<Integer>] The water's frame and the waterfalls'.
+        # @return [Chunk] The chunk.
+        def draw(drawn, column, row, frames)
+          key = Tilemap.key(column, row)
+          chunk = drawn.chunks[key] ||= Chunk.new(column, row, drawn.side * drawn.tile)
+          chunk.dispose if chunk.freed?
+          plan(drawn, chunk, frames, nil) unless outside?(drawn, chunk)
+          chunk.drawn = true
+          chunk.dirty = nil
+          chunk.frames = Tilemap.frames_key(frames)
+          chunk.used = @count
+          @drawn_chunks += 1
+          @version += 1
+          chunk
+        end
+
+        # Draws a chunk's squares written since, and its moving ones at the frames now where they
+        # show others.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @param frames [Array<Integer>] The water's frame and the waterfalls'.
+        # @return [Boolean] Whether it drew.
+        def refresh(drawn, chunk, frames)
+          key = Tilemap.frames_key(frames)
+          stale = !chunk.moving.empty? && chunk.frames != key
+          return false unless chunk.dirty || stale
+
+          squares = chunk.dirty || []
+          squares |= chunk.moving if stale
+          chunk.dirty = nil
+          chunk.frames = key if stale
+          plan(drawn, chunk, frames, squares) unless squares.empty? || outside?(drawn, chunk)
+          @parts += 1
+          @version += 1
+          true
+        end
+
+        # Notes a value written into a table the chunks draw from: the squares written, and the ones
+        # below them, which a counter reaches into, are drawn anew where they show; new flags draw
+        # every chunk anew.
+        #
+        # @param table [Table] The table.
+        # @param args [Array] The place and the value, as Table#[]= took them.
+        def mf_table_written(table, args)
+          @version += 1
+          if table.equal?(@flags)
+            @flag_bytes = nil
+            @zooms.each_value(&:dispose)
+            return
+          end
+
+          x = args[0]
+          y = args.size > 2 ? args[1] : 0
+          below = table.equal?(@map_data)
+          @zooms.each_value { |drawn| drawn.chunks.each_value { |chunk| mark(drawn, chunk, x, y, below) } }
+        end
+
+        # Frees the chunks no tilemap needed lately while they hold more than the cache's pixels,
+        # those needed longest ago first.
+        def trim
+          most = CACHE_SCREENS * Layer.canvas[0] * Layer.canvas[1]
+          kept = []
+          @zooms.each_value { |drawn| drawn.chunks.each { |key, chunk| kept << [chunk.used, key, drawn, chunk] } }
+          pixels = kept.inject(0) { |sum, entry| sum + entry[3].pixels }
+          return if pixels <= most
+
+          kept.sort_by { |entry| entry[0] }.each do |used, key, drawn, chunk|
+            break if pixels <= most || used >= @count
+
+            pixels -= chunk.pixels
+            drawn.chunks.delete(key)
+            chunk.dispose
+            @dropped += 1
+          end
+          @version += 1
+        end
+
+        # Frees every chunk, stops watching the tables and logs what was drawn, summed.
+        def dispose
+          report
+          @zooms.each_value(&:dispose)
+          @zooms.clear
+          watchers = Tilemap.watchers
+          [@map_data, @flags, @flash_data].each { |table| watchers.delete(table) if table && watchers[table].equal?(self) }
+        end
+
+        private
+
+        # Marks the squares of a chunk a write in place reaches.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @param x [Integer] The map's column written.
+        # @param y [Integer] Its row.
+        # @param below [Boolean] Whether the square below is drawn anew too.
+        def mark(drawn, chunk, x, y, below)
+          width = @map_data.xsize
+          height = @map_data.ysize
+          side = drawn.side
+          side.times do |row|
+            map_row = (chunk.row * side + row) % height
+            next unless map_row == y || (below && (map_row - 1) % height == y)
+
+            side.times do |column|
+              next unless (chunk.column * side + column) % width == x
+
+              square = row * side + column
+              (chunk.dirty ||= []) << square unless chunk.dirty && chunk.dirty.include?(square)
+            end
+          end
+        end
+
+        # Tells whether a chunk lies wholly beyond the edge of a map that does not loop, where it stays
+        # empty.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @return [Boolean] Whether it does.
+        def outside?(drawn, chunk)
+          return false unless drawn.blank_outside
+
+          side = drawn.side
+          (!@loops[0] && (chunk.column * side + side <= 0 || chunk.column * side >= @map_data.xsize)) ||
+            (!@loops[1] && (chunk.row * side + side <= 0 || chunk.row * side >= @map_data.ysize))
+        end
+
+        # Has C# plan a chunk's squares and carries the copies out.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @param frames [Array<Integer>] The water's frame and the waterfalls'.
+        # @param squares [Array<Integer>, nil] The squares to draw, nil for all.
+        def plan(drawn, chunk, frames, squares)
+          SHEETS.times do |index|
+            sheet = @sheets[index]
+            @present[index] = sheet && !sheet.disposed? ? true : false
+          end
+          request = [TILE, drawn.edges, flag_bytes, @present, tiles_of(drawn, chunk), drawn.side, drawn.side, frames[0], frames[1], squares]
+          reply = Mod_Framework.available? ? Mod_Framework.bridge.call(TOPIC, request) : nil
+          unless reply
+            Screen.log("could not draw the tiles of map #{@map_id.inspect}: #{TOPIC} did not answer") unless @failed
+            @failed = true
+            return
+          end
+
+          clear(drawn, chunk, squares) if squares
+          copy(drawn, chunk, reply[0].unpack("s*"))
+          flash(drawn, chunk, reply[1].unpack("s*"))
+          chunk.moving = squares ? (chunk.moving - squares) | reply[2] : reply[2]
+          reply[3].each { |id| @blank[id] = true }
+          reply[4].each_with_index { |tiles, sheet| @missing[sheet] += tiles if tiles > 0 }
+          @drawn_squares += squares ? squares.size : drawn.side * drawn.side
+        end
+
+        # Clears squares on every picture of a chunk.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @param squares [Array<Integer>] The squares.
+        def clear(drawn, chunk, squares)
+          tile = drawn.tile
+          chunk.pictures.each do |picture|
+            next unless picture
+
+            squares.each { |square| picture.mf_native_clear_rect(square % drawn.side * tile, square / drawn.side * tile, tile, tile) }
+          end
+        end
+
+        # Carries a chunk's copies out, ten whole numbers each: the picture, the source, the source's
+        # box and the chunk's box.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @param copies [Array<Integer>] The copies.
+        def copy(drawn, chunk, copies)
+          sources = @sources
+          SHEETS.times { |index| sources[index] = @sheets[index] }
+          sources[SHEETS] = drawn.shadow
+          source = @source
+          target = @target
+          index = 0
+          size = copies.size
+          while index < size
+            picture = chunk.picture!(copies[index])
+            sheet = sources[copies[index + 1]]
+            scale = sheet.mf_scale_value
+            width = copies[index + 4]
+            height = copies[index + 5]
+            if scale == 1
+              source.set(copies[index + 2], copies[index + 3], width, height)
+            else
+              source.set(*Layer.box(copies[index + 2], copies[index + 3], width, height, scale))
+            end
+            if scale == 1 && width == copies[index + 8] && height == copies[index + 9]
+              picture.mf_native_blt(copies[index + 6], copies[index + 7], sheet, source)
+            else
+              target.set(copies[index + 6], copies[index + 7], copies[index + 8], copies[index + 9])
+              picture.mf_native_stretch_blt(target, sheet, source)
+            end
+            index += 10
+          end
+        end
+
+        # Fills the flashing squares of a chunk, four whole numbers each: the square and its red,
+        # green and blue.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @param flashes [Array<Integer>] The flashes.
+        def flash(drawn, chunk, flashes)
+          tile = drawn.tile
+          index = 0
+          while index < flashes.size
+            square = flashes[index]
+            chunk.picture!(FLASH).mf_native_fill_rect(square % drawn.side * tile, square / drawn.side * tile, tile, tile,
+                                                      ::Color.new(flashes[index + 1], flashes[index + 2], flashes[index + 3]))
+            index += 4
+          end
+        end
+
+        # Tells the tileset's flags as C# reads them, 2 bytes an id, made once per flags.
+        #
+        # @return [String] The flags.
+        def flag_bytes
+          return @flag_bytes if @flag_bytes
+
+          flags = @flags
+          @flag_bytes = flags ? (0...flags.xsize).map { |id| flags[id].to_i }.pack("s*") : ""
+        end
+
+        # Tells a chunk's squares as C# reads them: the row above the chunk, then its rows, each square
+        # its three tile layers, its shadows and regions and its flash color; a square beyond the edge
+        # of a map that does not loop holds nothing while the world beyond stays empty.
+        #
+        # @param drawn [Drawn] The zoom's chunks.
+        # @param chunk [Chunk] The chunk.
+        # @return [String] The squares, 2 bytes a value.
+        def tiles_of(drawn, chunk)
+          data = @map_data
+          width = data.xsize
+          height = data.ysize
+          layers = [data.zsize, MAP_LAYERS].min
+          flashes = @flash_data
+          flash_width = flashes ? flashes.xsize : 1
+          flash_height = flashes ? [flashes.ysize, 1].max : 1
+          side = drawn.side
+          values = @values.clear
+          row = chunk.row * side - 1
+          last_row = chunk.row * side + side
+          while row < last_row
+            column = chunk.column * side
+            last_column = column + side
+            while column < last_column
+              if drawn.blank_outside && beyond?(column, row, width, height)
+                values.push(0, 0, 0, 0, 0)
+              else
+                x = column % width
+                y = row % height
+                z = 0
+                while z < MAP_LAYERS
+                  values << (z < layers ? data[x, y, z].to_i : 0)
+                  z += 1
+                end
+                values << (flashes ? flashes[x % flash_width, y % flash_height].to_i : 0)
+              end
+              column += 1
+            end
+            row += 1
+          end
+          values.pack("s*")
+        end
+
+        # Tells whether a square lies beyond the edge of a map that does not loop that way.
+        #
+        # @param column [Integer] The view's tile column.
+        # @param row [Integer] Its row.
+        # @param width [Integer] The map's width in tiles.
+        # @param height [Integer] Its height.
+        # @return [Boolean] Whether it does.
+        def beyond?(column, row, width, height)
+          (!@loops[0] && (column < 0 || column >= width)) || (!@loops[1] && (row < 0 || row >= height))
+        end
+
+        # Logs what was drawn on the map, summed.
+        def report
+          return if @drawn_chunks == 0 && @parts == 0
+
+          parts = ["drew #{@drawn_chunks} chunks of tiles (#{@drawn_squares} squares in all) at zooms #{@zooms.keys.join(', ')}",
+                   "drew squares written or moving anew #{@parts} times", "dropped #{@dropped} chunks over the cache's size"]
+          parts << "skipped tiles of missing or freed sheets, by sheet: #{@missing.inspect}" unless @missing.empty?
+          parts << "drew #{@blank.size} tile ids as nothing: #{@blank.keys.sort.first(10).join(', ')}" unless @blank.empty?
+          Screen.log("map #{@map_id.inspect}: #{parts.join('; ')}")
+        end
+      end
+
+      # The sprites that show one chunk in a tilemap's viewport, one per picture and depth, made in
+      # the order the engine stacks them in, since sprites of one depth and one y stack by their age:
+      # the water's frames, the ground, the tiles above, the flash over each.
+      class View
+        # @return [Chunk] The chunk.
+        attr_reader :chunk
+
+        # @return [Integer] The chunk's version the sprites show.
+        attr_reader :version
+
+        # @return [Integer] The tilemap's count when the view was last placed.
+        attr_accessor :stamp
+
+        # Makes the sprites of the pictures the chunk holds.
         #
         # @param viewport [Viewport, nil] The viewport.
-        # @param depths [Array<Integer>] The z of each set of sprites.
-        def initialize(viewport, depths)
-          @sprites = depths.map do |z|
-            Array.new(4) do
+        # @param chunk [Chunk] The chunk.
+        def initialize(viewport, chunk)
+          @chunk = chunk
+          @version = chunk.version
+          @sprites = []
+          @kinds = []
+          chunk.pictures.each_with_index do |picture, index|
+            next unless picture
+
+            depths = index == FLASH ? [GROUND_Z, ABOVE_Z] : [index == ABOVE ? ABOVE_Z : GROUND_Z]
+            depths.each do |z|
               sprite = CanvasSprite.new(viewport)
+              sprite.bitmap = picture
               sprite.z = z
               sprite.visible = false
-              sprite
+              if index == FLASH
+                sprite.blend_type = 1
+                sprite.opacity = 0
+              end
+              @sprites << sprite
+              @kinds << index
             end
-          end.flatten
-          @shown = true
-        end
-
-        # Sets the size, freeing the picture.
-        #
-        # @param width [Integer] The width, in the canvas' pixels.
-        # @param height [Integer] The height.
-        def resize(width, height)
-          free
-          @width = width
-          @height = height
-        end
-
-        # Tells the picture, made at first need.
-        #
-        # @return [Bitmap] The picture.
-        def bitmap!
-          unless @bitmap
-            @bitmap = Layer.plain { Bitmap.new(@width, @height) }
-            @sprites.each { |sprite| sprite.bitmap = @bitmap }
-            @placed = nil
           end
-          @bitmap
+          @stamp = 0
         end
 
-        # Clears the picture.
-        def clear
-          @bitmap.clear if @bitmap
-        end
-
-        # Clears a square of the picture.
+        # Shows the chunk at a place, stretched by a zoom, with the water's frame now.
         #
-        # @param x [Integer] Its left.
+        # The sprites stay at y 0, as the engine's tilemap does, since the engine stacks sprites of one
+        # depth by their y; oy puts the picture in its place.
+        #
+        # @param x [Integer] The chunk's left on the canvas.
         # @param y [Integer] Its top.
-        # @param side [Integer] Its side.
-        def clear_square(x, y, side)
-          @bitmap.mf_native_clear_rect(x, y, side, side) if @bitmap
-        end
+        # @param stretch [Numeric] How much bigger it shows than drawn.
+        # @param water [Integer] The water's frame.
+        def place(x, y, stretch, water)
+          return if @shown && @x == x && @y == y && @stretch == stretch && @water == water
 
-        # Shows the torus' parts in their places: each axis' first part from where the view's first
-        # column lies on the torus to its end, the second from the torus' start.
-        #
-        # @param columns [Array<Array>] Each part's [left on the torus, width, left on the canvas].
-        # @param rows [Array<Array>] Each part's [top on the torus, height, top on the canvas].
-        # @param zoom [Numeric] How much bigger the parts show than drawn, above 1 while a zoom changes.
-        def place(columns, rows, zoom = 1)
-          shown = @shown && @bitmap
-          placed = [columns, rows, shown, zoom]
-          return if placed == @placed
-
-          @placed = placed
-          @sprites.each_slice(4) do |set|
-            set.each_with_index do |sprite, index|
-              left, width, x = columns[index % 2]
-              top, height, y = rows[index / 2]
-              sprite.visible = shown && width > 0 && height > 0 ? true : false
-              next unless sprite.visible
-
-              sprite.src_rect.set(left, top, width, height)
-              sprite.zoom_x = zoom
-              sprite.zoom_y = zoom
-              sprite.x = x
-              # The sprites stay at y 0, as the engine's tilemap does, since the engine stacks sprites
-              # of one depth by their y; oy puts the picture in its place.
-              sprite.y = 0
-              sprite.oy = zoom == 1 ? -y : -(y / zoom).round
-            end
+          @shown = true
+          @x = x
+          @y = y
+          @stretch = stretch
+          @water = water
+          oy = stretch == 1 ? -y : -(y / stretch).round
+          @sprites.each_with_index do |sprite, index|
+            kind = @kinds[index]
+            sprite.x = x
+            sprite.y = 0
+            sprite.oy = oy
+            sprite.zoom_x = stretch
+            sprite.zoom_y = stretch
+            sprite.visible = kind > WATER.last || kind == water
           end
         end
 
-        # Shows or hides the sprites.
-        #
-        # @param value [Boolean] Whether they show.
-        def shown=(value)
-          return if value == @shown
+        # Hides the chunk.
+        def hide
+          return unless @shown
 
-          @shown = value
-          @placed = nil
+          @shown = false
+          @sprites.each { |sprite| sprite.visible = false }
         end
 
-        # Sets the sprites' opacity and blending.
+        # Sets the flash's opacity.
         #
         # @param opacity [Integer] The opacity, 0 to 255.
-        # @param blend [Integer] The blend type.
-        def blend(opacity, blend)
-          @sprites.each do |sprite|
-            sprite.opacity = opacity
-            sprite.blend_type = blend
-          end
+        def flash(opacity)
+          @sprites.each_with_index { |sprite, index| sprite.opacity = opacity if @kinds[index] == FLASH }
         end
 
-        # Frees the picture.
-        def free
-          @sprites.each { |sprite| sprite.bitmap = nil unless sprite.disposed? }
-          @bitmap.dispose if @bitmap && !@bitmap.disposed?
-          @bitmap = nil
-          @placed = nil
-        end
-
-        # Frees the picture and the sprites.
-        def dispose
-          free
-          @sprites.each { |sprite| sprite.dispose unless sprite.disposed? }
-        end
-
-        # Tells whether a sprite was freed without the ring, as the engine frees every sprite at F12.
+        # Tells whether a sprite was freed without the view, as the engine frees every sprite at F12.
         #
         # @return [Boolean] Whether one was.
         def freed?
           @sprites.any?(&:disposed?)
         end
+
+        # Frees the sprites.
+        def dispose
+          @sprites.each { |sprite| sprite.dispose unless sprite.disposed? }
+        end
       end
 
       # The tilemap that draws from each table, by the table, kept apart from the tables, which the
-      # game saves.
+      # game saves; its chunks, see Chunks.
       @watchers ||= {}.compare_by_identity
 
+      # The map spritesets made since, see follow_spritesets.
+      @spritesets ||= []
+
+      # The chunks of the map drawn last, nil for none.
+      @chunks = nil
+
       class << self
-        # @return [Hash{Table => Tilemap}] The tilemap that draws from each table.
+        # @return [Hash{Table => Chunks}] The chunks that draw from each table.
         attr_reader :watchers
       end
 
-      # Gives the scenes' spritesets the tilemap the factor and the zoom need, see
-      # Layer.own_tilemap?; one the engine freed, as at F12, is logged and skipped.
+      # Tells a chunk's key among the chunks of a zoom.
+      #
+      # @param column [Integer] The chunk's column.
+      # @param row [Integer] Its row.
+      # @return [Integer] The key.
+      def self.key(column, row)
+        row * KEY_SPAN + column
+      end
+
+      # Tells the animation frames as one whole number.
+      #
+      # @param frames [Array<Integer>] The water's frame and the waterfalls'.
+      # @return [Integer] The number.
+      def self.frames_key(frames)
+        frames[0] * FALL_FRAMES.size + frames[1]
+      end
+
+      # Tells the chunks of a tilemap's map, the ones kept where they draw what it draws, else new
+      # ones in their place.
+      #
+      # @param tilemap [Tilemap] The tilemap.
+      # @return [Chunks] The chunks.
+      def self.chunks_for(tilemap)
+        return @chunks if @chunks && @chunks.matches?(tilemap)
+
+        @chunks.dispose if @chunks
+        @chunks = Chunks.new(tilemap)
+      end
+
+      # Keeps every map spriteset as it makes its tilemap, which switch_all swaps.
+      def self.follow_spritesets
+        return unless defined?(::Spriteset_Map)
+
+        Hooks.after(::Spriteset_Map, :create_tilemap, TAG) { Mod_Framework::Screen::Tilemap.note_spriteset(self) }
+      end
+
+      # The game's plugins load after the mods and may define the map spriteset's methods again, so
+      # the hook goes in as the game starts running.
+      Run.on_start("tilemap", :dll => true) { Mod_Framework::Screen::Tilemap.follow_spritesets if Mod_Framework::Screen.usable? }
+
+      # Keeps a map spriteset, dropping those whose tilemap was freed.
+      #
+      # @param spriteset [Spriteset_Map] The spriteset.
+      def self.note_spriteset(spriteset)
+        @spritesets.reject! { |each| gone?(each) }
+        @spritesets << spriteset
+      end
+
+      # Tells whether a spriteset's tilemap is gone.
+      #
+      # @param spriteset [Spriteset_Map] The spriteset.
+      # @return [Boolean] Whether it is.
+      def self.gone?(spriteset)
+        tilemap = spriteset.instance_variable_get(:@tilemap)
+        tilemap.nil? || tilemap.disposed?
+      end
+
+      # Gives the map spritesets the tilemap the factor and the zoom need, see Layer.own_tilemap?; one
+      # the engine freed, as at F12, is skipped, one that fails is logged and left.
       #
       # @return [Integer] How many were switched.
       def self.switch_all
-        return 0 unless defined?(::Spriteset_Map)
-
         count = 0
-        ObjectSpace.each_object(::Spriteset_Map) do |spriteset|
+        @spritesets.reject! { |each| gone?(each) }
+        @spritesets.each do |spriteset|
           old = spriteset.instance_variable_get(:@tilemap)
-          next if old.nil? || old.disposed? || Layer.own_tilemap? == old.is_a?(self)
+          next if Layer.own_tilemap? == old.is_a?(self)
 
           begin
             spriteset.instance_variable_set(:@tilemap, switched(old))
@@ -480,7 +850,7 @@ module Mod_Framework
         fresh.map_data = old.map_data if old.map_data
         fresh.flags = old.flags if old.flags
         fresh.flash_data = old.flash_data if old.flash_data
-        9.times { |index| fresh.bitmaps[index] = old.bitmaps[index] if old.bitmaps[index] }
+        SHEETS.times { |index| fresh.bitmaps[index] = old.bitmaps[index] if old.bitmaps[index] }
         fresh.ox = old.ox
         fresh.oy = old.oy
         fresh.visible = old.visible
@@ -495,6 +865,12 @@ module Mod_Framework
       # The values the engine's Tilemap tells: the viewport, the tileset sheets, the map's tiles,
       # the tileset's flags, the flash colors, the view's left and top, and whether the tiles show.
       attr_reader :viewport, :bitmaps, :map_data, :flags, :flash_data, :ox, :oy, :visible
+
+      # @return [Array<Boolean>] Whether the map loops across and down.
+      attr_reader :loops
+
+      # @return [Integer, nil] The map's id, for the log.
+      attr_reader :map_id
 
       # The view's left and top on the map, as the engine's Tilemap takes them.
       attr_writer :ox, :oy
@@ -512,33 +888,26 @@ module Mod_Framework
         @visible = true
         @disposed = false
         @updates = 0
-        @tiles = Array.new(TILE_IDS)
-        @slow = {}
-        @written = []
+        @step = 0
+        @frames = [0, 0]
         @last_origin = [nil, nil]
         @origin_shift = [0, 0]
-        forget_counts
-        @source = Rect.new(0, 0, 0, 0)
-        @target = Rect.new(0, 0, 0, 0)
-        # Made in the order the engine stacks them in, since sprites of one depth and one y stack by
-        # their age: the water's frames, the ground, the tiles above, the flash over each.
-        @water = Array.new(WATER_RINGS) { Ring.new(viewport, [GROUND_Z]) }
-        @ground = Ring.new(viewport, [GROUND_Z])
-        @above = Ring.new(viewport, [ABOVE_Z])
-        @flash = Ring.new(viewport, [GROUND_Z, ABOVE_Z])
-        @flash.blend(0, 1)
-        @rings = @water + [@ground, @above, @flash]
+        @views = {}.compare_by_identity
+        @shown_views = []
+        @placed = []
+        @view_tiles = {}
+        @missing = []
+        @stamp = 0
+        @flash_value = nil
         redraw
       end
 
-      # Sets the map's tiles; a change in place draws the tiles changed.
+      # Sets the map's tiles.
       #
       # @param table [Table, nil] The tiles.
       def map_data=(table)
         return if table.equal?(@map_data)
 
-        report_map
-        watch(@map_data, table)
         @map_data = table
         @map_id = defined?($game_map) && $game_map ? $game_map.map_id : nil
         @loops = @map_id && table.equal?($game_map.data) ? [$game_map.loop_horizontal?, $game_map.loop_vertical?] : [true, true]
@@ -547,15 +916,13 @@ module Mod_Framework
         redraw
       end
 
-      # Sets the tileset's flags, which every tile is shaped by anew; a change in place does so too.
+      # Sets the tileset's flags, which every tile is shaped by anew.
       #
       # @param table [Table, nil] The flags.
       def flags=(table)
         return if table.equal?(@flags)
 
-        watch(@flags, table)
         @flags = table
-        @tiles = Array.new(TILE_IDS)
         redraw
       end
 
@@ -565,7 +932,6 @@ module Mod_Framework
       def flash_data=(table)
         return if table.equal?(@flash_data)
 
-        watch(@flash_data, table)
         @flash_data = table
         redraw
       end
@@ -575,12 +941,11 @@ module Mod_Framework
       # @param value [Boolean] Whether they show.
       def visible=(value)
         @visible = value ? true : false
-        @rings.each { |ring| ring.shown = @visible } unless @disposed
-        show_water_frame if @visible && !@disposed
+        redraw
       end
 
-      # Draws the tiles that came into view, moves the animation and the flash on by a frame and shows
-      # the view, as Tilemap#update does once a frame.
+      # Draws and shows what the view needs, moves the animation and the flash on by a frame, as
+      # Tilemap#update does once a frame.
       def update
         return if disposed?
 
@@ -589,27 +954,23 @@ module Mod_Framework
         moved = step != @step
         if moved
           @step = step
-          @water_frame = WATER_FRAMES[step % WATER_FRAMES.size]
-          @fall_frame = FALL_FRAMES[step % FALL_FRAMES.size]
-          show_water_frame
+          @frames[0] = WATER_FRAMES[step % WATER_FRAMES.size]
+          @frames[1] = FALL_FRAMES[step % FALL_FRAMES.size]
         end
-        drawn_all = sync
-        @slow.values.each { |column, row| draw_tile_square(column, row) } if moved && !drawn_all
+        sync(moved)
         flash = FLASH_STEPS[(@updates / FLASH_UPDATES) % FLASH_STEPS.size] / 2
-        @flash.blend(flash, 1) if @flash.bitmap
+        return if flash == @flash_value
+
+        @flash_value = flash
+        @shown_views.each { |view| view.flash(flash) }
       end
 
-      # Frees the pictures and the sprites.
+      # Frees the sprites; the chunks stay kept for the map's next tilemap.
       def dispose
         return if @disposed
 
         @disposed = true
-        report_map
-        watch(@map_data, nil)
-        watch(@flags, nil)
-        watch(@flash_data, nil)
-        @rings.each(&:dispose)
-        @shadow.dispose if @shadow && !@shadow.disposed?
+        forget_views
       end
 
       # Tells whether the tilemap was freed; one whose sprites the engine freed, as at F12, is freed
@@ -618,128 +979,79 @@ module Mod_Framework
       # @return [Boolean] Whether it was.
       def disposed?
         return true if @disposed
-        return false unless @rings.any?(&:freed?)
+        return false unless @shown_views.any?(&:freed?)
 
         Screen.log("freed a tilemap of map #{@map_id.inspect} whose sprites the engine freed")
         dispose
         true
       end
 
-      # Has everything drawn anew at the next update.
+      # Has the tilemap look at what it shows anew at the next update.
       def redraw
-        @full = true
-      end
-
-      # Notes a value written into a table this tilemap draws from.
-      #
-      # @param table [Table] The table.
-      # @param args [Array] The place and the value, as Table#[]= took them.
-      def mf_table_written(table, args)
-        return if disposed?
-
-        if table.equal?(@map_data) || table.equal?(@flash_data)
-          @written << [args[0], args.size > 2 ? args[1] : 0]
-        elsif table.equal?(@flags)
-          @tiles = Array.new(TILE_IDS)
-          redraw
-        end
+        @changed = true
       end
 
       private
 
-      # Moves the watch over writes in place from one table to another.
+      # Shows the chunks the view needs: those of the zoom drawn at where they cover the view, else
+      # the ones shown so far while they still do, drawing the missing ones a few a frame, else those
+      # of the zoom drawn at, drawn now; then draws chunks ahead within the frame's budget.
       #
-      # @param old [Table, nil] The table watched so far.
-      # @param table [Table, nil] The table to watch.
-      def watch(old, table)
-        watchers = Tilemap.watchers
-        watchers.delete(old) if old && watchers[old].equal?(self)
-        watchers[table] = self if table
-      end
-
-      # Shows the ring of the water's frame now.
-      def show_water_frame
-        @water.each_with_index { |ring, frame| ring.shown = @visible && frame == @water_frame }
-      end
-
-      # Draws what the rings lack, everything at a new factor or view size, and shows them stretched
-      # by the zoom now over the zoom they are drawn at.
-      #
-      # @return [Boolean] Whether every tile was drawn anew.
-      def sync
-        unless @map_data && @map_data.xsize > 0 && @map_data.ysize > 0
-          hide
-          return false
+      # @param moved [Boolean] Whether the animation moved on a frame.
+      def sync(moved)
+        data = @map_data
+        unless @visible && data && data.xsize > 0 && data.ysize > 0
+          hide_views
+          return
         end
 
-        drawn = @world ? MapZoom.drawn : 1
-        factor = Layer.factor * drawn
-        view = view_size(drawn)
-        resize(factor, view, drawn) unless @factor == factor && @view == view
-        first_column, left = axis(unwrapped(0, @ox, @map_data.xsize))
-        first_row, top = axis(unwrapped(1, @oy, @map_data.ysize))
-        window = [first_column, first_row]
-        drawn_all = @full || @window.nil? || (window[0] - @window[0]).abs >= @columns || (window[1] - @window[1]).abs >= @rows
-        if drawn_all
-          @window = window
-          draw_all
-        elsif window != @window
-          old = @window
-          @window = window
-          draw_strips(old)
+        chunks = Tilemap.chunks_for(self)
+        unless chunks.equal?(@chunks)
+          forget_views
+          @chunks = chunks
+          @shown = nil
+          @view_tiles.clear
+          @changed = true
         end
-        draw_written
-        stretch = @world && Layer.zoom != drawn ? Layer.factor * Layer.zoom / @factor : 1
-        columns = parts(first_column, @columns, left, stretch)
-        rows = parts(first_row, @rows, top, stretch)
-        @rings.each { |ring| ring.place(columns, rows, stretch) }
-        drawn_all
+        want = chunks.drawn(@world ? MapZoom.drawn : 1)
+        now = @world ? Layer.zoom : 1
+        first_column = first_tile(unwrapped(0, @ox, data.xsize))
+        first_row = first_tile(unwrapped(1, @oy, data.ysize))
+        return if !moved && !@changed && @settled && chunks.version == @version && want.equal?(@shown) && now == @now &&
+                  first_column == @first_column && first_row == @first_row && @ox.to_i == @placed_ox && @oy.to_i == @placed_oy
+
+        prune_views if chunks.version != @version
+        @changed = false
+        @now = now
+        @first_column = first_column
+        @first_row = first_row
+        @placed_ox = @ox.to_i
+        @placed_oy = @oy.to_i
+        view = view_tiles(now)
+        chunks.tick
+        shown = covers?(want, first_column, first_row, view) ? want : nil
+        shown ||= @shown if @shown && covers?(@shown, first_column, first_row, view)
+        unless shown
+          draw_missing(want, first_column, first_row, view)
+          shown = want
+        end
+        @shown = shown
+        refresh(shown, first_column, first_row, view)
+        place(shown, first_column, first_row, view, now)
+        draw_ahead(want, first_column, first_row, view)
+        @version = chunks.version
       end
 
-      # Hides the rings while there are no tiles to draw.
-      def hide
-        @rings.each { |ring| ring.place([[0, 0, 0], [0, 0, 0]], [[0, 0, 0], [0, 0, 0]]) }
-      end
-
-      # Tells the view the rings cover in the map's pixels: the viewport's or the screen's, over the
-      # world's whole screen the game's over the zoom drawn at, which a zoom step leaves alone.
+      # Tells the first tile column or row the view holds, with the margin, for an origin.
       #
-      # @param drawn [Numeric] The zoom the tiles are drawn at.
-      # @return [Array<Integer>] The width and the height.
-      def view_size(drawn)
-        return [Graphics.width, Graphics.height] unless @viewport
-        return [@viewport.rect.width, @viewport.rect.height] unless @world && @viewport.mf_world_full?
-
-        screen = Layer.logical
-        drawn == 1 ? screen.dup : [(screen[0] / drawn).ceil, (screen[1] / drawn).ceil]
-      end
-
-      # Sizes the rings for a factor and a view, with the tile and the shadow at the factor.
-      #
-      # @param factor [Numeric] The factor the tiles are drawn at.
-      # @param view [Array<Integer>] The view, see view_size.
-      # @param drawn [Numeric] The zoom drawn at, which leaves the world beyond a map that does not
-      #   loop empty unless it is 1, as the engine's tilemap repeats the map there.
-      def resize(factor, view, drawn)
-        @factor = factor
-        @view = view
-        @blank_outside = drawn != 1
-        @tile = Layer.real(TILE, @factor)
-        @columns = (@view[0] + TILE - 1) / TILE + 1 + 2 * MARGIN
-        @rows = (@view[1] + TILE - 1) / TILE + 1 + 2 * MARGIN
-        @rings.each { |ring| ring.resize(@columns * @tile, @rows * @tile) }
-        @shadow.dispose if @shadow && !@shadow.disposed?
-        side = Layer.real(HALF, @factor)
-        @shadow = Layer.plain { Bitmap.new(side, side) }
-        @shadow.fill_rect(0, 0, side, side, Color.new(*SHADOW_COLOR))
-        Screen.log("sized a tilemap for map #{@map_id.inspect} of #{@map_data.xsize}x#{@map_data.ysize} tiles: " \
-                       "view #{@view.join('x')}, factor #{@factor}, rings of #{@columns}x#{@rows} tiles " \
-                       "(#{@columns * @tile}x#{@rows * @tile} pixels)")
-        redraw
+      # @param origin [Integer] The view's left or top on the map, in the game's pixels.
+      # @return [Integer] The column or row.
+      def first_tile(origin)
+        (origin + (-origin) % TILE) / TILE - 1 - MARGIN
       end
 
       # Tells the view's origin along an axis run on across a looping map's seam, where the game's
-      # jumps back by the map's size, so crossing it draws only the tiles that come into view.
+      # jumps back by the map's size, so crossing it keeps the chunks drawn.
       #
       # @param axis [Integer] 0 for across, 1 for down.
       # @param origin [Numeric] The game's origin, in the game's pixels.
@@ -754,295 +1066,231 @@ module Mod_Framework
         origin + @origin_shift[axis]
       end
 
-      # Clears the counts of what the tilemap drew on its map.
-      def forget_counts
-        @full_draws = 0
-        @missing_sheets = Hash.new(0)
-        @blank_ids = {}
-      end
-
-      # Logs what the tilemap drew on its map, summed: every tile drawn anew, tiles skipped for a
-      # missing or freed sheet, and tile ids drawn as nothing; then clears the counts.
-      def report_map
-        return forget_counts unless @map_data && (@full_draws > 0 || !@missing_sheets.empty? || !@blank_ids.empty?)
-
-        parts = ["drew every tile in view #{@full_draws} times"]
-        unless @missing_sheets.empty?
-          parts << "skipped tiles of missing or freed sheets, by sheet: #{@missing_sheets.inspect}"
-        end
-        unless @blank_ids.empty?
-          parts << "drew #{@blank_ids.size} tile ids as nothing: #{@blank_ids.keys.sort.first(10).join(', ')}"
-        end
-        Screen.log("map #{@map_id.inspect}: #{parts.join('; ')}")
-        forget_counts
-      end
-
-      # Tells where an axis of the view starts: the first tile the rings hold and its place on the
-      # canvas, so a tile lies where the factor puts its pixel of the game, as it puts the characters'.
+      # Tells the tiles the view holds at a zoom, with the margin and a tile cut at each side, worked
+      # out once per zoom.
       #
-      # @param origin [Numeric] The view's left or top on the map, in the game's pixels.
-      # @return [Array<Integer>] The first tile and its left or top on the canvas.
-      def axis(origin)
-        origin = origin.to_i
-        shift = (-origin) % TILE
-        first = (origin + shift) / TILE - 1 - MARGIN
-        [first, (shift * @factor).round - (1 + MARGIN) * @tile]
+      # @param zoom [Numeric] The zoom.
+      # @return [Array<Integer>] The columns and the rows.
+      def view_tiles(zoom)
+        found = @view_tiles[zoom]
+        return found if found
+
+        @view_tiles.clear if @view_tiles.size > 16
+        size = view_size(zoom)
+        @view_tiles[zoom] = size.map { |pixels| (pixels + TILE - 1) / TILE + 1 + 2 * MARGIN }
       end
 
-      # Tells the torus' two parts along an axis.
+      # Tells the view in the map's pixels at a zoom: the viewport's or the screen's, over the world's
+      # whole screen the game's over the zoom.
       #
-      # @param first [Integer] The first tile the rings hold.
-      # @param count [Integer] The rings' tiles along the axis.
-      # @param start [Integer] Where the first tile lies on the canvas.
-      # @param stretch [Numeric] How much bigger the rings show than drawn.
-      # @return [Array<Array>] Each part's [start on the torus, length, start on the canvas].
-      def parts(first, count, start, stretch = 1)
-        at = first % count
-        length = (count - at) * @tile
-        return [[at * @tile, length, start], [0, at * @tile, start + length]] if stretch == 1
+      # @param zoom [Numeric] The zoom.
+      # @return [Array<Integer>] The width and the height.
+      def view_size(zoom)
+        return [Graphics.width, Graphics.height] unless @viewport
+        return [@viewport.rect.width, @viewport.rect.height] unless @world && @viewport.mf_world_full?
 
-        [[at * @tile, length, (start * stretch).round], [0, at * @tile, ((start + length) * stretch).round]]
+        screen = Layer.logical
+        zoom == 1 ? screen.dup : [(screen[0] / zoom).ceil, (screen[1] / zoom).ceil]
       end
 
-      # Draws every tile the rings hold.
-      def draw_all
-        @full = false
-        @full_draws += 1
-        @written.clear
-        @slow.clear
-        @rings.each(&:clear)
-        @window[0].upto(@window[0] + @columns - 1) do |column|
-          @window[1].upto(@window[1] + @rows - 1) { |row| draw_tile_square(column, row) }
-        end
-      end
-
-      # Draws the tiles that came into view since the view held another window.
+      # Tells whether a zoom's drawn chunks cover a view.
       #
-      # @param old [Array<Integer>] The first column and row it held.
-      def draw_strips(old)
-        columns = (@window[0]...(@window[0] + @columns)).to_a - (old[0]...(old[0] + @columns)).to_a
-        rows = (@window[1]...(@window[1] + @rows)).to_a - (old[1]...(old[1] + @rows)).to_a
-        columns.each do |column|
-          @window[1].upto(@window[1] + @rows - 1) { |row| draw_tile_square(column, row) }
+      # @param drawn [Drawn] The zoom's chunks.
+      # @param first_column [Integer] The view's first column.
+      # @param first_row [Integer] Its first row.
+      # @param view [Array<Integer>] Its columns and rows.
+      # @return [Boolean] Whether they do.
+      def covers?(drawn, first_column, first_row, view)
+        side = drawn.side
+        chunks = @chunks
+        row = first_row / side
+        while row <= (first_row + view[1] - 1) / side
+          column = first_column / side
+          while column <= (first_column + view[0] - 1) / side
+            chunk = chunks.ready(drawn, Tilemap.key(column, row))
+            return false unless chunk
+
+            chunk.used = chunks.count
+            column += 1
+          end
+          row += 1
         end
-        kept = (@window[0]...(@window[0] + @columns)).to_a - columns
-        rows.each { |row| kept.each { |column| draw_tile_square(column, row) } }
+        true
       end
 
-      # Draws the tiles written in place in the map's tiles or flashes, and the tile under each, which
-      # a counter reaches into.
-      def draw_written
-        return if @written.empty?
-
-        width = @map_data.xsize
-        height = @map_data.ysize
-        written = @written.uniq
-        @written.clear
-        @window[0].upto(@window[0] + @columns - 1) do |column|
-          @window[1].upto(@window[1] + @rows - 1) do |row|
-            x = column % width
-            y = row % height
-            above = (row - 1) % height
-            draw_tile_square(column, row) if written.any? { |each_x, each_y| each_x == x && (each_y == y || each_y == above) }
+      # Draws now the chunks a view lacks.
+      #
+      # @param drawn [Drawn] The zoom's chunks.
+      # @param first_column [Integer] The view's first column.
+      # @param first_row [Integer] Its first row.
+      # @param view [Array<Integer>] Its columns and rows.
+      def draw_missing(drawn, first_column, first_row, view)
+        side = drawn.side
+        ((first_row / side)..((first_row + view[1] - 1) / side)).each do |row|
+          ((first_column / side)..((first_column + view[0] - 1) / side)).each do |column|
+            @chunks.draw(drawn, column, row, @frames) unless @chunks.ready(drawn, Tilemap.key(column, row))
           end
         end
       end
 
-      # Draws a square of the view as the engine stacks it: two layers, the shadow, the counter fronts
-      # reaching in, the third layer and the flash; water drawn first goes on the water's rings.
+      # Draws the squares written since, and the moving ones at the frames now, of the chunks a view
+      # shows.
       #
-      # @param column [Integer] The view's tile column, which the map loops.
-      # @param row [Integer] Its row.
-      def draw_tile_square(column, row)
-        data = @map_data
-        width = data.xsize
-        height = data.ysize
-        x = column % width
-        y = row % height
-        above = (row - 1) % height
-        left = (column % @columns) * @tile
-        top = (row % @rows) * @tile
-        @rings.each { |ring| ring.clear_square(left, top, @tile) }
-        key = (row % @rows) * @columns + column % @columns
-        if @blank_outside && beyond?(column, row, width, height)
-          @slow.delete(key)
-          return
+      # @param drawn [Drawn] The zoom's chunks shown.
+      # @param first_column [Integer] The view's first column.
+      # @param first_row [Integer] Its first row.
+      # @param view [Array<Integer>] Its columns and rows.
+      def refresh(drawn, first_column, first_row, view)
+        side = drawn.side
+        row = first_row / side
+        while row <= (first_row + view[1] - 1) / side
+          column = first_column / side
+          while column <= (first_column + view[0] - 1) / side
+            chunk = drawn.chunks[Tilemap.key(column, row)]
+            @chunks.refresh(drawn, chunk, @frames) if chunk && chunk.drawn
+            column += 1
+          end
+          row += 1
         end
+      end
 
-        layers = [data.zsize, TILE_LAYERS].min
-        tiles = Array.new(TILE_LAYERS) { |z| z < layers ? tile(data[x, y, z]) : nil }
-        water = water_layers(tiles)
-        moving = false
-        TILE_LAYERS.times do |z|
-          if z == SHADOW_AFTER + 1
-            draw_shadow(data[x, y, SHADOW_LAYER] & SHADOW_BITS, left, top) if data.zsize > SHADOW_LAYER
-            [z, layers].min.times do |under|
-              break if @blank_outside && beyond?(column, row - 1, width, height)
+      # Shows the chunks of a zoom a view holds, stretched to the zoom now, and hides the others.
+      #
+      # @param drawn [Drawn] The zoom's chunks.
+      # @param first_column [Integer] The view's first column.
+      # @param first_row [Integer] Its first row.
+      # @param view [Array<Integer>] Its columns and rows.
+      # @param now [Numeric] The zoom now.
+      def place(drawn, first_column, first_row, view, now)
+        @stamp += 1
+        tile = drawn.tile
+        side = drawn.side
+        left = drawn.edges[(-unwrapped_origin(0)) % TILE] - (1 + MARGIN) * tile
+        top = drawn.edges[(-unwrapped_origin(1)) % TILE] - (1 + MARGIN) * tile
+        stretch = @world && now != drawn.zoom ? now.to_f / drawn.zoom : 1
+        placed = @placed.clear
+        row = first_row / side
+        while row <= (first_row + view[1] - 1) / side
+          column = first_column / side
+          while column <= (first_column + view[0] - 1) / side
+            chunk = drawn.chunks[Tilemap.key(column, row)]
+            view_of(chunk).place(at(left + (column * side - first_column) * tile, stretch), at(top + (row * side - first_row) * tile, stretch),
+                                 stretch, @frames[0]) if chunk && chunk.drawn && chunk.pictures.any?
+            column += 1
+          end
+          row += 1
+        end
+        @views.each_value do |view_shown|
+          if view_shown.stamp == @stamp
+            placed << view_shown
+          else
+            view_shown.hide
+          end
+        end
+        @placed = @shown_views
+        @shown_views = placed
+        @flash_value = nil
+      end
 
-              reaching = front(tile(data[x, above, under]))
-              draw_front(@ground.bitmap!, reaching, left, top) if reaching
+      # Tells a place on the canvas stretched by a zoom.
+      #
+      # @param place [Integer] The place as drawn.
+      # @param stretch [Numeric] The stretch.
+      # @return [Integer] The place.
+      def at(place, stretch)
+        stretch == 1 ? place : (place * stretch).round
+      end
+
+      # Tells the view's origin along an axis, run on across a looping map's seam.
+      #
+      # @param axis [Integer] 0 for across, 1 for down.
+      # @return [Integer] The origin.
+      def unwrapped_origin(axis)
+        @last_origin[axis] + @origin_shift[axis]
+      end
+
+      # Tells the view that shows a chunk, made anew whenever the chunk made a picture.
+      #
+      # @param chunk [Chunk] The chunk.
+      # @return [View] The view, placed now.
+      def view_of(chunk)
+        view = @views[chunk]
+        if view.nil? || view.version != chunk.version
+          view.dispose if view
+          view = @views[chunk] = View.new(@viewport, chunk)
+        end
+        view.stamp = @stamp
+        view
+      end
+
+      # Draws, within the frame's budget, the chunks missing of the zoom drawn at around the view and
+      # around the view of the next step out, then of the zoom a step goes to where this tilemap
+      # draws it, nearest first.
+      #
+      # @param want [Drawn] The zoom drawn at's chunks.
+      # @param first_column [Integer] The view's first column.
+      # @param first_row [Integer] Its first row.
+      # @param view [Array<Integer>] Its columns and rows.
+      def draw_ahead(want, first_column, first_row, view)
+        middle_column = first_column + view[0] / 2
+        middle_row = first_row + view[1] / 2
+        missing = @missing.clear
+        target = @world && Layer.own_tilemap_at?(MapZoom.target) ? @chunks.drawn(MapZoom.target) : want
+        [want, target].uniq.each do |drawn|
+          outer = view_tiles(@world ? MapZoom.outward(drawn.zoom) : 1)
+          side = drawn.side
+          first = [(middle_column - outer[0] / 2 - AHEAD) / side, (middle_row - outer[1] / 2 - AHEAD) / side]
+          last = [(middle_column + outer[0] / 2 + AHEAD) / side, (middle_row + outer[1] / 2 + AHEAD) / side]
+          (first[1]..last[1]).each do |row|
+            (first[0]..last[0]).each do |column|
+              chunk = @chunks.ready(drawn, Tilemap.key(column, row))
+              if chunk
+                chunk.used = @chunks.count
+              else
+                missing << [drawn.equal?(want) ? 0 : 1, (column * side + side / 2 - middle_column).abs + (row * side + side / 2 - middle_row).abs, drawn, column, row]
+              end
             end
           end
-          info = tiles[z]
-          if info && z < water
-            WATER_RINGS.times { |frame| draw_tile(@water[frame].bitmap!, info, left, top, frame, 0) }
-          elsif info
-            draw_tile((info.star ? @above : @ground).bitmap!, info, left, top, @water_frame, @fall_frame)
-            moving ||= !info.animation.nil?
-          end
         end
-        draw_flash(x, y, left, top) if @flash_data
-        if moving
-          @slow[key] = [column, row]
-        else
-          @slow.delete(key)
+        @settled = missing.empty?
+        return if @settled
+
+        started = Time.now
+        missing.sort_by! { |entry| [entry[0], entry[1]] }
+        drew = 0
+        missing.each do |_order, _distance, drawn, column, row|
+          break if drew > 0 && Time.now - started > BUDGET
+
+          @chunks.draw(drawn, column, row, @frames)
+          drew += 1
         end
+        @settled = drew == missing.size
+        @chunks.trim
       end
 
-      # Tells whether a square of the view lies beyond the edge of a map that does not loop that way.
-      #
-      # @param column [Integer] The view's tile column.
-      # @param row [Integer] Its row.
-      # @param width [Integer] The map's width in tiles.
-      # @param height [Integer] Its height.
-      # @return [Boolean] Whether it does.
-      def beyond?(column, row, width, height)
-        (!@loops[0] && (column < 0 || column >= width)) || (!@loops[1] && (row < 0 || row >= height))
-      end
+      # Frees the views of the chunks freed since.
+      def prune_views
+        @views.delete_if do |chunk, view|
+          next false unless chunk.disposed?
 
-      # Tells how many layers from the bottom go on the water's rings: those under the shadow that hold
-      # water or nothing.
-      #
-      # @param tiles [Array<TileShapes::Tile, nil>] The square's tiles by layer.
-      # @return [Integer] The layers.
-      def water_layers(tiles)
-        count = 0
-        (SHADOW_AFTER + 1).times do |z|
-          info = tiles[z]
-          break if info && info.animation != :water
-
-          count = z + 1 if info
-        end
-        count
-      end
-
-      # Tells how a tile draws, from the cache.
-      #
-      # @param id [Integer, nil] The tile id.
-      # @return [TileShapes::Tile, nil] How it draws, nil for nothing.
-      def tile(id)
-        return nil if id.nil? || id <= 0 || id >= TILE_IDS
-
-        found = @tiles[id]
-        found = @tiles[id] = TileShapes.tile(id, @flags ? @flags[id].to_i : 0) || false if found.nil?
-        @blank_ids[id] = true unless found
-        found || nil
-      end
-
-      # Tells whether a tile reaches into the tile below, as a counter's front does.
-      #
-      # @param info [TileShapes::Tile, nil] The tile.
-      # @return [TileShapes::Tile, nil] The tile if it does.
-      def front(info)
-        info && info.pieces.any? { |piece| piece[5] + piece[3] > TILE } ? info : nil
-      end
-
-      # Draws a tile into a square of a ring, cut to the square.
-      #
-      # @param bitmap [Bitmap] The ring's picture.
-      # @param info [TileShapes::Tile] The tile.
-      # @param left [Integer] The square's left on the ring.
-      # @param top [Integer] Its top.
-      # @param water_frame [Integer] The water's frame.
-      # @param fall_frame [Integer] The waterfalls' frame.
-      def draw_tile(bitmap, info, left, top, water_frame, fall_frame)
-        sheet = @bitmaps[info.sheet]
-        return @missing_sheets[info.sheet] += 1 unless sheet && !sheet.disposed?
-
-        shift_x = info.animation == :water ? water_frame * WATER_SHIFT : 0
-        shift_y = info.animation == :fall ? fall_frame * FALL_SHIFT : 0
-        info.pieces.each do |source_x, source_y, width, height, x, y|
-          height = TILE - y if y + height > TILE
-          blit(bitmap, sheet, source_x + shift_x, source_y + shift_y, width, height, left, top, x, y)
+          view.dispose
+          true
         end
       end
 
-      # Draws the part of a counter's front that reaches into the square below it.
-      #
-      # @param bitmap [Bitmap] The ring's picture.
-      # @param info [TileShapes::Tile] The counter above.
-      # @param left [Integer] The square's left on the ring.
-      # @param top [Integer] Its top.
-      def draw_front(bitmap, info, left, top)
-        sheet = @bitmaps[info.sheet]
-        return @missing_sheets[info.sheet] += 1 unless sheet && !sheet.disposed?
-
-        info.pieces.each do |source_x, source_y, width, height, x, y|
-          next unless y + height > TILE
-
-          inside = TILE - y
-          blit(bitmap, sheet, source_x, source_y + inside, width, height - inside, left, top, x, 0)
-        end
+      # Hides every chunk shown.
+      def hide_views
+        @shown_views.each(&:hide)
+        @shown_views.clear
+        @settled = false
       end
 
-      # Draws the shadowed quarters of a square.
-      #
-      # @param bits [Integer] The quarters, bit 1 top left, 2 top right, 4 bottom left, 8 bottom right.
-      # @param left [Integer] The square's left on the ring.
-      # @param top [Integer] Its top.
-      def draw_shadow(bits, left, top)
-        return if bits == 0
-
-        bitmap = @ground.bitmap!
-        TileShapes::QUARTERS.each_with_index do |(column, row), quarter|
-          next if bits[quarter] == 0
-
-          bitmap.mf_native_blt(left + Layer.real(column * HALF, @factor), top + Layer.real(row * HALF, @factor),
-                                       @shadow, @shadow.rect)
-        end
-      end
-
-      # Draws a square's flash color, 4 bits each of red, green and blue.
-      #
-      # @param x [Integer] The map's column.
-      # @param y [Integer] Its row.
-      # @param left [Integer] The square's left on the ring.
-      # @param top [Integer] Its top.
-      def draw_flash(x, y, left, top)
-        value = @flash_data[x % @flash_data.xsize, y % [@flash_data.ysize, 1].max].to_i
-        return if value == 0
-
-        parts = [2, 1, 0].map { |shift| ((value >> (shift * FLASH_BITS)) & FLASH_MAX) * 255 / FLASH_MAX }
-        @flash.bitmap!.mf_native_fill_rect(left, top, @tile, @tile, Color.new(*parts))
-      end
-
-      # Copies a piece of a sheet into a square of a ring at the factor, by the piece's edges, so the
-      # pieces of a tile meet without gaps.
-      #
-      # @param bitmap [Bitmap] The ring's picture.
-      # @param sheet [Bitmap] The sheet.
-      # @param source_x [Integer] The piece's left on the sheet.
-      # @param source_y [Integer] Its top.
-      # @param width [Integer] Its width.
-      # @param height [Integer] Its height.
-      # @param left [Integer] The square's left on the ring.
-      # @param top [Integer] Its top.
-      # @param x [Integer] Where the piece goes in the tile, in the game's pixels.
-      # @param y [Integer] Its top in the tile.
-      def blit(bitmap, sheet, source_x, source_y, width, height, left, top, x, y)
-        scale = sheet.mf_scale_value
-        if scale == 1
-          @source.set(source_x, source_y, width, height)
-        else
-          @source.set(*Layer.box(source_x, source_y, width, height, scale))
-        end
-        if @factor == 1 && scale == 1
-          bitmap.mf_native_blt(left + x, top + y, sheet, @source)
-        else
-          x0, y0, real_width, real_height = Layer.box(x, y, width, height, @factor)
-          @target.set(left + x0, top + y0, real_width, real_height)
-          bitmap.mf_native_stretch_blt(@target, sheet, @source)
-        end
+      # Frees the views of every chunk.
+      def forget_views
+        @views.each_value(&:dispose)
+        @views.clear
+        @shown_views.clear
+        @settled = false
       end
     end
   end

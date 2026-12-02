@@ -2,6 +2,7 @@
 #  map_hover.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #      Paulinchen  2026-11-18: Followed the pointer on the map in the game's space and at the map's zoom
 #      Paulinchen  2026-11-15: Created
 #
@@ -106,7 +107,7 @@ module Mod_Framework
           return nil unless position
           return MapZoom.tile_at(position) if MapZoom.zoomed?
 
-          tile = MapClicks::TILE.to_f
+          tile = Screen::Tilemap::TILE.to_f
           [$game_map.round_x(($game_map.display_x + position[0] / tile).floor), $game_map.round_y(($game_map.display_y + position[1] / tile).floor)]
         end
 

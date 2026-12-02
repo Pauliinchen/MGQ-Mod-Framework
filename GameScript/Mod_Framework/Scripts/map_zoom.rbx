@@ -2,7 +2,10 @@
 #  map_zoom.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Put the game's own camera and characters back while the map is at 100% again
+#      Paulinchen  2026-12-02: Told the zoom a step goes to and the next step out, for the chunks of the map's tiles
+#                            - Made the pictures of the world's screen anew once a step ended
+#                            - Worked the view's size and the bounds of the events near it out once per zoom and camera place
+#                            - Put the game's own camera and characters back while the map is at 100% again
 #                            - Counted the wheel reads by the framework frames instead of the game frame count
 #                            - Wrapped the methods the game calls every frame through wraps of Hooks that make no object per call
 #      Paulinchen  2026-11-18: Created
@@ -72,6 +75,23 @@ module Mod_Framework
       # @return [Numeric] The zoom the map's tiles are drawn at: the zoom now once a step ended,
       #   else the smallest since its start.
       attr_reader :drawn
+    end
+
+    # Tells the zoom the step that runs goes to, the zoom now once it ended.
+    #
+    # @return [Numeric] The zoom.
+    def self.target
+      @to
+    end
+
+    # Tells the zoom of the next step out from a zoom, the zoom itself at the smallest or where it is
+    # no step.
+    #
+    # @param zoom [Numeric] The zoom.
+    # @return [Numeric] The zoom one step out.
+    def self.outward(zoom)
+      index = STEPS.index(zoom)
+      index && index > 0 ? STEPS[index - 1] : zoom
     end
 
     # Lets the wheel zoom a map again, or turns its zoom off; every map zooms until a mod turns it
@@ -215,7 +235,21 @@ module Mod_Framework
     # @return [Numeric] The tiles, a Float while zoomed.
     def self.zoomed_tiles(original, axis)
       zoom = Screen::Layer.zoom
-      zoom == 1 ? original.call : Screen::Layer.logical[axis] / Screen::TileShapes::TILE.to_f / zoom
+      zoom == 1 ? original.call : view_tiles(zoom)[axis]
+    end
+
+    # Tells the world's view in tiles at a zoom, worked out once per zoom and screen size, since the
+    # game asks for it many times a frame and every Float is an object.
+    #
+    # @param zoom [Numeric] The zoom.
+    # @return [Array<Float>] Its width and height.
+    def self.view_tiles(zoom)
+      logical = Screen::Layer.logical
+      kept = @view_tiles
+      return kept if kept && kept[2] == zoom && kept[3] == logical[0] && kept[4] == logical[1]
+
+      tile = Screen::Tilemap::TILE.to_f
+      @view_tiles = [logical[0] / tile / zoom, logical[1] / tile / zoom, zoom, logical[0], logical[1]]
     end
 
     # Sets the view's top left while zoomed, a map smaller than the view in its middle.
@@ -249,20 +283,55 @@ module Mod_Framework
     end
 
     # Tells whether an event lies near the view while zoomed, which its own moves wait for: zoomed
-    # out as far beyond the world's view as beyond the game's at 100%, zoomed in as near as at 100%.
+    # out as far beyond the world's view as beyond the game's at 100%, zoomed in as near as at 100%;
+    # across a looping map's edge too.
     #
     # @param event [Game_Event] The event.
     # @param dx [Integer] The tiles from the view's middle across at 100%.
     # @param dy [Integer] The tiles from it down at 100%.
     # @return [Boolean] Whether it does.
     def self.near_view?(event, dx, dy)
-      half_x = $game_map.screen_tile_x / 2.0
-      half_y = $game_map.screen_tile_y / 2.0
-      wider_x = [half_x - Screen::Layer.logical[0] / 2 / Screen::TileShapes::TILE, 0].max
-      wider_y = [half_y - Screen::Layer.logical[1] / 2 / Screen::TileShapes::TILE, 0].max
-      ax = $game_map.adjust_x(event.real_x) - half_x
-      ay = $game_map.adjust_y(event.real_y) - half_y
-      ax >= -dx - wider_x && ax <= dx + wider_x && ay >= -dy - wider_y && ay <= dy + wider_y
+      map = $game_map
+      near = near_bounds(map, dx, dy)
+      near_axis?(event.real_x, near[0], near[1], map.loop_horizontal? ? map.width : nil) &&
+        near_axis?(event.real_y, near[2], near[3], map.loop_vertical? ? map.height : nil)
+    end
+
+    # Tells the tiles of the map an event near the view lies within, as whole numbers, worked out
+    # once per camera place, zoom and distance, so every event only compares.
+    #
+    # @param map [Game_Map] The map.
+    # @param dx [Integer] The tiles from the view's middle across at 100%.
+    # @param dy [Integer] The tiles from it down at 100%.
+    # @return [Array<Integer>] The least and the most x, then the least and the most y.
+    def self.near_bounds(map, dx, dy)
+      left = map.display_x
+      top = map.display_y
+      zoom = Screen::Layer.zoom
+      kept = @near
+      if kept && kept[4].equal?(left) && kept[5].equal?(top) && kept[6] == zoom && kept[7] == dx && kept[8] == dy
+        return kept
+      end
+
+      tile = Screen::Tilemap::TILE
+      half_x = map.screen_tile_x / 2.0
+      half_y = map.screen_tile_y / 2.0
+      reach_x = dx + [half_x - Screen::Layer.logical[0] / 2 / tile, 0].max
+      reach_y = dy + [half_y - Screen::Layer.logical[1] / 2 / tile, 0].max
+      @near = [(left + half_x - reach_x).floor, (left + half_x + reach_x).ceil, (top + half_y - reach_y).floor,
+               (top + half_y + reach_y).ceil, left, top, zoom, dx, dy]
+    end
+
+    # Tells whether a place lies within bounds along an axis, or its copy a map's size before them on
+    # a map that loops that way.
+    #
+    # @param place [Numeric] The place in tiles.
+    # @param least [Integer] The least place near the view.
+    # @param most [Integer] The most.
+    # @param size [Integer, nil] The map's tiles along the axis where it loops, else nil.
+    # @return [Boolean] Whether it does.
+    def self.near_axis?(place, least, most, size)
+      (place >= least && place <= most) || (size ? place >= least - size && place <= most - size : false)
     end
 
     # Tells whether the world is zoomed or zooms.
@@ -388,7 +457,7 @@ module Mod_Framework
         zoom = @to
         @drawn = @to
       end
-      Screen::Layer.rezoom(zoom)
+      Screen::Layer.rezoom(zoom, @left == 0)
       place_camera
       return unless @left == 0
 
@@ -502,7 +571,7 @@ module Mod_Framework
     def self.tile_at(position)
       return nil unless position && $game_map
 
-      side = Screen::TileShapes::TILE * Screen::Layer.zoom.to_f
+      side = Screen::Tilemap::TILE * Screen::Layer.zoom.to_f
       [$game_map.round_x(($game_map.display_x + position[0] / side).floor), $game_map.round_y(($game_map.display_y + position[1] / side).floor)]
     end
 
