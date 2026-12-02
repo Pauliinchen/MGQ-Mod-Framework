@@ -8,6 +8,7 @@
 #      Paulinchen  2026-12-02: Left the rows of another tab to Options, which leaves them out of every list by mod
 #                            - Wrapped the note of the title under the list of the mods, which cut it
 #                            - Left the tabs and pages of Settings to SettingsScreen and the Display tab's rows out of the mods
+#                            - Listed the remembered rows of the mods that are on at the title, with a note last
 #      Paulinchen  2026-11-18: Laid Options > Mods and the Keybinds page over the part that draws the options list of a redrawn screen
 #      Paulinchen  2026-11-15: Named the tab of the page Keybinds
 #                            - Opened the Hotkeys page from the game's options row or tab Hotkeys after Mods, and listed only the
@@ -304,7 +305,8 @@ module Mod_Framework
     # The texts it shows, by what they say.
     TEXTS = {
       :empty => "No mod has options yet.",
-      :mod_help => "The options of %s.\r\nConfirm to change them."
+      :mod_help => "The options of %s.\r\nConfirm to change them.",
+      :note => "A mod's options show here once it has run once."
     }
 
     # The width of the list of the mods: room for a long mod name, the rest of the options list's
@@ -344,9 +346,13 @@ module Mod_Framework
       window nil, id: ModConfig::ID, cover: over, movable: false, theme: :game, frame: SettingsScreen.framed?(over), captures: entered, inert: !entered,
                   on_cancel: ->(_why) { SettingsScreen.leave_page(scene) }, on_close: ->(why) { SettingsScreen.page_closed(scene, ModConfig::ID, why) } do
         stack row: true, height: :fill do
-          list mods, bind: :picked, empty: TEXTS[:empty], id: :mf_mod_options_mods, submit_to: ROWS_ID, width: LIST_WIDTH, align_self: :stretch,
-                     rows_shown: :fill, autofocus: true, on_change: ->(mod) { pointed(mod) }, on_focus: -> { left if inside }
-          options_list mod: shown.to_s, headings: false, help_line: false, help_window: inside ? help_window : nil, id: ROWS_ID, only: ->(row) { ModOptions.listed?(row) },
+          stack width: LIST_WIDTH, align_self: :stretch do
+            list mods, text: ->(mod) { Hotkeys.shown_name(mod) }, bind: :picked, empty: TEXTS[:empty], id: :mf_mod_options_mods, submit_to: ROWS_ID, width: :fill, grow: 1,
+                       rows_shown: :fill, autofocus: true, up_cancels: true, on_change: ->(mod) { pointed(mod) }, on_focus: -> { left }
+            text TEXTS[:note], wrap: true, color: :dim, id: :mf_mod_options_note if Options.title?
+          end
+          options_list rows: -> { ModOptions.rows }, mod: shown.to_s, headings: false, help_line: false, help_window: inside ? help_window : nil, id: ROWS_ID, only: ->(row) { ModOptions.listed?(row) },
+                       game_rows: SettingsScreen.rows_of(scene),
                        width: :fill, align_self: :stretch, visible: !shown.nil?, on_change: ->(key, value) { changed(key, value) }, on_press: ->(key) { pressed(key) },
                        on_enter: -> { self.inside = true }, on_leave: -> { left }
         end
@@ -356,14 +362,22 @@ module Mod_Framework
     # Lists the mods that have options that show now, as Options > Mods lists them; a group of key
     # rows alone, whose hotkeys are on the Keybinds page, or of rows of the Display tab is none.
     #
-    # @param rows [Array<Hash>] The rows, those of Options > Mods by default.
+    # @param rows [Array<Hash>] The rows, those of rows by default.
     # @return [Array<String>] The mods' names.
-    def self.mods(rows = Options.rows)
+    def self.mods(rows = self.rows)
       Options.mods(rows.select { |row| listed?(row) })
     end
 
-    # Tells whether a row shows under its mod: no key row, which the Keybinds page shows, and no row
-    # of another tab.
+    # Lists the rows of Options > Mods, at the title with the remembered rows of the mods that are
+    # on but load only on entering a game.
+    #
+    # @return [Array<Hash>] The rows.
+    def self.rows
+      Options.rows + SettingsValues.title_rows
+    end
+
+    # Tells whether a row shows under its mod: no key row, which the Keybinds page shows; a row of
+    # another tab Options leaves out itself.
     #
     # @param row [Hash] The row.
     # @return [Boolean] Whether it does.

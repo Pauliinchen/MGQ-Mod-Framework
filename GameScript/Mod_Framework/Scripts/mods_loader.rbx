@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-10: Found a mod's folder without listing the mods of Patch again for a mod listed before
 #      Paulinchen  2026-12-02: Named a loading mod the mod of the options rows its scripts insert by hand
 #                            - Let go of the old read of the database once it is read again, its objects and entries taking the new content
+#                            - Had the options rows of the mods that entered remembered for the title
 #      Paulinchen  2026-11-18: Let the player enter the game again at every title that comes back, loading the mods turned on since
 #                            - Removed entering_ran?, which nothing asks any more
 #      Paulinchen  2026-11-11: Counted a mod as run before the framework booted only when the game's loader listed its scripts
@@ -578,6 +579,7 @@ module Mod_Framework
           loaded.concat(load_mods(pending(plan, ENTERING_TAGS)))
         end
         Hotkeys.forget_undefined(@loaded.select { |name| running?(name) })
+        SettingsValues.remember_rows(@loaded.select { |name| running?(name) })
         data = loaded.any? { |_name, tag| tag == DATA }
         reread = data || wrapped ? read_database : nil
         log("#{reason} entered the game in #{((Time.now - started) * 1000).round} ms: loaded #{described(loaded)}#{reread ? ", #{reread}" : ''}")

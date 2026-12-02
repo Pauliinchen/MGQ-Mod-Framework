@@ -116,7 +116,8 @@ module Mod_Framework
       Hooks.after(::Scene_Config, :update, LOG_TAG) { back_from_box } if ::Scene_Config.method_defined?(:update)
       Hooks.around(::Scene_Config, :on_config_tab_ok, LOG_TAG, self) { |scene, args, original| Mod_Framework::SettingsScreen.tab_ok(scene, args, original) } if tabbed?
       Hooks.after(::Window_MenuCommand, :make_command_list, LOG_TAG) { Mod_Framework::SettingsScreen.rename(@list) } if defined?(::Window_MenuCommand)
-      log("Settings shows #{tabs.map { |tab| tab[:name] }.join(', ')}: #{form}")
+      add_title_command
+      log("Settings remakes the game's Config: #{form}")
     end
 
     # Hooks the translation's tabbed Config: confirm on a framework's tab opens its page, the tab
@@ -227,6 +228,36 @@ module Mod_Framework
       scene.settings_keys_back if defined?(::Scene_Config) && scene.is_a?(::Scene_Config) && scene.respond_to?(:settings_keys_back)
     end
 
+    # Puts the command Settings on the title's commands, before Shutdown, as a mod's title command
+    # goes there, and has the cursor come back onto it as Settings closes.
+    def self.add_title_command
+      return unless defined?(::Scene_Title)
+
+      Mods.title_command(TITLE, :symbol => TITLE_COMMAND) { |_window| Mod_Framework::SettingsScreen.open_from_title }
+      return unless ::Scene_Title.method_defined?(:create_command_window)
+
+      Hooks.after(::Scene_Title, :create_command_window, LOG_TAG) { Mod_Framework::SettingsScreen.back_at_title(@command_window) }
+    end
+    private_class_method :add_title_command
+
+    # Opens Settings from the title, its game settings those a new game starts with.
+    def self.open_from_title
+      SettingsValues.ready_for_title
+      @from_title = true
+      log("Settings opens from the title")
+      ::SceneManager.call(::Scene_Config)
+    end
+
+    # Puts the cursor of the title's commands back onto Settings once it closed.
+    #
+    # @param commands [Window_TitleCommand, nil] The title's commands.
+    def self.back_at_title(commands)
+      return unless @from_title
+
+      @from_title = false
+      commands.select_symbol(TITLE_COMMAND) if commands && commands.respond_to?(:select_symbol)
+    end
+
     # Tells whether the game's Config has the translation's tabs.
     #
     # @return [Boolean] Whether it has.
@@ -333,8 +364,8 @@ module Mod_Framework
       enter(false)
       log("#{name_of(key)} shows from its #{place} over the #{covered.class} at #{[covered.x, covered.y, covered.width, covered.height].join(', ')}")
       case key
-      when DISPLAY_KEY then UI.open(DisplayPage, :scene => scene, :over => ModConfig.over(covered), :help_window => help)
-      when KEYBINDS_KEY then UI.open(HotkeysWindow, :scene => scene, :over => ModConfig.over(covered), :help_window => help, :place => place)
+      when DISPLAY_KEY then UI.open(DisplayPage, :scene => scene, :over => ModConfig.over(covered), :help_window => help, :start => start)
+      when KEYBINDS_KEY then UI.open(HotkeysWindow, :scene => scene, :over => ModConfig.over(covered), :help_window => help, :place => place, :title => Options.title?)
       else ModConfig.open(scene, covered)
       end
     end

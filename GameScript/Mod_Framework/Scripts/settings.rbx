@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Counted the reads and changes of the settings
+#                            - Kept values of the game's options and escaped texts as setting text
 #      Paulinchen  2026-11-07: Brought readable? back, which released mods call
 #                            - Removed take_over, which only one mod called
 #      Paulinchen  2026-11-01: Took settings over once per mod instead of once for every mod
@@ -43,6 +44,15 @@ module Mod_Framework
 
     # What the player is told once a change could not be kept because the file cannot be read.
     NOTICE = "Mod Framework: your settings cannot be saved. Restart the game."
+
+    # The escapes of what would break a line or a field of a setting's text.
+    ESCAPES = { "\\" => "\\\\", "\t" => "\\t", "\r" => "\\r", "\n" => "\\n" }
+
+    # What a value kept as text starts with, by its kind; a String's text is escaped.
+    VALUE_MARKS = { :string => "s:", :symbol => "y:", :integer => "i:", :float => "f:", :true => "b:1", :false => "b:0", :nil => "n:" }
+
+    # What decode answers for a text no value was kept as.
+    UNREADABLE = Object.new.freeze
 
     # The values by setting as last read and changed; nil before the first read.
     @values = nil
@@ -111,6 +121,60 @@ module Mod_Framework
     # @return [Boolean] Whether it is removed and the file will be written.
     def self.forget(key)
       change(key => nil)
+    end
+
+    # Writes a text with escapes for what would break its line or a field of it.
+    #
+    # @param text [String] The text.
+    # @return [String] The text escaped.
+    def self.escaped(text)
+      text.to_s.gsub(/[\\\t\r\n]/) { |character| ESCAPES[character] }
+    end
+
+    # Reads a text with escapes.
+    #
+    # @param text [String] The text escaped.
+    # @return [String] The text.
+    def self.unescaped(text)
+      text.to_s.gsub(/\\[\\trn]/) { |escape| ESCAPES.key(escape) }
+    end
+
+    # Writes a value of the game's options as text a setting keeps: a String, Symbol, Integer,
+    # Float, true, false or nil.
+    #
+    # @param value [Object] The value.
+    # @return [String, nil] The text, nil for a value of another kind.
+    def self.encode(value)
+      case value
+      when String then VALUE_MARKS[:string] + escaped(value)
+      when Symbol then VALUE_MARKS[:symbol] + escaped(value.to_s)
+      when Integer then VALUE_MARKS[:integer] + value.to_s
+      when Float then VALUE_MARKS[:float] + value.to_s
+      when true, false, nil then VALUE_MARKS[value.inspect.to_sym]
+      end
+    end
+
+    # Reads a value encode wrote.
+    #
+    # @param text [String, nil] The text.
+    # @return [Object] The value; UNREADABLE for a text encode never writes.
+    def self.decode(text)
+      text = text.to_s
+      return true if text == VALUE_MARKS[:true]
+      return false if text == VALUE_MARKS[:false]
+      return nil if text == VALUE_MARKS[:nil]
+
+      mark = text[0, 2]
+      rest = text[2..-1].to_s
+      case mark
+      when VALUE_MARKS[:string] then unescaped(rest)
+      when VALUE_MARKS[:symbol] then unescaped(rest).to_sym
+      when VALUE_MARKS[:integer] then rest =~ /\A-?\d+\z/ ? rest.to_i : UNREADABLE
+      when VALUE_MARKS[:float] then Float(rest)
+      else UNREADABLE
+      end
+    rescue ArgumentError
+      UNREADABLE
     end
 
     # Keeps and removes settings in one write. A setting kept moves to the end of the file.

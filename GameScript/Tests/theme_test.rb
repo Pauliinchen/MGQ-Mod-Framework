@@ -2,6 +2,7 @@
 #  theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked the window color kept before handed over to the settings Settings keeps for every save
 #      Paulinchen  2026-11-16: Checked the roles Monarch leaves to C# without the DLL
 #      Paulinchen  2026-11-15: Answered the looks as C# works them out, which the theme no longer does without the DLL
 #      Paulinchen  2026-11-07: Checked a plugin's Options > Default that leaves the window's tone alone
@@ -24,7 +25,7 @@
 
 # Covers theme.rbx in a booted game: the presets set in place on Style's colors and a pick kept in
 # the framework's ini, the game's own look following the window color, the game's windows dressed or
-# left alone, the window color kept for every save and the game's windows in Monarch without the
+# left alone, the window color kept before handed over to Settings and the game's windows in Monarch without the
 # DLL.
 
 require_relative "boot_support"
@@ -115,9 +116,9 @@ in_game_folder do
 end
 
 # The player picks the presets and the game's look, the windows each look dresses, and the window
-# color kept for every save.
+# color kept before Settings kept every game setting handed over to it.
 in_game_folder do
-  $files = {}
+  $files = { INI => { "window_color" => "10,-20,30" } }
   $logged = []
   boot_theme(theme_topics(theme_dll))
   theme = Mod_Framework::UI::Engine::Theme
@@ -158,19 +159,14 @@ in_game_folder do
         [game_window.windowskin.equal?(Cache::SKIN), game_window.tone.to_a], [true, GAME_TONE])
   theme.dress_game_windows(true)
 
-  # The window color the player sets in the game's options holds for every save.
-  $game_system.conf = { :tone_r => 10, :tone_g => -20, :tone_b => 30 }
-  $game_system.window_tone = Tone.new(10, -20, 30, 0)
-  2.times { Graphics.update }
-  check("the color set in the options is kept in the ini", $files[INI]["window_color"], "10,-20,30")
-  $game_system.conf = { :tone_r => -34, :tone_g => 0, :tone_b => 68 }
-  $game_system.window_tone = Tone.new(*GAME_TONE)
-  DataManager.load_game_without_rescue(1)
-  check("another save shows the kept color", $game_system.window_tone.to_a.first(3), [10, -20, 30])
+  # The window color kept before goes to the game settings Settings keeps for every save, once.
+  check("the window color kept before is handed over to the settings Settings keeps for every save",
+        $files[INI].values_at("window_color", "game_setting.tone_r", "game_setting.tone_g", "game_setting.tone_b"), [nil, "i:10", "i:-20", "i:30"])
 
   # The translation's Options > Default sets the options' values back without putting the color on.
+  $game_system.conf = { :tone_r => 10, :tone_g => -20, :tone_b => 30 }
+  Graphics.update
   { :tone_r => -34, :tone_g => 0, :tone_b => 68 }.each { |key, value| $game_system.conf[key] = value }
   2.times { Graphics.update }
-  check("a plugin's Options > Default puts the default color on and keeps it",
-        [$game_system.window_tone.to_a.first(3), $files[INI]["window_color"]], [GAME_TONE.first(3), "-34,0,68"])
+  check("a plugin's Options > Default puts the default color on", $game_system.window_tone.to_a.first(3), GAME_TONE.first(3))
 end

@@ -40,6 +40,29 @@ require_relative "layer_support"
 $sounds = []
 
 # A Title mod that puts its command on the title, and one into the Mods box while $shop is true.
+# The game's Config, its settings and the title's scene, as far as Settings at the title meets them.
+CONFIG = <<-GAME
+  module NWConst; module Config; CONTENTS = [{ :key => :return }]; DATA = {}; DATA_TEXT = {}; DEFAULT = { :volume_bgm => 70 }; end; end
+  class Game_System
+    attr_accessor :window_tone
+    def initialize; init_config; @window_tone = Tone.new; end
+    def init_config; @data_config = NWConst::Config::DEFAULT.dup; end
+    def conf; @data_config; end
+  end
+  class Scene_Config < Scene_Base
+    def start; create_config_window; end
+    def create_config_window; end
+  end
+  class Scene_Title < Scene_Base
+    attr_reader :command_window
+    def create_command_window; @command_window = Window_TitleCommand.new; end
+  end
+  class Window_TitleCommand
+    def select_symbol(symbol); select(symbols.index(symbol)); end
+  end
+  def SceneManager.call(scene_class); $called = scene_class; end
+GAME
+
 ARENA = "Mod_Framework::Mods.title_command(\"Arena\") { |window| window.activate }\n" \
               "Mod_Framework::Mods.title_command(\"Shop Editor\", :in => :mods, :if => lambda { $shop }) { |_window| $shop_picked = true }\n"
 
@@ -53,7 +76,7 @@ in_game_folder do
     define_mods_game
     File.write("Patch/Online_Arena.rb", ARENA)
   end
-  boot_tree(with_mods_topics(tree_dll(tree)), :game => game) do
+  boot_tree(with_mods_topics(tree_dll(tree)), :game => game, :plugins => lambda { Object.class_eval(CONFIG) }) do
     mods = Mod_Framework::Mods
     ui = Mod_Framework::UI
     title = Window_TitleCommand.new
@@ -123,7 +146,18 @@ in_game_folder do
     mods::Loader.follow_changes(["Core_Lib", "Online_Arena"], [])
     title.refresh
     arena = title.symbols.index(:mods_online_arena_arena)
-    check("a Title mod's command stands on the title's commands before Shutdown once its mod is on", arena && title.symbols[arena + 1], :shutdown)
+    check("a Title mod's command stands on the title's commands before Shutdown once its mod is on", arena && title.symbols[arena + 1], :mf_settings)
+
+    # Settings stands before Shutdown; it opens the game's Config with the settings a new game starts
+    # with in place of those of a game played before, and the title comes back with its cursor on it.
+    $game_system = Game_System.new
+    $game_system.conf[:volume_bgm] = 30
+    settings = title.symbols.index(:mf_settings)
+    Mod_Framework::SettingsScreen.open_from_title
+    back = Scene_Title.new
+    back.create_command_window
+    check("Settings stands before Shutdown and opens the game's Config with a new game's settings, the cursor back on it as the title returns",
+          [title.symbols[settings + 1], $called, $game_system.conf[:volume_bgm], back.command_window.current_symbol], [:shutdown, Scene_Config, 70, :mf_settings])
     handle.close
   end
 end

@@ -3,7 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Put Interface Look and Look on Game Windows on the Display tab of Settings
-#                            - Dressed a window after its update through a wrap that makes no object per call
+#                            - Left keeping the window color for every save to the game settings Settings keeps, the old setting handed over once
+#      Paulinchen  2026-12-02: Dressed a window after its update through a wrap that makes no object per call
 #      Paulinchen  2026-11-18: Painted window skins per scale of the screen's spaces
 #                            - Offered the Game Screens row right after Look on Game Windows
 #      Paulinchen  2026-11-16: Gave the look without the DLL the roles Monarch leaves to C#, such as ally
@@ -180,7 +181,8 @@ module Mod_Framework
         # from 0 to 1; a box fills the row instead of laying the see-through cursor over it.
         PICKED_LIFT = 0.3
 
-        # The setting that keeps the game's window color for every save of this install.
+        # The setting that kept the game's window color for every save before Settings kept every game
+        # setting, which hands it over once.
         COLOR_SETTING = "window_color"
 
         # Where the game's options keep the window color's red, green and blue in each save.
@@ -714,8 +716,8 @@ module Mod_Framework
           log_once(:follow_game, "following the window color FAILED: #{e.class}: #{e.message}")
         end
 
-        # Keeps the window color of the game's options once it changed, and puts it on the game's
-        # windows as the game's own options do. Called after every Graphics.update.
+        # Puts the window color of the game's options on the game's windows once it changed, as the
+        # game's own options do. Called after every Graphics.update.
         #
         # A plugin's Options > Default, such as the translation's, resets the options' values without
         # the game's tone_refresh, so the options' values are read rather than one method followed.
@@ -731,7 +733,6 @@ module Mod_Framework
           return unless window_color_changed?(conf)
 
           @color_seen = COLOR_KEYS.map { |key| conf[key] }
-          keep_window_color
           color = @color_seen.map { |value| value.to_i }
           log("window color #{color.join(', ')} of the options put on") if wear_window_color(color)
         rescue => e
@@ -754,34 +755,15 @@ module Mod_Framework
           $game_system && $game_system.respond_to?(:conf) ? $game_system.conf : nil
         end
 
-        # Keeps the window color the player set in the game's options in the settings, for every save
-        # of this install.
-        def self.keep_window_color
-          conf = game_options
-          return unless conf
+        # Hands the window color the settings kept before Settings kept every game setting over to
+        # the settings it keeps, once.
+        def self.hand_over_window_color
+          parts = Settings.setting(COLOR_SETTING).to_s.split(",").map { |part| part.strip }
+          return unless parts.size == COLOR_KEYS.size && parts.all? { |part| part =~ /\A-?\d+\z/ }
 
-          color = COLOR_KEYS.map { |key| conf[key].to_i }
-          return if color == stored_window_color
-          return unless Settings.store(COLOR_SETTING, color.join(","))
-
-          log("window color #{color.join(', ')} kept for every save")
-        rescue => e
-          log_once(:keep_color, "keeping the window color FAILED: #{e.class}: #{e.message}")
-        end
-
-        # Puts the window color the settings keep into the game, so every save of this install shows
-        # it; until the player set one in the options, each save keeps its own.
-        #
-        # @param why [String] What happened, for the log.
-        def self.restore_window_color(why)
-          color = stored_window_color
-          return unless color && $game_system
-
-          conf = game_options
-          COLOR_KEYS.each_with_index { |key, at| conf[key] = color[at] } if conf
-          log("window color #{color.join(', ')} from the settings put on #{why}") if wear_window_color(color)
-        rescue => e
-          log_once(:restore_color, "putting the window color on FAILED: #{e.class}: #{e.message}")
+          color = parts.map { |part| UI.within(part.to_i, -255, 255) }
+          kept = SettingsValues.keep(Hash[COLOR_KEYS.zip(color)]) && Settings.forget(COLOR_SETTING)
+          log("handed the window color #{color.join(', ')} kept for every save over to the game settings Settings keeps#{kept ? '' : ', which the settings could not keep'}")
         end
 
         # Puts a window color on the game's windows, as the game's options do.
@@ -793,16 +775,6 @@ module Mod_Framework
 
           $game_system.window_tone = Tone.new(*color)
           true
-        end
-
-        # Reads the window color the settings keep.
-        #
-        # @return [Array<Integer>, nil] Red, green and blue, nil until the player set one.
-        def self.stored_window_color
-          parts = Settings.setting(COLOR_SETTING).to_s.split(",").map { |part| part.strip }
-          return nil unless parts.size == COLOR_KEYS.size && parts.all? { |part| part =~ /\A-?\d+\z/ }
-
-          parts.map { |part| UI.within(part.to_i, -255, 255) }
         end
 
         # Reads the game's window color.
@@ -1093,8 +1065,8 @@ module Mod_Framework
           Hooks.outermost(Graphics.singleton_class, :update, :after, "Mod Framework theme") { Mod_Framework::UI::Engine::Theme.follow_game }
         end
 
-        # Offers the look as rows of Options > Mods, the Game Screens row right after them, and keeps
-        # the game's window color for every save, which all need the DLL, since it keeps the settings.
+        # Offers the look as rows of Options > Mods, the Game Screens row right after them, and follows
+        # the game's window color, which all need the DLL, since it keeps the settings.
         def self.start_settings
           follow_window_color
           hand_toast_motion
@@ -1117,12 +1089,11 @@ module Mod_Framework
           others.empty? ? first : "#{first}\n#{OTHER_LOOKS}#{others.join(', ')}."
         end
 
-        # Keeps the window color the player sets in the game's options apart and puts it back whenever
-        # the game makes its objects anew, as it starts and for a new game, and on every save loaded.
+        # Follows the window color the player sets in the game's options, which Settings keeps for
+        # every save, and hands the one kept before over to it.
         def self.follow_window_color
           Hooks.outermost(Graphics.singleton_class, :update, :after, "Mod Framework window color") { Mod_Framework::UI::Engine::Theme.notice_window_color }
-          Hooks.after(DataManager.singleton_class, :create_game_objects, "Mod Framework theme") { Mod_Framework::UI::Engine::Theme.restore_window_color("the game's objects made anew") }
-          Hooks.after(DataManager.singleton_class, :load_game_without_rescue, "Mod Framework theme") { |_index| Mod_Framework::UI::Engine::Theme.restore_window_color("the save loaded") }
+          hand_over_window_color
         end
 
         Run.on_start("theme") { Mod_Framework::UI::Engine::Theme.start }

@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-24: Told a group named Hotkeys as Keybinds where the player reads it
 #      Paulinchen  2026-12-02: Wrote the help of the jump keybind in plain words without a semicolon
 #                            - Kept the keys of the hotkeys worked out until the keys' serial or the settings change
+#                            - Escaped the remembered texts through Settings
 #      Paulinchen  2026-11-15: Let a mod's keybind keep 1, 2 or 3 as its WASD key, the game's button winning where a screen reads it
 #                            - Kept the WASD rows on their keys, shown in WASD alone, and told Controls of their keys
 #                            - Let a game hotkey have a WASD key of its own, which it holds as a default and loses to a key the
@@ -99,9 +100,6 @@ module Mod_Framework
     # What the log says WASD does with a key of one of the game's buttons, by the button.
     WASD_USES = { :UP => "moves up", :DOWN => "moves down", :LEFT => "moves left", :RIGHT => "moves right", :C => "confirms", :B => "cancels",
                   :L => "pages left", :R => "pages right", :X => "is the game's X button", :Y => "is the game's Y button", :Z => "is the game's Z button" }
-
-    # The characters a remembered text writes as an escape, so it stays on one line of the settings.
-    ESCAPES = { "\\" => "\\\\", "\t" => "\\t", "\r" => "\\r", "\n" => "\\n" }
 
     # Why a hotkey stays quiet while the game's own screen uses one of its extra buttons, the
     # button after it; the same words as C#'s tree.
@@ -635,9 +633,9 @@ module Mod_Framework
         wasd_code = wasd_default
       end
       wasd = UI::Engine::Controls.wasd?
-      { :action => action.to_sym, :mod => unescaped(mod), :code => wasd ? wasd_code : code.to_i, :default => wasd ? wasd_default : default.to_i,
+      { :action => action.to_sym, :mod => Settings.unescaped(mod), :code => wasd ? wasd_code : code.to_i, :default => wasd ? wasd_default : default.to_i,
         :classic_code => code.to_i, :classic_default => default.to_i, :wasd_code => wasd_code, :wasd_default => wasd_default,
-        :name => unescaped(name), :help => unescaped(help.to_s) }
+        :name => Settings.unescaped(name), :help => Settings.unescaped(help.to_s) }
     end
 
     # Tells whether the key of a hotkey went down since the last ask, for a mod that asks every frame
@@ -953,27 +951,9 @@ module Mod_Framework
     # @param wasd_default [Integer] Its key in WASD until the player binds another, UNBOUND for none.
     # @return [String] The line.
     def self.remembered_text(mod, code, default, name, help, wasd_code, wasd_default)
-      [escaped(mod), code.to_i, default.to_i, escaped(name), escaped(help), wasd_code.to_i, wasd_default.to_i].join("\t")
+      [Settings.escaped(mod), code.to_i, default.to_i, Settings.escaped(name), Settings.escaped(help), wasd_code.to_i, wasd_default.to_i].join("\t")
     end
     private_class_method :remembered_text
-
-    # Writes a text with escapes for what would break its line.
-    #
-    # @param text [String] The text.
-    # @return [String] The text escaped.
-    def self.escaped(text)
-      text.to_s.gsub(/[\\\t\r\n]/) { |character| ESCAPES[character] }
-    end
-    private_class_method :escaped
-
-    # Reads a text with escapes.
-    #
-    # @param text [String] The text escaped.
-    # @return [String] The text.
-    def self.unescaped(text)
-      text.to_s.gsub(/\\[\\trn]/) { |escape| ESCAPES.key(escape) }
-    end
-    private_class_method :unescaped
 
     # Adds a hotkey's key row to the rows of Options > Mods, which the Keybinds page lists; a game
     # hotkey gets none where the player picks no layout, as on JoiPlay, and its row draws its key dim

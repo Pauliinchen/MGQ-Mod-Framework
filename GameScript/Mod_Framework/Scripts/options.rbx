@@ -6,6 +6,8 @@
 #                            - Listed the mods of Options > Mods in the order they load, as the Mod List shows them
 #                            - Named the loading mod the mod of the rows it inserts into Options > Mods by hand
 #                            - Left the entries of Settings to it and put a row with tab: on the Display tab
+#                            - Named the mod of a row and greyed out a rule of one playthrough at the title
+#                            - Handed a value picked at the title to a row its mod keeps as the row comes
 #      Paulinchen  2026-11-18: Added Options.pick and rows whose confirm lists their values
 #      Paulinchen  2026-11-15: Named the options row Keybinds and called hotkeys keybinds in its help and in a key row's
 #                            - Added the game's options row Hotkeys after Mods, named a key row's default in its help, and left the
@@ -58,6 +60,9 @@ module Mod_Framework
     KEY_HELP = "Confirm, then press the new key."
     DEFAULT_HELP = "Default: %s. "
 
+    # What the help of a rule of one playthrough adds at the title, where it cannot change.
+    RULE_HELP = "You can change this only in a game."
+
     # How far apart two decimal values may lie and still match.
     FLOAT_MARGIN = 1e-6
 
@@ -86,7 +91,8 @@ module Mod_Framework
     LOG_TAG = "options"
 
     # Adds a row whose value the game keeps in the save, in $game_system.conf, as it keeps its own
-    # options: into Options > Mods, else into the game's own options before their last row.
+    # options: into Options > Mods, else into the game's own options before their last row. Settings
+    # keeps the player's pick once for every save, unless the row is a rule of one playthrough.
     #
     # @param key [Symbol] The row's key, unique among every mod's rows, and its value's key in
     #   $game_system.conf.
@@ -97,13 +103,15 @@ module Mod_Framework
     # @param options [Hash] :disabled (a block: while true the row is greyed out and a change buzzes),
     #   :if (a block: the row shows only while true), :list (true: in Options > Mods the row
     #   changes only through the list of its values confirm opens beside it, the one in use greyed
-    #   out; Left and Right do not step it) and :tab (DISPLAY_TAB: the row shows on the Display tab
-    #   of Settings instead of under its mod).
+    #   out; Left and Right do not step it), :tab (DISPLAY_TAB: the row shows on the Display tab
+    #   of Settings instead of under its mod) and :rule (true: a rule of one playthrough, kept in
+    #   each save alone and greyed out at the title).
     # @yield [value] Runs with the new value after the save took it.
     # @return [Boolean] Whether the row was added, or waits for the game's run since the game's
     #   options are not there yet.
     def self.add(key, name, help, values, default, options = {}, &block)
       options = options.merge(:changed => block) if block
+      options = options.merge(:mod => mod_calling(caller)) unless options.key?(:mod)
       return wait(:add, [key, name, help, values, default, options]) if waits?
 
       config = ::NWConst::Config
@@ -149,10 +157,15 @@ module Mod_Framework
     # @return [Boolean] Whether the row was added, or waits for the game's run since the game's
     #   options are not there yet.
     def self.keep(key, name, help, values, read, write, options = {})
+      options = options.merge(:mod => mod_calling(caller)) unless options.key?(:mod)
       return wait(:keep, [key, name, help, values, read, write, options]) if waits?
 
-      insert({ :key => key, :name => name, :sub => true, :help => help, :values => values,
-               :mod_stored => true, :value => read, :on_change => write }.merge(row_options(options)))
+      row = { :key => key, :name => name, :sub => true, :help => help, :values => values,
+              :mod_stored => true, :value => read, :on_change => write }.merge(row_options(options))
+      return false unless insert(row)
+
+      SettingsValues.hand_over(row)
+      true
     rescue => e
       log("the row #{name} could not be added: #{Logging.failure(e)}")
       false
@@ -186,12 +199,24 @@ module Mod_Framework
     end
     private_class_method :name_added
 
+    # Names the mod whose file called, as the Mod List names it.
+    #
+    # @param lines [Array<String>] The calls' lines, Kernel#caller.
+    # @return [String, nil] The mod's name, nil for the framework's own call or a file of no mod.
+    def self.mod_calling(lines)
+      Mods.name_of(UI::Engine::Root.mod_file(lines))
+    end
+    private_class_method :mod_calling
+
     # Turns the options of add and keep into the row's keys, as Mod Config Remake reads them.
     #
-    # @param options [Hash] :disabled, :if, :list, :tab and :changed (the block of add).
+    # @param options [Hash] :disabled, :if, :list, :tab, :rule, :mod (the name of the mod that added
+    #   the row) and :changed (the block of add).
     # @return [Hash] The row's keys.
     def self.row_options(options)
       row = {}
+      row[:mod] = options[:mod] if options[:mod]
+      row[:rule] = true if options[:rule]
       row[:enable] = lambda { !options[:disabled].call } if options[:disabled]
       row[:if] = options[:if] if options[:if]
       row[:list] = true if options[:list]
@@ -429,13 +454,15 @@ module Mod_Framework
     end
 
     # Writes a row's help: its own, then its value's, or for a key row its default, from its
-    # :default_label, and what it asks for, unless its :fixed tells it cannot move; with eval<...>
-    # filled in as the game's own options do.
+    # :default_label, and what it asks for, unless its :fixed tells it cannot move; a rule of one
+    # playthrough at the title says it changes only in a game; with eval<...> filled in as the
+    # game's own options do.
     #
     # @param row [Hash] The row.
     # @return [String] The help, its lines separated by "\r\n".
     def self.help_text(row)
       help = text(row[:help])
+      help += "\r\n#{RULE_HELP}" if held_back?(row)
       if key_row?(row)
         default = row[:default_label].respond_to?(:call) ? format(DEFAULT_HELP, text(row[:default_label])) : ""
         help += "\r\n#{default}#{KEY_HELP}" unless row[:fixed].respond_to?(:call) && row[:fixed].call
@@ -447,13 +474,29 @@ module Mod_Framework
       help.gsub(/eval<(\S+)>/) { (eval($1).to_s rescue "") }
     end
 
-    # Tells whether the player may change a row: not while a UI.patch greyed it (:disabled), else as
-    # its :enable says.
+    # Tells whether no game is loaded, as at the title before the player entered one.
+    #
+    # @return [Boolean] Whether none is.
+    def self.title?
+      !Mods.entered?
+    end
+
+    # Tells whether a row is a rule of one playthrough that stays as it is at the title.
+    #
+    # @param row [Hash] The row.
+    # @return [Boolean] Whether it is.
+    def self.held_back?(row)
+      row[:rule] && title? ? true : false
+    end
+    private_class_method :held_back?
+
+    # Tells whether the player may change a row: not while a UI.patch greyed it (:disabled), nor a
+    # rule of one playthrough at the title, else as its :enable says.
     #
     # @param row [Hash] The row.
     # @return [Boolean] Whether they may.
     def self.enabled?(row)
-      return false if row[:disabled]
+      return false if row[:disabled] || held_back?(row)
 
       row[:enable] ? (row[:enable].call ? true : false) : true
     rescue => e
