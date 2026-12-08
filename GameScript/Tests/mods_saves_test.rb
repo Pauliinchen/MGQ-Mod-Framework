@@ -2,6 +2,7 @@
 #  mods_saves_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-08: Checked that the keys reach Back when the first button hides
 #      Paulinchen  2026-11-08: Covered a save missing a Data mod, which the player installs by hand
 #      Paulinchen  2026-11-07: Closed the game before checking that it starts again
 #      Paulinchen  2026-11-06: Covered the save's mods dialog as a component of the UI layer: its rows to read, the line for
@@ -156,9 +157,11 @@ in_game_folder do
     $headers[4] = { :mods => [["My_Script", "?", "Regular"]] }
     _dialog, root = pick_save(Scene_Load.new(4))
     anyway = button_of(root, "Load anyway")
-    check("with only a mod nobody has the first button hides and the focus starts on Load anyway",
-          [parts_of(root, Mod_Framework::UI::Engine::Button).select { |button| button.visible }.map { |button| button.text }, tree.nodes[anyway.node][:props]["autofocus"]],
-          [["Load anyway", "Back"], true])
+    back = button_of(root, "Back")
+    check("with only a mod nobody has the first button hides, the focus starts on Load anyway and the keys reach Back",
+          [parts_of(root, Mod_Framework::UI::Engine::Button).select { |button| button.visible }.map { |button| button.text }, tree.nodes[anyway.node][:props]["autofocus"],
+           tree.nodes[back.node][:props]["repeats"]],
+          [["Load anyway", "Back"], true, false])
     tell(tree, [[root.node, "cancel"]])
 
     checked = $requests.size

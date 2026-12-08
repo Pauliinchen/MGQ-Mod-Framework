@@ -2,6 +2,7 @@
 //  TreeFocusTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-08: Checked that a button that closes its root is a key stop the focus starts on only when alone
 //      Paulinchen  2026-11-17: Checked that LEFT and RIGHT stay inside a box the keys entered
 //      Paulinchen  2026-11-15: Pressed cancel on the gamepad in a text field
 //      Paulinchen  2026-11-09: Checked that a grid of cards that leaves its ends hands the focus to the parts above and below
@@ -265,8 +266,9 @@ public sealed class TreeFocusTests
     /// it holds, which a click clicks without taking the focus; a key stop steps through its places by
     /// LEFT and RIGHT without going round before the focus moves on, and a press on one of its places
     /// focuses it; what the scripts set by hand wins over what the tree works out; a button whose
-    /// press repeats a key takes a click but never the focus; and a box of the new UI layer that holds
-    /// the game's buttons takes the focus as it opens while one that holds none does not.
+    /// press repeats a key takes a click but never the focus; a button that closes its root is a key
+    /// stop the focus starts on only when no other part takes the keys; and a box of the new UI layer
+    /// that holds the game's buttons takes the focus as it opens while one that holds none does not.
     /// </summary>
     [Fact]
     public void KeyStops_AreThePartsTheKeysReach()
@@ -321,6 +323,20 @@ public sealed class TreeFocusTests
         settings.Point(20, 50);
         settings.Frame();
         Assert.Equal(["5 click"], Events(settings.Click()));
+
+        var dialog = new TreeHarness();
+        RubyHash dialogOpened = dialog.Frame(Adds(
+            Node(1, null, "window", ("at", Pair(0, 0)), ("size", Pair(200, 100))),
+            Node(2, 1, "button", Measured(40, 20), ("closes", true)),
+            Node(3, 1, "button", Measured(40, 20))));
+        Assert.Contains("3 focus", Events(dialogOpened));
+        Assert.Equal(2, Focus(dialog.Repeat(UiButton.Up)));
+
+        var lone = new TreeHarness();
+        RubyHash loneOpened = lone.Frame(Adds(
+            Node(1, null, "window", ("at", Pair(0, 0)), ("size", Pair(200, 100))),
+            Node(2, 1, "button", Measured(40, 20), ("closes", true))));
+        Assert.Contains("2 focus", Events(loneOpened));
 
         var boxes = new TreeHarness();
         RubyHash shown = boxes.Frame(Adds(

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-09: Found a sprite, window, plane or tilemap by its object id for the tables that follow them by id
+#      Paulinchen  2026-12-08: Told C# whether a component closes its root, so the focus starts elsewhere when it can
 #      Paulinchen  2026-12-02: Gave every component area, which the jump keybind leaves whole
 #                            - Stopped copying an option at its first value that is no plain data
 #      Paulinchen  2026-11-18: Told whether a component shows anything
@@ -29,10 +30,12 @@ module Mod_Framework
       # of closing its root. What the UI layer makes tells C# what it is, and C# works out whether
       # the keys reach it unless :focusable or :pointer_only says so: :acts (false for a part with
       # neither an action nor a bind), :repeats (a button whose press only repeats a key, such as
-      # one that closes its root), :aside (the keys never enter it) and :autofocus (the focus starts
-      # on it as its root opens). The UI layer also tells :page_step (it takes the window's page step,
-      # Q and W), :declared_hotkey (a hotkey of Hotkeys that C# presses it by, or closes it by as a
-      # root), and of a root :layer (its keys follow the layer's rules) and :shoulders (:tabs keeps
+      # one that slides its slides back), :closes (a button that closes its root, which the focus
+      # starts on only when nothing else takes the keys), :aside (the keys never enter it) and
+      # :autofocus (the focus starts on it as its root opens). The UI layer also tells :page_step (it
+      # takes the window's page step, Q and W), :declared_hotkey (a hotkey of Hotkeys that C# presses
+      # it by, or closes it by as a root), and of a root :layer (its keys follow the layer's rules)
+      # and :shoulders (:tabs keeps
       # a gamepad's shoulders for its tabs), :button_hotkeys (the game hotkey that mirrors each of its
       # extra buttons, by button, so a moved use's key presses the button too), :page_hotkeys (the
       # game hotkeys whose keys step its page), and :extra_buttons (the game's extra buttons, such as
@@ -81,7 +84,7 @@ module Mod_Framework
                      :grow => 0, :shrink => false, :align => :stretch, :padding => nil, :visible => true, :enabled => true, :mouse => true,
                      :theme => nil, :tooltip => nil, :data => nil, :log => nil, :focusable => nil, :offset => nil, :opacity => nil, :inert => false,
                      :pointer_only => nil, :cancel_to => nil, :buttons => nil, :steady => false, :max_share => nil, :help => nil,
-                     :acts => nil, :repeats => nil, :aside => nil, :autofocus => nil, :page_step => nil, :declared_hotkey => nil, :layer => nil,
+                     :acts => nil, :repeats => nil, :closes => nil, :aside => nil, :autofocus => nil, :page_step => nil, :declared_hotkey => nil, :layer => nil,
                      :shoulders => nil, :extra_buttons => nil, :button_hotkeys => nil, :page_hotkeys => nil, :context_menu => nil, :right_clicks => nil, :submits => nil, :panel => nil,
                      :jump_only => nil, :area => nil, :outline => nil, :contrast => nil, :margin => nil, :border => nil, :border_width => nil, :background => nil,
                      :padding_shrinks => false }
@@ -91,7 +94,7 @@ module Mod_Framework
                       :max_size => ["max"], :grow => ["grow"], :shrink => ["shrink"], :align => ["align"], :padding => ["padding"],
                       :visible => ["visible"], :enabled => ["enabled"], :mouse => ["mouse"], :tooltip => ["tooltip"], :focusable => ["focusable"],
                       :pointer_only => ["pointer_only"], :cancel_to => ["cancel_to"], :id => ["focus_key"], :steady => ["steady"],
-                      :max_share => ["max_share"], :acts => ["acts"], :repeats => ["repeats"], :aside => ["aside"], :autofocus => ["autofocus"],
+                      :max_share => ["max_share"], :acts => ["acts"], :repeats => ["repeats"], :closes => ["closes"], :aside => ["aside"], :autofocus => ["autofocus"],
                       :page_step => ["pages"], :declared_hotkey => ["hotkey"], :layer => ["layer"], :shoulders => ["shoulders"],
                       :extra_buttons => ["extra_buttons"], :button_hotkeys => ["button_hotkeys"], :page_hotkeys => ["page_hotkeys"], :context_menu => ["context_menu"], :right_clicks => ["right_clicks"], :submits => ["submits"], :panel => ["tab_page"],
                       :jump_only => ["jump_only"], :area => ["area"], :margin => ["margin"], :border => ["padding"], :border_width => ["padding"],
@@ -122,7 +125,7 @@ module Mod_Framework
 
         options :id, :at, :center, :size, :width, :height, :min_size, :max_size, :grow, :shrink, :align, :padding, :visible, :enabled, :mouse,
                 :theme, :tooltip, :data, :log, :focusable, :pointer_only, :cancel_to, :buttons, :steady, :max_share, :help, :acts, :repeats,
-                :aside, :autofocus, :page_step, :declared_hotkey, :layer, :shoulders, :extra_buttons, :button_hotkeys, :page_hotkeys, :context_menu, :right_clicks, :submits, :panel,
+                :closes, :aside, :autofocus, :page_step, :declared_hotkey, :layer, :shoulders, :extra_buttons, :button_hotkeys, :page_hotkeys, :context_menu, :right_clicks, :submits, :panel,
                 :jump_only, :area, :outline, :contrast, :margin, :border, :border_width, :background, :padding_shrinks
 
         # Tells the defaults of the component's options.
@@ -798,7 +801,7 @@ module Mod_Framework
                     "tooltip" => !tooltip.to_s.empty? }
           props["focusable"] = @options[:focusable] ? true : false unless @options[:focusable].nil?
           props["pointer_only"] = @options[:pointer_only] ? true : false unless @options[:pointer_only].nil?
-          [:acts, :repeats, :aside, :autofocus, :layer, :context_menu, :right_clicks, :submits, :jump_only, :area].each { |name| props[name.to_s] = @options[name] ? true : false unless @options[name].nil? }
+          [:acts, :repeats, :closes, :aside, :autofocus, :layer, :context_menu, :right_clicks, :submits, :jump_only, :area].each { |name| props[name.to_s] = @options[name] ? true : false unless @options[name].nil? }
           props["pages"] = @options[:page_step] ? true : false unless @options[:page_step].nil?
           props["tab_page"] = @options[:panel] ? true : false unless @options[:panel].nil?
           props["hotkey"] = @options[:declared_hotkey] ? @options[:declared_hotkey].to_s : "" unless @options[:declared_hotkey].nil?

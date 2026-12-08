@@ -5,8 +5,10 @@
 # Button
 
 `button` is something the player presses. Confirm or a click presses it. A button whose
-`on_click:` is `:close`, `:back` or `:forward` repeats a key the player has anyway, so the keys skip
-it and only the mouse uses it.
+`on_click:` is `:back` or `:forward` slides the slides it lies in, which the arrows do anyway, so the
+keys skip it and only the mouse uses it. A Back or Close button with `on_click: :close` is a key stop
+like any other, which the focus starts on only when nothing else takes the keys, and cancel closes
+its root too.
 
 ## Examples
 
@@ -141,7 +143,7 @@ Written `button text, ...`.
 |---|---|
 | `on_click` | nothing; it was pressed. on_click: :close closes the root with the reason :button, on_click: :submit sends the form it lies in |
 
-**Keys:** confirm presses it, and so does its keybind; the keys skip a button without on_click and one whose on_click is :close, :back or :forward, as those repeat a key
+**Keys:** confirm presses it, and so does its keybind; the keys skip a button without on_click and one whose on_click is :back or :forward, as the arrows slide the slides anyway; one with on_click: :close is a key stop, which the focus starts on only when nothing else takes the keys, and cancel closes its root too
 
 **Pad:** A presses it
 

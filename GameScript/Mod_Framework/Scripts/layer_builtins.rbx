@@ -4,6 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-10: Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
 #                            - Gave window and dialog cancel_home:, cancel moving the focus back to the part they opened on first
+#      Paulinchen  2026-12-08: Made a button with on_click: :close a key stop, so the arrows reach a dialog's Back, which the focus
+#                              starts on only when nothing else takes the keys
 #      Paulinchen  2026-12-03: Gave paper cutout:, which leaves its place out of the back of its window
 #                            - Gave options_list game_rows:, a game list window whose rows its rows look like
 #      Paulinchen  2026-12-02: Gave a text that follows a game window sentences:, its line breaks inside a sentence run on
@@ -216,8 +218,9 @@ module Mod_Framework
         TYPO_SIZE = { :h6 => :TITLE_SIZE, :subtitle1 => :TEXT_SIZE, :subtitle2 => :SMALL_SIZE, :body1 => :TEXT_SIZE, :body2 => :SMALL_SIZE,
                       :caption => :TINY_SIZE, :overline => :TINY_SIZE }
 
-        # The handlers that make a button repeat a key the player has anyway, so the keys skip it.
-        REPEATED_KEYS = [:close, :back, :forward]
+        # The handlers that slide the slides a button lies in, which the arrows do anyway, so the keys
+        # skip it.
+        REPEATED_KEYS = [:back, :forward]
 
         # The params that give a list an action or a bind.
         LIST_ACTIONS = [:bind, :bind_index, :on_submit, :on_change, :on_toggle, :on_side]
@@ -1523,13 +1526,13 @@ module Mod_Framework
                                          :size => { :values => [:small, :medium, :large], :default => :medium,
                                                     :doc => "its size, as MudBlazor's: :small in the small font with less room around it, such as beside a list's row; :large in the large font with more room" } },
                             :events => { :click => "nothing; it was pressed. on_click: :close closes the root with the reason :button, on_click: :submit sends the form it lies in" },
-                            :keys => "confirm presses it, and so does its keybind; the keys skip a button without on_click and one whose on_click is :close, :back or :forward, as those repeat a key",
+                            :keys => "confirm presses it, and so does its keybind; the keys skip a button without on_click and one whose on_click is :back or :forward, as the arrows slide the slides anyway; one with on_click: :close is a key stop, which the focus starts on only when nothing else takes the keys, and cancel closes its root too",
                             :pad => "A presses it", :mouse => "a click presses it",
                             :make => lambda { |options| Button.new(options) },
                             :options => lambda do |params|
                               common(params).merge(:text => params[:text].to_s, :color => color(params[:color]), :text_color => color(params[:text_color]),
                                                    :variant => params[:variant] || :text, :acts => !params[:on_click].nil?,
-                                                   :repeats => REPEATED_KEYS.include?(params[:on_click]), :quiet => params[:on_click] == :submit, :declared_hotkey => params[:hotkey] || false,
+                                                   :repeats => REPEATED_KEYS.include?(params[:on_click]), :closes => params[:on_click] == :close, :quiet => params[:on_click] == :submit, :declared_hotkey => params[:hotkey] || false,
                                                    :show_key => params[:show_key] == true, :icon => params[:icon], :badge => params[:badge] == false ? nil : params[:badge],
                                                    :badge_color => color(params[:badge_color]) || :gold, :button_size => params[:size])
                             end,

@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-10: Kept a plain arrow inside the area the focus lies in, a plane being an area of its own
 //                            - Let the jump key go UP or DOWN only to an area that lies that way as a whole
+//      Paulinchen  2026-12-08: Started the focus on a part that closes its root only when no other part takes it
 //      Paulinchen  2026-12-02: Let the jump key leave an area whole and come into one on the part that held the focus there last
 //      Paulinchen  2026-11-17: Kept LEFT and RIGHT inside a box the keys entered, as UP and DOWN stay
 //                            - Told the grid of boxes a component lies in a box of
@@ -189,7 +190,8 @@ internal static class Focus
 
     /// <summary>
     /// Finds where the focus starts as a root opens: its component marked for it, else its first
-    /// that a plain arrow reaches, else its first.
+    /// that a plain arrow reaches and that does not close the root, else its first that a plain
+    /// arrow reaches, else its first.
     /// </summary>
     /// <remarks>
     /// A component marked inside a part the keys reach only by a jump, such as a reading pane, marks
@@ -200,7 +202,8 @@ internal static class Focus
     public static Node? Start(Node root)
     {
         List<Node> order = Order(root);
-        return order.Find(node => node.Autofocus && !InJumpOnly(node, root)) ?? order.Find(node => !node.JumpOnly) ?? (order.Count > 0 ? order[0] : null);
+        return order.Find(node => node.Autofocus && !InJumpOnly(node, root)) ?? order.Find(node => !node.JumpOnly && !node.Closes)
+            ?? order.Find(node => !node.JumpOnly) ?? (order.Count > 0 ? order[0] : null);
     }
 
     /// <summary>
