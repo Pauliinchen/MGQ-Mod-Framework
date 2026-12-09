@@ -2,6 +2,7 @@
 #  world_pictures_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Created
 #
 #----------------------------------------------------------------
@@ -57,7 +58,7 @@ class Sprite
   end
 end
 
-load_scripts "logging", "hooks", "run", "bridge", "settings", "screen", "screen_layer"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 layer = Mod_Framework::Screen::Layer
 

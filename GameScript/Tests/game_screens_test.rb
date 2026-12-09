@@ -2,6 +2,8 @@
 #  game_screens_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that a window that shows through four windows it keeps, as the gems of Equip Info, shows them in its pane
+#                            - Checked that a window with a frame that a list keeps inside it shows in a box of its own over the list
 #      Paulinchen  2026-12-12: Checked that a list holding a hidden window inside it keeps the width the frame gives it
 #                            - Checked that Warp's bar of worlds takes at least its window's width, not a fixed width
 #                            - Checked that Warp's question lies framed over the places after a world of one place shrank them
@@ -172,6 +174,72 @@ in_game_folder do
     check("the help takes no room while the game's help is empty and shows again with a text, the window forgetting its tallest height each time " \
           "[empty, with a text]", [empty, [window.find(:mf_window_help).visible?, resets.call - kept]], [[false, 1], [true, 2]])
 
+    # The skill list keeps its Items Consumed box hidden at the bottom right of the game's screen,
+    # inside the list: the list's pane keeps the width the frame gives it.
+    given = window.find(:mf_window_item_list).instance_variable_get(:@options)[:width]
+    cost = Window_Base.new(items.x + items.width - 200, items.y + 40, 200, 120)
+    cost.visible = false
+    items.instance_variable_set(:@item_cost_window, cost)
+    ui::Engine::SceneViews.windows_changed
+    4.times { frame }
+    held = window.find(:mf_window_item_list).instance_variable_get(:@options)[:width]
+    cost.z = items.z + 100
+    cost.define_singleton_method(:refresh) do
+      create_contents
+      draw_text(0, 0, 176, 24, "Herb x1")
+    end
+    cost.refresh
+    cost.visible = true
+    ui::Engine::SceneViews.windows_changed
+    4.times { frame }
+    panes = [cost, items].map { |each| ui::Engine::GamePanes.pane_of(each) }
+    tree.rects[panes[0].node] = [400, 240, 176, 96]
+    3.times { frame }
+    check("the skill list's Items Consumed box, which has a frame, shows in a framed box of its own over the list, not on the list's rows [drawn by a part of its own, framed, its text]",
+          [!panes[0].nil? && !panes[0].equal?(panes[1]), panes[0].parent.is_a?(ui::Engine::Box), window_texts(window).include?("Herb x1")], [true, true, true])
+    # The gems of Equip Info: a window that draws nothing itself and shows while one of the four
+    # framed windows of its list does, which draw in its pane.
+    Object.class_eval <<-RUBY
+      class Window_GemPage < Window_Base
+        attr_reader :gems
+        def initialize
+          super(0, 56, 640, 368)
+          @gems = (0...4).map { |index| Window_Base.new(0, 56 + index * 92, 640, 92) }
+          @gems.each { |gem| gem.visible = false; gem.create_contents }
+          @visible = false
+        end
+        def visible; @gems.any? { |gem| gem.visible }; end
+      end
+    RUBY
+    gems = Window_GemPage.new
+    scene.instance_variable_set(:@gem_window, gems)
+    ui::Engine::SceneViews.windows_changed
+    4.times { frame }
+    gems.gems.each { |gem| gem.draw_text(0, 0, 176, 24, "Ruby"); gem.visible = true }
+    4.times { frame }
+    pane = ui::Engine::GamePanes.pane_of(gems)
+    tree.rects[pane.node] = [40, 56, 616, 344]
+    3.times { frame }
+    check("a window that shows through the framed windows of a list it keeps, as the gems of Equip Info, shows them in its own pane",
+          [pane.visible?, window_texts(window).count("Ruby")], [true, 4])
+    scene.remove_instance_variable(:@gem_window)
+    (gems.gems + [gems]).each { |each| each.dispose }
+
+    # A window without a refresh keeps its text as its part gives it another size.
+    plain = Window_Base.new(0, 0, 200, 100)
+    plain.create_contents
+    ui::Engine::GameDrawing.followed(plain)
+    plain.draw_text(0, 0, 176, 24, "Accuracy -50%")
+    ui::Engine::GameDrawing.fit(plain, 176, 24, nil, false)
+    check("a window without a refresh keeps its text at another size", [plain.height, ui::Engine::GameDrawing.ops(plain).map { |op| op[5] }], [48, ["Accuracy -50%"]])
+    plain.dispose
+    items.remove_instance_variable(:@item_cost_window)
+    cost.dispose
+    ui::Engine::SceneViews.windows_changed
+    4.times { frame }
+    check("a list holding a hidden window inside it, as the skill list its Items Consumed box, keeps the width the frame gives it " \
+          "[without the window, with it]", [given, held], [616, 616])
+
     # The game's cursor moves past the rows in sight: the pane scrolls with the game's list.
     items.select(25)
     4.times { frame }
@@ -279,6 +347,8 @@ in_game_folder do
     # takes its height; the items come back once the game hides it, and the window takes back the
     # height it had while they showed, not the target list's.
     tree.post("over", nil)
+    tree.rects[window.node] = [0, 0, 664, 476]
+    2.times { frame }
     kept = resets.call
     actors = scene.instance_variable_get(:@actor_window)
     sides = [6, 7].map do |row|
@@ -334,6 +404,93 @@ in_game_folder do
           "[the window, the help shown, the failures logged]",
           [view.id, help ? help.visible? : nil, layer_lines.grep(/Scene_Equip.*FAILED/)], ["mf_scene_equip", true, []])
     equip.terminate
+    2.times { frame }
+
+    # The menu with a command a mod added and a tab bar with one, each badge a block that counts two
+    # new medals.
+    Object.class_eval <<-RUBY
+      class Window_MenuCommand < Window_Command
+        def make_command_list; add_command("Items", :item); end
+      end
+      class Window_HorzCommand < Window_Command; end
+      class Window_MedalTabs < Window_HorzCommand
+        def make_command_list; add_command("All", :all); end
+      end
+      class Scene_Menu < Scene_MenuBase
+        def start; super; @command_window = Window_MenuCommand.new(0, 0); @tabs_window = Window_MedalTabs.new(160, 0); end
+      end
+    RUBY
+    $new_medals = 2
+    load_mod("Patch/Medals.rb", MEDALS)
+    menu = start_scene(Scene_Menu)
+    window = ui::Engine::Layer.tops.last.root.engine
+    commands = window.find(:mf_window_menu_command)
+    inside = window.content_rect
+    tree.rects[commands.node] = [inside.x, inside.y, 160, 48]
+    2.times { frame }
+    tabs = window.find(:mf_window_medal_tabs)
+    check("a menu command whose badge a patch gives as a block shows its count in the screen frame",
+          commands.inner_surface.bitmap.texts.map { |text| text[2] }.sort, %w(2 Items Medals))
+    check("a tab of a command a patch gives a badge as a block shows its count in the screen frame [each tab's text, count]",
+          tabs.instance_variable_get(:@header).children.map { |tab| [tab.text, tab.badge] }, [["All", nil], ["New", 2]])
+    menu.terminate
+    2.times { frame }
+
+    # Warp as the framework's row tunes it, its places in the room of fifteen rows: a world of one
+    # place shrinks the game's places to one row, and the question the game opens next still lies
+    # framed over them, in the middle, not laid under them.
+    Object.class_eval <<-RUBY
+      class Window_WarpHelp < Window_Help
+        def initialize; super; self.width = 480; self.height = 48; set_text("Please select a location."); end
+      end
+      class Window_SelectArea < Window_HorzCommand
+        def window_width; 480; end
+        def window_height; 48; end
+        def make_command_list; ["Singularity World", "Angelic Dominion", "Monster Realm", "Merged World"].each { |name| add_command(name, :world) }; end
+      end
+      class Window_SelectPlace < Window_Selectable
+        def initialize; super(0, 96, 480, 384); show_world(30); end
+        def item_max; @count; end
+        def col_max; 2; end
+        def show_world(count); @count = count; self.height = fitting_height([(count + 1) / 2, 15].min); create_contents; refresh; select(0); activate; end
+        def draw_item(index); rect = item_rect(index); draw_text(rect.x, rect.y, rect.width, rect.height, "Place \#{index + 1}"); end
+      end
+      class Window_PopupConfirm < Window_Command
+        def initialize; super(103, 189); self.z = 200; self.visible = false; deactivate; end
+        def window_width; 434; end
+        def window_height; 102; end
+        def make_command_list; add_command("Yes", :ok); add_command("No", :cancel); end
+      end
+      class Scene_Warp < Scene_MenuBase
+        def start
+          super
+          @help_window = Window_WarpHelp.new
+          @select_area_window = Window_SelectArea.new(0, 48)
+          @select_place_window = Window_SelectPlace.new
+          @popup_confirm_window = Window_PopupConfirm.new
+        end
+      end
+    RUBY
+    ui.redraw_scene(Scene_Warp, Mod_Framework::GameScreens::SCREENS["Scene_Warp"])
+    warp = start_scene(Scene_Warp)
+    places = warp.instance_variable_get(:@select_place_window)
+    places.show_world(1)
+    4.times { frame }
+    question = warp.instance_variable_get(:@popup_confirm_window)
+    places.deactivate
+    question.visible = true
+    question.activate
+    4.times { frame }
+    window = ui::Engine::Layer.tops.last.root.engine
+    box = window.find(:mf_window_popup_confirm).parent
+    room = tree.nodes[window.find(:mf_window_warp_help).parent.node][:props]["game_places"][2]
+    check("a box the game opens over a window whose room height: keeps lies framed over it also once the game makes that window lower, " \
+          "as Warp's question after a world of one place [the places' height, framed, their top and height on the game's screen]",
+          [places.height, box.is_a?(ui::Engine::Box), room.values_at(1, 3)], [48, true, [96, 384]])
+    bar = tree.nodes[window.find(:mf_window_select_area).node][:props]
+    check("Warp's bar of worlds asks C# for no fixed width but at least the inside width of the game's window, so it grows to what its tabs need " \
+          "[its fixed size, its least size]", bar.values_at("size", "min"), [nil, [456, nil]])
+    warp.terminate
     2.times { frame }
 
     # Old Look: the game draws its item screen, and nothing records its drawing.

@@ -2,6 +2,7 @@
 #  hooks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Checked that a plugin between two wraps stays through a gate and a later registration
 #                            - Checked that a lending wrap of a method with optional arguments makes no object per call
 #                            - Checked that a gate turned off puts the game's own method back and turned on wraps it again
@@ -36,7 +37,7 @@ require_relative "support"
 $calls = []
 $log = []
 
-load_scripts "logging", "hooks"
+load_scripts "logging", "hooks", "frame_times"
 Mod_Framework::Log.define_singleton_method(:write) { |line| $log << line }
 hooks = Mod_Framework::Hooks
 

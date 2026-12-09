@@ -2,6 +2,7 @@
 #  game_frame_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Created
 #
 #----------------------------------------------------------------
@@ -183,7 +184,7 @@ end
 
 game_walk, game_places = walk
 game_moves, game_asks = town(town_events)
-load_scripts "logging", "hooks"
+load_scripts "logging", "hooks", "frame_times"
 lines = logged_lines { load_scripts "game_frame" }
 part_walk, part_places = walk
 part_moves, part_asks = town(town_events)

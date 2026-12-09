@@ -2,6 +2,7 @@
 #  idle_frame_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Left the lists of arguments of the frame times' calls of the DLL out of the objects counted
 #      Paulinchen  2026-12-02: Checked that a game method followed before and after makes no object
 #                            - Checked that asking for the keys of the hotkeys makes no object
 #                            - Checked that a map frame at 50% makes no object in the view's size and the events near it
@@ -46,11 +47,16 @@ MOST_SCREEN_OBJECTS = 36
 # The hotkeys whose keys a frame asks for: the notices' answers and the jump hotkey.
 ASKED_HOTKEYS = [:accept, :decline, :list_jump]
 
+# The script of the frame times, whose calls of the DLL each make the list of their arguments in
+# Win32API, a cost of the timing measured in the game, not of the code it times.
+FRAME_TIMES = "frame_times.rbx"
+
 # Counts the objects the framework's scripts make while a block runs, and the lists of arguments
 # a call made here makes for a wrap.
 #
 # @yield The block.
-# @return [Integer] The objects, made in a file of the framework's scripts or here.
+# @return [Integer] The objects, made in a file of the framework's scripts, but the lists of
+#   arguments made in FRAME_TIMES, or here.
 def framework_objects
   GC.disable
   ObjectSpace.trace_object_allocations_clear

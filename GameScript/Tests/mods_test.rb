@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Covered finding a mod's folder by a name in any case and once the mod came
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-18: Took the tag of a mod from its code without the DLL instead of Mods.ini
 #      Paulinchen  2026-11-07: Loaded the loader, which names the mods in use to an install
 #      Paulinchen  2026-11-04: Took in the install's flows of mods_install_test.rb and checked each outcome on its own
@@ -21,7 +22,7 @@
 
 require_relative "bridge_support"
 
-load_scripts "logging", "hooks", "run", "bridge", "mods", "mods_loader", "mods_install"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "mods", "mods_loader", "mods_install"
 mods = Mod_Framework::Mods
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 

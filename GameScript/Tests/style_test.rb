@@ -2,6 +2,7 @@
 #  style_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-18: Expected the close hints with a capital
 #      Paulinchen  2026-11-15: Loaded the built-in looks before the theme
 #                            - Drew a box in Monarch without the DLL and a frame in Legacy's palette
@@ -28,7 +29,7 @@
 require_relative "bridge_support"
 require_relative "game_support"
 
-load_scripts "logging", "hooks", "run", "bridge", "settings", "engine", "input", "controls", "text", "style", "theme_presets", "theme"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "engine", "input", "controls", "text", "style", "theme_presets", "theme"
 ui = Mod_Framework::UI
 style = ui::Engine::Style
 theme = ui::Engine::Theme

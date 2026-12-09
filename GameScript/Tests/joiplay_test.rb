@@ -2,6 +2,7 @@
 #  joiplay_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-07: Answered the exports by their mf_ names
 #                            - Covered a tap at the middle of the screen landing at the middle of the game's screen
 #      Paulinchen  2026-11-04: Kept the flows of the JoiPlay install, bridge and devices with a check per step that matters
@@ -65,7 +66,7 @@ module DL
   end
 end
 
-load_scripts "logging", "hooks", "run", "bridge", "joiplay", "engine", "input"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "joiplay", "engine", "input"
 joiplay = Mod_Framework::JoiPlay
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 

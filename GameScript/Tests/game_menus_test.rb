@@ -2,6 +2,7 @@
 #  game_menus_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-09: Covered the cursor of a long item list as the wheel scrolls it
 #                            - Created
 #
@@ -270,7 +271,7 @@ module Cache
   end
 end
 
-load_scripts "logging", "hooks", "run", "bridge", "settings", "game_menus", "game_mouse"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "game_menus", "game_mouse"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 menus = Mod_Framework::UI::Engine::GameMenus
 menus::LongLists.install

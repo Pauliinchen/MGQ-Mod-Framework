@@ -2,6 +2,7 @@
 #  fullscreen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-03: Checked that Borderless takes the monitor's largest 4:3 canvas past Resolution's and Display Mode lists its values
 #      Paulinchen  2026-12-02: Checked that the Display Mode row switches between the window and the framework's fullscreen
 #                            - Checked that the Resolution row lists its sizes on the title screen
@@ -177,7 +178,7 @@ $game_ini = { "Fullscreen" => "1", "FullscreenRatio" => "0", "WindowedRatio" => 
 Graphics.load_fullscreen_settings
 define_game_windows
 Window_Base.send(:define_method, :create_contents) { nil }
-load_scripts "logging", "hooks", "run", "bridge", "settings", "screen", "screen_layer", "screen_window", "screen_tilemap", "screen_layouts"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer", "screen_window", "screen_tilemap", "screen_layouts"
 Mod_Framework.available = true
 Mod_Framework.define_singleton_method(:load_script) { |name| load File.join(SCRIPTS_DIR, "#{name}.rbx") }
 $logged = []

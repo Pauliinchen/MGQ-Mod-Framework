@@ -2,6 +2,7 @@
 //  ExportsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-09: Added mf_time_owner and mf_time_frame, the frame times
 //      Paulinchen  2026-11-07: Read the exports from the DLL alone, which holds the bridge's
 //                            - Expected the bridge's exports by their mf_ names
 //      Paulinchen  2026-11-04: Shared the repository folder with the bridge tests
@@ -39,6 +40,8 @@ public sealed class ExportsTests
         ["mf_call"] = "lpplpl",
         ["mf_drain"] = "llpl",
         ["mf_reply"] = "lpl",
+        ["mf_time_owner"] = "l",
+        ["mf_time_frame"] = "lll",
     };
 
     /// <summary>

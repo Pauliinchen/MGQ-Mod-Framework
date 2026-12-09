@@ -2,6 +2,7 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Timed each mod's blocks on the methods the game calls once a tick and the game's own Graphics.update
 #      Paulinchen  2026-12-02: Kept a later definition between two wraps in the method when the wraps are linked anew
 #                            - Ran the blocks before and after a method as methods of its class and lent their wrap its list of arguments
 #                            - Left a method a gate does not change alone, its later definition unlogged
@@ -68,6 +69,9 @@ module Mod_Framework
     # The code that names UNSET in the code of the wrapped methods.
     UNSET_CODE = "::Mod_Framework::Hooks::UNSET"
 
+    # The code that names FrameTimes in the code of the originals.
+    TIMES_CODE = "::Mod_Framework::FrameTimes"
+
     # The kind and the number of a name original_name gave.
     ORIGINAL_KIND, ORIGINAL_NUMBER = /\A#{ORIGINAL}([a-z]+)_/, /\A#{ORIGINAL}[a-z]+_(\d+)_/
 
@@ -89,6 +93,10 @@ module Mod_Framework
 
       # @return [Integer] How many arguments the call gave, of a method with optional ones.
       attr_accessor :given
+
+      # @return [Integer, nil] The account that called the timed method, which runs the original
+      #   again, see FrameTimes; nil for a method that is not timed.
+      attr_accessor :outer
 
       # The class of the originals of a method of each fixed number of arguments, by that number.
       @sized = {}
@@ -122,10 +130,13 @@ module Mod_Framework
       # @param given [Array] Other arguments; none for the method's own.
       # @return [Object] What the original returns.
       def call(*given)
+        around = @outer && FrameTimes.enter(@outer)
         @object.__send__(@name, *(given.empty? ? @args : given), &@block)
       rescue Exception => raised
         @raised = raised
         raise
+      ensure
+        FrameTimes.enter(around) if around
       end
 
       # Tells the class of the originals of a method of a number of arguments: for a fixed number one
@@ -143,10 +154,13 @@ module Mod_Framework
         sized = Class.new(self)
         sized.class_eval(<<-RUBY, __FILE__, __LINE__ + 1)
           def call(#{params})
+            around = @outer && #{TIMES_CODE}.enter(@outer)
             @object.__send__(@name#{passed}, &@block)
           rescue Exception => raised
             @raised = raised
             raise
+          ensure
+            #{TIMES_CODE}.enter(around) if around
           end
         RUBY
         @sized[arity] = sized
@@ -167,10 +181,13 @@ module Mod_Framework
         sized = Class.new(self)
         sized.class_eval(<<-RUBY, __FILE__, __LINE__ + 1)
           def call(#{params})
+            around = @outer && #{TIMES_CODE}.enter(@outer)
             #{taken}#{nested_send(required, total)}
           rescue Exception => raised
             @raised = raised
             raise
+          ensure
+            #{TIMES_CODE}.enter(around) if around
           end
         RUBY
         @sized[key] = sized
@@ -226,14 +243,16 @@ module Mod_Framework
         @after = ready[:after]
         @before_label = "before #{label}"
         @after_label = "after #{label}"
+        @timed_as = FrameTimes.original_account(label)
         @ran = false
       end
 
-      # Tells whether the wrap runs: while a block whose gate is on is registered, see Hooks.gate.
+      # Tells whether the wrap runs: while a block whose gate is on is registered, see Hooks.gate,
+      # and always while it times the method's original, see FrameTimes.original_account.
       #
       # @return [Boolean] Whether it does.
       def on?
-        !(@before.empty? && @after.empty?)
+        @timed_as || !(@before.empty? && @after.empty?)
       end
 
       # Gives a call of a method of a fixed number of arguments the list of them: the one the call
@@ -256,11 +275,25 @@ module Mod_Framework
       def run(object, args, block, lent = false)
         @ran = true
         Hooks.run(object, @before, @before_label, args) unless @before.empty?
-        result = object.__send__(@original, *args, &block)
+        result = @timed_as ? timed(object, args, block) : object.__send__(@original, *args, &block)
         Hooks.run(object, @after, @after_label, args) unless @after.empty?
         result
       ensure
         @spare = args if lent
+      end
+
+      # Runs the original under its account: the game's own Graphics.update as the tick's drawing,
+      # see FrameTimes.drawing.
+      #
+      # @param object [Object] The object the method runs on.
+      # @param args [Array] The method's arguments.
+      # @param block [Proc, nil] The method's block.
+      # @return [Object] What the method returns.
+      def timed(object, args, block)
+        outer = @timed_as == FrameTimes::ENGINE ? FrameTimes.drawing : FrameTimes.enter(@timed_as)
+        object.__send__(@original, *args, &block)
+      ensure
+        FrameTimes.enter(outer) if outer
       end
 
       # Writes the body of the wrapped method, which hands each call to the wrap.
@@ -294,6 +327,10 @@ module Mod_Framework
       # @return [Array<Integer>, nil] The required and all arguments of a method with optional ones
       #   whose code takes them one by one, nil for any other.
       attr_reader :optional
+
+      # @return [Integer, nil] The account the block's time goes to, see FrameTimes; nil for a method
+      #   that is not timed.
+      attr_accessor :account
 
       # Keeps what the wrap runs.
       #
@@ -359,6 +396,7 @@ module Mod_Framework
       # @return [Object] What the block returns.
       def run(original)
         @ran = true
+        original.outer = FrameTimes.enter(@account) if @account
         @body.call(original.object, original.args, original)
       rescue => error
         Hooks.failed(@logger, @body, "#{@tag} failed #{@label}: #{error.class}: #{error.message}") unless error.equal?(original.raised)
@@ -401,12 +439,12 @@ module Mod_Framework
     end
 
     # The blocks by method, then by when they run, then by the tag that registered them: each
-    # [block, log, whether it stays outermost].
+    # [block, log, whether it stays outermost, gate, runner, account], see listed.
     @blocks = {}
 
     # The blocks by method, then by when they run, as each wrap runs them: [tag, block, log,
-    # whether the block takes no arguments] in their order. Every wrap holds its own two lists,
-    # which a registration fills anew.
+    # runner, whether the runner takes the arguments, account] in their order. Every wrap holds
+    # its own two lists, which a registration fills anew.
     @ready = {}
 
     # The original of each wrapped method by method.
@@ -530,6 +568,7 @@ module Mod_Framework
       key = [owner, name, tag]
       if (wrap = @bodies[key])
         wrap.place(body, logger, options[:lend] == true, options[:gate])
+        wrap.account = account_of(owner, name, body, tag)
         relink(owner, name)
         log("#{tag} wrapped #{named(owner, name)} again")
         return
@@ -540,6 +579,7 @@ module Mod_Framework
       optional = options[:lend] == true && arity < 0 ? optional_of(owner, name) : nil
       wrap = Around.new(original, arity, tag, "around #{named(owner, name)}", optional)
       wrap.place(body, logger, options[:lend] == true, options[:gate])
+      wrap.account = account_of(owner, name, body, tag)
       define(owner, name, original, arity, wrap)
       @arounds += 1
       @bodies[key] = wrap
@@ -611,11 +651,10 @@ module Mod_Framework
     # @param outer [Boolean] Whether it stays outside the blocks of the other tags.
     # @param gate [String, nil] The gate the block runs behind, nil for none.
     def self.register(owner, name, moment, tag, logger, block, outer = false, gate = nil)
-      ready = @ready[[owner, name]] ||= { :before => [], :after => [] }
-      wrap(owner, name, ready)
+      follow(owner, name)
       blocks = @blocks[[owner, name]] ||= { :before => {}, :after => {} }
       again = blocks[moment].key?(tag)
-      blocks[moment][tag] = [block, logger, outer, gate, runner_of(owner, name, moment, tag, block)]
+      blocks[moment][tag] = [block, logger, outer, gate, runner_of(owner, name, moment, tag, block), account_of(owner, name, block, tag)]
       list_ready(owner, name)
       relink(owner, name)
       again ? log("#{tag} follows #{named(owner, name)} (#{moment}, registered again)") : count(tag, 0, owner, name)
@@ -639,12 +678,24 @@ module Mod_Framework
     # Lists the outermost blocks of a moment, or the others, in the order they registered, those
     # behind a gate that is off left out.
     #
-    # @param blocks [Hash] Each tag's [block, log, outer, gate, runner], in the order they registered.
+    # @param blocks [Hash] Each tag's [block, log, outer, gate, runner, account], in the order they
+    #   registered.
     # @param outer [Boolean] Whether to list the outermost blocks.
-    # @return [Array<Array>] Each [tag, block, log, runner, whether the runner takes the arguments]
-    #   in that order.
+    # @return [Array<Array>] Each [tag, block, log, runner, whether the runner takes the arguments,
+    #   account] in that order.
     def self.listed(blocks, outer)
-      blocks.select { |_tag, entry| entry[2] == outer && gate_on?(entry[3]) }.map { |tag, entry| [tag, entry[0], entry[1], entry[4], entry[0].arity != 0] }
+      blocks.select { |_tag, entry| entry[2] == outer && gate_on?(entry[3]) }.map { |tag, entry| [tag, entry[0], entry[1], entry[4], entry[0].arity != 0, entry[5]] }
+    end
+
+    # Tells the account a block's time goes to, see FrameTimes.
+    #
+    # @param owner [Module] The class that has the method.
+    # @param name [Symbol] The method.
+    # @param block [Proc] The block.
+    # @param tag [String] Who registers.
+    # @return [Integer, nil] The account; nil for a method the game does not call once a tick.
+    def self.account_of(owner, name, block, tag)
+      FrameTimes.timed?(named(owner, name)) ? FrameTimes.account_of(block, tag) : nil
     end
 
     # Makes a block a private method of the class that has the method it runs before or after, which
@@ -669,17 +720,18 @@ module Mod_Framework
       runner
     end
 
-    # Wraps a method once for its before and after blocks.
+    # Wraps a method once for its before and after blocks, and for the timing of its original
+    # where FrameTimes times it.
     #
     # The original's name counts the wraps, since a subclass's method of the same name may be wrapped
     # too, and a shared name would then call the subclass's original from the superclass's wrap.
     #
     # @param owner [Module] The class that has the method.
     # @param name [Symbol] The method.
-    # @param ready [Hash] The method's blocks as the wrap runs them, see @ready.
-    def self.wrap(owner, name, ready)
+    def self.follow(owner, name)
       return if @originals[[owner, name]]
 
+      ready = @ready[[owner, name]] ||= { :before => [], :after => [] }
       original = original_name("hooks", @originals.size + 1, name)
       arity = owner.instance_method(name).arity
       define(owner, name, original, arity, Follow.new(original, ready, named(owner, name), arity))
@@ -850,12 +902,17 @@ module Mod_Framework
     # Runs the blocks registered for a moment of a method, logging a failing one once in its log.
     #
     # @param object [Object] The object the method runs on.
-    # @param hooks [Array<Array>] Each tag, block, log, runner and whether the runner takes the
-    #   arguments, in the order they run, see listed.
+    # @param hooks [Array<Array>] Each tag, block, log, runner, whether the runner takes the
+    #   arguments and account, in the order they run, see listed.
     # @param label [String] The moment and the method, for the log.
     # @param args [Array] The method's arguments.
     def self.run(object, hooks, label, args)
-      hooks.each do |tag, block, logger, runner, takes|
+      outer = nil
+      hooks.each do |tag, block, logger, runner, takes, account|
+        if account
+          entered = FrameTimes.enter(account)
+          outer ||= entered
+        end
         begin
           if runner
             takes ? object.__send__(runner, *args) : object.__send__(runner)
@@ -866,6 +923,8 @@ module Mod_Framework
           failed(logger, block, "#{tag} failed #{label}: #{e.class}: #{e.message}")
         end
       end
+    ensure
+      FrameTimes.enter(outer) if outer
     end
 
     # Logs a block's failure once, in the log it was registered with, else in the framework's.

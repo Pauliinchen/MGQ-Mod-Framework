@@ -2,6 +2,7 @@
 #  game_packing_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Covered the code that read a list named in the log
 #                            - Covered the command count of a common event, packed or not
 #                            - Covered the read of the database before the run
@@ -67,7 +68,7 @@ class << DataManager
 end
 
 $log = []
-load_scripts "logging", "hooks", "run", "game_packing"
+load_scripts "logging", "hooks", "frame_times", "run", "game_packing"
 Mod_Framework::Log.define_singleton_method(:write) { |line| $log << line }
 Mod_Framework::Run.install
 

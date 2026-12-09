@@ -2,6 +2,7 @@
 #  bridge_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Kept the calls of mf_time_owner and mf_time_frame
 #      Paulinchen  2026-11-14: Answered GetAsyncKeyState of user32 from the keys a test holds
 #      Paulinchen  2026-11-07: Removed the reader of the contract fixtures
 #                            - Answered the exports by their mf_ names
@@ -45,6 +46,10 @@ class FakeBridge
   # @return [Array<Integer>] The buffer size of each mf_call and mf_reply.
   attr_reader :sizes
 
+  # @return [Array<Array>] Each mf_time_owner as [:owner, account] and mf_time_frame as [:frame,
+  #   collections, map, scene].
+  attr_reader :times
+
   # @return [String] The build the handshake names, as the DLL names its version.
   attr_accessor :build
 
@@ -69,6 +74,7 @@ class FakeBridge
     @calls = []
     @frames = []
     @sizes = []
+    @times = []
     @context = 0
   end
 
@@ -215,6 +221,26 @@ class FakeBridge
     take(:call, reply, size)
   end
 
+  # mf_time_owner.
+  #
+  # @param account [Integer] The account that runs from now on.
+  # @return [Integer] 0, as the export.
+  def time_owner(account)
+    @times << [:owner, account]
+    0
+  end
+
+  # mf_time_frame.
+  #
+  # @param collections [Integer] Ruby's count of collections.
+  # @param map [Integer] The map's id.
+  # @param scene [Integer] The scene's id.
+  # @return [Integer] 0, as the export.
+  def time_frame(collections, map, scene)
+    @times << [:frame, collections, map, scene]
+    0
+  end
+
   # mf_drain.
   #
   # @param _context [Integer] The context.
@@ -348,7 +374,8 @@ end
 # argument, 0 for one it lacks; user32's GetAsyncKeyState answers a key in $held_keys as held.
 class Win32API
   # The method of $dll each export reaches.
-  METHODS = { "mf_start" => :start, "mf_bridge_open" => :open, "mf_call" => :call, "mf_reply" => :reply, "mf_drain" => :drain }
+  METHODS = { "mf_start" => :start, "mf_bridge_open" => :open, "mf_call" => :call, "mf_reply" => :reply, "mf_drain" => :drain,
+              "mf_time_owner" => :time_owner, "mf_time_frame" => :time_frame }
 
   # What kernel32 answers on Windows: ntdll is loaded, and it exports no wine_get_version.
   WINDOWS_KERNEL32 = { "ntdll.dll" => 0x7700_0000 }

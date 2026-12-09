@@ -2,6 +2,7 @@
 #  scenes_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-07: Dropped the checks of the old replace_scene with a block
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #      Paulinchen  2026-11-04: Checked the outcomes of each step of a replaced scene together
@@ -48,7 +49,7 @@ class FakeRoot
   def describe; "a fake root"; end
 end
 
-load_scripts "logging", "hooks", "engine", "scenes"
+load_scripts "logging", "hooks", "frame_times", "engine", "scenes"
 Mod_Framework::Log.define_singleton_method(:write) { |line| $log << line }
 ui = Mod_Framework::UI
 

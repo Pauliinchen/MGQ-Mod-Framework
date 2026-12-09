@@ -2,6 +2,7 @@
 #  collector_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-12: Dropped the checks of a dark scene change, which no longer collects
 #      Paulinchen  2026-11-11: Checked that a dark scene change collects only after the next scene set up, never at a battle start
 #                            - Checked the collections at a faded map change, a dark scene change and a battle start

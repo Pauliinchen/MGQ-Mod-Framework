@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Handed the text box the clipboard's text for a Ctrl+V that opened it
+//      Paulinchen  2026-12-09: Registered the topic that names the accounts of the frame times
 //      Paulinchen  2026-12-02: Registered the topic that plans a chunk of the map's tiles
 //                            - Registered the topic of the color picker's hive
 //                            - Registered the topic of the color picker's Recent and Saved rows
@@ -117,6 +118,7 @@ internal static class FrameworkBridge
         ScreenTopics.Register(context);
         TileChunks.Register(context);
         MemoryTopics.Register(context);
+        FrameTimes.Register(context);
         GameExeTopics.Register(context);
         CharacterTopics.Register(context);
         WalkTopics.Register(context);

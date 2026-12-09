@@ -2,6 +2,7 @@
 #  tilemap_chunks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Created
 #
 #----------------------------------------------------------------
@@ -86,7 +87,7 @@ class Table
   end
 end
 
-load_scripts "logging", "hooks", "run", "bridge", "settings", "screen", "screen_layer", "screen_tilemap", "map_zoom"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer", "screen_tilemap", "map_zoom"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 screen = Mod_Framework::Screen
 layer = screen::Layer

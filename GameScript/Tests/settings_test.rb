@@ -2,6 +2,7 @@
 #  settings_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-07: Checked readable? for a missing file, a file that cannot be read and the game without the DLL
 #                            - Removed the checks of the hand-over of a mod
 #      Paulinchen  2026-11-04: Rewrote the checks as flow tests of reading, keeping and writing the settings
@@ -17,7 +18,7 @@
 
 require_relative "bridge_support"
 
-load_scripts "logging", "hooks", "run", "bridge", "settings"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings"
 settings = Mod_Framework::Settings
 log = []
 Mod_Framework::Log.define_singleton_method(:write) { |line| log << line }

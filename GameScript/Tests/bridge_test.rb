@@ -2,6 +2,7 @@
 #  bridge_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-07: Checked the bytes of a request and its error against Marshal instead of fixtures
 #                            - Read the exports from the framework's project
 #                            - Read the exports by their mf_ names
@@ -22,7 +23,7 @@
 
 require_relative "bridge_support"
 
-load_scripts "logging", "hooks", "run", "bridge"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge"
 Mod_Framework::Log.settle(true)
 bridge = Mod_Framework::Bridge.new
 
