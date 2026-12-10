@@ -5,7 +5,8 @@
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
 #      Paulinchen  2026-12-03: Measured how a game list window draws its rows, for a list that draws its rows the same
-#      Paulinchen  2026-12-02: Drew a game text smaller only where the engine's draw_text cuts it, as measured on a picture
+#      Paulinchen  2026-12-02: Made a window of a redrawn scene at the size its part gave its class before, so the game draws it once
+#                            - Drew a game text smaller only where the engine's draw_text cuts it, as measured on a picture
 #                            - Kept the size of a text drawn in a room as wide as its own box, squeezed as the game squeezes it
 #                            - Drew a text too long for its own box in a smaller font, as one before icons, so it is never cut
 #                            - Left the windows of a list out that draw nothing and show no cursor
@@ -189,12 +190,95 @@ module Mod_Framework
         # Whether the engine draws a text whole, by the text, its font size, its room and the scale.
         @whole = {}
 
-        # Hooks the setting of the game windows' contents.
+        # The size fit last gave a window, by its class and the size the game gave it.
+        @fitted = {}
+
+        # The window classes whose making ends in made_whole.
+        @whole_made = {}
+
+        # The windows presize sized since the scene's start, until its component shows.
+        @presized = []
+
+        # The scene whose component showed last, after which its windows keep the game's size.
+        @settled = nil
+
+        # Hooks the setting of the game windows' contents and their making.
         def self.start
           return unless defined?(::Window_Base) && ::Window_Base.method_defined?(:contents=)
 
           Hooks.around(::Window_Base, :contents=, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameDrawing.replaced(window, original) }
+          Hooks.after(::Window_Base, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::GameDrawing.presize(self) }
         end
+
+        # Gives a window made in a redrawn scene's start the size fit gave a window of its class at the
+        # same size before, so the game draws it once at the size of its part; made_whole gives the
+        # game its size back once the window is made.
+        #
+        # @param window [Window_Base] The window, made up to the game's base window.
+        def self.presize(window)
+          return if @fitted.empty?
+
+          size = [window.width, window.height]
+          fitted = @fitted[[window.class] + size]
+          return unless fitted && fitted != size && SceneViews.redrawing? && !@settled.equal?(Game.current_scene)
+
+          window.instance_variable_set(:@mf_presized, size + [window.contents.object_id])
+          window.width, window.height = fitted
+          @presized << window
+        end
+
+        # Gives a window presize sized the size the game gave it back once its class made it, and
+        # notes what it drew at the size of its part, which fit then keeps instead of drawing anew.
+        #
+        # @remarks The game places other windows by the size of one it made, so a window keeps its
+        #   size until fit sizes it, as before.
+        # @param window [Window_Base] The window.
+        # @param klass [Class] The class whose making ended.
+        def self.made_whole(window, klass)
+          presized = window.instance_variable_get(:@mf_presized)
+          return unless presized && window.class.equal?(klass)
+
+          fitted = [window.width, window.height]
+          window.width, window.height = presized[0, 2]
+          window.instance_variable_set(:@mf_presized, nil)
+          window.instance_variable_set(:@mf_drawn_fitted, fitted + [version(window)]) unless window.contents.object_id == presized[2]
+        end
+
+        # Draws a window presize sized anew at its own size, since its part did not take what it drew
+        # at the size of the part.
+        #
+        # @param window [Window_Base] The window.
+        def self.unpresize(window)
+          presized = window.instance_variable_get(:@mf_presized)
+          drawn = window.instance_variable_get(:@mf_drawn_fitted)
+          return unless presized || drawn
+
+          window.width, window.height = presized[0, 2] if presized
+          window.instance_variable_set(:@mf_presized, nil)
+          window.instance_variable_set(:@mf_drawn_fitted, nil)
+          now = version(window)
+          return unless presized || (now && drawn[2][0] == now[0])
+
+          window.send(:create_contents) if window.respond_to?(:create_contents, true)
+          window.refresh if window.respond_to?(:refresh)
+        end
+        private_class_method :unpresize
+
+        # Notes the size fit gave a window for the size the game gave it, for presize, and has its
+        # class tell made_whole once it made a window.
+        #
+        # @param window [Window_Base] The window.
+        # @param game [Array<Integer>] The size the game gave it.
+        # @param fitted [Array<Integer>] The size fit gave it.
+        def self.note_fitted(window, game, fitted)
+          klass = window.class
+          @fitted[[klass] + game] = fitted
+          return if @whole_made[klass]
+
+          @whole_made[klass] = true
+          Hooks.after(klass, :initialize, "#{TAG} #{klass}") { |*_args| Mod_Framework::UI::Engine::GameDrawing.made_whole(self, klass) }
+        end
+        private_class_method :note_fitted
 
         # Sets a window's contents and records the new picture: of every window while a window
         # UI.replace_window draws is made, of a window a contents part follows (followed), and while
@@ -277,10 +361,14 @@ module Mod_Framework
         end
 
         # Stops recording the windows made since the scene's start that no contents part follows, as
-        # the scene's component shows, and frees what they recorded.
+        # the scene's component shows, and frees what they recorded; a window presize sized that fit
+        # did not take is drawn anew at its own size.
         #
         # @param followed [Array<Window_Base>] The windows contents parts follow.
         def self.settle(followed)
+          @presized.each { |window| unpresize(window) unless window.disposed? }
+          @presized = []
+          @settled = Game.current_scene
           @made.uniq.each do |window|
             next if window.disposed? || followed.any? { |each| each.equal?(window) }
 
@@ -941,16 +1029,19 @@ module Mod_Framework
                           else
                             window.height
                           end
+          drawn_fitted = drawn_at?(window, wanted_width, wanted_height)
           return if [window.width, window.height] == [wanted_width, wanted_height]
 
-          log("#{window.class} sized to #{wanted_width}x#{wanted_height} for the part that draws it, from #{window.width}x#{window.height}")
+          log("#{window.class} sized to #{wanted_width}x#{wanted_height} for the part that draws it, from #{window.width}x#{window.height}" \
+              "#{drawn_fitted ? ', as the game drew it at that size' : ''}")
           size = [window.width, window.height]
           window.instance_variable_set(:@mf_game_size, size) unless window.instance_variable_get(:@mf_fitted) == size
+          note_fitted(window, window.instance_variable_get(:@mf_game_size), [wanted_width, wanted_height]) unless trim
           inside = [window.width - 2 * window.padding, window.height - window.padding - bottom]
           window.width = wanted_width
           window.height = wanted_height
           window.instance_variable_set(:@mf_fitted, [wanted_width, wanted_height])
-          window.refresh if window.respond_to?(:refresh)
+          window.refresh if window.respond_to?(:refresh) && !drawn_fitted
           # A window that sizes itself as it draws, such as Scene Recollection's box at half the
           # screen's width, would else never settle at the part's size.
           window.width = wanted_width if width && window.width != wanted_width
@@ -964,6 +1055,27 @@ module Mod_Framework
           # count the rows of the old height until the cursor moves.
           window.call_update_help if window.respond_to?(:call_update_help)
         end
+
+        # Tells whether the game drew a window presize sized at a size as it was made and has drawn
+        # nothing on it since; else draws a window presize sized anew at its own size.
+        #
+        # @param window [Window_Base] The window.
+        # @param width [Integer] The width fit gives it.
+        # @param height [Integer] The height fit gives it.
+        # @return [Boolean] Whether it drew it so.
+        def self.drawn_at?(window, width, height)
+          drawn = window.instance_variable_get(:@mf_drawn_fitted)
+          return false unless drawn || window.instance_variable_get(:@mf_presized)
+
+          if drawn && drawn[0] == width && drawn[1] == height && drawn[2] == version(window)
+            window.instance_variable_set(:@mf_drawn_fitted, nil)
+            return true
+          end
+
+          unpresize(window)
+          false
+        end
+        private_class_method :drawn_at?
 
         # Gives a hidden window the size the game gave it back, unless the game sized it since, and
         # sizes it to its part again once it shows.

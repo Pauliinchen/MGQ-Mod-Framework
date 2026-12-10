@@ -2,7 +2,8 @@
 #  game_look_only.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Counted the refusal buzz by the framework frames instead of the game frame count
+#      Paulinchen  2026-12-02: Lent the wraps of the party's readers and the game's frame methods their originals
+#                            - Counted the refusal buzz by the framework frames instead of the game frame count
 #                            - Followed the game's characters through a wrap that makes no object per call
 #      Paulinchen  2026-11-16: Dropped the recruited companions given apart from the party, which nothing uses any more
 #                            - Asked only the favorite key help entry with a state, since the keybinds' wrap hides the arguments
@@ -568,10 +569,10 @@ module Mod_Framework
           PARTY_READERS.each do |reader|
             next unless ::Game_Party.method_defined?(reader)
 
-            Hooks.around(::Game_Party, reader, TAG) { |party, _args, original| Mod_Framework::UI::Engine::LookOnly.party(party, reader, original) }
+            Hooks.around(::Game_Party, reader, TAG, nil, :lend => true) { |party, _args, original| Mod_Framework::UI::Engine::LookOnly.party(party, reader, original) }
           end
           MENU_READERS.each do |reader|
-            Hooks.around(::Game_Party, reader, TAG) { |_party, args, original| Mod_Framework::UI::Engine::LookOnly.menu(reader, args, original) }
+            Hooks.around(::Game_Party, reader, TAG, nil, :lend => true) { |_party, args, original| Mod_Framework::UI::Engine::LookOnly.menu(reader, args, original) }
           end
         end
         private_class_method :install_party
@@ -620,7 +621,7 @@ module Mod_Framework
             next if @frame_wraps[[name, method]] == owner.instance_method(method)
 
             @frame_tags += 1
-            Hooks.around(owner, method, "#{TAG} #{@frame_tags}") { |_owner, _args, original| Mod_Framework::UI::Engine::LookOnly.frame(original) }
+            Hooks.around(owner, method, "#{TAG} #{@frame_tags}", nil, :lend => true) { |_owner, _args, original| Mod_Framework::UI::Engine::LookOnly.frame(original) }
             @frame_wraps[[name, method]] = owner.instance_method(method)
           end
         end

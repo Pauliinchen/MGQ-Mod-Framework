@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
+#                            - Asked C# for a marker's place only once what it places by changed
 #      Paulinchen  2026-11-18: Placed markers in the pixels of the code that asks and at the map's zoom
 #      Paulinchen  2026-11-16: Kept a marker clear of the parts docked along every edge, in the room the docks leave free
 #      Paulinchen  2026-11-11: Drew a marker's triangle from the arrow of its angle, so its place carries no rows
@@ -50,7 +51,7 @@ module Mod_Framework
           @arrows[angle.to_i] ||= Mod_Framework.available? ? Mod_Framework.bridge.call(ARROW, [angle.to_i]) : nil
         end
 
-        # Places a marker, see MarkerModel.PlaceTopic.
+        # Tells what a marker's place is worked out from, as place asks C# for it.
         #
         # @param from [Array<Integer>] Where the line starts on the screen.
         # @param to [Array<Integer>] Where it points.
@@ -58,12 +59,20 @@ module Mod_Framework
         #   leave free (the screen while none shows): top,
         #   right, bottom and left.
         # @param plate_width [Integer] Its plate's width.
+        # @return [Array<Integer>] The request, see MarkerModel.PlaceTopic.
+        def self.asked(from, to, margin, plate_width)
+          [from[0], from[1], to[0], to[1]] + Layout.free_rect + margin + [plate_width]
+        end
+
+        # Places a marker, see MarkerModel.PlaceTopic.
+        #
+        # @param asked [Array<Integer>] What its place is worked out from, see asked.
         # @return [Array, nil] x, y, the angle stepped, the picture's left, top, width and height, the
         #   plate's x and y and the slide's x and y; nil for two equal spots or without the DLL.
-        def self.place(from, to, margin, plate_width)
+        def self.place(asked)
           return nil unless Mod_Framework.available?
 
-          Mod_Framework.bridge.call(PLACE, [from[0], from[1], to[0], to[1]] + Layout.free_rect + margin + [plate_width])
+          Mod_Framework.bridge.call(PLACE, asked)
         end
 
         # Fills the rows of a triangle: the outline's in OUTLINE, the fill's in a color.
@@ -322,7 +331,7 @@ module Mod_Framework
         def follow_place
           to = spot_of(@options[:target])
           from = spot_of(@options[:from])
-          on = to && from && !on_screen?(to) ? Markers.place(from, to, sides_of(@options[:margin]), plate_width) : nil
+          on = to && from && !on_screen?(to) ? place_toward(from, to) : nil
           @away = on.nil?
           return unless on
 
@@ -362,6 +371,19 @@ module Mod_Framework
         end
 
         private
+
+        # Tells where it shows toward a spot, asking C# only once what that is worked out from
+        # changed, since it follows the spot every frame.
+        #
+        # @param from [Array<Integer>] Where its line starts on the screen.
+        # @param to [Array<Integer>] Where it points.
+        # @return [Array, nil] Its place, see Markers.place.
+        def place_toward(from, to)
+          asked = Markers.asked(from, to, sides_of(@options[:margin]), plate_width)
+          @answer = Markers.place(asked) unless asked == @asked
+          @asked = asked
+          @answer
+        end
 
         # Tells whether it hides now: while its target is on the screen or gone, besides the hiding
         # of every root.

@@ -3,7 +3,9 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
+#                            - Checked that a lending wrap and the blocks after a method keep nothing of their last call
 #      Paulinchen  2026-12-02: Checked that a plugin between two wraps stays through a gate and a later registration
+#                            - Counted objects with the collector off only up to a count of objects
 #                            - Checked that a lending wrap of a method with optional arguments makes no object per call
 #                            - Checked that a gate turned off puts the game's own method back and turned on wraps it again
 #                            - Checked that a lending wrap makes no object per call and keeps a waiting call's original apart
@@ -27,7 +29,8 @@
 # Covers hooks.rbx: before and after blocks of two mods on a game method and a module's method, a
 # failing block, around wraps with their arguments and errors, the report, a method defined later
 # and one a plugin defines again, outermost blocks around a mod that registers late, and wraps that
-# lend their original to every call of a method the game calls every frame, and a gate that puts
+# lend their original to every call of a method the game calls every frame and keep nothing of their
+# last call, and a gate that puts
 # the game's own method back while it is off, and a plugin between two wraps that stays in the
 # method while the wraps are linked anew.
 
@@ -177,14 +180,13 @@ end
 # @return [Integer] The objects.
 def objects_made
   yield
-  GC.disable
   ObjectSpace.trace_object_allocations_clear
-  ObjectSpace.trace_object_allocations { yield }
-  count = 0
-  ObjectSpace.each_object { |object| count += 1 if ObjectSpace.allocation_sourcefile(object) }
-  count
-ensure
-  GC.enable
+  counting = lambda do
+    count = 0
+    ObjectSpace.each_object { |object| count += 1 if ObjectSpace.allocation_sourcefile(object) }
+    count
+  end
+  without_collector(counting) { ObjectSpace.trace_object_allocations { yield } }
 end
 
 hooks.around(Window_Every_Frame, :update, "every frame", nil, :lend => true) { |_window, _args, original| original.call }
@@ -210,6 +212,32 @@ hooks.around(Window_Every_Frame, :label, "kept") { |_window, _args, original| ke
 first.label
 second.label
 check("a wrap that does not lend leaves each call's original working after the call", kept.map { |original| original.call }, [:first, :second])
+
+# A window the game calls every frame and then drops without freeing it, as a battle leaves some.
+class Window_Dropped
+  def update; nil; end
+  def read(button); button; end
+end
+
+# A button a call of the dropped window passes.
+class Button_Dropped
+end
+
+hooks.around(Window_Dropped, :update, "every frame", nil, :lend => true) { |_window, _args, original| original.call }
+hooks.after(Window_Dropped, :read, "every frame") { |_button| nil }
+
+# Calls a window's wrapped methods once and drops the window and the button it passed.
+def call_and_drop
+  window = Window_Dropped.new
+  window.update
+  window.read(Button_Dropped.new)
+  nil
+end
+
+call_and_drop
+3.times { GC.start(full_mark: true, immediate_sweep: true) }
+check("a lending wrap and the blocks after a method keep neither the window of their last call nor its argument [windows, buttons]",
+      [ObjectSpace.each_object(Window_Dropped).count, ObjectSpace.each_object(Button_Dropped).count], [0, 0])
 
 # A map method the zoom wraps only while its gate is on, with another tag's wrap outside it that
 # stays: off, the gated wrap and the gated block are left out and, once no wrap runs, the method is

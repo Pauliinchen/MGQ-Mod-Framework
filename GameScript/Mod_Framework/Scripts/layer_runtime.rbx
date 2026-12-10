@@ -2,7 +2,10 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Bound a list to the items its options kept and found a bound row by itself first
+#      Paulinchen  2026-12-10: Counted the time of a mod's watches and live values for the mod
+#                            - Worked out the options of a live part again only once a live value or the look changed
+#      Paulinchen  2026-12-02: Worked out the keys of a key help only once the focus, the keys or the components changed
+#                            - Bound a list to the items its options kept and found a bound row by itself first
 #      Paulinchen  2026-11-20: Read only a live param's lambda without arguments, so a lambda of the value stays as given
 #      Paulinchen  2026-11-19: Gave the game's windows made since the frame before their views before rendering
 #                            - Showed the key help a game window shows as its text in a key_help with game_window:
@@ -271,6 +274,24 @@ module Mod_Framework
 
           # @return [Boolean, nil] Whether it brings the components behind it into sight as it comes into sight.
           attr_accessor :sight_followed
+
+          # @return [Hash, nil] Its params with the live values as refresh_live read them last.
+          attr_accessor :live_read
+
+          # @return [Hash, nil] The node's params live_read was read from.
+          attr_accessor :live_params
+
+          # @return [Hash, nil] The live values of the frame's read, by the param, kept from frame to frame.
+          attr_accessor :live_answers
+
+          # @return [Hash, nil] The engine's options its declaration worked out from live_read.
+          attr_accessor :live_options
+
+          # @return [Hash, nil] The read live_options were worked out from.
+          attr_accessor :options_read
+
+          # @return [Integer, nil] The look's serial as live_options were worked out.
+          attr_accessor :options_look
         end
 
         # A component UI.open opened or UI.show shows.
@@ -345,6 +366,18 @@ module Mod_Framework
         @key_helps = []
         @key_labels = {}
         @key_focus = nil
+
+        # What the keys of the key helps were last worked out at: the keys' serial, whether a gamepad
+        # was used last, the game's Button Explanation and the components' serial.
+        @key_serial = nil
+        @key_pad = nil
+        @key_explanation = nil
+        @key_tree = nil
+
+        # The parts of each root by the object id of their engine part, and the components' serial
+        # they were collected at, see parts_of.
+        @parts_of = {}
+        @parts_tree = nil
         @steers = []
         @links = []
         @after_render = []
@@ -405,7 +438,7 @@ module Mod_Framework
           @tops << top
           @by_id[top.id] = top
           log("#{root.node.type} #{top.id} #{waits ? 'waits for its menu scene' : 'opened'} (#{klass.name})")
-          mount.watched = first_watches(mount)
+          first_watches(mount)
           @mounting << mount
           @refusal = nil
           top
@@ -1223,7 +1256,7 @@ module Mod_Framework
 
           mount = new_mount(node, parent, parent.top)
           render_mount(mount, false)
-          mount.watched = first_watches(mount)
+          first_watches(mount)
           @mounting << mount
           mount
         end
@@ -1379,7 +1412,7 @@ module Mod_Framework
           return unless params.key?(:pulse) || part.pulse_seen
 
           value = params[:pulse]
-          changed = part.pulse_seen && part.pulse_seen != [value]
+          changed = part.pulse_seen && part.pulse_seen[0] != value
           part.pulse_seen = [snapshot(value)] if changed || !part.pulse_seen
           after_render { part.engine.pulse unless part.gone } if changed
         end
@@ -1415,31 +1448,67 @@ module Mod_Framework
           declared = part.node.declaration.params
           read = params
           live = false
+          outer = nil
           params.each do |name, value|
             next unless declared[name] && declared[name].read_live?(value)
 
             read = params.dup if read.equal?(params)
-            read[name] = read_live(part, name, value)
+            entered = FrameTimes.enter(live_account(part.node, name, value))
+            outer ||= entered
+            read[name] = call_live(part, name, value)
             live = true
           end
           part.live = live
           read
+        ensure
+          FrameTimes.enter(outer) if outer
         end
         private_class_method :read_params
 
-        # Reads a live value, logging a lambda that fails once.
+        # Reads a live value under the account of its time, then lets the account before run again.
         #
         # @param part [Part] The part.
         # @param name [Symbol] The param.
         # @param lambda [Proc] Its lambda.
         # @return [Object, nil] Its answer, nil when it failed.
         def self.read_live(part, name, lambda)
+          outer = FrameTimes.enter(live_account(part.node, name, lambda))
+          call_live(part, name, lambda)
+        ensure
+          FrameTimes.enter(outer) if outer
+        end
+        private_class_method :read_live
+
+        # Calls a live value's lambda, logging one that fails once.
+        #
+        # @param part [Part] The part.
+        # @param name [Symbol] The param.
+        # @param lambda [Proc] Its lambda.
+        # @return [Object, nil] Its answer, nil when it failed.
+        def self.call_live(part, name, lambda)
           lambda.call
         rescue StandardError => e
           Errors.report(e, "the live #{name}: of #{part.node.type}")
           nil
         end
-        private_class_method :read_live
+        private_class_method :call_live
+
+        # Tells the account a live param's lambda runs under, see FrameTimes: the mod whose file holds
+        # it, worked out once per lambda of a node.
+        #
+        # @param node [Node] The part's node.
+        # @param name [Symbol] The param.
+        # @param lambda [Proc] Its lambda.
+        # @return [Integer] The account.
+        def self.live_account(node, name, lambda)
+          kept = (node.live_accounts ||= {})[name]
+          return kept[1] if kept && kept[0].equal?(lambda)
+
+          account = FrameTimes.account_of(lambda, FrameTimes::FRAMEWORK)
+          node.live_accounts[name] = [lambda, account]
+          account
+        end
+        private_class_method :live_account
 
         # Sets the engine's options that changed, and puts back the defaults of those left out; an option
         # set at once takes it from a tween still easing it, such as the height of a hud passing through
@@ -1461,9 +1530,12 @@ module Mod_Framework
               engine.__send__("#{key}=", value)
             end
           end
-          left = old.keys - options.keys
-          Tween.give_up(engine, left)
-          left.each { |key| engine.__send__("#{key}=", engine.class.defaults[key]) }
+          left = nil
+          old.each_key { |key| (left ||= []) << key unless options.key?(key) }
+          if left
+            Tween.give_up(engine, left)
+            left.each { |key| engine.__send__("#{key}=", engine.class.defaults[key]) }
+          end
           part.options = options
         ensure
           @applying = false
@@ -1481,13 +1553,81 @@ module Mod_Framework
         # @return [Boolean] Whether they are the same.
         def self.same_option?(old, now)
           return true if old == now
-          return [old.red, old.green, old.blue, old.alpha] == [now.red, now.green, now.blue, now.alpha] if old.is_a?(Color) && now.is_a?(Color)
-          return old.size == now.size && old.zip(now).all? { |a, b| same_option?(a, b) } if old.is_a?(Array) && now.is_a?(Array)
-          return false unless old.is_a?(Hash) && now.is_a?(Hash) && old.size == now.size
+          return old.red == now.red && old.green == now.green && old.blue == now.blue && old.alpha == now.alpha if old.is_a?(Color) && now.is_a?(Color)
+          return same_items?(old, now) { |a, b| same_option?(a, b) } if old.is_a?(Array) && now.is_a?(Array)
+          return false unless old.is_a?(Hash) && now.is_a?(Hash)
 
-          old.all? { |key, value| now.key?(key) && same_option?(value, now[key]) }
+          same_pairs?(old, now) { |a, b| same_option?(a, b) }
         end
         private_class_method :same_option?
+
+        # Tells whether two lists hold as many items and a block finds each pair the same.
+        #
+        # @remarks It walks by index, as zip and all? make a list per call in the game's Ruby, and the
+        #   live values of every shown part are compared each frame.
+        # @param old [Array] The first list.
+        # @param now [Array] The second list.
+        # @yieldparam a [Object] An item of the first list.
+        # @yieldparam b [Object] The item at its place in the second list.
+        # @yieldreturn [Boolean] Whether they are the same.
+        # @return [Boolean] Whether every pair is.
+        def self.same_items?(old, now)
+          return false unless old.size == now.size
+
+          index = 0
+          while index < old.size
+            return false unless yield(old[index], now[index])
+
+            index += 1
+          end
+          true
+        end
+        private_class_method :same_items?
+
+        # Tells whether two Hashes hold the same keys and a block finds the values of each key the same.
+        #
+        # @param old [Hash] The first Hash.
+        # @param now [Hash] The second Hash.
+        # @yieldparam a [Object] A value of the first Hash.
+        # @yieldparam b [Object] The value of its key in the second Hash.
+        # @yieldreturn [Boolean] Whether they are the same.
+        # @return [Boolean] Whether every key's are.
+        def self.same_pairs?(old, now)
+          return false unless old.size == now.size
+
+          old.each { |key, value| return false unless now.key?(key) && yield(value, now[key]) }
+          true
+        end
+        private_class_method :same_pairs?
+
+        # Tells whether a live value answers as it did at the last read: equal, also inside Arrays and
+        # Hashes, where the same object counts only when it cannot change inside.
+        #
+        # @remarks A mod may answer the same Array or String every frame and change it in place, which
+        #   the last read then holds too.
+        # @param old [Object] The value read last.
+        # @param now [Object] The value read now.
+        # @return [Boolean] Whether it is the same.
+        def self.same_live?(old, now)
+          return unchangeable?(now) if old.equal?(now)
+          return same_items?(old, now) { |a, b| same_live?(a, b) } if old.is_a?(Array) && now.is_a?(Array)
+          return same_pairs?(old, now) { |a, b| same_live?(a, b) } if old.is_a?(Hash) && now.is_a?(Hash)
+
+          same_option?(old, now)
+        end
+        private_class_method :same_live?
+
+        # Tells whether a value cannot change inside.
+        #
+        # @param value [Object] The value.
+        # @return [Boolean] Whether it cannot: nil, true, false, a number, a Symbol or a frozen object.
+        def self.unchangeable?(value)
+          case value
+          when nil, true, false, Numeric, Symbol then true
+          else value.frozen?
+          end
+        end
+        private_class_method :unchangeable?
 
         # The frames over which a part of a hud eases to its new height in the built-in looks, which
         # another look scales.
@@ -1921,14 +2061,37 @@ module Mod_Framework
         # @param mount [Mount] The component's mount.
         # @return [Boolean] Whether one answered anew.
         def self.watches_changed?(mount)
+          ask_watches(mount, true)
+        end
+        private_class_method :watches_changed?
+
+        # Asks each watch of a new component once, as the answers later ones are compared with.
+        #
+        # @param mount [Mount] The component's mount.
+        def self.first_watches(mount)
+          mount.watched = []
+          ask_watches(mount, false)
+        end
+        private_class_method :first_watches
+
+        # Asks a component's watches, all or those due on this frame, and keeps their answers; each
+        # runs under the account of its time, and the account before runs again once they are done.
+        #
+        # @param mount [Mount] The component's mount.
+        # @param due [Boolean] Whether to ask only the watches due on this frame.
+        # @return [Boolean] Whether one answered anew.
+        def self.ask_watches(mount, due)
           watches = mount.component.class.watches
           return false if watches.empty?
 
+          outer = nil
           changed = false
           place = 0
           while place < watches.size
-            every, block = watches[place]
-            if (@frame % every).zero?
+            every, block, account = watches[place]
+            if !due || (@frame % every).zero?
+              entered = FrameTimes.enter(account)
+              outer ||= entered
               answer = ask_watch(mount, block)
               unless answer == mount.watched[place]
                 mount.watched[place] = answer
@@ -1938,17 +2101,10 @@ module Mod_Framework
             place += 1
           end
           changed
+        ensure
+          FrameTimes.enter(outer) if outer
         end
-        private_class_method :watches_changed?
-
-        # Asks each watch of a new component once, as the answers later ones are compared with.
-        #
-        # @param mount [Mount] The component's mount.
-        # @return [Array] The answers.
-        def self.first_watches(mount)
-          mount.component.class.watches.map { |_every, block| ask_watch(mount, block) }
-        end
-        private_class_method :first_watches
+        private_class_method :ask_watches
 
         # Asks a watch, logging one that fails once.
         #
@@ -2007,18 +2163,51 @@ module Mod_Framework
         private_class_method :read_live_values
 
         # Gives each key_help its entries and the keys of the part in focus now, and has it name the
-        # keys anew once a hotkey got another key; as the focus moves and every 4 frames, as the live
-        # values of a window are read.
+        # keys anew once a hotkey got another key; as the focus moves, and every 4 frames, as the live
+        # values of a window are read, once what they name changed, or for the game's key help line.
         def self.follow_key_helps
-          @key_focus = Tree.focused
+          focus = Tree.focused
+          moved = !focus.equal?(@key_focus)
+          @key_focus = focus
           if @key_helps.index { |part| part.gone }
             gone = @key_helps.select { |part| part.gone }
             gone.each { |part| @key_labels.delete(part) }
             @key_helps -= gone
           end
-          @key_helps.each { |part| refresh_key_help(part) }
+          changed = keys_changed?
+          @key_helps.each { |part| refresh_key_help(part) if moved || changed || game_keys?(part) }
         end
         private_class_method :follow_key_helps
+
+        # Tells whether what the key helps name changed since they were last worked out: the keys,
+        # the device used last, the game's Button Explanation or the components.
+        #
+        # @return [Boolean] Whether it did.
+        def self.keys_changed?
+          keys = Serials.serial(:keys)
+          pad = Pad.last?
+          explanation = UI::Game.button_explanation
+          tree = Tree.serial
+          return false if keys == @key_serial && pad == @key_pad && explanation == @key_explanation && tree == @key_tree
+
+          @key_serial = keys
+          @key_pad = pad
+          @key_explanation = explanation
+          @key_tree = tree
+          true
+        end
+        private_class_method :keys_changed?
+
+        # Tells whether a key_help shows keys of the game's own, which the game changes without a
+        # change of the components.
+        #
+        # @param part [Part] The key_help's part.
+        # @return [Boolean] Whether it does: with game: or game_window:.
+        def self.game_keys?(part)
+          params = part.node.params
+          params[:game] || params.key?(:game_window) ? true : false
+        end
+        private_class_method :game_keys?
 
         # Gives a key_help its entries and the keys of the part in focus and of the parts it lies in.
         #
@@ -2051,7 +2240,7 @@ module Mod_Framework
         # @param root [Part] The root's part.
         # @return [Array<Part>] The parts.
         def self.focus_chain(root)
-          by_engine = parts_by_engine(root, {})
+          by_engine = parts_of(root)
           engine = Tree.focused
           engine = engine.parent while engine && !by_engine[engine.object_id]
           return [root] unless engine
@@ -2065,6 +2254,21 @@ module Mod_Framework
           chain
         end
         private_class_method :focus_chain
+
+        # Hands out the parts of a root by the object id of their engine part, collected anew once
+        # the components changed.
+        #
+        # @param root [Part] The root's part.
+        # @return [Hash{Integer => Part}] The parts.
+        def self.parts_of(root)
+          tree = Tree.serial
+          unless tree == @parts_tree
+            @parts_tree = tree
+            @parts_of = {}
+          end
+          @parts_of[root] ||= parts_by_engine(root, {})
+        end
+        private_class_method :parts_of
 
         # Collects the parts that lie in a part or a component by the object id of their engine part.
         #
@@ -2208,8 +2412,9 @@ module Mod_Framework
           list.each do |each|
             if each.is_a?(Part) && each.live
               spec = each.node.declaration.spec
-              read = read_params(each)
-              set_options(each, Placement.apply(each, with_class_hotkey(each, spec[:options].call(read)), read))
+              read = read_live_params(each)
+              options = Placement.apply(each, with_class_hotkey(each, live_options(each, spec, read)), read)
+              set_options(each, options) unless options.equal?(each.options)
               follow_pulse(each, read)
               spec[:follow].call(each) if spec[:follow]
             end
@@ -2217,6 +2422,70 @@ module Mod_Framework
           end
         end
         private_class_method :refresh_live
+
+        # Reads a live part's params again: the read of the last frame while every live value answers
+        # as it did and the node is the same, else a new read.
+        #
+        # @param part [Part] The part, whose params hold a live value.
+        # @return [Hash] The params with plain values.
+        def self.read_live_params(part)
+          params = part.node.params
+          read = part.live_read
+          return keep_live_read(part, read_params(part)) unless read && part.live_params.equal?(params)
+
+          declared = part.node.declaration.params
+          answers = part.live_answers
+          changed = false
+          outer = nil
+          params.each do |name, value|
+            next unless declared[name] && declared[name].read_live?(value)
+
+            entered = FrameTimes.enter(live_account(part.node, name, value))
+            outer ||= entered
+            answer = call_live(part, name, value)
+            answers[name] = answer
+            changed ||= !same_live?(read[name], answer)
+          end
+          return read unless changed
+
+          fresh = params.dup
+          answers.each { |name, answer| fresh[name] = answer }
+          keep_live_read(part, fresh)
+        ensure
+          FrameTimes.enter(outer) if outer
+        end
+        private_class_method :read_live_params
+
+        # Keeps a live part's read for the next frame's.
+        #
+        # @param part [Part] The part.
+        # @param read [Hash] Its params with plain values.
+        # @return [Hash] The read.
+        def self.keep_live_read(part, read)
+          # A new node may hold a plain value where the last held a lambda, whose answer must go.
+          part.live_answers = {} unless part.live_params.equal?(part.node.params)
+          part.live_read = read
+          part.live_params = part.node.params
+          read
+        end
+        private_class_method :keep_live_read
+
+        # Tells the engine's options a live part's declaration works out from its params, worked out
+        # again only once the read or the look changed.
+        #
+        # @param part [Part] The part.
+        # @param spec [Hash] Its declaration's spec.
+        # @param read [Hash] Its params with plain values, see read_live_params.
+        # @return [Hash] The options.
+        def self.live_options(part, spec, read)
+          return part.live_options if read.equal?(part.options_read) && part.options_look == Theme.serial
+
+          options = spec[:options].call(read)
+          part.options_read = read
+          part.options_look = Theme.serial
+          part.live_options = options
+        end
+        private_class_method :live_options
 
         # Places every hud of the open components that names a column again, so it moves to the
         # column's new place or joins a column defined after it showed.

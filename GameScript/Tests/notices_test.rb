@@ -2,6 +2,7 @@
 #  notices_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Counted objects with the collector off only up to a count of objects
 #      Paulinchen  2026-11-09: Covered a toast queued in the frame in which the last toast goes, which C# still ticks
 #                            - Covered a short and a tall toast in a stack that grows up from a spot, which never overlap
 #                            - Covered a toast stack a mod defines, its toasts placed where it lies, the refusals of a toast into
@@ -115,10 +116,8 @@ in_game_folder do
     # A still toast makes no objects in a frame; while toasts are queued, C# ticks every frame.
     shows.call([[ids[0], 0, 70, 255], [ids[1], 0, 30, 255], [ids[2], 0, 0, 255]])
     2.times { frame }
-    GC.disable
-    ObjectSpace.trace_object_allocations { 10.times { frame } }
-    made = ObjectSpace.each_object.select { |object| ObjectSpace.allocation_sourcefile(object).to_s =~ /(notices|toasts)\.rbx\z/ }.size
-    GC.enable
+    counting = lambda { ObjectSpace.each_object.select { |object| ObjectSpace.allocation_sourcefile(object).to_s =~ /(notices|toasts)\.rbx\z/ }.size }
+    made = without_collector(counting) { ObjectSpace.trace_object_allocations { 10.times { frame } } }
     check("objects made in notices.rbx and toasts.rbx over 10 frames of still toasts", made, 0)
     check("C# ticks the toasts", $ticks.last.key?("notices"), true)
 

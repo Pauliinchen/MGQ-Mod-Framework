@@ -3,7 +3,12 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-09: Left the lists of arguments of the frame times' calls of the DLL out of the objects counted
-#      Paulinchen  2026-12-02: Checked that a game method followed before and after makes no object
+#      Paulinchen  2026-12-02: Checked that an idle key help works out its keys no more
+#                            - Counted objects with the collector off only up to a count of objects
+#                            - Checked that no key going down leaves the buttons unwalked for their hotkeys
+#                            - Checked that a game window dressed and kept at its anchor makes no object
+#                            - Checked that a game method followed before and after makes no object
+#                            - Checked that the party's readers wrapped for the screens to look at only make no object
 #                            - Checked that asking for the keys of the hotkeys makes no object
 #                            - Checked that a map frame at 50% makes no object in the view's size and the events near it
 #                            - Checked that a map back at 100% after a zoom runs the game's own camera and characters and makes no object
@@ -21,14 +26,19 @@
 # Covers the objects the framework's scripts make in an idle frame, in a booted game against
 # FakeTree: the hooks on what the game's map calls every frame, the hero's dash and walk and a
 # message with its choices, make none; the Mod Collection's Equipment Window open with nothing
-# pressed stays within a few, as the in-game suite probes it, and so does the rebuilt Gem screen,
+# pressed stays within a few, as the in-game suite probes it, and looks through none of its buttons
+# for their hotkeys while no key goes down, nor works out the keys of its key help again, and so
+# does the rebuilt Gem screen,
 # whose fifteen sockets a part follows, most of them out of sight; and a map frame with the map
 # zoom at 100% makes none in its hero and map spriteset, nor once the screen layer runs the
 # spriteset in the game's space from the UI's, which wraps none of the originals the map zoom's
 # hooks keep, as each wrap adds a call to every frame; nor zoomed out, as the camera reads the view's
 # size and every event asks whether it is near the view; nor after the map zoomed out and back, when
 # the game's own camera and characters run again. Asking for the keys of the hotkeys, as every
-# frame does, makes none either. Every object brings the game's next garbage collection closer.
+# frame does, makes none either, nor does a game method a mod follows before and after, nor a game
+# window dressed in its look and kept at the anchor a patch gave it, nor do the
+# party's readers the screens to look at only wrap for the session. Every object brings the game's
+# next garbage collection closer.
 
 require "objspace"
 require_relative "scene_views_support"
@@ -47,6 +57,9 @@ MOST_SCREEN_OBJECTS = 36
 # The hotkeys whose keys a frame asks for: the notices' answers and the jump hotkey.
 ASKED_HOTKEYS = [:accept, :decline, :list_jump]
 
+# The members of the party the screens to look at only read.
+NO_MEMBERS = [].freeze
+
 # The script of the frame times, whose calls of the DLL each make the list of their arguments in
 # Win32API, a cost of the timing measured in the game, not of the code it times.
 FRAME_TIMES = "frame_times.rbx"
@@ -58,17 +71,16 @@ FRAME_TIMES = "frame_times.rbx"
 # @return [Integer] The objects, made in a file of the framework's scripts, but the lists of
 #   arguments made in FRAME_TIMES, or here.
 def framework_objects
-  GC.disable
   ObjectSpace.trace_object_allocations_clear
-  ObjectSpace.trace_object_allocations { yield }
-  count = 0
-  ObjectSpace.each_object do |object|
-    file = ObjectSpace.allocation_sourcefile(object).to_s
-    count += 1 if file.end_with?(".rbx") || file == __FILE__
+  counting = lambda do
+    count = 0
+    ObjectSpace.each_object do |object|
+      file = ObjectSpace.allocation_sourcefile(object).to_s
+      count += 1 if (file.end_with?(".rbx") && !(file.end_with?(FRAME_TIMES) && object.is_a?(Array))) || file == __FILE__
+    end
+    count
   end
-  count
-ensure
-  GC.enable
+  without_collector(counting) { ObjectSpace.trace_object_allocations { yield } }
 end
 
 # Counts every object a block makes, also those Ruby makes for itself, such as for instance_exec,
@@ -152,6 +164,22 @@ def define_map
   RUBY
 end
 
+# Defines the game's characters and party as far as the screens to look at only wrap them.
+def define_party
+  Object.class_eval <<-RUBY
+    class Game_Actor; end
+    class Game_Actors; def [](_id); nil; end; end
+    class Game_Party
+      def members; NO_MEMBERS; end
+      def menu_actor; nil; end
+      def menu_actor=(_actor); end
+      def menu_actor_next; end
+      def menu_actor_prev; end
+    end
+    class Game_Player; def reserve_transfer(_map_id, _x, _y); end; end
+  RUBY
+end
+
 in_game_folder do
   tree = FakeTree.new
   game = lambda do
@@ -190,6 +218,18 @@ in_game_folder do
     40.times { frame }
     each_frame = (framework_objects { IDLE_FRAMES.times { frame } } / IDLE_FRAMES.to_f).round
     check("an idle frame of the Equipment Window makes at most #{MOST_OBJECTS} objects in the framework's scripts", each_frame <= MOST_OBJECTS ? :within : each_frame, :within)
+    walked = 0
+    counting = true
+    Mod_Framework::UI::Engine::ButtonHotkeys.singleton_class.prepend(Module.new { define_method(:press_in) { |*args| walked += 1 if counting; super(*args) } })
+    IDLE_FRAMES.times { frame }
+    counting = false
+    check("the buttons of the Equipment Window are not looked through for their hotkeys while no key goes down", walked, 0)
+    refreshed = 0
+    counting = true
+    Mod_Framework::UI::Engine::Layer.singleton_class.prepend(Module.new { define_method(:refresh_key_help) { |*args| refreshed += 1 if counting; super(*args) } })
+    IDLE_FRAMES.times { frame }
+    counting = false
+    check("the key help of the Equipment Window works out its keys again only once what it names changed", refreshed, 0)
     equipment.close
 
     # The game defines its scenes before the framework loads; here the stand-ins come after it.
@@ -242,5 +282,25 @@ in_game_folder do
     ui_frame = lambda { IDLE_FRAMES.times { layer.in_ui { spriteset.update } } }
     ui_frame.call
     check("a map frame the screen layer runs in the game's space from the UI's makes no object in the map's spriteset", framework_objects(&ui_frame), 0)
+
+    # Every frame dresses each game window in the look its theme names and keeps it where a patch
+    # anchored it, while the pointer rests.
+    engine = Mod_Framework::UI::Engine
+    window = Window_Base.new(0, 0, 200, 100)
+    window.ui_theme = false
+    window.instance_variable_set(:@mf_patch_state, :sets => { :anchor => :bottom_right, :theme => :game })
+    window_frame = lambda { IDLE_FRAMES.times { engine::Theme.dress(window); engine::GameWindows.send(:keep_sets, window) } }
+    window_frame.call
+    check("a game window dressed in the game's look and kept at its anchor makes no object in a frame",
+          [framework_objects(&window_frame), window.x, window.y], [0, 440, 380])
+
+    # The first screen opened on other characters to look at only wraps the party's readers, which
+    # the game reads many times a frame, for the rest of the session.
+    define_party
+    Mod_Framework::UI::Engine::LookOnly.install
+    party = Game_Party.new
+    party_frame = lambda { IDLE_FRAMES.times { party.members; party.menu_actor } }
+    party_frame.call
+    check("the party's readers wrapped for the screens to look at only make no object", framework_objects(&party_frame), 0)
   end
 end

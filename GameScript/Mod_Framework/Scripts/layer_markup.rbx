@@ -2,6 +2,7 @@
 #  layer_markup.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Kept the account of the time of each live param's lambda on its node
 #      Paulinchen  2026-12-02: Told the place in a mod's code through Logging.site
 #      Paulinchen  2026-11-18: Filled a built-in given no block with the parts its declaration makes, such as the tabs of a game command window
 #                            - Logged once per cause why a component of a mod did not open, and opened the game's own screen
@@ -57,6 +58,10 @@ module Mod_Framework
 
         # @return [String, nil] Where a first render wrote it, kept to find loops without key:.
         attr_accessor :site
+
+        # @return [Hash, nil] Each live param's lambda with the account of its time by the param, see
+        #   Layer.read_live; nil before the first read.
+        attr_accessor :live_accounts
 
         # Makes a node.
         #

@@ -2,6 +2,7 @@
 #  layer_component_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Covered the time of a mod's watch and its hud's live values counted for the mod
 #      Paulinchen  2026-12-02: Checked that an empty Hash after a param is refused as a shared default
 #      Paulinchen  2026-11-18: Found the lines of a failed render and a refused open by their text
 #      Paulinchen  2026-11-09: Covered memo keeping each tooltip made in a loop between renders
@@ -225,6 +226,36 @@ in_game_folder do
     check("a serial read in render renders it again", $renders, 3)
     check("another mod reads an exposed value", ui::Engine::Layer.exposed(top.call.mount.component, :greeting), "Hi Ana")
     watcher.close
+
+    # A mod's watch without every: is asked every frame, and the frame times count it and its hud's
+    # live values for the mod.
+    load_mod("Patch/Camp_Hud.rb", <<-RUBY)
+      module Camp_Hud
+        def self.asked(kind)
+          $asked << [kind, Mod_Framework::UI::Engine::Layer.instance_variable_get(:@frame), Mod_Framework::FrameTimes.instance_variable_get(:@current)]
+        end
+
+        class Box < Mod_Framework::UI::Component
+          watch { Camp_Hud.asked(:watch); 1 }
+
+          def render
+            hud anchor: :bottom_left, id: :camp_hud do
+              text -> { Camp_Hud.asked(:live); "Camp" }
+            end
+          end
+        end
+      end
+    RUBY
+    camp = ui.show(Camp_Hud::Box)
+    frame
+    $asked = []
+    4.times { frame }
+    asks = lambda { |kind| $asked.select { |each| each[0] == kind }.map { |each| each[1] } }
+    check("a default watch is asked once on each of 4 frames", [asks.call(:watch).size, asks.call(:watch).uniq.size], [4, 4])
+    check("the live values of a shown hud are read", asks.call(:live).empty?, false)
+    check("the time of a mod's watch and live values counts for the mod",
+          $asked.map { |each| each[2] }.uniq, [Mod_Framework::FrameTimes.instance_variable_get(:@ids)["Camp_Hud"]])
+    camp.hide
 
     # memo keeps the tooltip of each gem, made in a loop, the same object while the gems stay, and
     # makes it anew only for a gem that came in.

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
+#                            - Looked for the game windows and characters under a still pointer only every few frames, making no object meanwhile
 #      Paulinchen  2026-11-18: Followed the pointer on the map in the game's space and at the map's zoom
 #      Paulinchen  2026-11-15: Created
 #
@@ -50,8 +51,10 @@ module Mod_Framework
         # The map whose hovers are counted, nil before the first.
         @map = nil
 
-        # The pointer and the map's scroll at the last test, nil to test at the next frame.
-        @tested = nil
+        # Whether a test of what lies under the pointer stands, and the map's scroll it saw.
+        @tested = false
+        @tested_x = nil
+        @tested_y = nil
 
         # The frames since the last test.
         @since = 0
@@ -62,14 +65,17 @@ module Mod_Framework
           return Screen::Layer.in_space(false) { frame } if Screen::Layer.ui?
 
           registrations = MapClicks.hovering
-          return if registrations.empty? && @hovered.nil?
+          if registrations.empty? && @hovered.nil?
+            @tested = false
+            return
+          end
 
           follow_map
-          change(hovered_now(registrations.select { |registration| registration.off_map != @map }))
+          change(hovered_now(registrations))
         rescue => e
           log_once([:frame, e.class], "following the pointer over the map characters FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
           @hovered = nil
-          @tested = nil
+          @tested = false
         end
 
         # Turns a registration's hover off until the next map, after its lambda or block failed.
@@ -85,7 +91,7 @@ module Mod_Framework
         # Ends the hover as the scene ends, before the map's sprites go, and logs the map's count.
         def self.scene_ends
           change(nil)
-          @tested = nil
+          @tested = false
           log_counts
         end
 
@@ -94,7 +100,7 @@ module Mod_Framework
           @hovered = nil
           @counts = {}
           @map = nil
-          @tested = nil
+          @tested = false
         end
 
         # Tells the map tile under the pointer, see UI::Game.pointer_tile.
@@ -102,9 +108,10 @@ module Mod_Framework
         # @return [Array<Integer>, nil] The tile's [x, y], nil while no click would reach it.
         def self.pointer_tile
           return Screen::Layer.in_space(false) { pointer_tile } if Screen::Layer.ui?
+          return nil unless free?
 
-          position = free_position
-          return nil unless position
+          position = Mouse.position
+          return nil if MapClicks.game_window_at?(position)
           return MapZoom.tile_at(position) if MapZoom.zoomed?
 
           tile = Screen::Tilemap::TILE.to_f
@@ -118,38 +125,58 @@ module Mod_Framework
 
         # Tells the registration and the character a click would reach under the pointer now: on the
         # free map, the mouse on the game's windows working and on no root, game window or one of
-        # the framework's own, the one in front. The characters are tested only when the pointer
-        # moved, the map scrolled or RECHECK frames passed.
+        # the framework's own, the one in front. The game windows and the characters under it are
+        # tested only when the pointer moved, the map scrolled or RECHECK frames passed.
         #
-        # @param registrations [Array<MapClicks::Registration>] The registrations that hover.
+        # @param registrations [Array<MapClicks::Registration>] The registrations, those turned off
+        #   on this map among them.
         # @return [Array, nil] The [registration, character], nil for none.
         def self.hovered_now(registrations)
-          position = registrations.empty? ? nil : free_position
-          unless position
-            @tested = nil
+          unless hovering?(registrations, nil) && free?
+            @tested = false
             return nil
           end
 
-          look = [position[0], position[1], $game_map.display_x, $game_map.display_y]
           @since += 1
-          return @hovered if look == @tested && @since < RECHECK && (@hovered.nil? || registrations.any? { |registration| registration.equal?(@hovered[0]) })
+          return @hovered if still? && @since < RECHECK && (@hovered.nil? || hovering?(registrations, @hovered[0]))
 
-          @tested = look
+          @tested = true
+          @tested_x = $game_map.display_x
+          @tested_y = $game_map.display_y
           @since = 0
-          MapClicks.pick(position, MapClicks.listed_characters(registrations))
+          position = Mouse.position
+          return nil if MapClicks.game_window_at?(position)
+
+          MapClicks.pick(position, MapClicks.listed_characters(registrations.select { |registration| registration.off_map != @map }))
         end
         private_class_method :hovered_now
 
-        # Tells where the pointer is while a click there would reach the map's characters.
+        # Tells whether a registration still hovers on this map.
         #
-        # @return [Array<Integer>, nil] The pointer, nil while no click would reach them.
-        def self.free_position
-          return nil if !MapClicks.map_scene? || !Game.map_free? || !GameMouse.free?
-
-          position = Mouse.position
-          position && !MapClicks.game_window_at?(position) ? position : nil
+        # @param registrations [Array<MapClicks::Registration>] The registrations.
+        # @param registration [MapClicks::Registration, nil] The one asked about, nil for any.
+        # @return [Boolean] Whether it does.
+        def self.hovering?(registrations, registration)
+          registrations.any? { |each| each.off_map != @map && (registration.nil? || each.equal?(registration)) }
         end
-        private_class_method :free_position
+        private_class_method :hovering?
+
+        # Tells whether the pointer lies where a click would reach the map's characters but for a
+        # game window: on the free map with the mouse on the game's windows working.
+        #
+        # @return [Boolean] Whether it does.
+        def self.free?
+          MapClicks.map_scene? && Game.map_free? && GameMouse.free? && Mouse.over?
+        end
+        private_class_method :free?
+
+        # Tells whether neither the pointer moved nor the map scrolled since the last test.
+        #
+        # @return [Boolean] Whether they did not.
+        def self.still?
+          @tested && !Mouse.moved? && $game_map.display_x == @tested_x && $game_map.display_y == @tested_y
+        end
+        private_class_method :still?
 
         # Tells the registrations' blocks the character the pointer left and the one it came onto.
         #
@@ -191,7 +218,7 @@ module Mod_Framework
 
           log_counts
           @map = map
-          @tested = nil
+          @tested = false
         end
         private_class_method :follow_map
 

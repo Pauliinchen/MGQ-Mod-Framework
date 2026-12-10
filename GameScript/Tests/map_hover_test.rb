@@ -2,7 +2,9 @@
 #  map_hover_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Listed the events of a tile, which a click on the map reads to walk
+#      Paulinchen  2026-12-02: Counted objects with the collector off only up to a count of objects
+#                            - Checked that a still pointer makes no object in the hover between its asks
+#                            - Listed the events of a tile, which a click on the map reads to walk
 #      Paulinchen  2026-11-18: Dropped the hover with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-16: Checked that a click on a character only hovered presses nothing
 #      Paulinchen  2026-11-15: Created
@@ -13,11 +15,13 @@
 # registration that takes only :hover; the pointer on another player's character tells the block
 # :hover and off it :leave; over a game window and during a message there is no hover; UI::Game.pointer_tile names the tile under the pointer, nil over a game window,
 # and another one as the map scrolls under a still pointer; a still pointer asks for the characters
-# again only every few frames, which still finds a character that walks under it; a click on the
+# again only every few frames, which still finds a character that walks under it, and makes no
+# object between those asks; a click on the
 # character presses nothing; a block that fails is logged once and hovers no more until the
 # next map; the hovers of a map are counted in the log; characters: :events hovers an NPC and never
 # an event without a sprite.
 
+require "objspace"
 require_relative "game_lists_support"
 
 # The tick's bits of the left button held and gone down.
@@ -57,6 +61,23 @@ HOVER_GAME = lambda do
     @sheet ||= Bitmap.new(96, 192)
   end
 end
+
+# Counts the objects the hover and the map's clicks make while a block runs.
+#
+# @yield The block.
+# @return [Integer] The objects made in map_hover.rbx and map_clicks.rbx.
+def hover_objects
+  ObjectSpace.trace_object_allocations_clear
+  counting = lambda do
+    count = 0
+    ObjectSpace.each_object { |object| count += 1 if HOVER_FILES.include?(File.basename(ObjectSpace.allocation_sourcefile(object).to_s)) }
+    count
+  end
+  without_collector(counting) { ObjectSpace.trace_object_allocations { yield } }
+end
+
+# The scripts of the hover and the map's clicks.
+HOVER_FILES = ["map_hover.rbx", "map_clicks.rbx"]
 
 # Puts the pointer at a place and lets two frames pass: the tick reads it, then the frame draws.
 #
@@ -131,6 +152,8 @@ in_game_folder do
     stranger.x = 7
     12.times { frame }
     check("a still pointer asks for the characters once in ten frames and finds one that walks under it", [asked, heard], [1, [[:hover, :stranger]]])
+    frame until asked == 2
+    check("between those asks a still pointer makes no object in the hover", [hover_objects { 8.times { frame } }, asked], [0, 2])
 
     # A click on the hovered character presses nothing, as the registration takes no clicks.
     $mouse_buttons = LEFT_CLICK

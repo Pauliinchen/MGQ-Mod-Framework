@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Sent the changes ahead of an insert without a layout of a render half done
+#                            - Counted the components added, set and removed
 #      Paulinchen  2026-11-19: Ranked the roots of each band of depths together, so one of a higher z: lies above every root of a lower one
 #      Paulinchen  2026-11-18: Kept the hotkeys list built anew as sent once it equals the one sent
 #                            - Told the closed roots that still fade out
@@ -211,6 +212,9 @@ module Mod_Framework
         # options as the changes go over, so a component whose options change several times in a frame
         # works them out once.
         @later = {}
+
+        # How often a component was added, set or removed.
+        @serial = 0
 
         # The root under the pointer as C# told it, nil for none.
         @over = nil
@@ -428,7 +432,16 @@ module Mod_Framework
           return unless node
 
           @removes << node unless removed
+          @serial += 1
           forget(component)
+        end
+
+        # Tells how often a component was added, set or removed, so what is worked out from the
+        # components, such as the keys a key help names, is worked out anew only once it changed.
+        #
+        # @return [Integer] The count.
+        def self.serial
+          @serial
         end
 
         # Queues properties of a component in C#'s tree; several in one frame go over as one set.
@@ -442,6 +455,7 @@ module Mod_Framework
           later = @later[component]
           later.reject! { |key| props.key?(key) } if later
           (@sets[node] ||= {}).update(props)
+          @serial += 1
         end
 
         # Queues properties of a component in C#'s tree by their names, worked out from its options
@@ -454,6 +468,7 @@ module Mod_Framework
 
           later = (@later[component] ||= [])
           keys.each { |key| later << key unless later.include?(key) }
+          @serial += 1
         end
 
         # Gives a component the focus at the next layout.
@@ -928,6 +943,7 @@ module Mod_Framework
           node = next_id
           component.node = node
           @nodes[node] = component
+          @serial += 1
           @adds << [node, parent && parent.node, component.class::KIND, index, component.node_props]
           @unlinked << component if component.cancel_to.is_a?(Component)
           if component.wants_focus

@@ -2,6 +2,7 @@
 #  components_buttons.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Looked for the buttons pressed by their hotkeys only in a frame a key went down or the keys changed
 #      Paulinchen  2026-11-09: Let a button's padding replace the room around its text and drew a border it was given in place of its plate's edge
 #      Paulinchen  2026-11-07: Wrote the text of a filled button in the plain text color unless it has contrast
 #                            - Outlined the text of a filled button as its part asks, black by default
@@ -540,8 +541,17 @@ module Mod_Framework
         # What starts this script's lines in the log.
         LOG_TAG = "components"
 
-        # Clicks the buttons whose hotkey went down. Called before every Graphics.update.
+        # The keys' serial the buttons last named their keys at.
+        @keys_serial = nil
+
+        # Clicks the buttons whose hotkey went down, and has those that name their key name it anew
+        # once the keys' serial changed. Called before every Graphics.update; a frame where neither
+        # happened walks no component.
         def self.press
+          serial = Serials.serial(:keys)
+          return unless Key.went_down? || serial != @keys_serial
+
+          @keys_serial = serial
           typing = TextField.typing
           roots = Tree.roots_now
           roots.each do |root|

@@ -2,6 +2,8 @@
 #  glyph_cache.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Looked for the characters a look still lacks without listing them all each frame
+#      Paulinchen  2026-12-02: Worked out the look of a text once per draw, from the key its font was measured by
 #      Paulinchen  2026-11-18: Warmed the characters in the UI's space
 #      Paulinchen  2026-11-06: Removed the timing of both ways to draw a text, which only the probe's tuning used
 #      Paulinchen  2026-11-05: Drew at most a few characters anew each frame, a text needing more drawn whole meanwhile, and
@@ -229,6 +231,9 @@ module Mod_Framework
         # The characters drawn ahead while the title shows, in the looks of WARM_LOOKS.
         WARM_TEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;+-%/()'!?"
 
+        # The code points of WARM_TEXT.
+        WARM_CODES = WARM_TEXT.unpack("U*").freeze
+
         # The looks most texts take, each [font size, color name, line height's size name], drawn
         # ahead in that order.
         WARM_LOOKS = [[Style::TEXT_SIZE, :text, nil], [Style::SMALL_SIZE, :text, :small], [Style::TEXT_SIZE, :system, nil],
@@ -240,9 +245,9 @@ module Mod_Framework
         Glyph = Struct.new(:sheet, :stroke, :fill)
 
         # A font at a size: a copy of the font that measures, the room a text gets past the widths of
-        # its characters, whether texts in it may be built from copies, and the widths of its
-        # characters by code point.
-        Metric = Struct.new(:font, :extra, :faithful, :widths)
+        # its characters, whether texts in it may be built from copies, the widths of its characters
+        # by code point, and the key it was measured by, see metric_key.
+        Metric = Struct.new(:font, :extra, :faithful, :widths, :key)
 
         extend Logging
 
@@ -305,12 +310,13 @@ module Mod_Framework
 
           font = bitmap.font
           metric = metric(font)
-          return false unless metric && affordable?(metric, font, height, codes) && faithful?(metric, font, height)
+          look = metric && face_key(metric, font, height)
+          return false unless metric && affordable?(metric, look, codes) && faithful?(metric, font, height)
 
           total = codes.inject(metric.extra) { |sum, code| sum + width_of(metric, code) }
           return false if total > width
 
-          glyphs = glyphs_for(metric, font, codes, height)
+          glyphs = glyphs_for(metric, font, codes, height, look)
           return false unless glyphs
 
           left = x + (align == 1 ? (width - total) / 2 : (align == 2 ? width - total : 0))
@@ -339,9 +345,10 @@ module Mod_Framework
 
           font = bitmap.font
           metric = metric(font)
-          return false unless metric && affordable?(metric, font, height, codes) && faithful?(metric, font, height)
+          look = metric && face_key(metric, font, height)
+          return false unless metric && affordable?(metric, look, codes) && faithful?(metric, font, height)
 
-          glyphs = glyphs_for(metric, font, codes, height)
+          glyphs = glyphs_for(metric, font, codes, height, look)
           return false unless glyphs
 
           (font.outline ? [:stroke, :fill] : [:fill]).each do |layer|
@@ -385,20 +392,35 @@ module Mod_Framework
           metric = metric(font)
           return unless metric
 
-          codes = WARM_TEXT.unpack("U*")
-          missing = []
-          glyphs = @faces[face_key(font, height)]
-          codes.each { |code| missing << code unless glyphs && glyphs[code] }
-          return @warm_place += 1 if missing.empty?
+          look = face_key(metric, font, height)
+          chunk = warm_chunk(@faces[look], metric.faithful.nil? ? 1 : budget)
+          return @warm_place += 1 unless chunk
+          return unless affordable?(metric, look, chunk, budget) && faithful?(metric, font, height)
 
-          chunk = missing[0, metric.faithful.nil? ? 1 : budget]
-          return unless affordable?(metric, font, height, chunk, budget) && faithful?(metric, font, height)
-
-          glyphs_for(metric, font, chunk, height)
+          glyphs_for(metric, font, chunk, height, look)
         rescue => e
           log_once([:warm, e.class], "drawing the characters ahead FAILED: #{Logging.failure(e)}")
           @warm_place = WARM_LOOKS.size
         end
+
+        # Tells the next characters of WARM_TEXT a look has not drawn yet.
+        #
+        # @remarks It stops at the limit, as the map asks every frame while a look waits for its
+        #   frame's budget.
+        # @param glyphs [Hash, nil] The look's characters drawn, by code point; nil for none.
+        # @param limit [Integer] The most characters.
+        # @return [Array<Integer>, nil] Their code points, nil once the look has them all.
+        def self.warm_chunk(glyphs, limit)
+          chunk = nil
+          WARM_CODES.each do |code|
+            next if glyphs && glyphs[code]
+
+            (chunk ||= []) << code
+            break if chunk.size >= limit
+          end
+          chunk
+        end
+        private_class_method :warm_chunk
 
         # Draws the characters ahead while the title shows, WARM_GLYPHS a frame, and while the map
         # shows, FRAME_GLYPHS a frame, once the game runs.
@@ -427,13 +449,12 @@ module Mod_Framework
         # yet and the first check of its font's pixels, counted against FRAME_GLYPHS when they may.
         #
         # @param metric [Metric] The font measured.
-        # @param font [Font] The font, its colors as the text draws.
-        # @param height [Integer] The line's height.
+        # @param look [Array] The look the text draws in, see face_key.
         # @param codes [Array<Integer>] The text's code points.
         # @param budget [Integer] The characters a frame may draw.
         # @return [Boolean] Whether they may.
-        def self.affordable?(metric, font, height, codes, budget = FRAME_GLYPHS)
-          glyphs = @faces[face_key(font, height)]
+        def self.affordable?(metric, look, codes, budget = FRAME_GLYPHS)
+          glyphs = @faces[look]
           needed = glyphs ? codes.count { |code| !glyphs[code] && !BLANKS.include?(code) } : codes.size
           needed += CHECK_GLYPHS if metric.faithful.nil?
           needed == 0 || spend(needed, budget)
@@ -529,7 +550,7 @@ module Mod_Framework
           clear_metrics if @metrics.size >= MOST_FONTS
           copy = Font.new
           copy_font(copy, font)
-          metric = Metric.new(copy, 0, nil, {})
+          metric = Metric.new(copy, 0, nil, {}, key)
           measure = measure(metric)
           metric.extra = 2 * measure.text_size("H").width - measure.text_size("HH").width
           @metrics[key] = metric
@@ -584,7 +605,7 @@ module Mod_Framework
           return nil unless Bitmap.method_defined?(:get_pixel)
 
           codes = SAMPLE.unpack("U*")
-          glyphs = glyphs_for(metric, font, codes, height)
+          glyphs = glyphs_for(metric, font, codes, height, face_key(metric, font, height))
           return nil unless glyphs
 
           width = measure(metric).text_size(SAMPLE).width + 2 * PAD
@@ -645,11 +666,11 @@ module Mod_Framework
         # @param font [Font] The font, its colors as the text draws.
         # @param codes [Array<Integer>] The text's code points.
         # @param height [Integer] The line's height.
+        # @param key [Array] The look it draws in, see face_key.
         # @return [Array<Glyph, nil>, nil] The characters, nil for a blank; nil when a character
         #   finds no room on the sheets.
-        def self.glyphs_for(metric, font, codes, height)
+        def self.glyphs_for(metric, font, codes, height, key)
           @sheets.use
-          key = face_key(font, height)
           glyphs = (@faces[key] ||= {})
           codes.map do |code|
             next nil if BLANKS.include?(code)
@@ -775,13 +796,14 @@ module Mod_Framework
 
         # Tells what a character is drawn by: its font, its colors and its line's height.
         #
-        # @param font [Font] The font.
+        # @param metric [Metric] The font measured, whose key names the font.
+        # @param font [Font] The font, its colors as the text draws.
         # @param height [Integer] The line's height.
         # @return [Array] The key.
-        def self.face_key(font, height)
+        def self.face_key(metric, font, height)
           out = font.out_color
           color = font.color
-          metric_key(font) + [color.red, color.green, color.blue, color.alpha, out && out.red, out && out.green, out && out.blue, out && out.alpha, height]
+          metric.key + [color.red, color.green, color.blue, color.alpha, out && out.red, out && out.green, out && out.blue, out && out.alpha, height]
         end
         private_class_method :face_key
 

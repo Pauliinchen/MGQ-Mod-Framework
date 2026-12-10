@@ -2,6 +2,8 @@
 #  layer_progress_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Covered the options of a live bar worked out only once its live values change, and a value text
+#                              that turns from live to plain on a render
 #      Paulinchen  2026-11-09: Covered a bar whose border is a shade of its live fill color
 #                            - Covered the refusal of framed:, which border: replaces
 #      Paulinchen  2026-11-07: Covered the fill of a bar that drains as it falls, rises at once and drops at once without animations
@@ -129,6 +131,57 @@ in_game_folder do
     red = mp_drawn.call
     check("the MP bar's [fill, border] in green and once its color turned red", [green, red],
           [[[64, 192, 128, 255], [32, 96, 64, 255]], [[192, 64, 64, 255], [96, 32, 32, 255]]])
+
+    # The HP bar's options are worked out once while its live values answer as before, and anew the
+    # frame the HP changes.
+    find_part = lambda do |item, id|
+      return item if item.is_a?(ui::Engine::Layer::Part) && item.node.params[:id] == id
+
+      item.children.each do |child|
+        found = find_part.call(child, id)
+        return found if found
+      end
+      nil
+    end
+    bar = find_part.call(ui::Engine::Layer.tops.last.root, :camp_hp)
+    kept = bar.options
+    4.times { state.call }
+    check("the HP bar's options while its HP stays", bar.options.equal?(kept), true)
+    $camp_hp = 120
+    state.call
+    check("the HP bar after its HP changed [new options, value text]", [bar.options.equal?(kept), hp.value], [false, "120 / 252"])
+
+    # A bar whose value text turns from live to plain as the party rests keeps the plain text once
+    # its live value changes afterwards.
+    load_mod("Patch/Camp_Rest.rb", <<-RUBY)
+      module Camp_Rest
+        class Bar < Mod_Framework::UI::Component
+          watch { $camp_resting }
+
+          def render
+            hud anchor: :bottom_left, id: :camp_rest, fade: false do
+              progress value: -> { $camp_sp }, max: 100, value_text: ($camp_resting ? "Resting" : -> { "\#{$camp_sp} SP" }), id: :camp_sp, width: 200
+            end
+          end
+        end
+      end
+    RUBY
+    $camp_sp = 10
+    $camp_resting = false
+    ui.show(Camp_Rest::Bar)
+    sp_text = lambda do
+      2.times do
+        frame
+        Graphics.update
+      end
+      ui::Engine::Layer.tops.last.root.engine.find(:camp_sp).value
+    end
+    live = sp_text.call
+    $camp_resting = true
+    resting = sp_text.call
+    $camp_sp = 20
+    check("the rest bar's value text live, resting and once its value changed while resting",
+          [live, resting, sp_text.call], ["10 SP", "Resting", "Resting"])
 
     refusal = begin
       ui::Engine::Declarations[:progress].take([{ :value => 40, :framed => true }])

@@ -2,6 +2,7 @@
 #  glyph_cache_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that a text drawn again works out its look once and keeps nothing more
 #      Paulinchen  2026-11-15: Checked that a narrowed title drawn whole keeps its letters on the line of their outlines
 #      Paulinchen  2026-11-07: Drew a cached text with the outline and opacity the cache now takes
 #      Paulinchen  2026-11-06: Removed the check of the timing of both ways to draw a text
@@ -22,7 +23,15 @@
 # text first needs them, the texts left to draw_text, the cache kept within its budget on a few
 # shared sheets, and the timing of draw_text against the copies.
 
+require "objspace"
 require_relative "tree_support"
+
+# The draws of a text counted.
+DRAWS = 30
+
+# The objects a draw of a text whose characters were drawn before makes in glyph_cache.rbx: its
+# code points, the key of its font, the key of its look, and the characters handed out.
+MOST_DRAW_OBJECTS = 9
 
 in_game_folder do
   tree = FakeTree.new
@@ -41,6 +50,19 @@ in_game_folder do
     bitmap = picture.call
     check("a text is built from copies of its characters", cache.draw(bitmap, 10, 0, 200, 24, "Ab"), true)
     check("outlines go first and letters over them where draw_text puts them", bitmap.texts, [[10, 0, "A"], [20, 0, "b"], [10, 0, "A"], [20, 0, "b"]])
+
+    # A text drawn again, as a window refreshes, works out its look once and keeps nothing more.
+    redraws = lambda { DRAWS.times { cache.draw(bitmap, 10, 0, 200, 24, "Ab") } }
+    redraws.call
+    made = without_collector(lambda { ObjectSpace.each_object.count { |object| ObjectSpace.allocation_sourcefile(object).to_s.end_with?("glyph_cache.rbx") } }) do
+      ObjectSpace.trace_object_allocations_clear
+      ObjectSpace.trace_object_allocations { redraws.call }
+    end
+    held = lambda { [:@faces, :@metrics].map { |name| ObjectSpace.memsize_of(cache.instance_variable_get(name)) } }
+    before = held.call
+    redraws.call
+    check("a text drawn again makes few objects and keeps nothing more [objects a draw, the looks and fonts held grew]",
+          [made / DRAWS, held.call != before], [MOST_DRAW_OBJECTS, false])
     whole = ui::Engine::LabelCache.draw("é", 20, ui::Engine::Style::TEXT, nil, nil, 100, 24, 0, nil).bitmap
     ui::Engine::Key.next_frame
     window = ui::Engine::Window.new(:at => [0, 0], :size => [200, 100]).open

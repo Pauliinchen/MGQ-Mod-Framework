@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Placed a sprite over a scrolled viewport in its own pixels
+#      Paulinchen  2026-12-09: Found what lies on a viewport by its id through UI.living
 #      Paulinchen  2026-12-03: Left the places of the cutouts a window holds out of its back
 #      Paulinchen  2026-11-18: Freed a viewport's sprites in the UI's space
 #      Paulinchen  2026-11-15: Drew a box's shadow on strips of its own beside it, down and right by its depth
@@ -256,24 +257,10 @@ module Mod_Framework
         # @param viewport [Viewport] The viewport.
         # @param on_it [Array<Integer>] Its list.
         def self.prune(viewport, on_it)
-          on_it.select! { |id| (object = living(id)) && !object.disposed? }
+          on_it.select! { |id| (object = UI.living(id)) && !object.disposed? }
           viewport.instance_variable_set(PRUNE_AT, [on_it.size * 2, FIRST_PRUNE].max)
         end
         private_class_method :prune
-
-        # Finds a sprite, window, plane or tilemap by its object id while the collector has not
-        # taken it.
-        #
-        # @param id [Integer] The object id.
-        # @return [Sprite, Window, Plane, Tilemap, nil] It, nil once collected or when the id now
-        #   names something else.
-        def self.living(id)
-          object = ObjectSpace._id2ref(id)
-          object.respond_to?(:viewport) && object.respond_to?(:disposed?) ? object : nil
-        rescue RangeError
-          nil
-        end
-        private_class_method :living
 
         # Moves what the game left on a viewport it frees onto the hidden shelter, where it stays
         # usable and the collector may free it, frees what cannot move, and logs both.
@@ -287,7 +274,7 @@ module Mod_Framework
           return unless on_it
 
           viewport.instance_variable_set(ON_IT, nil)
-          left = on_it.map { |id| living(id) }.compact.select { |each| !each.disposed? && each.viewport.equal?(viewport) }
+          left = on_it.map { |id| UI.living(id) }.compact.select { |each| !each.disposed? && each.viewport.equal?(viewport) }
           movable, stuck = left.partition { |each| each.respond_to?(:viewport=) }
           unless movable.empty?
             refuge = shelter

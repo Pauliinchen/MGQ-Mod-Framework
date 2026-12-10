@@ -13,6 +13,7 @@
 #                            - Greyed a command the game takes as disabled, its enabled nil, in the screen frame as the game does
 #                            - Gave the screen frame back the height it had while the same windows showed before, as after Equip Info
 #      Paulinchen  2026-12-10: Gave a help that full_help: names the room of every line its game window holds from the start
+#      Paulinchen  2026-12-09: Watched the game's windows by their ids, so a window the game drops without freeing it is still collected
 #      Paulinchen  2026-12-03: Told in the Game Screens help that New Look wears the theme and Old Look the game's own windows
 #      Paulinchen  2026-12-02: Framed a box over the panes at the paper's own padding, as the step 3 boxes
 #                            - Drew a menu scene without a row of the call in the screen frame with no options
@@ -536,7 +537,8 @@ module Mod_Framework
         # The end of a line that ends a sentence, the text codes and spaces after it left aside.
         SENTENCE_END = /[.!?:](\\[A-Za-z]+(\[\d*\])?|\s)*\z/
 
-        # The windows read and what of each was read last, by the window.
+        # What of each window read was read last, by the window's object id, which keeps no window
+        # alive that the game dropped without freeing it.
         @watched = {}
 
         # The part that follows each window, by the window.
@@ -679,7 +681,7 @@ module Mod_Framework
         def self.reads(window)
           return [] unless window.is_a?(::Window_Base) && !window.disposed?
 
-          @watched[window] ||= signature(window)
+          @watched[window.object_id] ||= signature(window)
           [[SERIAL, window.object_id]]
         end
 
@@ -687,7 +689,7 @@ module Mod_Framework
         #
         # @param window [Window_Base] The window.
         def self.forget(window)
-          @watched.delete(window)
+          @watched.delete(window.object_id)
         end
 
         # Tells whether no window is watched or drawn by a part, so a frame has nothing to follow.
@@ -698,16 +700,17 @@ module Mod_Framework
         end
 
         # Bumps the serial of each watched window that changed since the frame before, and lets go of
-        # the windows gone and of those whose part is gone. Called every frame of the UI layer; it
-        # makes no object while nothing changes.
+        # the windows freed or collected and of those whose part is gone. Called every frame of the
+        # UI layer; it makes no object while nothing changes.
         def self.follow
           return if @watched.empty? && @panes.empty?
 
-          @watched.each_key do |window|
-            next @watched.delete(window) if window.disposed?
-            next unless changed?(window, @watched[window])
+          @watched.each_key do |id|
+            window = UI.living(id, ::Window_Base)
+            next @watched.delete(id) if window.nil? || window.disposed?
+            next unless changed?(window, @watched[id])
 
-            Serials.bump_id(SERIAL, window.object_id)
+            Serials.bump_id(SERIAL, id)
           end
           @panes.each_key { |window| release(window) if window.disposed? || @panes[window].gone }
         end

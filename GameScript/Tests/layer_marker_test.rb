@@ -2,6 +2,7 @@
 #  layer_marker_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that a marker asks C# for its place again only once it changed
 #      Paulinchen  2026-11-16: Checked that a marker asks C# for its place in the room the docks leave free
 #      Paulinchen  2026-11-11: Checked that a marker draws its triangle from the arrow of its angle, moved into its picture
 #      Paulinchen  2026-11-06: Let the compass needle point right, as an arrow takes no angle
@@ -112,6 +113,11 @@ in_game_folder do
     $camp_tiles = 11
     3.times { frame }
     check("the text after the shrine came a tile nearer", marker.text, "Shrine 11")
+
+    # While the player and the shrine stand still, the place C# gave stays.
+    asked = places.size
+    5.times { frame }
+    check("the marker asks C# for no place while nothing it is placed by changes [asks, its place]", [places.size - asked, marker.at], [0, [615, 213]])
 
     # It hides while the mod's wheel is open, and once the shrine walks onto the screen.
     $camp_wheel = true

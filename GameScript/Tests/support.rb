@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-03: Pointed the stand-in's folder of the copy at the framework's files in the repository
+#      Paulinchen  2026-12-02: Ran a block with the collector off only up to a count of objects
 #      Paulinchen  2026-10-30: Stood in for the platform, Windows unless a test sets another
 #      Paulinchen  2026-10-28: Created
 #
@@ -65,8 +66,42 @@ def check(label, actual, expected)
   Checks.check(label, actual, expected)
 end
 
-# Stands in for what loader.rbx gives the scripts: whether the DLL works and where the game runs,
-# which a test sets.
+# The most objects a block run with the collector off may make.
+MOST_UNCOLLECTED = 2_000_000
+
+# Runs a block with the collector off, as a test that counts the objects a block made does,
+# after a collection, stopping it once it made MOST_UNCOLLECTED objects, then counts them with the
+# collector still off.
+#
+# @remarks A runaway with the collector off filled the machine's memory; NoMemoryError passes the
+#   rescues of the framework's scripts, which take only StandardError.
+# @param counting [Proc] Counts what the block made; its own objects are not capped, as they grow
+#   only with the objects there are.
+# @yield The block.
+# @return [Object] What counting answers.
+def without_collector(counting)
+  GC.start
+  start = GC.stat(:total_allocated_objects)
+  main = Thread.current
+  guard = Thread.new do
+    loop do
+      sleep 0.01
+      made = GC.stat(:total_allocated_objects) - start
+      main.raise(NoMemoryError, "the block made #{made} objects with the collector off, more than #{MOST_UNCOLLECTED}") if made > MOST_UNCOLLECTED
+      break if made > MOST_UNCOLLECTED
+    end
+  end
+  GC.disable
+  yield
+  guard.kill.join
+  counting.call
+ensure
+  guard.kill if guard
+  GC.enable
+end
+
+# Stands in for what loader.rbx gives the scripts: the copy's folder, the repository's, whether the
+# DLL works and where the game runs, which a test sets.
 def stand_in_loader
   Object.class_eval <<-RUBY
     module Mod_Framework

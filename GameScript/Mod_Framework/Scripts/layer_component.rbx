@@ -2,6 +2,7 @@
 #  layer_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Counted the time of a watch for its mod
 #      Paulinchen  2026-12-02: Took a lone empty Hash after a param as its default, which is refused as shared
 #      Paulinchen  2026-11-18: Added scene_window, a window of the running game scene
 #      Paulinchen  2026-11-16: Added own_size, the size of the root the component lies in, which renders it again as it changes
@@ -242,7 +243,8 @@ module Mod_Framework
         end
 
         # Declares a watch: data the framework cannot see, asked while the component shows; a new
-        # answer renders it again.
+        # answer renders it again. Its time counts for the mod whose file holds the block, see
+        # FrameTimes.
         #
         # @param options [Hash] :every => frames between two asks (1).
         # @yield Answers the data's signature, such as a serial its owner gives.
@@ -252,7 +254,7 @@ module Mod_Framework
           every = options[:every] || 1
           raise Engine::MarkupError, "watch takes every: as a whole number of frames, not #{every.inspect}" unless every.is_a?(Integer) && every > 0
 
-          own_watches << [every, block]
+          own_watches << [every, block, FrameTimes.account_of(block, FrameTimes::FRAMEWORK)]
         end
 
         # Tells every param of the class and its superclasses, by name.
@@ -278,7 +280,8 @@ module Mod_Framework
 
         # Tells every watch of the class and its superclasses.
         #
-        # @return [Array<Array>] Each watch's frames between asks and its block.
+        # @return [Array<Array>] Each watch's frames between asks, its block and the account of its
+        #   time, see FrameTimes.
         def watches
           inherited = superclass.respond_to?(:watches) ? superclass.watches : nil
           return own_watches if inherited.nil? || inherited.empty?

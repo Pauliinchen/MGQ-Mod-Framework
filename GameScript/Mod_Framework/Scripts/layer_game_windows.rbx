@@ -6,7 +6,8 @@
 #                            - Told whether the component of a mod draws a window now
 #      Paulinchen  2026-12-12: Read a command's look given as a block, its text and whether it can be picked the same way for the game's
 #                              drawing and the screen frame's rows and tabs
-#      Paulinchen  2026-12-02: Read the width the game gave a window through GameDrawing.game_size
+#      Paulinchen  2026-12-02: Kept the params a patch set on a window and its hidden visible without making objects every frame
+#                            - Read the width the game gave a window through GameDrawing.game_size
 #                            - Sized the view of a help window as a help pane of the screen frame
 #                            - Read a hidden window's visible through its hook instead of a second copy of it
 #                            - Followed a hidden window's visible through wraps that make no object per call
@@ -142,6 +143,9 @@ module Mod_Framework
         @missing = {}
         @looked = {}
         @started = false
+
+        # The id each class's place is kept under, see place_id.
+        @place_ids = {}
 
         # Starts the patches on the game's windows as the game runs: the classes they name are
         # hooked, and a class a patch names that is not there yet once a window of it is made.
@@ -970,7 +974,7 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Symbol] The id, such as :game_Window_TitleCommand.
         def self.place_id(window)
-          :"game_#{window.class.name}"
+          @place_ids[window.class] ||= :"game_#{window.class.name}"
         end
         private_class_method :place_id
 
@@ -1210,10 +1214,10 @@ module Mod_Framework
 
           player_placed = sets[:movable] && (Layout.moved?(place_id(window)) || Layout.arranging?)
           if sets[:at] && !player_placed
-            window.x, window.y = sets[:at] unless [window.x, window.y] == sets[:at]
+            move(window, sets[:at][0], sets[:at][1])
           elsif sets[:anchor] && !player_placed
-            place = zone_place(window, sets[:anchor])
-            window.x, window.y = place unless [window.x, window.y] == place
+            at = Builtins::ZONES.index(sets[:anchor])
+            move(window, zone_side(at % 3, Graphics.width - window.width), zone_side(at / 3, Graphics.height - window.height))
           end
           if sets.key?(:theme)
             theme = sets[:theme] == :game ? false : sets[:theme]
@@ -1232,13 +1236,27 @@ module Mod_Framework
           rect = part.is_a?(Component) && part.shown? ? part.rect : nil
           return unless rect
 
-          share = [Screen::Layer.in_ui { Screen::Layer.space_share }, Screen::Layer.share_of(window)]
-          at = [rect.x, rect.y].map { |side| Screen::Layer.between(side, share[0], share[1]) }
-          resize(window, Screen::Layer.between(rect.width, share[0], share[1]), Screen::Layer.between(rect.height, share[0], share[1]))
-          window.x, window.y = at unless [window.x, window.y] == at
+          from = Screen::Layer.in_ui { Screen::Layer.space_share }
+          to = Screen::Layer.share_of(window)
+          resize(window, Screen::Layer.between(rect.width, from, to), Screen::Layer.between(rect.height, from, to))
+          move(window, Screen::Layer.between(rect.x, from, to), Screen::Layer.between(rect.y, from, to))
+          return if window.instance_variable_get(:@mf_laid_over) == selector
+
+          window.instance_variable_set(:@mf_laid_over, selector)
           log_once([:lay_over, window.class, selector], "#{window.class} lies over #{selector}")
         end
         private_class_method :lay_over
+
+        # Moves a window to a place unless it lies there.
+        #
+        # @param window [Window_Base] The window.
+        # @param x [Integer] Its left.
+        # @param y [Integer] Its top.
+        def self.move(window, x, y)
+          window.x = x unless window.x == x
+          window.y = y unless window.y == y
+        end
+        private_class_method :move
 
         # Sizes a window and draws its contents anew.
         #
@@ -1255,18 +1273,17 @@ module Mod_Framework
         end
         private_class_method :resize
 
-        # Tells where a window lies in a zone of the screen, flush with the screen's edges there.
+        # Tells where a window starts along one side of a zone of the screen, flush with the screen's
+        # edges there.
         #
-        # @param window [Window_Base] The window.
-        # @param zone [Symbol] One of the nine zones.
-        # @return [Array<Integer>] Its left and top.
-        def self.zone_place(window, zone)
-          at = Builtins::ZONES.index(zone)
-          lefts = [0, (Graphics.width - window.width) / 2, Graphics.width - window.width]
-          tops = [0, (Graphics.height - window.height) / 2, Graphics.height - window.height]
-          [lefts[at % 3], tops[at / 3]]
+        # @param step [Integer] The zone's place along that side: 0 at its start, 1 in its middle, 2
+        #   at its end.
+        # @param room [Integer] The screen's size along that side less the window's.
+        # @return [Integer] The pixels from the screen's edge.
+        def self.zone_side(step, room)
+          step * room / 2
         end
-        private_class_method :zone_place
+        private_class_method :zone_side
 
         # Reads a value that may be a lambda without arguments.
         #
@@ -1388,13 +1405,25 @@ module Mod_Framework
             return original.call(value) unless hidden?(window)
 
             window.instance_variable_set(:@mf_game_visible, value)
-            native = defined?(::Window) && ::Window.method_defined?(:visible=) ? ::Window.instance_method(:visible=) : nil
-            return original.call(false) unless native && window.instance_variable_get(:@mf_hidden) == [:followed]
+            reasons = window.instance_variable_get(:@mf_hidden)
+            return original.call(false) unless reasons.size == 1 && reasons[0] == :followed && native_visible(window)
 
             result = original.call(value)
-            native.bind(window).call(false)
+            native_visible(window).call(false)
             hide_back(window)
             result
+          end
+
+          # Hands out the engine's own visible= of a window, bound to it once.
+          #
+          # @param window [Window_Base] The window.
+          # @return [Method, nil] The method, nil where the engine's Window has none.
+          def self.native_visible(window)
+            bound = window.instance_variable_get(:@mf_native_visible)
+            return bound if bound
+
+            @native ||= defined?(::Window) && ::Window.method_defined?(:visible=) ? ::Window.instance_method(:visible=) : false
+            @native ? window.instance_variable_set(:@mf_native_visible, @native.bind(window)) : nil
           end
 
           # Hides what a drawn window shows of the game's beside its frame: its background sprite,
@@ -1641,6 +1670,9 @@ module Mod_Framework
           # them.
           @windows = []
 
+          # Whether each window class has keys of its own, see keys_of?.
+          @keyed = {}
+
           # An entry of the game's key help line: its keys, the colon, half or full width, and what
           # they do, such as "D:Display only favorites".
           GAME_ENTRY = /\A([^:\uFF1A]{1,16}?)([:\uFF1A])(.+)\z/m
@@ -1668,12 +1700,22 @@ module Mod_Framework
             found ? KEY_WINDOWS[found.name.to_s] : nil
           end
 
+          # Tells whether a window class or one of its ancestors has keys of its own, see KEY_WINDOWS,
+          # worked out once per class.
+          #
+          # @param klass [Class] The class.
+          # @return [Boolean] Whether it has.
+          def self.keys_of?(klass)
+            known = @keyed[klass]
+            known.nil? ? @keyed[klass] = !key_entry(klass).nil? : known
+          end
+
           # Notes a window whose sets name key_help: or hide it, for the screen's key help line.
           #
           # @param window [Window_Base] The window.
           # @param sets [Hash] The params the patches set on it.
           def self.note(window, sets)
-            return unless sets.key?(:key_help) || (sets[:hidden] && key_entry(window.class))
+            return unless sets.key?(:key_help) || (sets[:hidden] && keys_of?(window.class))
             return if @windows.any? { |each| each.equal?(window) }
 
             @windows.reject! { |each| each.disposed? }

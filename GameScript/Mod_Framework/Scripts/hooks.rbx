@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-09: Timed each mod's blocks on the methods the game calls once a tick and the game's own Graphics.update
+#                            - Let a lending wrap keep nothing of a call past it, so the object and arguments of its last call are still collected
 #      Paulinchen  2026-12-02: Kept a later definition between two wraps in the method when the wraps are linked anew
 #                            - Ran the blocks before and after a method as methods of its class and lent their wrap its list of arguments
 #                            - Left a method a gate does not change alone, its later definition unlogged
@@ -122,6 +123,24 @@ module Mod_Framework
         @block = block
         @raised = nil
         @args = args if args
+        self
+      end
+
+      # Lets go of what the call ran on and with, once it ended.
+      #
+      # @remarks A lending wrap keeps its original for the next call, which would else keep this
+      #   call's object and arguments from the collector, such as a window the game dropped.
+      # @return [Original] Itself.
+      def finish
+        @object = nil
+        @block = nil
+        @raised = nil
+        @outer = nil
+        if instance_of?(Original)
+          @args = nil
+        elsif !@args.frozen?
+          @args.fill(nil)
+        end
         self
       end
 
@@ -279,7 +298,7 @@ module Mod_Framework
         Hooks.run(object, @after, @after_label, args) unless @after.empty?
         result
       ensure
-        @spare = args if lent
+        @spare = args.fill(nil) if lent
       end
 
       # Runs the original under its account: the game's own Graphics.update as the tick's drawing,
@@ -402,7 +421,8 @@ module Mod_Framework
         Hooks.failed(@logger, @body, "#{@tag} failed #{@label}: #{error.class}: #{error.message}") unless error.equal?(original.raised)
         raise
       ensure
-        @spare = original if @lending
+        FrameTimes.enter(original.outer) if original.outer
+        @spare = original.finish if @lending
       end
 
       # Writes the body of the wrapped method, which hands each call to the wrap.

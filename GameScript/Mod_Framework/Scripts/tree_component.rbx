@@ -2,6 +2,7 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-09: Found a sprite, window, plane or tilemap by its object id for the tables that follow them by id
 #      Paulinchen  2026-12-02: Gave every component area, which the jump keybind leaves whole
 #                            - Stopped copying an option at its first value that is no plain data
 #      Paulinchen  2026-11-18: Told whether a component shows anything
@@ -1310,6 +1311,21 @@ module Mod_Framework
       false
     rescue StandardError
       true
+    end
+
+    # Finds a sprite, window, plane or tilemap by its object id while the collector has not taken
+    # it, so a table that follows such objects by their ids never keeps one alive.
+    #
+    # @param id [Integer] The object id.
+    # @param kind [Class, nil] The class it must be, nil for any sprite, window, plane or tilemap.
+    # @return [Sprite, Window, Plane, Tilemap, nil] It, nil once collected or when the id now names
+    #   something else.
+    def self.living(id, kind = nil)
+      object = ObjectSpace._id2ref(id)
+      fits = kind ? object.is_a?(kind) : object.respond_to?(:viewport) && object.respond_to?(:disposed?)
+      fits ? object : nil
+    rescue RangeError
+      nil
     end
 
     # Tells where two rectangles overlap.

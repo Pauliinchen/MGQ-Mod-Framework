@@ -2,7 +2,8 @@
 #  game_mouse.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Made no list of buttons for an update without a click
+#      Paulinchen  2026-12-02: Read the pointer on a game list only once it moved, turned the wheel or clicked
+#                            - Made no list of buttons for an update without a click
 #                            - Made no list of buttons for an amount without a click
 #                            - Followed process_handling and process_cursor_move through wraps that make no object per call
 #      Paulinchen  2026-11-19: Pressed the button a part's press: names for a right click on it, and pressed always with active: true
@@ -179,6 +180,8 @@ module Mod_Framework
           return if window.instance_variable_get(:@mf_mouse_frame) == Key.frame
 
           window.instance_variable_set(:@mf_mouse_frame, Key.frame)
+          return unless Mouse.moved? || Mouse.wheel != 0
+
           position = Mouse.position
           return unless position && inside?(window, position)
 
@@ -530,8 +533,8 @@ module Mod_Framework
         def self.press_for(window)
           return nil unless free? && selectable?(window, true)
 
-          position = Mouse.position
-          if Mouse.clicked? && position && inside?(window, position)
+          position = Mouse.clicked? ? Mouse.position : nil
+          if position && inside?(window, position)
             return :C if window.cursor_all && take(:left)
 
             index = index_at(window, position[0], position[1])

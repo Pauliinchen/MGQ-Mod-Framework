@@ -3,7 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
-#      Paulinchen  2026-12-02: Created
+#      Paulinchen  2026-12-02: Counted objects with the collector off only up to a count of objects
+#                            - Created
 #
 #----------------------------------------------------------------
 
@@ -172,14 +173,13 @@ end
 # @return [Integer] The objects.
 def objects_made
   yield
-  GC.disable
   ObjectSpace.trace_object_allocations_clear
-  ObjectSpace.trace_object_allocations { yield }
-  count = 0
-  ObjectSpace.each_object { |object| count += 1 if ObjectSpace.allocation_sourcefile(object) }
-  count
-ensure
-  GC.enable
+  counting = lambda do
+    count = 0
+    ObjectSpace.each_object { |object| count += 1 if ObjectSpace.allocation_sourcefile(object) }
+    count
+  end
+  without_collector(counting) { ObjectSpace.trace_object_allocations { yield } }
 end
 
 game_walk, game_places = walk

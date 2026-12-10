@@ -9,7 +9,8 @@
 #                            - Took the look of the game's windows from Game Screens and left the look's pick to the Theme window alone
 #                            - Let gold follow the secondary color the role table of C# works out, and not the other way round
 #                            - Read the roles that follow another from theme_follows.json, which C# is built from too
-#      Paulinchen  2026-12-02: Put Interface Look and Look on Game Windows on the Display tab of Settings
+#      Paulinchen  2026-12-02: Read the window color once a frame and told a plain game look without making objects
+#                            - Put Interface Look and Look on Game Windows on the Display tab of Settings
 #                            - Left keeping the window color for every save to the game settings Settings keeps, the old setting handed over once
 #      Paulinchen  2026-12-02: Dressed a window after its update through a wrap that makes no object per call
 #      Paulinchen  2026-11-18: Painted window skins per scale of the screen's spaces
@@ -218,6 +219,13 @@ module Mod_Framework
 
         # The window color C# last had the box colors of the game's window in; nil until handed.
         @tone_handed = nil
+
+        # The frames follow_game counted, and the window color window_tone read last with the frame
+        # and the game's Tone it read it from.
+        @frames = 0
+        @tone_read = nil
+        @tone_read_frame = nil
+        @tone_read_from = nil
 
         # The game's system whose options' window color was last read; nil until read.
         @system_seen = nil
@@ -442,7 +450,8 @@ module Mod_Framework
         # @param preset [Preset] The preset.
         # @return [Boolean] Whether it sets none of the box colors.
         def self.plain_game?(preset)
-          preset.game && (preset.colors.keys & Palette::ROLES).empty?
+          colors = preset.colors
+          preset.game && Palette::ROLES.none? { |role| colors.key?(role) }
         end
 
         # Tells the preset in use.
@@ -729,6 +738,8 @@ module Mod_Framework
         # out anew once the game's window color changed, through its options, a save loaded or an
         # event. Called after every Graphics.update.
         def self.follow_game
+          @frames += 1
+          apply_added if @added
           return unless game?
           return if window_tone == @tone_seen
 
@@ -802,12 +813,17 @@ module Mod_Framework
           true
         end
 
-        # Reads the game's window color.
+        # Reads the game's window color, once a frame unless the game puts another Tone in place, as
+        # every window dressed in the frame asks for it.
         #
         # @return [Array<Float>] Red, green, blue and gray, all 0 before the game's data loaded.
         def self.window_tone
           tone = window_tone_object
-          tone ? [tone.red, tone.green, tone.blue, tone.gray] : [0.0, 0.0, 0.0, 0.0]
+          return @tone_read if @tone_read_frame == @frames && tone.equal?(@tone_read_from)
+
+          @tone_read_frame = @frames
+          @tone_read_from = tone
+          @tone_read = (tone ? [tone.red, tone.green, tone.blue, tone.gray] : [0.0, 0.0, 0.0, 0.0]).freeze
         end
 
         # Finds the game's window color as the game keeps it, without reading its values, which

@@ -2,7 +2,9 @@
 #  input.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Looked for a marked direction only while a button is marked and borrowed the original of each read
+#      Paulinchen  2026-12-02: Told whether any watched key went down in the frame
+#                            - Told whether the pointer is on the game's screen without turning its place into other pixels
+#                            - Looked for a marked direction only while a button is marked and borrowed the original of each read
 #      Paulinchen  2026-11-18: Sent the frame from the UI's space and told the pointer in the pixels of the code that asks
 #                            - Wrote what a key does in every hint with a capital first letter (UI.key_action)
 #      Paulinchen  2026-11-16: Left a button a game hotkey answers in its place out of the buttons the game uses
@@ -401,6 +403,9 @@ module Mod_Framework
         @asked = {}
         @held_when_asked = {}
 
+        # Whether a watched key went down at the last tick.
+        @went_down = false
+
         extend Logging
 
         # What starts this script's lines in the log.
@@ -417,6 +422,7 @@ module Mod_Framework
         # Counts a frame and ends the presses of the frame. Called after every Graphics.update.
         def self.next_frame
           @frame += 1
+          @went_down = false
           @states.each_key { |code| @states[code] &= HELD }
         end
 
@@ -468,6 +474,16 @@ module Mod_Framework
         # @param states [Hash] Each watched key held or gone down, with its bits.
         def self.take(states)
           @states = states
+          @went_down = false
+          states.each_value { |bits| @went_down = true if bits & WENT_DOWN != 0 }
+        end
+
+        # Tells whether any watched key went down at this frame's tick, so what follows the keys can
+        # rest in a frame where none did.
+        #
+        # @return [Boolean] Whether one did.
+        def self.went_down?
+          @went_down
         end
 
         # Tells whether a key went down at this frame's tick, while the game window is in front, as
@@ -600,6 +616,14 @@ module Mod_Framework
         #   another window is in front.
         def self.position
           Screen::Layer.pointer(@position)
+        end
+
+        # Tells whether the pointer is on the game's screen, as position does without making its
+        # place.
+        #
+        # @return [Boolean] Whether it is.
+        def self.over?
+          !@position.nil?
         end
 
         # Tells whether the pointer moved on the game's screen in this frame, onto it included.
