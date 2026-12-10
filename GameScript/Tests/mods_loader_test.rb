@@ -2,6 +2,8 @@
 #  mods_loader_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Covered each mod's tag read from its code without the DLL, whatever Mods.ini says
+#                            - Stated the tags of the mods in their code instead of Mods.ini
 #      Paulinchen  2026-11-11: Covered a script an update renamed, which moved in after the game's loader listed Patch
 #                            - Covered scripts loaded late through Mods.load_late
 #                            - Had Level_Cap wrap load_normal_database, as the Unified Bugfix Module does
@@ -32,8 +34,14 @@ require_relative "tree_support"
 MODS = {
   "Core.rb" => <<-RUBY,
     $order << "Core"
+    module Core
+      MOD_TAG = :framework
+    end
   RUBY
   "Menu.rb" => <<-RUBY,
+    module Menu
+      MOD_TAG = :title
+    end
     $order << "Menu"
     $menu_folder = Mod_Framework::Mods.folder
     Mod_Framework::Mods.title_command("Menu") do |_window|
@@ -72,8 +80,8 @@ MODS = {
   RUBY
 }
 
-# The order and tags of the first game's mods.
-MODS_INI = "Core=on Framework\nMenu=on Title\nBroken=on Regular\nHero=on Regular\nLevel_Cap=on Regular\n"
+# The order of the first game's mods.
+MODS_INI = "Core=on\nMenu=on\nBroken=on\nHero=on\nLevel_Cap=on\n"
 
 # A script loaded once the game runs, outside the framework's loading, that wraps SceneManager.run
 # and the database's read as Level_Cap does.
@@ -134,18 +142,21 @@ end
 # A Framework mod, a Title mod that tells its title part from the rest, a Title mod that does not,
 # and a Regular mod.
 TITLE_MODS = {
-  "Core.rb" => "$order << 'Core'\n",
+  "Core.rb" => "$order << 'Core'\nmodule Title_Core\n  MOD_TAG = :framework\nend\n",
   "Menu.rb" => <<-RUBY,
     $order << "Menu title part"
     Mod_Framework::Mods.on_enter("Menu") { $order << "Menu rest" }
+    module Title_Menu
+      MOD_TAG = :title
+    end
   RUBY
-  "Whole.rb" => "$order << 'Whole'\nMod_Framework::Mods.on_enter('Whole') { } if $whole_waits\n",
+  "Whole.rb" => "$order << 'Whole'\nMod_Framework::Mods.on_enter('Whole') { } if $whole_waits\nmodule Whole\n  MOD_TAG = :title\nend\n",
   "Plain.rb" => "$order << 'Plain'\n"
 }
 
 # A world that leaves the other mods out, then New Game at the title that came back.
 in_game_folder do
-  boot_with_mods(TITLE_MODS, "Core=on Framework\nMenu=on Title\nWhole=on Title\nPlain=on Regular\n")
+  boot_with_mods(TITLE_MODS, "Core=on\nMenu=on\nWhole=on\nPlain=on\n")
   mods = Mod_Framework::Mods
   $scenes = lambda do
     mods.enter("a world without mods", :only => [])
@@ -163,12 +174,15 @@ end
 EMBEDDING = <<-RUBY
   $order << "Online"
   eval(File.read("Patch/Online/Mod_Framework/boot.rbx", encoding: "BOM|UTF-8"), TOPLEVEL_BINDING, "Patch/Online/Mod_Framework/boot.rbx") unless defined?(Mod_Framework)
+  module Online
+    MOD_TAG = :title
+  end
 RUBY
 
 # A Title mod that embeds the framework boots it once, the mod before it runs once and the mod
 # after it waits.
 in_game_folder do
-  put_mods({ "Alpha.rb" => "$order << 'Alpha'\n", "Online.rb" => EMBEDDING, "Zed.rb" => "$order << 'Zed'\n" }, "Online=on Title\n")
+  put_mods({ "Alpha.rb" => "$order << 'Alpha'\n", "Online.rb" => EMBEDDING, "Zed.rb" => "$order << 'Zed'\n" }, "Online=on\n")
   install_copy("Patch/Online/Mod_Framework", "0.1.0", :real => true, :dll => false)
   run_patch_loader
   SceneManager.run
@@ -209,6 +223,16 @@ in_game_folder do
   check("a mod that calls the old UI loads nothing, its NameError is kept with its file and line, and a message names it",
         [$order, Mod_Framework::Mods.loaded, Mod_Framework::Mods.failed_last("Old_Ui").start_with?("Patch/Old_Ui.rb: NameError:"), notice && notice.text],
         [["Hero"], ["Hero"], true, "Old_Ui did not load."])
+end
+
+# Without the DLL each mod loads at the stage its code states, a folder mod's from its scripts, and a
+# mod that states none, only in a comment, or a tag of no name as Regular, whatever Mods.ini says.
+in_game_folder do
+  boot_with_mods({ "Plain.rb" => "# MOD_TAG = :title, but only in a comment\n", "Odd.rb" => "module Odd\n  MOD_TAG = :sometimes\nend\n",
+                   "Rarity.rb" => "module Rarity\n  MOD_TAG = \"Data\" # loads after the Regular mods\nend\n",
+                   "Texts/a.rb" => "module Texts\n  MOD_TAG = :title\nend\n" }, "Plain=on Title\n")
+  check("without the DLL each mod takes the tag its code states, else Regular",
+        Mod_Framework::Mods.plan_from_ini["load"].map { |name, tag| [name, tag] }, [%w[Texts Title], %w[Plain Regular], %w[Odd Regular], %w[Rarity Data]])
 end
 
 # A mod extracted into Patch instead of the game folder sits in Patch/Patch, or in the Patch of a

@@ -33,8 +33,30 @@ installs and updates mods of the website.
 
 ## Tags: when your mod loads
 
-Your mod's tag comes from the website, picked when you upload it. A mod the website does not know
-is Default (`Regular` in Mods.ini and code). Players never change a tag, and there is no Mod.ini.
+Your mod states its tag, and the mods it needs, in its own code, as two constants in its module:
+
+```ruby
+module Camp_Notes
+  MOD_TAG = :title
+  MOD_REQUIRES = ["Mod_Framework"]
+end
+```
+
+- `MOD_TAG` is `:framework`, `:title`, `:regular` (Default) or `:data`. A mod without it is
+  Default.
+- `MOD_REQUIRES` names each mod your mod needs by its name in `Patch`, such as `"Map_Display"` for
+  `Map_Display.rb`, or by its slug on the website; never a version. A mod that needs nothing leaves
+  it out. Within a tag a mod it names loads before it; the Mod List warns while one is missing, off
+  or loads later.
+- The framework reads both as text before your mod loads and never runs your file for them, so
+  write each at the start of a line with a plain value: a symbol, a list of names in quotes. Keep
+  them in your mod's own module, so they never clash with another mod's. The list may span lines.
+- It reads them in your script at the top of `Patch`; a folder mod without one, in the first of its
+  folder's scripts that states them, sorted by path. A value it cannot read is written into the log
+  once and counts as none: the mod loads as Default and needs nothing.
+- The framework itself states `MOD_TAG = :framework`. The website shows a mod's tag but never sets
+  it, so a mod loads at the same stage without an internet connection or the DLL. Players never
+  change a tag, and there is no Mod.ini.
 
 | Tag | Loads |
 |---|---|
@@ -43,9 +65,10 @@ is Default (`Regular` in Mods.ini and code). Players never change a tag, and the
 | Default | as the player enters the game: New Game, a save's load, or a mod's own way in |
 | Data | as the player enters the game, after the Default mods; the game then reads its database again |
 
-Within a tag the mods load after the mods they need, then as their authors' load order hints on the
-website say, then by name, unless the player moved them in the Mod List. A mod that fails to load
-is written into the log and named in the Mod List; the others load all the same.
+Within a tag the mods load after the mods their code names in `MOD_REQUIRES`, then as their
+authors' load order hints on the website say, then by name, unless the player moved them in the
+Mod List. A mod that fails to load is written into the log and named in the Mod List; the others
+load all the same.
 `Mods.failed_last(name)` tells why a mod failed, also in the last game session.
 
 A Default mod loads after the game started, and the framework takes care of what that changes:
@@ -169,9 +192,10 @@ updates without a question and starts the game again once they are in; its block
 `Patch/Mod_Framework/Waiting` and moves into place as the game starts again; any other mod installs
 at once. `Mods.browse(mod)` opens the mod browser on a mod's page.
 
-What the website tells of your mod (its tag, the mods it needs and does not work with, its load
-order hints, whether it is safe to add to a running save, known issues, options and keybinds) you
-set on its page of the website. Tell your players there that it needs the Mod Framework.
+What the website tells of your mod (the mods it does not work with, its load order hints, whether
+it is safe to add to a running save, known issues, options and keybinds) you set on its page of the
+website; its tag and the mods it needs come from your code. Tell your players there that it needs
+the Mod Framework.
 
 ## Versions and platforms
 

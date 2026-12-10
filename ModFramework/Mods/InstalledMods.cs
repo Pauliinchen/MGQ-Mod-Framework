@@ -2,6 +2,7 @@
 //  InstalledMods.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Took each mod's tag and requirements from its own code instead of the website
 //      Paulinchen  2026-11-11: Matched a mod in Patch by the name of any version of a website's mod and told whether it
 //                              has an update, a copy installed in part too, whose version stays unknown
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -23,7 +24,7 @@ namespace MGQParadox.ModFramework.Mods;
 
 /// <summary>
 /// Finds the mods the game folder's Patch folder holds, each matched to a mod of the website one
-/// of whose versions takes that name.
+/// of whose versions takes that name, with the tag and requirements its code states.
 /// </summary>
 internal static class InstalledMods
 {
@@ -36,7 +37,7 @@ internal static class InstalledMods
     public static IReadOnlyList<InstalledMod> Scan(string gameFolder, IReadOnlyList<BrowsedMod> known)
     {
         var game = Path.GetFullPath(gameFolder);
-        return Of(PatchFolder.ModNames(game), known, ModScan.Detect(known, game, logged: false));
+        return Of(PatchFolder.ModNames(game), known, ModScan.Detect(known, game, logged: false), name => ModCode.Read(game, name));
     }
 
     /// <summary>
@@ -45,12 +46,13 @@ internal static class InstalledMods
     /// <param name="names">The names of the mods in Patch, see <see cref="PatchFolder.ModNames"/>.</param>
     /// <param name="known">The mods of the website.</param>
     /// <param name="states">How each stands, see <see cref="ModScan.Detect"/>.</param>
+    /// <param name="code">Reads what a mod states in its code by its name, see <see cref="ModCode.Read"/>.</param>
     /// <returns>The mods in the order of their names.</returns>
-    public static IReadOnlyList<InstalledMod> Of(IEnumerable<string> names, IReadOnlyList<BrowsedMod> known, IReadOnlyDictionary<string, ModState> states) =>
+    public static IReadOnlyList<InstalledMod> Of(IEnumerable<string> names, IReadOnlyList<BrowsedMod> known, IReadOnlyDictionary<string, ModState> states, Func<string, ModDeclaration> code) =>
         names.Select(name =>
         {
             var match = Match(name, known, states);
-            return Installed(name, match, match != null ? states[match.Id] : null);
+            return Installed(name, match, match != null ? states[match.Id] : null, code(name));
         }).ToList();
 
     /// <summary>
@@ -73,12 +75,13 @@ internal static class InstalledMods
     /// <param name="name">Its name in Patch.</param>
     /// <param name="match">The mod of the website it is; <see langword="null"/> for none.</param>
     /// <param name="state">How that mod stands; <see langword="null"/> for none.</param>
-    /// <returns>The mod in the version it holds whole under this name, needing and telling what that version does, or what the latest version does for any other copy.</returns>
-    private static InstalledMod Installed(string name, BrowsedMod? match, ModState? state)
+    /// <param name="code">What its code states.</param>
+    /// <returns>The mod in the version it holds whole under this name, telling what that version does, or what the latest version does for any other copy, with the tag and requirements of its code.</returns>
+    private static InstalledMod Installed(string name, BrowsedMod? match, ModState? state, ModDeclaration code)
     {
         var whole = state is { Installed: { } installed, Repair: false } && Same(installed.Name, name) ? installed : null;
         var version = whole ?? match?.Known[0];
-        return new InstalledMod(name, match, whole?.Version ?? InstalledMod.Unknown, version?.Requires ?? [], version?.Notes, state?.Status == ModStatus.Update);
+        return new InstalledMod(name, match, whole?.Version ?? InstalledMod.Unknown, code.Requires, version?.Notes, state?.Status == ModStatus.Update, code.Tag);
     }
 
     /// <summary>
@@ -96,10 +99,11 @@ internal static class InstalledMods
 /// <param name="Name">Its name: its script's without <c>.rb</c>, or its folder's.</param>
 /// <param name="Known">The mod of the website it is; <see langword="null"/> for one it does not know.</param>
 /// <param name="Version">The known version it holds whole; <see cref="Unknown"/> for a changed copy, a copy in part and a mod neither knows.</param>
-/// <param name="Requires">What it needs.</param>
+/// <param name="Requires">The mods its code says it needs, see <see cref="ModCode"/>.</param>
 /// <param name="Notes">What its version tells beside its files, such as the mods it does not work with; <see langword="null"/> for a mod neither source knows.</param>
 /// <param name="Update">Whether the website offers an update of it, see <see cref="ModStatus.Update"/>.</param>
-internal sealed record InstalledMod(string Name, BrowsedMod? Known, string Version, IReadOnlyList<ModRequirement> Requires, VersionNotes? Notes = null, bool Update = false)
+/// <param name="Tag">The tag its code states, see <see cref="ModTag"/>; <see langword="null"/> for none, which makes it Regular.</param>
+internal sealed record InstalledMod(string Name, BrowsedMod? Known, string Version, IReadOnlyList<ModRequirement> Requires, VersionNotes? Notes = null, bool Update = false, string? Tag = null)
 {
     /// <summary>
     /// The version of a changed copy and of a mod the website does not know.

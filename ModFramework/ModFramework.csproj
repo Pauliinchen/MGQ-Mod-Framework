@@ -45,12 +45,6 @@
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
   </ItemGroup>
 
-  <!-- The copy of the website's tags rides inside the DLL, so every platform's build carries it
-       (ShippedTags.cs). -->
-  <ItemGroup>
-    <EmbeddedResource Include="Mods\ShippedTags.txt" LogicalName="ShippedTags.txt" />
-  </ItemGroup>
-
   <ItemGroup>
     <TrimmerRootAssembly Include="ModFramework" />
   </ItemGroup>

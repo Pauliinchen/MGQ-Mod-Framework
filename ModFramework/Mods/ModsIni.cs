@@ -2,6 +2,7 @@
 //  ModsIni.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Stopped writing a tag into the lines, since every loader reads it from the mod's code
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-01: Read a tag the player gave as the mod's line only and stopped writing it
 //      Paulinchen  2026-10-30: Named its paths with forward slashes, which JoiPlay reads too
@@ -19,11 +20,8 @@ namespace MGQParadox.ModFramework.Mods;
 
 /// <summary>
 /// The player's choices about the mods in Patch, <c>Patch\Mod_Framework\Mods.ini</c>: one line per
-/// mod, <c>&lt;name&gt;=on Regular</c>, in the order the mods load.
+/// mod, <c>&lt;name&gt;=on</c> or <c>off</c>, in the order the mods load.
 /// </summary>
-/// <remarks>
-/// Every line names the tag the mod loads with, so the loader can follow the file without the DLL.
-/// </remarks>
 internal static class ModsIni
 {
     /// <summary>
@@ -101,30 +99,26 @@ internal static class ModsIni
     public static bool IsKey(string name) => !name.Contains('=', StringComparison.Ordinal);
 
     /// <summary>
-    /// Reads a line's value; words after the tag are left out.
+    /// Reads a line's value; words after the first, such as the tag older versions wrote, are left out.
     /// </summary>
-    /// <param name="value">The value, such as <c>off Title</c>.</param>
-    /// <returns>The entry: on unless it starts with <c>off</c>, the tag empty when it names none this version knows.</returns>
+    /// <param name="value">The value, such as <c>off</c>.</param>
+    /// <returns>The entry: on unless it starts with <c>off</c>.</returns>
     internal static ModsIniEntry Parse(string value)
     {
         var words = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var on = words.Length == 0 || !string.Equals(words[0], Off, StringComparison.OrdinalIgnoreCase);
-        var tag = words.Length > 1 ? ModTag.Parse(words[1]) ?? string.Empty : string.Empty;
-        return new ModsIniEntry(on, tag);
+        return new ModsIniEntry(words.Length == 0 || !string.Equals(words[0], Off, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
     /// Writes a line's value.
     /// </summary>
     /// <param name="entry">The entry.</param>
-    /// <returns>The value, such as <c>on Regular</c>.</returns>
-    internal static string Format(ModsIniEntry entry) =>
-        string.Join(' ', new[] { entry.On ? On : Off, entry.Tag }.Where(word => word.Length > 0));
+    /// <returns>The value: <c>on</c> or <c>off</c>.</returns>
+    internal static string Format(ModsIniEntry entry) => entry.On ? On : Off;
 }
 
 /// <summary>
 /// A mod's line of Mods.ini.
 /// </summary>
 /// <param name="On">Whether the mod is on.</param>
-/// <param name="Tag">The tag it loads with, see <see cref="ModTag"/>; empty for none.</param>
-internal sealed record ModsIniEntry(bool On, string Tag);
+internal sealed record ModsIniEntry(bool On);

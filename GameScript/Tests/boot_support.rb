@@ -2,6 +2,7 @@
 #  boot_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Stated a mod's tag in its code instead of its line of Mods.ini
 #      Paulinchen  2026-11-11: Took the waiting folder from the tests of the boot, for the tests of the loader too
 #      Paulinchen  2026-11-07: Booted the framework as any mod that ships a copy does
 #      Paulinchen  2026-11-01: Wrote the lines of Mods.ini without the mark of a tag the player gave
@@ -48,16 +49,19 @@ def install_stub
   FileUtils.cp(STUB, "Patch/!Mod_Framework.rb")
 end
 
-# Puts a mod's script into the current game folder's Patch with its line of Mods.ini, so it loads
-# at the stage of its tag: a Framework mod as the game starts running, before what waits for the run.
+# Puts a mod's script into the current game folder's Patch with its line of Mods.ini, its tag stated
+# at the end of its code, so it loads at the stage of its tag: a Framework mod as the game starts
+# running, before what waits for the run. Each call states the tag in a module of its own, since a
+# test may put the same mod into several game sessions of one process.
 #
 # @param name [String] The mod's name, its script's without .rb.
 # @param code [String] Its script.
 # @param tag [String] Its tag.
 def put_mod(name, code, tag = "Framework")
   FileUtils.mkdir_p("Patch/Mod_Framework")
-  File.write("Patch/#{name}.rb", code)
-  File.open("Patch/Mod_Framework/Mods.ini", "ab") { |file| file.write("#{name}=on #{tag}\n") }
+  $tagged_mods = ($tagged_mods || 0) + 1
+  File.write("Patch/#{name}.rb", "#{code}\nmodule Tagged_#{$tagged_mods}\n  MOD_TAG = :#{tag.downcase}\nend\n")
+  File.open("Patch/Mod_Framework/Mods.ini", "ab") { |file| file.write("#{name}=on\n") }
 end
 
 # Installs a copy of the framework in the current game folder.

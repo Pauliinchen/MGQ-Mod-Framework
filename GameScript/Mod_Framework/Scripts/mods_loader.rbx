@@ -2,6 +2,7 @@
 #  mods_loader.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Found a mod's folder without listing the mods of Patch again for a mod listed before
 #      Paulinchen  2026-11-11: Counted a mod as run before the framework booted only when the game's loader listed its scripts
 #                            - Told whether the game's loader reads the folders of Patch from the scripts it listed
 #                            - Added Mods.load_late, which loads scripts once the game runs through the traps of a late load
@@ -83,7 +84,7 @@ module Mod_Framework
     # @return [String, nil] The folder relative to the game folder, such as "Patch/Camp_Notes";
     #   nil for a mod without a folder and for a caller that belongs to no mod.
     def self.folder(name = nil)
-      name = name ? names.find { |each| each.casecmp(name.to_s) == 0 } : Loader.calling_mod
+      name = name ? name_listed(name.to_s) : Loader.calling_mod
       place = name ? "#{FOLDER}/#{name}" : nil
       place && File.directory?(place) ? place : nil
     end

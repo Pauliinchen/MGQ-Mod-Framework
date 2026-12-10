@@ -79,7 +79,7 @@ The Mods box stands left of the title's commands with *Browser*, *List*, *Config
 
 ## The Mod List
 
-*List* opens the Mod List: your mods under the tags their authors gave them on the website, each tag in the order its mods load.
+*List* opens the Mod List: your mods under the tags their authors gave them in their code, each tag in the order its mods load.
 
 ![The Mod List: the framework always on, a box at the start of each mod's row](ui/images/list-boxes.png)
 
@@ -89,7 +89,7 @@ The Mods box stands left of the title's commands with *Browser*, *List*, *Config
 - **The restart bar:** a change to a mod that already runs counts once the game starts again. A bar at the foot says so, and *Restart now* on it starts the game again. **Ctrl** with **Down** reaches it from the list.
 - Cancel on the list closes the Mod List.
 
-A mod's tag says when it loads, and only its author sets it: *Framework* mods load as the game starts, *Title* mods add to the title screen, *Default* mods load as you start a new game or load a save, and *Data* mods, which change the game's data, load right after them. A mod the website does not know is Default.
+A mod's tag says when it loads, and only its author sets it, in the mod itself, so it loads the same without an internet connection: *Framework* mods load as the game starts, *Title* mods add to the title screen, *Default* mods load as you start a new game or load a save, and *Data* mods, which change the game's data, load right after them. A mod that names no tag is Default.
 
 The Equipment Window, which replaces the game's equip screen, comes with the framework as a Default mod of its own and is on from the start. It opens where the game's equip screen would. Turn it off here like any mod, or set *[Equipment Window] Equip Command* in *Options → Mods* to the game's screen.
 

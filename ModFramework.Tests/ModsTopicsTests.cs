@@ -2,6 +2,7 @@
 //  ModsTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Gave Level Cap and the mods of a collection the tag and the requirements in their own code
 //      Paulinchen  2026-11-11: Covered another mod's script that an older package of a mod carried
 //                            - Covered the whole latest version of a mod beside the older renamed script
 //                            - Covered the version the browser tells for a copy in part
@@ -62,6 +63,11 @@ namespace MGQParadox.ModFramework.Tests;
 /// </summary>
 public sealed class ModsTopicsTests : IDisposable
 {
+    /// <summary>
+    /// Level Cap's script in version 1.5.2, which states its tag and the mods it needs.
+    /// </summary>
+    private static readonly byte[] LevelCap = Encoding.UTF8.GetBytes("# 1.5.2\nmodule Level_Cap\n  MOD_TAG = :title\n  MOD_REQUIRES = [\"Own\", \"missing-thing\"]\nend\n");
+
     /// <summary>
     /// Level Cap's description on the website, in Markdown.
     /// </summary>
@@ -136,11 +142,11 @@ public sealed class ModsTopicsTests : IDisposable
     {
         var list = Encoding.UTF8.GetBytes($$"""
             {"schema":2,"mods":[{"slug":"level-cap","name":"Level Cap","author":"Someone","tag":"Title","versions":[
-             {"version":"1.5.2","changelog":"","uploadedAt":"2026-10-20T10:00:00+00:00","package":{"name":"Level_Cap.rb","size":1,"sha256":"{{ModMergeTests.Raw(ModMergeTests.Script)}}","url":"https://mgqonline.org/mods/level-cap/1/download"},
-              "files":[{"path":"Level_Cap.rb","sha256":"{{ModMergeTests.Raw(ModMergeTests.Script)}}"}],"requires":[{"slug":"missing-thing","minVersion":""}]}]}]}
+             {"version":"1.5.2","changelog":"","uploadedAt":"2026-10-20T10:00:00+00:00","package":{"name":"Level_Cap.rb","size":1,"sha256":"{{ModMergeTests.Raw(LevelCap)}}","url":"https://mgqonline.org/mods/level-cap/1/download"},
+              "files":[{"path":"Level_Cap.rb","sha256":"{{ModMergeTests.Raw(LevelCap)}}"}],"requires":[{"slug":"missing-thing","minVersion":""}]}]}]}
             """);
         ModCache.StoreSite(_game.Path, list);
-        _game.Put("Patch/Level_Cap.rb", ModMergeTests.Script);
+        _game.Put("Patch/Level_Cap.rb", LevelCap);
         _game.Put("Patch/Own.rb", Encoding.UTF8.GetBytes("# mine\n"));
         _game.Put("Patch/Zed/Zed.rb", Encoding.UTF8.GetBytes("# mine\n"));
         var fetch = new ModFetch(() => throw new SiteFeedException(SiteFeed.Unreachable));
@@ -169,13 +175,15 @@ public sealed class ModsTopicsTests : IDisposable
         Assert.Equal(
             new RubyArray
             {
-                new RubyArray { "Level_Cap", ModTag.Title, "Patch", "1.5.2", new RubyArray() },
+                new RubyArray { "Level_Cap", ModTag.Title, "Patch", "1.5.2", new RubyArray { "Own" } },
                 new RubyArray { "Own", ModTag.Regular, "Patch", InstalledMod.Unknown, new RubyArray() },
                 new RubyArray { "Zed", ModTag.Regular, "Patch", InstalledMod.Unknown, new RubyArray() },
             },
             plan["load"]);
-        Assert.Equal(new RubyArray { new RubyArray { "Level_Cap", ModWarning.Missing, "missing-thing", string.Empty } }, plan["warnings"]);
-        Assert.Equal("Level_Cap=on Title\nOwn=on Regular\nZed=on Regular\n", IniText());
+        Assert.Equal(
+            new RubyArray { new RubyArray { "Level_Cap", ModWarning.LoadsLater, "Own", string.Empty }, new RubyArray { "Level_Cap", ModWarning.Missing, "missing-thing", string.Empty } },
+            plan["warnings"]);
+        Assert.Equal("Level_Cap=on\nOwn=on\nZed=on\n", IniText());
         Assert.Equal([(ModsTopics.FetchedTopic, (RubyValue)new RubyHash { { "site", false }, { "collections", false } })], _ui.Drain());
         Assert.Empty(_ui.Drain());
 
@@ -189,14 +197,14 @@ public sealed class ModsTopicsTests : IDisposable
 
         Assert.Equal(RubyBool.True, first["written"]);
         Assert.Equal(new RubyArray { new RubyArray { "Nobody", "This mod is no longer in the Patch folder." } }, first["refused"]);
-        Assert.Equal("Level_Cap=on Title\nOwn=off Regular\nZed=on Regular\n", IniText());
+        Assert.Equal("Level_Cap=on\nOwn=off\nZed=on\n", IniText());
 
         var moved = _ui.Value(ModsTopics.SetTopic, new RubyHash { { "order", new RubyArray { "Zed", "Own" } } }).AsHash();
         var across = _ui.Value(ModsTopics.SetTopic, new RubyHash { { "order", new RubyArray { "Level_Cap", "Zed" } } }).AsHash();
 
         Assert.Equal(["Level_Cap", "Zed", "Own"], moved["mods"].AsArray().Select(mod => mod.AsHash()["name"].AsText()));
         Assert.Equal(2, across["refused"].AsArray().Count);
-        Assert.Equal("Level_Cap=on Title\nZed=on Regular\nOwn=off Regular\n", IniText());
+        Assert.Equal("Level_Cap=on\nZed=on\nOwn=off\n", IniText());
 
         var retag = _ui.Value(ModsTopics.SetTopic, new RubyHash
         {
@@ -211,7 +219,7 @@ public sealed class ModsTopicsTests : IDisposable
                 new RubyArray { "Own", "Tags come from the mod's author." },
             },
             retag["refused"]);
-        Assert.Equal("Level_Cap=on Title\nZed=off Regular\nOwn=off Regular\n", IniText());
+        Assert.Equal("Level_Cap=on\nZed=off\nOwn=off\n", IniText());
     }
 
     /// <summary>
@@ -228,7 +236,7 @@ public sealed class ModsTopicsTests : IDisposable
         File.Delete(Path.Combine(_game.Path, "Patch", "Level_Cap.rb"));
         var deleted = StatusOf("site:level-cap");
         _ui.Drain();
-        _downloads["site:level-cap"] = () => ModMergeTests.Script;
+        _downloads["site:level-cap"] = () => LevelCap;
 
         var started = _ui.Value(ModsTopics.InstallTopic, new RubyHash { { "ids", new RubyArray { "site:level-cap" } } }).AsHash();
 
@@ -281,7 +289,7 @@ public sealed class ModsTopicsTests : IDisposable
         Assert.Equal((RequireState.Update, "site:level-cap", "1.5.2", "1.6.0"), (need["state"].AsText(), need["id"].AsText(), need["installed"].AsText(), need["offered"].AsText()));
         Assert.Equal(RequireState.Current, met["state"].AsText());
         Assert.Equal(new RubyHash { { "started", true }, { "refused", RubyNil.Value } }, started);
-        Assert.Equal(ModMergeTests.Script, _game.Read("Patch/Level_Cap.rb"));
+        Assert.Equal(LevelCap, _game.Read("Patch/Level_Cap.rb"));
         Assert.Equal("mod\tLevel Cap\t1.6.0\nfile\t0\tPatch/Level_Cap.rb\n", Encoding.UTF8.GetString(_game.Read("Patch/Mod_Framework/Waiting/Waiting.txt")));
         Assert.Equal(Newer, _game.Read("Patch/Mod_Framework/Waiting/0"));
 
@@ -388,7 +396,7 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
             ("Level Cap", "Someone", "site", true, true, "1.6.0"),
             (cap["title"].AsText(), cap["author"].AsText(), cap["source"].AsText(), cap["page"].AsBool(), cap["update"].AsBool(), cap["latest"].AsText()));
         Assert.Equal(
-            new RubyArray { new RubyArray { "Own", string.Empty, ModNeed.Met, InstalledMod.Unknown, "Own" }, new RubyArray { "missing-thing", "1.0", ModNeed.Missing, string.Empty, string.Empty } },
+            new RubyArray { new RubyArray { "Own", string.Empty, ModNeed.Met, InstalledMod.Unknown, "Own" }, new RubyArray { "missing-thing", string.Empty, ModNeed.Missing, string.Empty, string.Empty } },
             cap["needs"]);
         Assert.Equal(new RubyArray { "Level Cap" }, own["needed_by"]);
         Assert.Equal(("Own", true, false, false), (own["title"].AsText(), own["source"].IsNil, own["update"].AsBool(), own["page"].AsBool()));
@@ -500,7 +508,7 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
         Assert.Equal(["site:invasions", "site:map-display", "site:party-sheet", "site:level-cap"], every.Select(mod => mod.AsHash()["id"].AsText()));
 
         // A list of schema 3 whose newest versions are for Android alone.
-        var script = ModMergeTests.Raw(ModMergeTests.Script);
+        var script = ModMergeTests.Raw(LevelCap);
         ModCache.StoreSite(_game.Path, Encoding.UTF8.GetBytes($$"""
             {"schema":3,"mods":[{"slug":"level-cap","name":"Level Cap","author":"Someone","tag":"Title","versions":[
              {"version":"1.7.0","changelog":"","uploadedAt":"2026-10-25T10:00:00+00:00",
@@ -574,7 +582,7 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
         Assert.Empty(_ui.Value(ModsTopics.UpdatesTopic).AsHash()["updates"].AsArray());
         Assert.Equal((RequireState.ByHand, "1.6.0"), (need["state"].AsText(), need["offered"].AsText()));
         Assert.Equal(new RubyHash { { "started", false }, { "refused", "Level Cap is installed by hand from its page on the website." } }, started);
-        Assert.Equal(ModMergeTests.Script, _game.Read("Patch/Level_Cap.rb"));
+        Assert.Equal(LevelCap, _game.Read("Patch/Level_Cap.rb"));
 
         File.Delete(Path.Combine(_game.Path, "Patch", "Level_Cap.rb"));
         var needed = _ui.Value(ModsTopics.NeedsTopic, new RubyHash { { "mods", new RubyArray { new RubyArray { "Level_Cap", "1.6.0", false } } } }).AsHash();
@@ -592,9 +600,11 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
     [Fact]
     public void CollectionOn_KeepsTheModsItNeedsInTurn()
     {
+        var needs = new Dictionary<string, string[]> { ["Alpha"] = ["beta"], ["Xeno"] = ["alpha"] };
+
         foreach (var name in new[] { "Alpha", "Beta", "Cee", "Wide_View", "Xeno" })
         {
-            _game.Put($"Patch/{name}.rb", ScriptOf(name));
+            _game.Put($"Patch/{name}.rb", ScriptOf(name, needs.GetValueOrDefault(name, [])));
         }
 
         ModCache.StoreSite(_game.Path, Encoding.UTF8.GetBytes($$"""
@@ -611,8 +621,8 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
         var gamma = _ui.Value(ModsTopics.BrowseTopic).AsHash()["mods"].AsArray().Select(mod => mod.AsHash()).First(mod => mod["id"].AsText() == "site:gamma");
 
         Assert.Equal(RubyBool.True, on["written"]);
-        Assert.Equal("Beta=on Regular\nAlpha=on Regular\nCee=on Regular\nLevel_Cap=on Regular\nOwn=on Regular\nXeno=on Regular\nWide_View=on Regular\nZed=on Regular\n", IniText());
-        Assert.Equal(new RubyArray { new RubyArray { "Cee", "Cee" }, new RubyArray { "Level_Cap", "Level_Cap" }, new RubyArray { "Own", "Own" }, new RubyArray { "Zed", "Zed" } }, on["others"]);
+        Assert.Equal("Level_Cap=on\nBeta=on\nAlpha=on\nCee=on\nOwn=on\nXeno=on\nWide_View=on\nZed=on\n", IniText());
+        Assert.Equal(new RubyArray { new RubyArray { "Level_Cap", "Level_Cap" }, new RubyArray { "Cee", "Cee" }, new RubyArray { "Own", "Own" }, new RubyArray { "Zed", "Zed" } }, on["others"]);
         Assert.Equal(new RubyArray { "site:delta", "site:epsilon" }, gamma["brings"]);
         Assert.Equal((0, "site:wide-view"), (hidden["mods"].AsArray().Count, hidden["found"].AsText()));
     }
@@ -775,7 +785,7 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
     /// <returns>The mod as JSON.</returns>
     private static string Needing(string slug, string name, params string[] requires)
     {
-        var hash = ModMergeTests.Raw(ScriptOf(name));
+        var hash = ModMergeTests.Raw(ScriptOf(name, requires));
         var needs = string.Join(',', requires.Select(need => $$"""{"slug":"{{need}}","minVersion":""}"""));
         return $$"""
             {"slug":"{{slug}}","name":"{{name}}","author":"Someone","tag":"Regular","versions":[{"version":"1.0","changelog":"","uploadedAt":"2026-10-20T10:00:00+00:00",
@@ -787,8 +797,11 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
     /// Makes the script of a mod of <see cref="Needing"/>.
     /// </summary>
     /// <param name="name">The mod's name.</param>
+    /// <param name="requires">The names of the mods its code says it needs.</param>
     /// <returns>Its bytes.</returns>
-    private static byte[] ScriptOf(string name) => Encoding.UTF8.GetBytes($"# {name}\n");
+    private static byte[] ScriptOf(string name, params string[] requires) => Encoding.UTF8.GetBytes(requires.Length == 0
+        ? $"# {name}\n"
+        : $"# {name}\nmodule {name}\n  MOD_REQUIRES = [{string.Join(", ", requires.Select(need => $"\"{need}\""))}]\nend\n");
 
     /// <summary>
     /// Keeps a website list in the cache whose Level Cap has a version newer than the one installed,
@@ -803,8 +816,8 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
             {"schema":2,"mods":[{"slug":"level-cap","name":"Level Cap","summary":"Caps the level.","author":"Someone","page":"{{page}}","tag":"{{tag}}","versions":[
              {"version":"1.6.0","changelog":"","uploadedAt":"2026-10-25T10:00:00+00:00","package":{"name":"Level_Cap.rb","size":1,"sha256":"{{ModMergeTests.Raw(Newer)}}","url":"https://mgqonline.org/mods/level-cap/2/download"},
               "files":[{"path":"Level_Cap.rb","sha256":"{{ModMergeTests.Raw(Newer)}}"}],"requires":[]},
-             {"version":"1.5.2","changelog":"","uploadedAt":"2026-10-20T10:00:00+00:00","package":{"name":"Level_Cap.rb","size":1,"sha256":"{{ModMergeTests.Raw(ModMergeTests.Script)}}","url":"https://mgqonline.org/mods/level-cap/1/download"},
-              "files":[{"path":"Level_Cap.rb","sha256":"{{ModMergeTests.Raw(ModMergeTests.Script)}}"}],"requires":[{"slug":"own","minVersion":""},{"slug":"missing-thing","minVersion":"1.0"}]}]}{{more}}]}
+             {"version":"1.5.2","changelog":"","uploadedAt":"2026-10-20T10:00:00+00:00","package":{"name":"Level_Cap.rb","size":1,"sha256":"{{ModMergeTests.Raw(LevelCap)}}","url":"https://mgqonline.org/mods/level-cap/1/download"},
+              "files":[{"path":"Level_Cap.rb","sha256":"{{ModMergeTests.Raw(LevelCap)}}"}],"requires":[{"slug":"own","minVersion":""},{"slug":"missing-thing","minVersion":"1.0"}]}]}{{more}}]}
             """);
         ModCache.StoreSite(_game.Path, list);
     }

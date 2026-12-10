@@ -2,6 +2,7 @@
 #  boot.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Stated the framework's Framework tag in its code
 #      Paulinchen  2026-11-11: Noted the scripts of Patch as the game's loader listed them, before the waiting updates moved in
 #      Paulinchen  2026-11-07: Moved the updates waiting in Patch/Mod_Framework/Waiting into place before the pick
 #      Paulinchen  2026-10-31: Put the files the web installer could not write in place and removed those it could not remove
@@ -25,6 +26,10 @@ begin
   unless defined?(::Mod_Framework) && ::Mod_Framework.respond_to?(:booted?) && ::Mod_Framework.booted?
     unless defined?(::Mod_Framework::Boot)
       module ::Mod_Framework
+        # The framework's tag, which the loader reads from a mod's code as text: it loads as the game
+        # starts running, before every other mod.
+        MOD_TAG = :framework
+
         # Picks the copy of the framework to load and loads its loader.rbx, which reads the picked
         # copy from here.
         module Boot

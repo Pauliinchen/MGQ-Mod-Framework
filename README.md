@@ -15,7 +15,7 @@ keybinds in one place, and play every mod built on the framework in the look you
 </p>
 
 - **Mods from the title screen:** the Mods box left of the title's commands opens the *Browser*, which installs, updates and removes the mods of the [website](https://mgqonline.org/mods), the *List*, which turns your mods on and off and sets their order, the *Configuration*, which sets their options, and *Keybinds*, which binds their keys, before a game starts.
-- **One loader for every mod:** each mod loads when its author's tag on the website says, after the mods it needs and in the order you set, and only while it is on. A save remembers its mods and offers to turn on or install the ones missing.
+- **One loader for every mod:** each mod loads when the tag in its own code says, after the mods it needs and in the order you set, and only while it is on, also without an internet connection. A save remembers its mods and offers to turn on or install the ones missing.
 - **Updates without trouble:** an update of the framework or of a mod that runs waits until the game starts again, and *Restart now* starts it for you.
 - **Options > Mods and Options > Keybinds:** the options of every mod in the game's own Options, in place of Mod Config Remake, and every keybind of the game and of the mods on one page beside it; mods made for the Remake keep working.
 - **Your interface:** three looks for every mod built on the framework and for the game's own windows, Monarch, Legacy and the game's own window color, and every box moves and resizes while you hold the left **Alt**.
@@ -85,7 +85,7 @@ module Purse_Check
 end
 ```
 
-Every part and call has a page with examples, pictures and every param; the [UI components](docs/ui/README.md) index tells what each is for. Start with [Component](docs/ui/component.md) (params, state and events) and [Mod](docs/ui/mod.md) (your files, tags, title mods, the restart, installs and updates). The [Equipment Window](https://github.com/Pauliinchen/MGQ-Paradox-Mod-Collection/blob/main/Equipment_Window/Equipment_Window.rb) of the Mod Collection is a whole mod built on it. Set your mod's tag and what it needs on its page of the website, and tell your players there that it needs the Mod Framework.
+Every part and call has a page with examples, pictures and every param; the [UI components](docs/ui/README.md) index tells what each is for. Start with [Component](docs/ui/component.md) (params, state and events) and [Mod](docs/ui/mod.md) (your files, tags, title mods, the restart, installs and updates). The [Equipment Window](https://github.com/Pauliinchen/MGQ-Paradox-Mod-Collection/blob/main/Equipment_Window/Equipment_Window.rb) of the Mod Collection is a whole mod built on it. Your mod states its tag and the mods it needs in its own code (`MOD_TAG`, `MOD_REQUIRES`, see [Mod](docs/ui/mod.md#tags-when-your-mod-loads)); tell your players on its page of the website that it needs the Mod Framework.
 
 ### Components
 

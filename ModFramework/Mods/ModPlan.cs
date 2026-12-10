@@ -2,6 +2,7 @@
 //  ModPlan.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Took each mod's tag from its own code, else Regular, and wrote no tag into Mods.ini
 //      Paulinchen  2026-11-11: Kept a mod off or on whose update renamed it, from the line of its older name
 //                            - Told the installed mods some mods need through the mods those need in turn
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -91,7 +92,7 @@ internal static class ModPlan
         var sequence = ordered.Select(mod => (mod.Mod, mod.On)).ToList();
         var planned = ordered.Select(mod => new PlannedMod(mod.Mod, mod.Tag, mod.From, mod.On, mod.On ? WarningsOf(mod.Mod, sequence, frameworkVersion, follows) : [])).ToList();
 
-        var written = ordered.Select(mod => new KeyValuePair<string, ModsIniEntry>(mod.Mod.Name, new ModsIniEntry(mod.On, mod.Tag))).ToList();
+        var written = ordered.Select(mod => new KeyValuePair<string, ModsIniEntry>(mod.Mod.Name, new ModsIniEntry(mod.On))).ToList();
         written.AddRange(ini.Where(line => !managed.Exists(mod => string.Equals(mod.Mod.Name, line.Key, StringComparison.OrdinalIgnoreCase)) && written.TrueForAll(kept => !string.Equals(kept.Key, line.Key, StringComparison.OrdinalIgnoreCase))));
         return new PlanResult(planned, written);
     }
@@ -225,32 +226,13 @@ internal static class ModPlan
     }
 
     /// <summary>
-    /// Gives a mod its tag and tells whether it is on: a source's tag, else the tag of the copy of
-    /// the website's tags in the DLL, else Regular.
+    /// Gives a mod its tag and tells whether it is on: the tag its code states, else Regular.
     /// </summary>
-    /// <remarks>
-    /// Only a mod's authors tag it; a tag in its line of Mods.ini only lets the loader work without
-    /// the DLL.
-    /// </remarks>
     /// <param name="mod">The mod.</param>
     /// <param name="line">Its line of Mods.ini; <see langword="null"/> for a mod new to it, which is on.</param>
     /// <returns>The mod, its tag, where the tag comes from and whether it is on.</returns>
-    private static (InstalledMod Mod, string Tag, string From, bool On) Tagged(InstalledMod mod, ModsIniEntry? line)
-    {
-        var on = line?.On ?? true;
-
-        if (mod.Known is { Tag.Length: > 0 } known)
-        {
-            return (mod, known.Tag, TagSource.Site, on);
-        }
-
-        if (ShippedTags.Of(mod.Name) is { } shipped)
-        {
-            return (mod, shipped, TagSource.Shipped, on);
-        }
-
-        return (mod, ModTag.Regular, TagSource.Default, on);
-    }
+    private static (InstalledMod Mod, string Tag, string From, bool On) Tagged(InstalledMod mod, ModsIniEntry? line) =>
+        (mod, mod.Tag ?? ModTag.Regular, mod.Tag != null ? TagSource.Code : TagSource.Default, line?.On ?? true);
 
     /// <summary>
     /// Lists the load order hints of a mod toward the installed mods of its tag that are left in
@@ -525,18 +507,17 @@ internal static class ModPlan
 internal static class TagSource
 {
     /// <summary>
-    /// The website's list.
+    /// The mod's own code, see <see cref="ModCode"/>.
+    /// </summary>
+    public const string Code = "code";
+
+    /// <summary>
+    /// The website's list, which the browser shows for a mod not installed; never what a mod loads by.
     /// </summary>
     public const string Site = "site";
 
-
     /// <summary>
-    /// The copy of the website's tags in the DLL, for a mod no source tags, see <see cref="ShippedTags"/>.
-    /// </summary>
-    public const string Shipped = "shipped";
-
-    /// <summary>
-    /// Nowhere: a mod that neither a source nor the copy of the website's tags tags is Regular.
+    /// Nowhere: a mod whose code states no tag is Regular.
     /// </summary>
     public const string Default = "default";
 }

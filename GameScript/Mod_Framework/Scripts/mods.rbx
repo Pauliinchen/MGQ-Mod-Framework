@@ -2,6 +2,8 @@
 #  mods.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Found a mod's name in the names listed last, listing them again only for a name not among them
+#      Paulinchen  2026-11-18: Loaded each mod without the DLL with the tag its code states, else as Regular
 #      Paulinchen  2026-11-09: Left out a folder whose scripts lie only in a Patch folder inside it
 #      Paulinchen  2026-11-07: Named the website as the only host of a mod's page
 #      Paulinchen  2026-11-06: Counted the framework's old name, which no release had, as a mod's name again
@@ -22,7 +24,8 @@ module Mod_Framework
   # Patch/Mod_Framework/Mods.ini and the Patch folder (ModsTopics.cs).
   #
   # Without the DLL there is no state and no change; the plan follows Mods.ini, whose lines the DLL
-  # writes in the order the mods load, and adds a mod it lacks last by name as Regular.
+  # writes in the order the mods load, adds a mod it lacks last by name, and takes each mod's tag
+  # from its code, as the DLL does (ModCode.cs).
   module Mods
     # The topic that lists the installed mods for the Mods screen.
     STATE_TOPIC = "mods.state"
@@ -55,8 +58,19 @@ module Mod_Framework
     # The tags in the order their mods load.
     TAGS = %w[Framework Title Regular Data]
 
-    # The tag of a mod neither a source nor a line tags.
+    # The tag of a mod whose code states none.
     REGULAR = "Regular"
+
+    # The line that states a mod's tag in its code, such as "MOD_TAG = :title", and the value after
+    # its "=" up to a comment.
+    TAG_LINE = /^[ \t]*MOD_TAG[ \t]*=[ \t]*([^\r\n#]*)/
+
+    # A tag's value: a symbol such as :title, or the name in quotes.
+    TAG_VALUE = /\A(?::(\w+)|(["'])(\w+)\2)\z/
+
+    # The scripts in a mod's folder that are not its own: the entry file of a framework it embeds,
+    # which states the Framework tag, and the game's loader.
+    NOT_OWN_SCRIPTS = ["!Mod_Framework.rb", "Patch.rb"]
 
     # The first word of a line of a mod that is off.
     OFF = "off"
@@ -186,6 +200,19 @@ module Mod_Framework
       []
     end
 
+    # The names of the mods as names listed them last for name_listed, nil before its first search.
+    @names_listed = nil
+
+    # Finds a mod's name as names spells it, in the names it listed last; lists them again only when
+    # the name is not among them, such as for a mod that came since.
+    #
+    # @param name [String] The name, in any case.
+    # @return [String, nil] The name as names spells it; nil for no mod of that name.
+    def self.name_listed(name)
+      found = @names_listed && @names_listed.find { |each| each.casecmp(name) == 0 }
+      found || (@names_listed = names).find { |each| each.casecmp(name) == 0 }
+    end
+
     # Tells whether a folder at the top of Patch holds a script of its own: in it, or below in a
     # folder not named Patch.
     #
@@ -230,12 +257,58 @@ module Mod_Framework
         words = value.split(" ")
         next if words.first.to_s.downcase == OFF
 
-        load << [name, TAGS.find { |tag| tag.downcase == words[1].to_s.downcase } || REGULAR]
+        load << [name, tag_in_code(name)]
       end
-      named.values.sort_by { |name| name.downcase }.each { |name| load << [name, REGULAR] }
+      named.values.sort_by { |name| name.downcase }.each { |name| load << [name, tag_in_code(name)] }
       log_once(:without_dll, "without the DLL the mods load in the order of Mods.ini, #{load.size} of them") unless Mod_Framework.available?
       ordered = load.each_with_index.sort_by { |(_name, tag), index| [TAGS.index(tag), index] }.map { |entry, _index| entry }
       { "load" => ordered.map { |name, tag| [name, tag, FOLDER, nil] }, "warnings" => [] }
+    end
+
+    # Reads the tag a mod states in its code, "MOD_TAG = :title": in its script at the top of Patch,
+    # else in the first of its folder's scripts sorted by path that states one.
+    #
+    # @param name [String] The mod's name.
+    # @return [String] The tag as TAGS spells it; REGULAR for none and for a value that names no
+    #   tag, which is logged once.
+    def self.tag_in_code(name)
+      code_files(name).each do |file|
+        value = code_of(file)[TAG_LINE, 1]
+        next unless value
+
+        value = value.strip
+        tag = TAGS.find { |each| each.casecmp(value[TAG_VALUE, 1] || value[TAG_VALUE, 3] || "") == 0 }
+        log_once("tag of #{file}", "#{file}: MOD_TAG = #{value} names no tag (:framework, :title, :regular or :data), so #{name} loads as Regular") unless tag
+        return tag || REGULAR
+      end
+      REGULAR
+    end
+
+    # Lists the scripts a mod's tag is read from: its script at the top of Patch, else its folder's
+    # scripts sorted by path, as the loader loads a folder mod.
+    #
+    # @param name [String] The mod's name.
+    # @return [Array<String>] The scripts, relative to the game folder.
+    def self.code_files(name)
+      script = "#{FOLDER}/#{name}#{SCRIPT}"
+      return [script] if File.file?(script)
+
+      Dir.glob("#{FOLDER}/#{name}/**/*").select do |file|
+        File.extname(file).downcase == SCRIPT && File.file?(file) && NOT_OWN_SCRIPTS.none? { |other| File.basename(file).casecmp(other) == 0 }
+      end.sort
+    end
+
+    # Reads a script for its tag, through File.open, since the hold answers File.read of a script in
+    # Patch with an empty text and notes it as read by the game's loader.
+    #
+    # @param file [String] The script, relative to the game folder.
+    # @return [String] Its text; empty when it cannot be read or is no UTF-8, which is logged once.
+    def self.code_of(file)
+      text = File.open(file, "r:BOM|UTF-8") { |io| io.read }
+      text.valid_encoding? ? text : ""
+    rescue SystemCallError, ArgumentError => e
+      log_once("read #{file}", "could not read #{file} for its tag: #{e.message}")
+      ""
     end
 
     # Reads the lines of Mods.ini.

@@ -2,6 +2,8 @@
 #  mods_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Covered finding a mod's folder by a name in any case and once the mod came
+#      Paulinchen  2026-11-18: Took the tag of a mod from its code without the DLL instead of Mods.ini
 #      Paulinchen  2026-11-07: Loaded the loader, which names the mods in use to an install
 #      Paulinchen  2026-11-04: Took in the install's flows of mods_install_test.rb and checked each outcome on its own
 #                            - Rewrote the checks as flow tests of the plan with and without the DLL
@@ -29,14 +31,21 @@ in_game_folder do
   FileUtils.mkdir_p("Patch/Menu/Parts")
   FileUtils.mkdir_p("Patch/Mod_Framework")
   %w[Zed alpha Level_Cap Menu a=b !Mod_Framework Patch].each { |name| File.write("Patch/#{name}.rb", "# #{name}\n") }
+  File.write("Patch/Menu.rb", "module Menu\n  MOD_TAG = :title\nend\n")
   File.write("Patch/Menu/Parts/part.rb", "# part\n")
   FileUtils.mkdir_p("Patch/Extras")
   File.write("Patch/Extras/extra.rb", "# extra\n")
-  File.write("Patch/Mod_Framework/Mods.ini", "Menu=on Title\nlevel_cap=on Regular\nZed=off Regular\nGone=on Regular\n")
+  File.write("Patch/Mod_Framework/Mods.ini", "Menu=on\nlevel_cap=on Title\nZed=off\nGone=on\n")
   check("the mods leave out the loader, the framework and a name Mods.ini cannot hold", mods.names, %w[alpha Extras Level_Cap Menu Zed])
-  check("the plan follows Mods.ini by tag, a new mod last as Regular", mods.plan["load"].map { |entry| entry.first(2) },
+  check("the plan follows Mods.ini by the tag each mod's code states, a new mod last", mods.plan["load"].map { |entry| entry.first(2) },
         [%w[Menu Title], %w[Level_Cap Regular], %w[alpha Regular], %w[Extras Regular]])
   check("without the DLL a change is refused", mods.set("on" => { "Zed" => true }), nil)
+
+  found = [mods.folder("menu"), mods.folder("later")]
+  FileUtils.mkdir_p("Patch/Later")
+  File.write("Patch/Later/later.rb", "# later\n")
+  found << mods.folder("LATER")
+  check("a mod's folder is found by its name in any case, and once a new mod came", found, ["Patch/Menu", nil, "Patch/Later"])
 end
 
 # Without the DLL an install is refused at once.

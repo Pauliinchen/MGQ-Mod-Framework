@@ -2,6 +2,7 @@
 //  ModPlanTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Covered the tag and the requirements each mod states in its own code, a mod stating none as Regular
 //      Paulinchen  2026-11-06: Covered the website as the only source of mods
 //                            - Left out the retagged mark of Mods.ini lines, which no release wrote
 //      Paulinchen  2026-11-04: Rewrote the checks as flow tests of a new install's order, the player's order and the warnings
@@ -18,13 +19,14 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using MGQParadox.ModFramework.Mods;
 
 namespace MGQParadox.ModFramework.Tests.Mods;
 
 /// <summary>
 /// Covers planning how the installed mods load: the order of a new install, the player's order kept
-/// in Mods.ini, the tags the authors give, and the warnings of requirements, conflicts and hints.
+/// in Mods.ini, the tags and requirements the mods' code states, and the warnings of requirements, conflicts and hints.
 /// </summary>
 public sealed class ModPlanTests
 {
@@ -37,15 +39,14 @@ public sealed class ModPlanTests
     [Fact]
     public void Build_OrdersANewInstallByTagRequirementsAndHints()
     {
-        var core = Site("core", ModTag.Framework);
         var plan = ModPlan.Build(
-            [Mod("Zulu"), Mod("Bravo", requires: ("zulu", "")), Mod("Alpha", requires: ("zulu", "")), Mod("Multiplayer"), Mod("core", known: core)],
+            [Mod("Zulu"), Mod("Bravo", requires: ("zulu", "")), Mod("Alpha", requires: ("zulu", "")), Mod("Multiplayer") with { Tag = ModTag.Title }, Mod("core") with { Tag = ModTag.Framework }],
             Lines(),
             "0.1.0");
 
         Assert.Equal(["core", "Multiplayer", "Zulu", "Alpha", "Bravo"], plan.Mods.Select(mod => mod.Mod.Name));
         Assert.Equal(
-            [("core", "on Framework"), ("Multiplayer", "on Title"), ("Zulu", "on Regular"), ("Alpha", "on Regular"), ("Bravo", "on Regular")],
+            [("core", "on"), ("Multiplayer", "on"), ("Zulu", "on"), ("Alpha", "on"), ("Bravo", "on")],
             plan.Ini.Select(line => (line.Key, ModsIni.Format(line.Value))));
         Assert.All(plan.Mods, mod => Assert.Empty(mod.Warnings));
 
@@ -60,13 +61,48 @@ public sealed class ModPlanTests
     }
 
     /// <summary>
-    /// Asserts that the player's order stays, a new mod goes after the mod before it in the default
-    /// order or right after the last mod its hints make it follow, the line of a mod no longer
-    /// installed is kept, and a mod's tag comes from its authors only: the website's, else the copy
-    /// of the website's tags in the DLL, else Regular, whatever tag the player gave it before.
+    /// Asserts that each mod in Patch loads with the tag its code states, a folder mod's too, and a
+    /// mod stating none or a tag of no name as Regular, whatever its line of Mods.ini says, and that
+    /// the requirements its code names are met by an installed mod and warned of when missing.
     /// </summary>
     [Fact]
-    public void Build_KeepsThePlayersOrderAndTakesTheTagsFromTheAuthors()
+    public void Build_TakesEachTagAndRequirementFromTheModsCode()
+    {
+        using var game = new TempFolder();
+        game.Put("Patch/Now_Playing.rb", Code("module Now_Playing\n  MOD_TAG = :title\nend\n"));
+        game.Put("Patch/Rarity.rb", Code("module Rarity\n  MOD_TAG = \"Data\" # loads after the Regular mods\nend\n"));
+        game.Put("Patch/Plain.rb", Code("# MOD_TAG = :title, but only in a comment\nputs 1\n"));
+        game.Put("Patch/Odd.rb", Code("module Odd\n  MOD_TAG = :sometimes\nend\n"));
+        game.Put("Patch/Map_Display.rb", Code("module Map_Display\n  MOD_REQUIRES = [\"Mod_Framework\", 'Now_Playing']\nend\n"));
+        game.Put("Patch/Lonely.rb", Code("module Lonely\n  MOD_REQUIRES = [\n    \"Gone_Mod\", # never installed\n  ]\nend\n"));
+        game.Put("Patch/Online/core.rb", Code("module Online\n  MOD_TAG = :title\nend\n"));
+
+        var plan = ModPlan.Build(InstalledMods.Scan(game.Path, []), Lines(("Plain", "on Title"), ("Rarity", "off Regular")), "0.1.0");
+
+        Assert.Equal(
+            [
+                ("Now_Playing", ModTag.Title, TagSource.Code),
+                ("Online", ModTag.Title, TagSource.Code),
+                ("Plain", ModTag.Regular, TagSource.Default),
+                ("Lonely", ModTag.Regular, TagSource.Default),
+                ("Map_Display", ModTag.Regular, TagSource.Default),
+                ("Odd", ModTag.Regular, TagSource.Default),
+                ("Rarity", ModTag.Data, TagSource.Code),
+            ],
+            plan.Mods.Select(mod => (mod.Mod.Name, mod.Tag, mod.TagFrom)));
+        Assert.Equal(["on", "on", "on", "on", "on", "on", "off"], plan.Ini.Select(line => ModsIni.Format(line.Value)));
+        Assert.Empty(plan.Mods.Single(mod => mod.Mod.Name == "Map_Display").Warnings);
+        Assert.Equal([new ModWarning(ModWarning.Missing, "Gone_Mod", string.Empty)], plan.Mods.Single(mod => mod.Mod.Name == "Lonely").Warnings);
+        Assert.Equal(["Map_Display"], ModPlan.NeededBy(plan.Mods.Single(mod => mod.Mod.Name == "Now_Playing"), plan.Mods));
+    }
+
+    /// <summary>
+    /// Asserts that the player's order stays, a new mod goes after the mod before it in the default
+    /// order or right after the last mod its hints make it follow, and the line of a mod no longer
+    /// installed is kept.
+    /// </summary>
+    [Fact]
+    public void Build_KeepsThePlayersOrder()
     {
         var kept = ModPlan.Build(
             [Mod("Alpha"), Mod("Bravo"), Mod("Charlie")],
@@ -74,18 +110,9 @@ public sealed class ModPlanTests
             "0.1.0");
         var map = Mod("Map") with { Notes = VersionNotes.None with { LoadAfter = ["zulu"] } };
         var placed = ModPlan.Build([Mod("Alpha"), map, Mod("Zulu"), Mod("Other")], Lines(("Alpha", "on Regular"), ("Zulu", "on Regular"), ("Other", "on Regular")), "0.1.0");
-        var tagged = ModPlan.Build(
-            [Mod("Own"), Mod("Multiplayer"), Mod("Sheet", known: Site("sheet", ModTag.Regular))],
-            Lines(("Own", "on Title"), ("Multiplayer", "on Regular"), ("Sheet", "on Data")),
-            "0.1.0");
-
         Assert.Equal(["Charlie", "Alpha", "Bravo"], kept.Mods.Select(mod => mod.Mod.Name));
         Assert.Equal(["Charlie", "Alpha", "Bravo", "Gone"], kept.Ini.Select(line => line.Key));
         Assert.Equal(["Alpha", "Zulu", "Map", "Other"], placed.Mods.Select(mod => mod.Mod.Name));
-        Assert.Equal(
-            [("Multiplayer", ModTag.Title, TagSource.Shipped), ("Own", ModTag.Regular, TagSource.Default), ("Sheet", ModTag.Regular, TagSource.Site)],
-            tagged.Mods.Select(mod => (mod.Mod.Name, mod.Tag, mod.TagFrom)));
-        Assert.Equal(["on Title", "on Regular", "on Regular"], tagged.Ini.Select(line => ModsIni.Format(line.Value)));
     }
 
     /// <summary>
@@ -149,13 +176,11 @@ public sealed class ModPlanTests
         new(name, known, version, requires.Select(requirement => new ModRequirement(requirement.Name, requirement.Version)).ToList());
 
     /// <summary>
-    /// Makes a mod of the website with a tag.
+    /// Makes a mod's script.
     /// </summary>
-    /// <param name="slug">Its slug.</param>
-    /// <param name="tag">Its tag.</param>
-    /// <returns>The mod.</returns>
-    internal static BrowsedMod Site(string slug, string tag) =>
-        ModMerge.Merge([ModMergeTests.SiteScript(slug, slug, $"{slug}.rb", "1.0", ModMergeTests.Script) with { Tag = tag }])[0];
+    /// <param name="text">Its code.</param>
+    /// <returns>Its bytes.</returns>
+    private static byte[] Code(string text) => Encoding.UTF8.GetBytes(text);
 
     /// <summary>
     /// Makes lines of Mods.ini.

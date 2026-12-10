@@ -29,7 +29,7 @@ internal static class ModTag
     public const string Title = "Title";
 
     /// <summary>
-    /// A mod loaded once the player enters the game; every mod no source tags is one.
+    /// A mod loaded once the player enters the game; every mod whose code states no tag is one.
     /// </summary>
     public const string Regular = "Regular";
 
@@ -44,7 +44,7 @@ internal static class ModTag
     public static readonly string[] All = [Framework, Title, Regular, Data];
 
     /// <summary>
-    /// Reads a tag as a source or Mods.ini names it.
+    /// Reads a tag as a mod's code or the website names it.
     /// </summary>
     /// <param name="text">The tag, in any case.</param>
     /// <returns>The tag as spelled here; <see langword="null"/> for none or one this version does not know.</returns>
