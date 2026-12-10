@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Gave roots :cancel_home, cancel moving the focus back to the part a root opened on before it closes
 #      Paulinchen  2026-11-19: Copied a part drawn anew over all the pixels its place was cleared on, also at a scale
 #                            - Showed a root :over_cg over a CG too, such as a view of the game's message in place of its window
 #      Paulinchen  2026-11-18: Took a covered part's place anew only once it changed
@@ -153,8 +154,9 @@ module Mod_Framework
       # It tells open once it shows and close with why it closed (CLOSE_REASONS, or the text of its
       # :if), an open refused too, with why. Its :if is asked every frame: while it answers anything
       # but true, open is refused and an open root closes. :close_outside closes it on a left click
-      # outside it, :hotkey opens and closes it by a hotkey of Hotkeys and makes it :closable unless
-      # the mod gives :closable, :fade fades it in and out, telling gone once nothing of it shows.
+      # outside it, :cancel_home moves the focus back to the part it opened on by a cancel anywhere
+      # else in it, so it closes only there, :hotkey opens and closes it by a hotkey of Hotkeys and
+      # makes it :closable unless the mod gives :closable, :fade fades it in and out, telling gone once nothing of it shows.
       # :enter_motion is how it comes and :leave_motion how it goes, as it opens, closes, hides or
       # shows again: :fade, :slide (from beyond the screen's edge at its zone while it fades) or
       # :move (that slide without fading); :leave_motion is :enter_motion's unless given. Each takes
@@ -208,7 +210,7 @@ module Mod_Framework
       module Root
         # The options every root takes, with their defaults.
         DEFAULTS = { :center => false, :closable => false, :keep => false, :movable => false, :resizable => false, :captures => false, :z => 1000,
-                     :over => nil, :if => nil, :close_outside => false, :hotkey => nil, :fade => nil, :hidden_in => nil,
+                     :over => nil, :if => nil, :close_outside => false, :cancel_home => false, :hotkey => nil, :fade => nil, :hidden_in => nil,
                      :shown_in => nil, :hide_while => nil, :dock => nil, :dock_order => 0, :under_windows => false, :over_cg => false, :place_name => nil, :menu => false, :follow => nil,
                      :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :anchor => nil, :edge => nil,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
@@ -226,7 +228,7 @@ module Mod_Framework
 
         # The properties of C#'s tree each root option sets.
         NODE_KEYS = { :center => ["center"], :closable => ["closable"], :movable => ["movable", "layout_id"], :resizable => ["resizable", "layout_id"],
-                      :z => ["z"], :id => ["layout_id", "focus_key"], :close_outside => ["close_outside"], :dock => ["dock"], :dock_order => ["dock_order"],
+                      :z => ["z"], :id => ["layout_id", "focus_key"], :close_outside => ["close_outside"], :cancel_home => ["cancel_home"], :dock => ["dock"], :dock_order => ["dock_order"],
                       :mouse => ["mouse", "mouse_parts"], :place_name => ["layout_id"], :anchor => ["anchor"], :edge => ["edge"], :load_order => ["load_order"],
                       :gives_room => ["gives_room"], :beside_side => ["side"], :beside_flip => ["flip"], :beside_start => ["line_up"],
                       :place_key => ["layout_id"], :joined => ["joined"], :column => ["column"], :edges => ["edges"] }
@@ -603,6 +605,7 @@ module Mod_Framework
           props["cancel_guard"] = listens?(:cancel)
           props["leave_told"] = listens?(:leave)
           props["close_outside"] = @options[:close_outside] ? true : false
+          props["cancel_home"] = @options[:cancel_home] ? true : false
           props["held_under"] = @held_under ? true : false
           props["dock"] = dock_name
           props["dock_order"] = @options[:dock_order].to_i

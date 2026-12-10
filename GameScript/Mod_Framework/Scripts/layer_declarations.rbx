@@ -2,7 +2,8 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Added steady: to the params every built-in takes
+#      Paulinchen  2026-12-02: Added area: to the params every built-in takes
+#                            - Added steady: to the params every built-in takes
 #      Paulinchen  2026-11-20: Added the param type of a value shown as true, false or a lambda of the value answering its text,
 #                              read live only as a lambda without arguments
 #      Paulinchen  2026-11-19: Added the place type of a hud, a spot or :game_window
@@ -711,6 +712,10 @@ module Mod_Framework
           :grow => { :type => :int, :default => 0, :doc => "share of the free room in a stack" },
           :align_self => { :values => [:start, :center, :end, :stretch], :doc => "where it sits across its stack" },
           :autofocus => { :type => :bool, :default => false, :doc => "the focus starts on it as its window opens, not on the first part that takes the keys, and lands on it as the keys go into a part around it, such as confirm into a page view's pane" },
+          :area => { :type => :bool, :default => false,
+                     :doc => "true makes it one area: the plain arrows move the focus only inside it and stop at its edge, and an arrow with the Jump Out of a List keybind held " \
+                             "leaves it whole from any part inside it and comes into it on the part that held the focus there last, else its first, such as the panes of a window " \
+                             "the player moves between" },
           :context_menu => { :type => :choices, :doc => "the choices a right click, the Menu key or a gamepad's confirm held opens on it, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda answering them" },
           :on_right_click => { :kind => :handler,
                                :doc => "runs on a right click on it, which then goes no further: not cancel, not the game's menu, not its context_menu:; a right click on a disabled part buzzes; in a hud with mouse: :parts the part takes the pointer" },

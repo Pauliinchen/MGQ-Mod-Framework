@@ -554,6 +554,7 @@ top of its `render`.
 | `grow:` | a whole number | `0` |  | share of the free room in a stack |
 | `align_self:` | `:start`, `:center`, `:end`, `:stretch` |  |  | where it sits across its stack |
 | `autofocus:` | true, false | `false` |  | the focus starts on it as its window opens, not on the first part that takes the keys, and lands on it as the keys go into a part around it, such as confirm into a page view's pane |
+| `area:` | true, false | `false` |  | true makes it one area: the plain arrows move the focus only inside it and stop at its edge, and an arrow with the Jump Out of a List keybind held leaves it whole from any part inside it and comes into it on the part that held the focus there last, else its first, such as the panes of a window the player moves between |
 | `context_menu:` | an Array of choices, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda without arguments answering them |  |  | the choices a right click, the Menu key or a gamepad's confirm held opens on it, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda answering them |
 | `on_right_click:` | a lambda, a method name or nil |  |  | runs on a right click on it, which then goes no further: not cancel, not the game's menu, not its context_menu:; a right click on a disabled part buzzes; in a hud with mouse: :parts the part takes the pointer |
 | `on_focus:` | a lambda, a method name or nil |  |  | runs as the keys or a click move the focus onto it, such as to change a key help or a help text by the part in use |

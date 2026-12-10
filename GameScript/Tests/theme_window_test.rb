@@ -2,6 +2,8 @@
 #  theme_window_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Expected the theme select, the parts, the buttons and each of the Recent and Saved rows as areas, the
+#                              parts marked for the focus to start on and the window to move the focus back home on cancel
 #      Paulinchen  2026-12-03: Walked every part, its arrow pointing at the example that draws in the color picked for it
 #                            - Opened on Primary, whose shade the window backs and the game's windows show
 #                            - Checked that the game's window of the Examples is drawn with sprites
@@ -9,6 +11,7 @@
 #      Paulinchen  2026-12-02: Expected the help line to name the part and what it colors alone
 #                            - Checked that the arrow of Background points at the window back of the Examples and that a click on an
 #                              example or Apply moves the focus to the parts
+#                            - Checked the areas of the jump keybind the window marks
 #                            - Checked the colors shown only in the Examples until Apply, Reset loading the theme in use again
 #                            - Checked that the game's windows follow Background, the part of their own gone
 #                            - Picked parts by a click on their examples, and checked the arrow that points at the part picked
@@ -18,15 +21,19 @@
 #----------------------------------------------------------------
 
 # Covers the Theme window in a booted game against FakeTree and a fake of C#'s looks, as a player
-# uses it: it opens on Background in the look in use, both pickers showing its color, and the
-# game's window of the Examples shows from the frame its window opened whole and hides with it, an
-# arrow points at Background's example; a hexagon picked gives Background that color in the
-# Examples only, and Apply in every window and in the game's windows, kept for every save and
-# logged; a theme picked shows in the Examples only until Apply, the game's windows then following
-# its Background; a click on an example picks its part, the arrow following, the game's window among
-# the Examples picking Background, the focus going to the parts as after Apply; Reset loads the theme in use again; New makes a theme of the
-# look and the colors shown, kept for every save and put back as the game starts; and closing the
-# window without Apply leaves everything as it was.
+# uses it: it opens on Primary in the look in use, both pickers showing its color, and the game's
+# window of the Examples shows from the frame its window opened whole and hides with it, the
+# window's own back leaves the Examples out, an arrow points at the bar of the Examples, and the
+# Recent row, the Saved row, the theme select, the parts, the picker, the buttons and the Examples
+# are areas, the parts where the focus starts and cancel goes back to; every part
+# picked points the arrow at one example, which draws in the color the player picks for that part
+# there, the chips and buttons too; a hexagon picked gives Primary that color in the Examples only,
+# and Apply in every window and in the game's windows, kept for every save and logged; a theme
+# picked shows in the Examples only until Apply, the game's windows then following its window back;
+# a click on an example picks its part, the arrow following, the game's window among the Examples
+# picking Primary, the focus going to the parts as after Apply; Reset loads the theme in use again;
+# New makes a theme of the look and the colors shown, kept for every save and put back as the game
+# starts; and closing the window without Apply leaves everything as it was.
 
 require_relative "layer_support"
 require_relative "game_support"
@@ -241,8 +248,22 @@ in_game_folder do
     check("the window as it opens [part, both pickers' color, the help line, the examples pointed at, the game's window color]",
           [window.picked_part.name, pickers.map { |picker| picker.value }, nodes_of(tree, "label").map { |node| engine::Tree.component(node).text }.grep(/\APrimary:/).first,
            pointed(tree), tone.call],
-          ["Background", ["#240A0E", "#240A0E"], "Background: The window backs; plates, wells and fields keep their difference to it. Monarch's own: #240A0E.",
-           ["Background", "Background"], [-24, -50, -46]])
+          ["Primary", ["#C8A050", "#C8A050"], "Primary: Bars, filled buttons and the window backs.",
+           ["Primary"], [-24, -50, -46]])
+    parts = tree.nodes.keys.map { |node| engine::Tree.component(node) }
+    area = lambda { |part| tree.nodes[part.node][:props]["area"] }
+    by_id = lambda { |id| parts.find { |part| part.id.to_s == id } }
+    rows = parts.find { |part| part.is_a?(engine::SwatchBox) }
+    check("the areas [the hive picker, its Recent and Saved rows together, each row, the theme select, the parts, the picker, the buttons, the Examples]",
+          [area.call(pickers[0]), area.call(rows), rows.children.map { |row| area.call(row) }, area.call(by_id.call("mf_theme_look")),
+           area.call(by_id.call("mf_theme_parts")), area.call(pickers[1]), area.call(by_id.call("mf_theme_make").parent),
+           area.call(by_id.call("mf_theme_examples"))], [nil, nil, [true, true], true, true, true, true, true])
+    check("the parts where the focus starts, and the window moving the focus back there on cancel",
+          [tree.nodes[by_id.call("mf_theme_parts").node][:props]["autofocus"], tree.nodes[sample_window(tree)[0].root.node][:props]["cancel_home"]], [true, true])
+    root = sample_window(tree)[0].root
+    examples = parts.find { |part| part.id.to_s == "mf_theme_examples" }.rect
+    check("the place the window's own back leaves out [x, y, width, height], the Examples' in the window",
+          root.base_surface.frame.instance_variable_get(:@back_holes), [[examples.x - root.rect.x, examples.y - root.rect.y, examples.width, examples.height]])
 
     # Each part picked points the arrow at one example, which draws in a color picked for the part.
     walked = engine::ThemeColors.parts.each_with_index.map do |part, place|

@@ -261,6 +261,7 @@ Opened by `UI.open`.
 | `shoulders:` | `:tabs_or_page`, `:tabs` | `:tabs_or_page` |  | what a gamepad's shoulders do: :tabs_or_page steps the tabs in view, else on_page, else the focused list's page; :tabs only steps the tabs |
 | `title:` | a text |  | yes | the title bar's text |
 | `closable:` | true, false | `true` |  | the game's cancel key and Numpad 0 close it |
+| `cancel_home:` | true, false | `false` |  | true: cancel anywhere else in it moves the focus back to the part it opened on, and closes it only there, such as a window of several areas |
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
 | `sizes:` | an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock: |  |  | with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is read at each render, and with dock: and edges: it is asked once for each edge, which it takes |
 | `close_outside:` | true, false | `false` |  | a click outside closes it |
@@ -285,7 +286,7 @@ Opened by `UI.open`.
 | `on_submit` | a list inside it without on_submit: picked an item, nearest first: the item |
 | `on_cancel` | cancel reached it, told why: :cancel for the cancel key, Numpad 0, a gamepad's B or a right click, :outside for a click outside with close_outside:; a handler that takes no value works too; answering false keeps it open without the cancel sound, such as to ask first or to buzz while something runs |
 
-**Keys:** the game's cancel key and Numpad 0 step back: out of a paper the keys entered, then on_cancel is asked, then it closes; Q and W reach the nearest on_page from the focus upward; Page Up and Page Down page the focused list; Tab steps the tabs nearest the focus, or goes into its first text field and back; its hotkey: closes it; Shift, A, S and D (the game's buttons :a, :x, :y and :z) reach the nearest on_button: from the focus upward
+**Keys:** the game's cancel key and Numpad 0 step back: out of a paper the keys entered, with cancel_home: to the part it opened on, then on_cancel is asked, then it closes; Q and W reach the nearest on_page from the focus upward; Page Up and Page Down page the focused list; Tab steps the tabs nearest the focus, or goes into its first text field and back; its hotkey: closes it; Shift, A, S and D (the game's buttons :a, :x, :y and :z) reach the nearest on_button: from the focus upward
 
 **Pad:** B as cancel; the shoulders step the tabs in view that show two or more, else reach on_page, else page the focused list
 

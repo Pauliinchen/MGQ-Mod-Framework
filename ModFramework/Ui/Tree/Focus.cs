@@ -2,6 +2,9 @@
 //  Focus.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-10: Kept a plain arrow inside the area the focus lies in, a plane being an area of its own
+//                            - Let the jump key go UP or DOWN only to an area that lies that way as a whole
+//      Paulinchen  2026-12-02: Let the jump key leave an area whole and come into one on the part that held the focus there last
 //      Paulinchen  2026-11-17: Kept LEFT and RIGHT inside a box the keys entered, as UP and DOWN stay
 //                            - Told the grid of boxes a component lies in a box of
 //      Paulinchen  2026-11-09: Found the row an arrow leaves inside what is left of a list's padding
@@ -344,10 +347,11 @@ internal static class Focus
     /// <summary>
     /// Finds where LEFT or RIGHT moves the focus: in the nearest row or grid the focused component
     /// stands in, the part of the child beside the one holding it; at its end, the same in the row or
-    /// grid around that one, never round, and never out of a box the keys entered. From a box picked
-    /// as a whole the box beside is picked whole.
+    /// grid around that one, never round, and never out of a box the keys entered nor out of the area
+    /// the focus lies in or into another. From a box picked as a whole the box beside is picked whole.
     /// A part the keys reach only by the jump key is passed over unless it is held or the focus leaves
-    /// such a part.
+    /// such a part. With the jump key held the area the focus lies in moves as a whole, and the move
+    /// lands in an area as <see cref="Land"/> tells.
     /// </summary>
     /// <remarks>
     /// Stepping by the row's children, not its key order, keeps a box the keys enter below the
@@ -360,15 +364,17 @@ internal static class Focus
     public static Node? Along(Node current, int step, bool jumping = false)
     {
         bool jumpOnly = jumping || current.JumpOnly;
-        Node? entered = EnteredBox(current);
-        for (Node? row = RowAround(current); row is not null && (entered is null || Inside(row, entered)); row = RowAround(row))
+        Node from = (jumping ? AreaAround(current) : null) ?? current;
+        Node? entered = EnteredBox(from);
+        bool Reaches(Node node) => (jumpOnly || !node.JumpOnly) && (jumping || SameArea(current, node));
+        for (Node? row = RowAround(from); row is not null && (entered is null || Inside(row, entered)); row = RowAround(row))
         {
-            int index = row.Children.FindIndex(child => Inside(current, child));
+            int index = row.Children.FindIndex(child => Inside(from, child));
             for (int next = index + step; index >= 0 && next >= 0 && next < row.Children.Count; next += step)
             {
-                if (Onto(row.Children[next], Picked(current), jumpOnly) is { } found)
+                if (Onto(row.Children[next], Picked(current), Reaches) is { } found && Reaches(found))
                 {
-                    return found;
+                    return jumping ? Land(found, current) : found;
                 }
             }
         }
@@ -383,13 +389,11 @@ internal static class Focus
     /// </summary>
     /// <param name="part">The part reached.</param>
     /// <param name="whole">Whether the move comes from a box picked as a whole.</param>
-    /// <param name="jumpOnly">Whether the parts the keys reach only by the jump key count.</param>
+    /// <param name="reaches">Whether the move may land on a key stop.</param>
     /// <returns>The component, null when the part has none the focus can go to.</returns>
-    private static Node? Onto(Node part, bool whole, bool jumpOnly)
+    private static Node? Onto(Node part, bool whole, Func<Node, bool> reaches)
     {
-        Node? found = Remembered(part) is { } last && (jumpOnly || !last.JumpOnly)
-            ? last
-            : Order(part).Find(node => jumpOnly || !node.JumpOnly);
+        Node? found = Remembered(part) is { } last && reaches(last) ? last : Order(part).Find(node => reaches(node));
         if (whole)
         {
             return found is null ? null : OuterBox(found, part) ?? found;
@@ -559,8 +563,11 @@ internal static class Focus
     /// Finds where UP or DOWN moves the focus: in a grid on within the cell, else to the cell above
     /// or below in the same column; otherwise, and out of a grid's first or last row, the component
     /// before or after in its root's tree order that does not stand in the same row or grid and lies
-    /// wholly above or below it, never round and never out of a box the keys entered; in a row or grid
-    /// that does not hold it, the one in the part nearest across.
+    /// wholly above or below it, never round, never out of a box the keys entered and never out of the
+    /// area the focus lies in or into another; in a row or grid that does not hold it, the one in the
+    /// part nearest across. With the jump key held the area the focus lies in moves as a whole to a key
+    /// stop whose area the jump lands in lies wholly above or below it as a whole, and the move lands
+    /// in an area as <see cref="Land"/> tells.
     /// </summary>
     /// <remarks>
     /// A component beside it, such as the pane beside a list in a column of its own, is passed over,
@@ -572,10 +579,11 @@ internal static class Focus
     /// <returns>The component, null for none.</returns>
     public static Node? Across(Node current, int step, bool jumping = false)
     {
-        Node? group = RowOf(current);
-        if (GridOf(current) is { } grid)
+        Node? area = jumping ? AreaAround(current) : null;
+        Node? group = area ?? RowOf(current);
+        if (area is null && GridOf(current) is { } grid)
         {
-            if (InGrid(grid.Grid, grid.Cell, current, step) is { } cell)
+            if (InGrid(grid.Grid, grid.Cell, current, step) is { } cell && (jumping || SameArea(current, cell)))
             {
                 return cell;
             }
@@ -590,22 +598,98 @@ internal static class Focus
             return null;
         }
 
-        Node? entered = EnteredBox(current);
+        Node from = area ?? current;
+        Node? entered = EnteredBox(from);
         List<Node> stops = [];
         for (index += step; index >= 0 && index < order.Count; index += step)
         {
-            if ((entered is not null && !Inside(order[index], entered)) || (order[index].JumpOnly && !jumping && !current.JumpOnly))
+            if ((entered is not null && !Inside(order[index], entered)) || (order[index].JumpOnly && !jumping && !current.JumpOnly) ||
+                (!jumping && !SameArea(current, order[index])))
             {
                 continue;
             }
 
-            if ((group is null || !Inside(order[index], group)) && Beyond(current, order[index], step))
+            Node landing = (jumping ? LandingArea(order[index], current) : null) ?? order[index];
+            if ((group is null || !Inside(order[index], group)) && Beyond(from, landing, step))
             {
                 stops.Add(order[index]);
             }
         }
 
-        return stops.Count == 0 ? null : IntoRow(current, stops);
+        if (stops.Count == 0)
+        {
+            return null;
+        }
+
+        Node target = IntoRow(current, stops);
+        return jumping ? Land(target, current) : target;
+    }
+
+    /// <summary>
+    /// Finds the area a component lies in: the nearest area around it, the component itself included.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <returns>The area, null for none.</returns>
+    private static Node? AreaAround(Node node)
+    {
+        for (Node? step = node; step is not null; step = step.Parent)
+        {
+            if (IsArea(step))
+            {
+                return step;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Tells whether a component is an area: marked as one, or a plane.
+    /// </summary>
+    /// <remarks>
+    /// A plane takes every plain arrow itself, so an arrow that went into it could never leave it.
+    /// </remarks>
+    /// <param name="node">The component.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsArea(Node node) => node.Area || node.Kind == NodeKind.Plane;
+
+    /// <summary>
+    /// Tells whether a plain arrow may move the focus from one component to another: both lie in the
+    /// same area, or neither lies in one.
+    /// </summary>
+    /// <param name="from">The component the focus leaves.</param>
+    /// <param name="to">The component it may go to.</param>
+    /// <returns>Whether it may.</returns>
+    public static bool SameArea(Node from, Node to) => AreaAround(from) == AreaAround(to);
+
+    /// <summary>
+    /// Finds where a jump onto a key stop lands: inside an area that does not hold the component the
+    /// focus leaves, where the focus goes into the outermost such area; elsewhere on the key stop.
+    /// </summary>
+    /// <param name="stop">The key stop the jump reaches.</param>
+    /// <param name="leaving">The component the focus leaves.</param>
+    /// <returns>The component.</returns>
+    private static Node Land(Node stop, Node leaving) => LandingArea(stop, leaving) is { } area && Into(area) is { } inside ? inside : stop;
+
+    /// <summary>
+    /// Finds the area a jump onto a key stop lands in: the outermost area around it that does not hold
+    /// the component the focus leaves.
+    /// </summary>
+    /// <param name="stop">The key stop the jump reaches.</param>
+    /// <param name="leaving">The component the focus leaves.</param>
+    /// <returns>The area, null for none.</returns>
+    private static Node? LandingArea(Node stop, Node leaving)
+    {
+        Node? area = null;
+        for (Node? step = stop; step is not null && !Inside(leaving, step); step = step.Parent)
+        {
+            if (IsArea(step))
+            {
+                area = step;
+            }
+        }
+
+        return area;
     }
 
     /// <summary>
@@ -706,7 +790,7 @@ internal static class Focus
 
     /// <summary>
     /// Finds where UP or DOWN moves the focus from a box picked as a whole: of the key stops inside the
-    /// boxes the keys entered around it, those lying wholly above or below it, one sharing some of its
+    /// boxes the keys entered around it and in its area, those lying wholly above or below it, one sharing some of its
     /// width before one that does not, then the nearest, then the one sharing more of its width, then
     /// the first in tree order; a box the keys enter is picked whole too.
     /// </summary>
@@ -729,7 +813,8 @@ internal static class Focus
         (bool Apart, int Gap, int Shared) bestRank = default;
         foreach (Node node in Order(RootOf(current), current))
         {
-            if (node == current || node.Rect is not { } to || (entered is not null && !Inside(node, entered)) || (node.JumpOnly && !current.JumpOnly))
+            if (node == current || node.Rect is not { } to || (entered is not null && !Inside(node, entered)) || (node.JumpOnly && !current.JumpOnly) ||
+                !SameArea(current, node))
             {
                 continue;
             }
@@ -828,7 +913,7 @@ internal static class Focus
     /// Finds where an arrow that would leave a grid of boxes, such as cards, at its edge wraps the
     /// focus to: UP and DOWN to the cell at the other end that spans the same column, LEFT on the
     /// first cell to the last and RIGHT on the last cell to the first; a grid that leaves its ends
-    /// wraps only LEFT and RIGHT.
+    /// wraps only LEFT and RIGHT, and one outside the area the focus lies in wraps none.
     /// </summary>
     /// <remarks>
     /// Only a grid whose cells hold boxes wraps, so a grid that lays a window's buttons out still
@@ -840,7 +925,7 @@ internal static class Focus
     /// <returns>The component, which may be the current one, null when the arrow does not leave such a grid.</returns>
     public static Node? GridWrap(Node current, int vertical, int horizontal)
     {
-        if (GridOf(current) is not { } found || !InBox(current, found.Cell))
+        if (GridOf(current) is not { } found || !InBox(current, found.Cell) || !SameArea(current, found.Grid))
         {
             return null;
         }

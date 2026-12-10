@@ -2,6 +2,8 @@
 #  theme_window.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Opened on the parts, made the theme select, the parts and the buttons areas of their own and
+#                              moved the focus back to the parts on cancel before the window closes
 #      Paulinchen  2026-12-03: Showed the twelve parts, each example drawn in the part its arrow points at
 #                            - Drew the chips and buttons of the Examples in the colors shown
 #                            - Left the Examples out of the window's own back, so they are as see-through as the window
@@ -9,6 +11,7 @@
 #                            - Pointed the arrow of Background at the window back of the Examples
 #                            - Moved the focus to the parts after a click on an example, Apply or Reset, so no example stays lit
 #                            - Told the opener once the window closed
+#                            - Marked the picker and the Examples as areas the jump keybind moves between
 #                            - Widened the columns by the room 640x480 leaves, so the help line under the hive and the middle column takes two lines
 #                            - Gave the Examples the room the hive and the middle column leave, so the chips of the alerts fit inside them
 #                            - Showed the colors picked only in the Examples until Apply puts them on every window, Reset loading the theme again
@@ -32,8 +35,9 @@ module Mod_Framework
   # its colors, an arrow pointing at the part picked. The two pickers share one state, so they
   # always show the same color. A theme or a color picked shows only in the Examples; Apply puts the
   # theme to use with the colors shown, in every window at once and kept for every save, Reset loads
-  # the theme in use again, and closing without Apply leaves everything as it was. The jump keybind
-  # moves between its areas, cancel and Numpad 0 close it.
+  # the theme in use again, and closing without Apply leaves everything as it was. It opens on the
+  # parts; the arrows stay inside an area and the jump keybind moves between the areas; cancel and
+  # Numpad 0 move the focus back to the parts, and close the window there.
   class ThemeWindow < UI::Component
     extend Logging
 
@@ -118,7 +122,7 @@ module Mod_Framework
     # Examples beside them, which the window's own back leaves out, so they look as the colors
     # shown would once applied.
     def render
-      window TITLE, id: ID, on_close: ->(why) { ThemeWindow.log("the Theme window closed (#{why})") } do
+      window TITLE, id: ID, cancel_home: true, on_close: ->(why) { ThemeWindow.log("the Theme window closed (#{why})") } do
         stack row: true, spacing: COLUMN_SPACING do
           stack width: left_width + MIDDLE + UI::Engine::Builtins.spacing(COLUMN_SPACING) do
             stack row: true, spacing: COLUMN_SPACING do
@@ -132,7 +136,7 @@ module Mod_Framework
             text help_text, color: :dim, wrap: true, id: :mf_theme_help
           end
           UI::Engine::Builder.build(:shown_colors, [{ :palette => shown_palette }], lambda do
-            paper width: COLUMNS - left_width - MIDDLE, id: :mf_theme_examples do
+            paper width: COLUMNS - left_width - MIDDLE, id: :mf_theme_examples, area: true, cutout: true do
               examples
             end
           end, self)
@@ -151,15 +155,16 @@ module Mod_Framework
     end
 
     # Describes the middle column: the theme select, the parts, the picker of Windows 11, New, Reset
-    # and Apply.
+    # and Apply, each an area of its own but for the buttons, which share one.
     def picker_column
-      select bind: :look_picked, id: :mf_theme_look, on_change: ->(name) { pick_look(name) } do
+      select bind: :look_picked, id: :mf_theme_look, area: true, on_change: ->(name) { pick_look(name) } do
         UI::Engine::Theme.names.each { |name| select_item look_text(name), value: name, key: name }
       end
-      list part_items, row: ->(item) { part_row(item) }, bind: :picked_part, most_rows: PART_ROWS, id: :mf_theme_parts, on_change: ->(item) { pick_part(item) }
-      color_picker bind: :color, swatches: false, spectrum: true, recent: false, saved: false, id: :mf_theme_picker,
+      list part_items, row: ->(item) { part_row(item) }, bind: :picked_part, most_rows: PART_ROWS, id: PARTS_ID, area: true, autofocus: true,
+                       on_change: ->(item) { pick_part(item) }
+      color_picker bind: :color, swatches: false, spectrum: true, recent: false, saved: false, id: :mf_theme_picker, area: true,
                    on_change: ->(picked) { take(picked) }
-      stack row: true, spacing: 1 do
+      stack row: true, spacing: 1, area: true do
         button "New", variant: :outlined, id: :mf_theme_make, on_click: -> { make_theme }
         button "Reset", variant: :outlined, id: :mf_theme_reset, disabled: !pending?, on_click: -> { reset_theme }
         button "Apply", variant: :filled, id: :mf_theme_apply, disabled: !pending?, on_click: -> { apply_theme }

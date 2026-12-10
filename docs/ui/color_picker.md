@@ -64,10 +64,13 @@ A band of 21 greys from white to black lies under it. The picked hexagon wears a
 black line.
 
 - Up and Down go along a column of hexagons, Left and Right to the next column, keeping to the row
-  the walk started on, and Down past the bottom into the greys. An arrow at the edge stops there,
-  and the Jump Out of a List keybind leaves the hive. Confirm picks the hexagon under the cursor.
+  the walk started on, and Down past the bottom into the greys. An arrow at the edge stops there.
+  The hive is an [area](hotkeys.md#areas) of its own: the Jump Out of a List keybind goes into it
+  and leaves it. Confirm picks the hexagon under the cursor.
 - A click picks a hexagon, and a drag over the hive picks each hexagon it passes.
 - With the hive, the Recent and Saved rows show under it unless `recent: false` or `saved: false`.
+  Each row is an [area](hotkeys.md#areas) of its own, which the Jump Out of a List keybind goes into
+  and leaves.
 
 ### The picker of Windows 11
 
@@ -130,7 +133,7 @@ Written `color_picker label, ...`.
 |---|---|
 | `on_change` | the color as "#RRGGBB", as the player picked a swatch or moved a slider |
 
-**Keys:** the arrows step over the swatches and confirm picks one; in the hive Up and Down go along its column, Left and Right to the next column and Down past its bottom into the greys, and confirm picks; the jump keybind leaves the hive; Left and Right step a slider, Up and Down move on; in the spectrum's field the arrows step the hue and the whiteness by 5, on its brightness bar Up and Down the brightness by 5
+**Keys:** the arrows step over the swatches and confirm picks one; in the hive Up and Down go along its column, Left and Right to the next column and Down past its bottom into the greys, and confirm picks; the hive, the Recent row, the Saved row, the spectrum's field, its brightness bar and the column of its other fields are areas of their own, which only the jump keybind goes into and out of; Left and Right step a slider, Up and Down move on; in the spectrum's field the arrows step the hue and the whiteness by 5, on its brightness bar Up and Down the brightness by 5
 
 **Pad:** the d-pad steps over the swatches or the hive and A picks one; Left and Right step a slider
 

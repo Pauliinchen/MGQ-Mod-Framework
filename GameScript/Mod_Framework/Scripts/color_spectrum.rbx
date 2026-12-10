@@ -2,6 +2,7 @@
 #  color_spectrum.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Made the column of the hex field, the mode select and the number fields an area of its own
 #      Paulinchen  2026-12-02: Painted the color field at full value always, the brightness bar alone darkening the color
 #                            - Drew the names of the number fields at their own size, the room for them left to the layout
 #                            - Took the ring's circle from the canvas' shapes of equal sides
@@ -68,7 +69,8 @@ module Mod_Framework
           @field = top.add(ColorField.new(:size => FIELD, :shape => ["grid", HUES, STEPS, KEY_STEP]))
           @preview = top.add(ColorBar.new(:size => [PREVIEW, FIELD[1]]))
           @bar = top.add(BrightnessBar.new(:size => [BAR + 2 * BrightnessBar::KNOB, FIELD[1]], :shape => ["grid", 1, STEPS, KEY_STEP]))
-          column = top.add(Stack.new(:layout => :column, :gap => Style::GAP, :grow => 1))
+          # An area of its own, as the field and the bar beside it are, so the jump keybind reaches them from it.
+          column = top.add(Stack.new(:layout => :column, :gap => Style::GAP, :grow => 1, :area => true))
           @hex = column.add(TextField.new(:allowed => HEX_CHARACTERS, :max_length => 7, :confirm_to_type => true))
           @mode = column.add(Dropdown.new(:items => MODES.keys.map { |mode| { :text => mode, :value => mode } }, :values => [@options[:mode]],
                                           :multi => false, :count_text => nil, :acts => true))

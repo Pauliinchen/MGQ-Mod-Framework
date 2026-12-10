@@ -86,6 +86,7 @@ Opened by `UI.open`.
 | `shoulders:` | `:tabs_or_page`, `:tabs` | `:tabs_or_page` |  | what a gamepad's shoulders do: :tabs_or_page steps the tabs in view, else on_page, else the focused list's page; :tabs only steps the tabs |
 | `title:` | a text |  | yes | the title bar's text |
 | `closable:` | true, false | `true` |  | the game's cancel key and Numpad 0 close it |
+| `cancel_home:` | true, false | `false` |  | true: cancel anywhere else in it moves the focus back to the part it opened on, and closes it only there, such as a window of several areas |
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
 | `sizes:` | an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock: |  |  | with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is read at each render, and with dock: and edges: it is asked once for each edge, which it takes |
 | `close_outside:` | true, false | `false` |  | a click outside closes it |

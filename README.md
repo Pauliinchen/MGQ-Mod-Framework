@@ -57,7 +57,7 @@ On Windows and Linux, the first time the game starts with the framework, it sets
 |---|---|
 | **Y** / **N** | Accept / decline the first offer of the notices, or answer a question box |
 | **I** / **K** | Move the mod under the cursor up / down within its tag in the Mod List |
-| **Ctrl** + arrow | Jump out of a list to the part beside it; on a gamepad, hold A with the d-pad |
+| **Ctrl** + arrow | Jump out of a list, or out of a window's area that the plain arrows stay in, to the part beside it; on a gamepad, hold A with the d-pad |
 
 Rebind them in *Options → Keybinds*, or at the title in *Keybinds* of the Mods box. The game's cancel key as you bound it in F1, and numpad **0**, close every window of the framework and of the mods built on it.
 

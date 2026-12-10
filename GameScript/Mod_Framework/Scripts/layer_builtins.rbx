@@ -3,10 +3,12 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
+#                            - Gave window and dialog cancel_home:, cancel moving the focus back to the part they opened on first
 #      Paulinchen  2026-12-03: Gave paper cutout:, which leaves its place out of the back of its window
 #                            - Gave options_list game_rows:, a game list window whose rows its rows look like
 #      Paulinchen  2026-12-02: Gave a text that follows a game window sentences:, its line breaks inside a sentence run on
 #                            - Gave a game window tabs:, the names of the items of a row the screen frame draws as tabs
+#                            - Passed area: on to every built-in
 #                            - Gave options_list start:, the row the cursor starts on
 #      Paulinchen  2026-12-02: Named the growth of a game arrangement under a part over it flush with the bottom
 #                            - Passed steady: on to every built-in
@@ -283,6 +285,8 @@ module Mod_Framework
                           :doc => "what a gamepad's shoulders do: :tabs_or_page steps the tabs in view, else on_page, else the focused list's page; :tabs only steps the tabs" },
           :title => { :kind => :live, :type => :text, :doc => "the title bar's text" },
           :closable => { :type => :bool, :default => true, :doc => "the game's cancel key and Numpad 0 close it" },
+          :cancel_home => { :type => :bool, :default => false,
+                            :doc => "true: cancel anywhere else in it moves the focus back to the part it opened on, and closes it only there, such as a window of several areas" },
           :resizable => { :values => [false, true, :width, :height], :default => false, :doc => "the player resizes it with Alt" },
           :sizes => { :type => :sizes, :doc => SIZES_DOC },
           :close_outside => { :type => :bool, :default => false, :doc => "a click outside closes it" },
@@ -425,6 +429,7 @@ module Mod_Framework
           options[:steady] = true if params[:steady]
           options[:align] = params[:align_self] if params[:align_self]
           options[:autofocus] = true if params[:autofocus]
+          options[:area] = true if params[:area]
           options[:inert] = true if params[:inert]
           options[:context_menu] = !params[:context_menu].nil?
           options[:right_clicks] = !params[:on_right_click].nil?
@@ -503,7 +508,7 @@ module Mod_Framework
         def self.window(params)
           options = root(params).merge(buttons(params))
           options.merge!(:title => params[:title].nil? ? nil : params[:title].to_s, :closable => params[:closable] != false,
-                         :resizable => params[:resizable] || false, :close_outside => params[:close_outside] == true,
+                         :resizable => params[:resizable] || false, :close_outside => params[:close_outside] == true, :cancel_home => params[:cancel_home] == true,
                          :captures => params[:captures] == :typing ? :typing : params[:captures] != false, :declared_hotkey => params[:hotkey] || false,
                          :shoulders => params[:shoulders] == :tabs ? :tabs : false, :menu => params[:menu] == true, :frame => params[:frame] != false && params[:layer] != :hud,
                          :under_windows => params[:layer] == :hud, :mouse => HUD_MOUSE[params[:mouse] || :all])
@@ -924,7 +929,7 @@ module Mod_Framework
                             :summary => "A window that holds the game's buttons while it is open. UI.open opens a component whose top part is one.",
                             :args => [:title], :root => :open, :content => true, :params => ROOT.merge(WINDOW_PLACE).merge(WINDOW).merge(FRAME).merge(WINDOW_LAYER).merge(JOIN).merge(COVER).merge(BUTTONS),
                             :events => WINDOW_EVENTS,
-                            :keys => "the game's cancel key and Numpad 0 step back: out of a paper the keys entered, then on_cancel is asked, then it closes; " \
+                            :keys => "the game's cancel key and Numpad 0 step back: out of a paper the keys entered, with cancel_home: to the part it opened on, then on_cancel is asked, then it closes; " \
                                      "Q and W reach the nearest on_page from the focus upward; Page Up and Page Down page the focused list; Tab steps the tabs " \
                                      "nearest the focus, or goes into its first text field and back; its hotkey: closes it; " \
                                      "Shift, A, S and D (the game's buttons :a, :x, :y and :z) reach the nearest on_button: from the focus upward",

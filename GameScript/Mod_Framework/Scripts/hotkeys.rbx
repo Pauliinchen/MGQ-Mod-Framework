@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Told a group named Hotkeys as Keybinds where the player reads it
 #      Paulinchen  2026-12-02: Wrote the help of the jump keybind in plain words without a semicolon
+#                            - Said in the help of the jump keybind that it moves between the areas of a window
 #                            - Kept the keys of the hotkeys worked out until the keys' serial or the settings change
 #                            - Escaped the remembered texts through Settings
 #      Paulinchen  2026-11-15: Let a mod's keybind keep 1, 2 or 3 as its WASD key, the game's button winning where a screen reads it
@@ -1416,7 +1417,7 @@ module Mod_Framework
                             :help => "Moves the mod under the cursor in the Mod List one place down within its tag, so it loads later.")
 
     define(:list_jump, :key => LIST_JUMP_KEY, :name => GROUP + "Jump Out of a List",
-                       :help => "Held with an arrow, moves the focus out of a list to the part beside it that way; on a gamepad, hold A with the d-pad.")
+                       :help => "Hold it with an arrow key to jump from a list to the box beside it, or between the sections of a window. On a gamepad, hold A with the d-pad.")
 
     Run.on_start("hotkeys", :dll => true) { Mod_Framework::Hotkeys.start }
   end

@@ -197,7 +197,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// movable resizable focusable acts repeats aside autofocus scroll rows row_height text font escapes measured layout_id keys
     /// row_cells index layer captures pages hotkey extra_buttons button_hotkeys page_hotkeys context_menu right_clicks submits shoulders disabled_rows heading_rows sides value_rows leave_ends keep_ends leave_sides up_to caret_ends takes close_outside held_under clicks dock dock_order mouse_parts most_lines toggle_rows box_ends round clickable enter tail fit_columns arrows confirm_to_type typing digits number turns reach digit_cell wheel_told tooltip follow_pointer shoulder_pages quiet scroll_top inert offset
     /// shrink shown slide_keys shoulder tab_page cancel_guard leave_told whole_rows cancel_to slide_back focus_key
-    /// jump_only pages_beside drag drop_zone drop_container tabs_shown.
+    /// jump_only area pages_beside drag drop_zone drop_container tabs_shown.
     /// </summary>
     public const string ModelName = "tree";
 

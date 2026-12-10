@@ -23,13 +23,30 @@ them. The player binds the game's buttons in F1.
 | Page Up, Page Down | Page Up, Page Down | | page the focused list |
 | Tab, Shift+Tab | Tab | | step the nearest tabs, or go into the window's text field and back |
 | Shoulders | | LB, RB | the tabs in view that show two or more, else the window's page |
-| Jump Out of a List | Ctrl + arrow | A held + d-pad | leave a list toward the parts around it |
+| Jump Out of a List | Ctrl + arrow | A held + d-pad | leave a list toward the parts around it, or an [area](#areas) whole |
 | Arranging | left Alt + drag | | move a part; Alt + double click puts it back |
 
 Cancel is the game's cancel key as the player bound it, plus Numpad 0. The framework's own keybinds
 are bindable like a mod's: Accept Notification (Y) and Decline Notification (N), which answer a
 question box and the first offer of the notices, Move Up (I) and Move Down (K) in the Mod List, and
 Jump Out of a List (Ctrl).
+
+### Areas
+
+A part marked `area: true`, one of the [params every part takes](README.md#params-every-part-takes),
+is one area, and so is every plane, such as the hive of a [color picker](color_picker.md), which
+takes every arrow itself. The plain arrows move the focus only inside the area it lies in and stop
+at its edge; the parts of a window outside every area are one area together. Jump Out of a List
+with an arrow leaves an area whole from any part inside it, to the part or the area beside it that
+way, and comes into an area on the part that held the focus there last, else its first. Mark each
+pane of a window the player moves between, such as the parts and the picker of the
+[Theme window](theme_window.md). An area may hold areas, as that picker holds its field, its
+brightness bar and the column of its other fields: the keybind leaves the nearest area around the
+focus, so give every key stop of such an area an area of its own. Without areas the arrows walk the whole window, and the keybind
+leaves only the list or the row the focus stands in.
+
+A window with several areas may take `cancel_home: true`: cancel anywhere in it moves the focus back
+to the part it opened on, which a part with `autofocus:` names, and closes the window only there.
 
 ## Examples
 

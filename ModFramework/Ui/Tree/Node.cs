@@ -3,7 +3,9 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-10: Added whether a fresh UP on a list's first line takes cancel
-//      Paulinchen  2026-12-02: Added the plane, a spot of a hive or a grid picked by the arrows or the pointer
+//                            - Added whether cancel in a root moves the focus back to the part it opened on before it closes
+//      Paulinchen  2026-12-02: Added the area the jump key leaves whole and comes into on the part that held the focus there last
+//                            - Added the plane, a spot of a hive or a grid picked by the arrows or the pointer
 //      Paulinchen  2026-11-20: Added the game arrangement, its children laid out by the places of the game's windows they draw
 //                            - Added the dial, an angle turned round a ring by the keys or the pointer, with its key and page
 //                              turns and the reach of its press
@@ -653,6 +655,12 @@ internal sealed class Node
     public bool JumpOnly { get; private set; }
 
     /// <summary>
+    /// Gets whether it is one area for the jump key, which leaves it whole from any part inside it and
+    /// comes into it on the part that held the focus there last, else its first.
+    /// </summary>
+    public bool Area { get; private set; }
+
+    /// <summary>
     /// Gets whether it is one key stop whose LEFT and RIGHT move its cursor through its rows, such as
     /// a row of slots.
     /// </summary>
@@ -1005,6 +1013,12 @@ internal sealed class Node
 
     /// <summary>Gets whether cancel closes it, as a root.</summary>
     public bool Closable { get; private set; }
+
+    /// <summary>
+    /// Gets whether cancel anywhere in a root but on its home moves the focus home, so it closes the
+    /// root only there.
+    /// </summary>
+    public bool CancelHome { get; private set; }
 
     /// <summary>Gets whether the player moves it, as a root kept by the layout.</summary>
     public bool Movable { get; private set; }
@@ -1375,6 +1389,7 @@ internal sealed class Node
             case "z": Z = value.AsInt(); break;
             case "modal": Modal = value.AsBool(); break;
             case "closable": Closable = value.AsBool(); break;
+            case "cancel_home": CancelHome = value.AsBool(); break;
             case "movable": Movable = value.AsBool(); break;
             case "resizable": Resizable = ResizeOf(value); break;
             case "focusable": _focusable = value.AsBool(); break;
@@ -1382,6 +1397,7 @@ internal sealed class Node
             case "repeats": Repeats = value.AsBool(); break;
             case "autofocus": Autofocus = value.AsBool(); break;
             case "jump_only": JumpOnly = value.AsBool(); break;
+            case "area": Area = value.AsBool(); break;
             case "scroll": Scroll = value.AsBool(); break;
             case "rows": Rows = Whole(name, value); break;
             case "row_cells": RowCells = System.Math.Max(Whole(name, value), 1); break;

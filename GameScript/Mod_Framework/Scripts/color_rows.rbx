@@ -2,7 +2,9 @@
 #  color_rows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Made the Recent row and the Saved row an area each
 #      Paulinchen  2026-12-02: Named the + Save this color
+#                            - Made the rows one area of the jump keybind
 #                            - Sized the squares of the rows so a full Saved row with its + fits the room given, the + a square of its own
 #                            - Created
 #
@@ -131,7 +133,7 @@ module Mod_Framework
       # The Recent and Saved rows of a ColorPicker: a caption and the colors of each as swatches,
       # which confirm or a click picks, and a + square after the saved ones that saves the color
       # shown. With :room, the width the rows may take, the squares are as large as lets a full Saved
-      # row with its + fit it, at most a picker's swatch.
+      # row with its + fit it, at most a picker's swatch. Each row is an area of its own.
       #
       # Events: pick (a color picked from a row), save (the + pressed).
       class SwatchBox < Stack
@@ -217,12 +219,12 @@ module Mod_Framework
           [[(room - CAPTION) / (most + 1) - ColorPicker::SWATCH_GAP, ColorPicker::SWATCH].min, 1].max
         end
 
-        # Makes a row with its caption.
+        # Makes a row with its caption, an area of its own.
         #
         # @param caption [String] The caption.
         # @return [Stack] The row.
         def add_row(caption)
-          row = add(Stack.new(:layout => :row, :gap => ColorPicker::SWATCH_GAP, :align => :start))
+          row = add(Stack.new(:layout => :row, :gap => ColorPicker::SWATCH_GAP, :align => :start, :area => true))
           row.add(Label.new(:text => caption, :color => :system, :width => CAPTION))
           row
         end

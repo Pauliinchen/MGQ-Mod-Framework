@@ -4,6 +4,8 @@
 //  Changelog:
 //      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
 //      Paulinchen  2026-12-10: Took a fresh UP on the first line of a list that up_cancels as cancel
+//                            - Kept the plain arrows' ways back, slides and tabs inside the area the focus lies in
+//                            - Moved the focus back to the part a root with cancel_home opened on before cancel closes it
 //      Paulinchen  2026-12-02: Moved the spot of a plane by the arrows, which stop at its edge, unless the jump key is held
 //      Paulinchen  2026-11-20: Turned a dial by LEFT and RIGHT, Page Up and Page Down and Home, round past the top, and left
 //                              Page Up and Page Down to the dial they turn
@@ -728,9 +730,9 @@ internal sealed partial class ComponentTree
         !_input.FromKeyboard(UiExtraButton.A);
 
     /// <summary>
-    /// Moves the focus by an arrow with the jump keys held out of the focused part, as if a list did
-    /// not wrap and a row did not use LEFT and RIGHT itself: UP and DOWN to the part above or below,
-    /// LEFT and RIGHT along the row.
+    /// Moves the focus by an arrow with the jump keys held out of the focused part, or out of the area
+    /// it lies in, as if a list did not wrap and a row did not use LEFT and RIGHT itself: UP and DOWN
+    /// to the part above or below, LEFT and RIGHT along the row.
     /// </summary>
     /// <param name="focus">The focused component.</param>
     /// <param name="vertical">-1 for UP, 1 for DOWN, 0 for neither.</param>
@@ -895,7 +897,7 @@ internal sealed partial class ComponentTree
     /// <summary>
     /// Finds where a fresh press of an arrow at the edge of a list or a grid of boxes walks back to:
     /// the part the focus came from into it, when the arrow is the opposite of the one that brought
-    /// it and that part may still take the focus.
+    /// it, that part lies in its area and may still take the focus.
     /// </summary>
     /// <param name="part">The list or the grid.</param>
     /// <param name="vertical">-1 for UP, 1 for DOWN, 0 for neither.</param>
@@ -903,7 +905,8 @@ internal sealed partial class ComponentTree
     /// <returns>The part, null for none.</returns>
     private Node? EdgeBack(Node part, int vertical, int horizontal) =>
         part.ArrowEntry is { } entry && entry.Vertical == -vertical && entry.Horizontal == -horizontal && _nodes.ContainsKey(entry.From.Id) &&
-        Focus.RootOf(entry.From) == Focus.RootOf(part) && Focus.Shown(entry.From) && Focus.CanHold(entry.From) && Focus.Enabled(entry.From)
+        Focus.RootOf(entry.From) == Focus.RootOf(part) && Focus.SameArea(part, entry.From) && Focus.Shown(entry.From) && Focus.CanHold(entry.From) &&
+        Focus.Enabled(entry.From)
             ? entry.From
             : null;
 
@@ -1461,12 +1464,13 @@ internal sealed partial class ComponentTree
         atEnd && buttons.Triggered(direction) && !_input.TypesCharacter(direction);
 
     /// <summary>
-    /// Finds the text field that steers a list, where UP on its first line goes, while it can take the focus.
+    /// Finds the text field that steers a list, where UP on its first line goes, while it lies in the
+    /// list's area and can take the focus.
     /// </summary>
     /// <param name="list">The list.</param>
     /// <returns>The field, null for none.</returns>
     private Node? SteeringField(Node list) =>
-        list.UpTo is int id && _nodes.TryGetValue(id, out Node? field) && Focus.CanHold(field) && Focus.Enabled(field) ? field : null;
+        list.UpTo is int id && _nodes.TryGetValue(id, out Node? field) && Focus.SameArea(list, field) && Focus.CanHold(field) && Focus.Enabled(field) ? field : null;
 
     /// <summary>
     /// Tells whether a component lies beside another in a step's way: wholly past its edge and level
@@ -1779,7 +1783,7 @@ internal sealed partial class ComponentTree
             {
                 MoveFocus(beside);
             }
-            else if (Focus.SlidesOf(focus) is { } slides)
+            else if (Focus.SlidesOf(focus) is { } slides && Focus.SameArea(focus, slides))
             {
                 MoveIntoPage(slides, focus, horizontal);
             }
@@ -1948,7 +1952,8 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Moves the focus by LEFT or RIGHT: along its row; where that finds nothing inside a slides, to
-    /// the page beside in view, else the slides is told to move a page.
+    /// the page beside in view, else the slides is told to move a page; a plain arrow moves neither a
+    /// slides nor tabs outside the area the focus lies in.
     /// </summary>
     /// <param name="focus">The focused component.</param>
     /// <param name="step">-1 for LEFT, 1 for RIGHT.</param>
@@ -1959,11 +1964,12 @@ internal sealed partial class ComponentTree
         {
             MoveFocus(next);
         }
-        else if (Focus.SlidesOf(focus) is { } slides && (Focus.EnteredBox(focus) is not { } box || Inside(slides, box)))
+        else if (Focus.SlidesOf(focus) is { } slides && (Focus.EnteredBox(focus) is not { } box || Inside(slides, box)) && (jumping || Focus.SameArea(focus, slides)))
         {
             MoveIntoPage(slides, focus, step);
         }
-        else if (Focus.Along(focus, -step, jumping) is null && Focus.SteppedTabs(Focus.RootOf(focus), tabs => tabs.Arrows) is { } tabs)
+        else if (Focus.Along(focus, -step, jumping) is null && Focus.SteppedTabs(Focus.RootOf(focus), tabs => tabs.Arrows) is { } tabs &&
+                 (jumping || Focus.SameArea(focus, tabs)))
         {
             StepTabs(tabs, step);
         }
@@ -2095,7 +2101,9 @@ internal sealed partial class ComponentTree
     /// gives it back to the component it came from, a page of such a root gives it back to
     /// the component the focus came from, the first slides that cancel moves back
     /// is told to, and a box the keys entered takes it back. On the home of a root of the UI layer
-    /// neither a way back nor a slides is followed, so cancel there goes on to the root.
+    /// neither a way back nor a slides is followed, so cancel there goes on to the root. Off the home
+    /// of a root with cancel_home, while the home can take the focus, neither is followed either,
+    /// and the focus goes home.
     /// </summary>
     /// <remarks>
     /// The player returns home by any path, such as through the buttons beside it by the arrows,
@@ -2106,7 +2114,11 @@ internal sealed partial class ComponentTree
     private bool CancelStep(Node focus)
     {
         Node root = Focus.RootOf(focus);
-        bool home = root.Layer && root.Home == focus;
+        Node? homeward = root.Layer && root.CancelHome && root.Home is { } start && _nodes.ContainsKey(start.Id) && !Inside(focus, start) && Focus.CanHold(start) &&
+                         Focus.Enabled(start)
+            ? start
+            : null;
+        bool home = (root.Layer && root.Home == focus) || homeward is not null;
         for (Node? step = focus; step is not null; step = step.Parent)
         {
             if (step.CancelTo is int id && _nodes.TryGetValue(id, out Node? target) && !Inside(focus, target) && TryFocus(target, cancelled: true))
@@ -2137,7 +2149,7 @@ internal sealed partial class ComponentTree
             }
         }
 
-        return false;
+        return homeward is not null && TryFocus(homeward, cancelled: true);
     }
 
     /// <summary>

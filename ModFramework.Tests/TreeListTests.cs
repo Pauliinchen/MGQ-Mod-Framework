@@ -4,6 +4,9 @@
 //  Changelog:
 //      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
 //      Paulinchen  2026-12-10: Checked that a fresh UP on the first line of a list that up_cancels takes cancel
+//                            - Checked that a plain arrow stays inside an area and cancel steps home before the window closes
+//                            - Checked that the jump key DOWN from a plane passes the taller area beside it
+//      Paulinchen  2026-12-02: Checked that the jump key leaves an area whole and comes back into it where the focus was
 //      Paulinchen  2026-11-18: Checked that a digit starts the typing of a numeric field
 //      Paulinchen  2026-11-17: Checked that the arrows walk past a numeric field that does not type
 //                            - Checked that the opposite arrow at the edge an arrow came in from walks back in place of wrapping
@@ -597,6 +600,70 @@ public sealed class TreeListTests
         var today = new TreeHarness();
         today.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72)), Node(3, 1, "button", Measured(40, 20))));
         Assert.Equal(["2 change 1"], Events(today.Press(UiButton.Down, CtrlKey)));
+    }
+
+    /// <summary>
+    /// Asserts that the jump key leaves an area whole from a number field inside it, UP to the list
+    /// above and RIGHT to the area beside, and comes back into an area on the part that held the focus
+    /// there last, by DOWN from the list and by LEFT from the area beside.
+    /// </summary>
+    [Fact]
+    public void JumpKeys_LeaveAnAreaWholeAndComeBackWhereTheFocusWas()
+    {
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "stack", ("layout", "row")),
+            Node(3, 2, "stack"),
+            Node(4, 3, "list", ("rows", 3), ("index", 0), Measured(100, 72)),
+            Node(5, 3, "stack", ("area", true)),
+            Node(6, 5, "button", Measured(100, 20)),
+            Node(7, 5, "numeric_field", ("number", 0), ("number_max", 255), ("confirm_to_type", true), ("rows", 1), Measured(100, 24)),
+            Node(8, 5, "numeric_field", ("number", 0), ("number_max", 255), ("confirm_to_type", true), ("rows", 1), Measured(100, 24)),
+            Node(9, 2, "stack", ("area", true)),
+            Node(10, 9, "button", Measured(60, 20)),
+            Node(11, 9, "button", Measured(60, 20))));
+        _tree.Frame(new RubyHash { { "focus", 8 } });
+        Assert.Equal(4, Focus(_tree.Press(UiButton.Up, CtrlKey)));
+        Assert.Equal(8, Focus(_tree.Press(UiButton.Down, CtrlKey)));
+        Assert.Equal(10, Focus(_tree.Press(UiButton.Right, CtrlKey)));
+        Assert.Equal(11, Focus(_tree.Press(UiButton.Down)));
+        Assert.Equal(8, Focus(_tree.Press(UiButton.Left, CtrlKey)));
+        Assert.Equal(11, Focus(_tree.Press(UiButton.Right, CtrlKey)));
+    }
+
+    /// <summary>
+    /// Asserts, in a window laid out as the Theme window with cancel_home, that it opens on the list
+    /// marked autofocus, that a plain arrow stops at the edge of the area the focus lies in while the
+    /// jump key moves between the areas, a hive among them, DOWN from a plane past the taller area
+    /// beside it to the buttons, and that cancel in the hive moves the focus back to the list, where
+    /// the next cancel closes the window.
+    /// </summary>
+    [Fact]
+    public void PlainArrows_StayInsideAnAreaAndCancelStepsHomeBeforeClosing()
+    {
+        RubyHash opened = _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("closable", true), ("cancel_home", true)),
+            Node(2, 1, "stack", ("layout", "row")),
+            Node(3, 2, "plane", ("plane", new RubyArray { "hive", 2 }), ("number", 0), Measured(110, 140)),
+            Node(4, 2, "stack"),
+            Node(5, 4, "list", ("rows", 3), ("index", 0), ("area", true), ("autofocus", true), Measured(100, 72)),
+            Node(9, 4, "stack", ("layout", "row"), ("area", true)),
+            Node(10, 9, "plane", ("plane", new RubyArray { "grid", 3, 3, 1 }), ("number", 0), ("align", "start"), Measured(40, 20)),
+            Node(11, 9, "stack", ("area", true)),
+            Node(12, 11, "button", Measured(50, 24)),
+            Node(13, 11, "button", Measured(50, 24)),
+            Node(6, 4, "stack", ("layout", "row"), ("area", true)),
+            Node(7, 6, "button", Measured(50, 20)),
+            Node(8, 6, "button", Measured(50, 20))));
+        Assert.Contains("5 focus", Events(opened));
+        Assert.Null(Focus(_tree.Press(UiButton.Left)));
+        Assert.Equal(10, Focus(_tree.Press(UiButton.Down, CtrlKey)));
+        Assert.Equal(7, Focus(_tree.Press(UiButton.Down, CtrlKey)));
+        Assert.Null(Focus(_tree.Press(UiButton.Up)));
+        Assert.Null(Focus(_tree.Press(UiButton.Left)));
+        Assert.Equal(3, Focus(_tree.Press(UiButton.Left, CtrlKey)));
+        Assert.Equal(5, Focus(_tree.Press(UiButton.Cancel)));
+        Assert.Contains("1 close", Events(_tree.Press(UiButton.Cancel)));
     }
 
     /// <summary>

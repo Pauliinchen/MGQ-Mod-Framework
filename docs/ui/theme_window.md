@@ -28,8 +28,13 @@ Mod_Framework::ThemeWindow.open
   window's own back leaves the Examples out, so they are as see-through as the colors shown would be
   once applied.
 
-The Jump Out of a List keybind moves between the areas, the arrows work inside each, and the mouse
-works everywhere. The game's cancel key as bound and Numpad 0 close the window.
+The window opens on the parts. Each part of it is an [area](hotkeys.md#areas): the hive, the Recent
+row, the Saved row, the theme select, the parts, the picker's field, its brightness bar, the rest of
+the picker, the buttons and the Examples. The arrows work inside the area that has the focus and stop
+at its edge; only the Jump Out of a List keybind moves between the areas, leaving one whole and
+coming into the next on the part that held the focus there last. The mouse works everywhere. The
+game's cancel key as bound and Numpad 0 move the focus back to the parts, and close the window
+there.
 
 ## What a color changes
 
