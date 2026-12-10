@@ -2,6 +2,7 @@
 //  ExportsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-10: Added mf_picture_pixels, the pixels of a game picture for a DLL of a mod
 //      Paulinchen  2026-12-09: Added mf_time_owner and mf_time_frame, the frame times
 //      Paulinchen  2026-11-07: Read the exports from the DLL alone, which holds the bridge's
 //                            - Expected the bridge's exports by their mf_ names
@@ -42,6 +43,7 @@ public sealed class ExportsTests
         ["mf_reply"] = "lpl",
         ["mf_time_owner"] = "l",
         ["mf_time_frame"] = "lll",
+        ["mf_picture_pixels"] = "llll",
     };
 
     /// <summary>

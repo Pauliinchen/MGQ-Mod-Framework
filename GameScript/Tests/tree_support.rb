@@ -2,6 +2,7 @@
 #  tree_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Answered the greys of colors and the outline of a text, which C# tells now
 #      Paulinchen  2026-12-02: Sorted rows' names by mod as C# does, for every test of Options > Mods
 #      Paulinchen  2026-11-16: Took the sizes a root snaps to, as the layout in C# does
 #                            - Took nil for the edges a docked root may be moved to
@@ -280,7 +281,8 @@ def define_test_part
 end
 
 # Makes the DLL's side: the log, the ini in $files, the layout's registrations in $registered, every
-# key judged one a hotkey may take, and the frame's tick and the tree's layout through a FakeTree; the tick reports the keys in $keys
+# key judged one a hotkey may take, a dim grey for every color a part that takes no input draws in, the
+# light outline for a text in text_dark itself, and the frame's tick and the tree's layout through a FakeTree; the tick reports the keys in $keys
 # (bits by key code), the mouse buttons in $mouse_buttons, the pointer in $mouse_at and the wheel's
 # notches in $wheel, which it hands out once.
 #
@@ -304,6 +306,8 @@ def tree_dll(tree)
     end
     places
   end
+  fake.answer("ui.theme.greys") { |request| request["colors"].map { |red, green, blue, _alpha| [(red + green + blue) / 6] * 2 } }
+  fake.answer("ui.theme.outline") { |(text, dark)| text == dark }
   fake.answer("ui.layout.register") { |request| $registered << request; false }
   fake.answer("ui.layout.sizes") { |_request| nil }
   fake.answer("ui.layout.rect") { |request| request[1, 4] + [false] }

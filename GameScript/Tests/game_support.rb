@@ -2,6 +2,7 @@
 #  game_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Let a color take new values, as RGSS does
 #      Paulinchen  2026-11-19: Gave a window its scroll and its arrows shown, as RGSS has them
 #                            - Made a new viewport visible, as RGSS makes it
 #      Paulinchen  2026-11-09: Let a viewport be hidden, as RGSS's is
@@ -45,6 +46,16 @@ class Color
   # @param blue [Numeric] Its blue.
   # @param alpha [Numeric] Its alpha.
   def initialize(red = 0, green = 0, blue = 0, alpha = 255)
+    set(red, green, blue, alpha)
+  end
+
+  # Sets the color's values, as RGSS does.
+  #
+  # @param red [Numeric] Its red.
+  # @param green [Numeric] Its green.
+  # @param blue [Numeric] Its blue.
+  # @param alpha [Numeric] Its alpha.
+  def set(red, green, blue, alpha = 255)
     @red, @green, @blue, @alpha = red.to_f, green.to_f, blue.to_f, alpha.to_f
   end
 

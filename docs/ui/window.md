@@ -296,5 +296,5 @@ Opened by `UI.open`.
 <!-- nav -->
 ---
 
-← [Screen](screen.md) · [All components](README.md) · [Dialog](dialog.md) →
+← [Pictures](pictures.md) · [All components](README.md) · [Dialog](dialog.md) →
 <!-- /nav -->

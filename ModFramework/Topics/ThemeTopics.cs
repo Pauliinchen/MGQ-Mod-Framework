@@ -2,6 +2,7 @@
 //  ThemeTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-10: Added the greys of colors and the outline of a text
 //      Paulinchen  2026-12-03: Listed each part with the one role it sets
 //                            - Worked a button's look out with the own colors the Theme window shows
 //      Paulinchen  2026-12-02: Worked a preset out with the own colors the Theme window shows, keeping none
@@ -94,6 +95,19 @@ internal static class ThemeTopics
     public const string EditTopic = "ui.theme.edit";
 
     /// <summary>
+    /// The topic of the colors a part that takes no input draws in, see <see cref="Greyed"/>:
+    /// {"back" => the window's back, "colors" => [colors]} answers [grey, text grey] for each color,
+    /// the grey a fill or a line draws in and the grey a text draws in, each from 0 to 255.
+    /// </summary>
+    public const string GreysTopic = "ui.theme.greys";
+
+    /// <summary>
+    /// The topic of a text's outline: [text color, text_dark] answers whether the text takes the
+    /// light outline, see <see cref="ThemeModel.LightOutline"/>.
+    /// </summary>
+    public const string OutlineTopic = "ui.theme.outline";
+
+    /// <summary>
     /// Registers the topics on a context, with a model of their own.
     /// </summary>
     /// <param name="context">The context the handshake opened.</param>
@@ -109,6 +123,8 @@ internal static class ThemeTopics
         context.Register(GameTopic, (_, request) => SetGame(theme, request.AsHash()));
         context.Register(PartsTopic, (_, _) => Parts());
         context.Register(EditTopic, (_, request) => Edit(theme, request.AsHash()));
+        context.Register(GreysTopic, (_, request) => Greys(request.AsHash()));
+        context.Register(OutlineTopic, (_, request) => ThemeModel.LightOutline(ColorNamed(request.AsArray()[0]), ColorNamed(request.AsArray()[1])));
     }
 
     /// <summary>
@@ -470,6 +486,34 @@ internal static class ThemeTopics
     /// <param name="color">The color.</param>
     /// <returns>[r, g, b, a].</returns>
     private static RubyArray Write(Rgba color) => new() { color.Red, color.Green, color.Blue, color.Alpha };
+
+    /// <summary>
+    /// Greys colors, see <see cref="GreysTopic"/>.
+    /// </summary>
+    /// <param name="request">{"back", "colors"}.</param>
+    /// <returns>[grey, text grey] for each color.</returns>
+    /// <exception cref="BridgeRequestException">The back or a color is none.</exception>
+    private static RubyArray Greys(RubyHash request)
+    {
+        var greyed = new Greyed(ColorNamed(request["back"]));
+        var answer = new RubyArray();
+        foreach (RubyValue given in request["colors"].AsArray())
+        {
+            Rgba color = ColorNamed(given);
+            int grey = greyed.Grey(color.Red, color.Green, color.Blue);
+            answer.Add(new RubyArray { grey, greyed.Readable(grey) });
+        }
+
+        return answer;
+    }
+
+    /// <summary>
+    /// Reads a color a request must hold.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The color.</returns>
+    /// <exception cref="BridgeRequestException">It is no color.</exception>
+    internal static Rgba ColorNamed(RubyValue value) => ColorOf(value) ?? throw new BridgeRequestException($"{value} is no color.");
 
     /// <summary>
     /// Reads a color: "#RRGGBB", or [r, g, b] with an alpha or without.

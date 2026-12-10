@@ -2,6 +2,7 @@
 //  MemoryUsage.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-10: Told whether a stretch of the game's memory may be read or written
 //      Paulinchen  2026-11-10: Read the address space from the system's memory status on Windows instead of walking its regions
 //      Paulinchen  2026-11-09: Waited longer between trims that free little, and logged how long the first read took
 //                            - Created
@@ -43,6 +44,21 @@ public static unsafe partial class MemoryUsage
     /// The lowest address a region of the address space may start at.
     /// </summary>
     private const ulong LowestAddress = 0x10000;
+
+    /// <summary>
+    /// The state VirtualQuery gives a region whose pages are there.
+    /// </summary>
+    private const uint MemoryCommitted = 0x1000;
+
+    /// <summary>
+    /// PAGE_NOACCESS and PAGE_GUARD: pages that may not be touched.
+    /// </summary>
+    private const uint PagesClosed = 0x01 | 0x100;
+
+    /// <summary>
+    /// PAGE_READWRITE, PAGE_WRITECOPY and both with execute: pages that may be written.
+    /// </summary>
+    private const uint PagesWritable = 0x04 | 0x08 | 0x40 | 0x80;
 
     /// <summary>
     /// 1 once the time of the first reading of the address space was logged.
@@ -135,6 +151,45 @@ public static unsafe partial class MemoryUsage
         }
 
         return read ? (used, free) : null;
+    }
+
+    /// <summary>
+    /// Tells whether a stretch of the game's memory is there and may be read, and written where
+    /// asked.
+    /// </summary>
+    /// <remarks>A read of memory that is not there ends the game at once, past every catch.</remarks>
+    /// <param name="at">Its first byte.</param>
+    /// <param name="bytes">Its length in bytes.</param>
+    /// <param name="written">Whether it must let itself be written too.</param>
+    /// <returns>Whether every page of it may be touched that way.</returns>
+    internal static bool Accessible(nuint at, long bytes, bool written)
+    {
+        ulong next = at;
+        ulong end = next + (ulong)Math.Max(0, bytes);
+        if (at < LowestAddress || bytes <= 0 || end > nuint.MaxValue)
+        {
+            return false;
+        }
+
+        var info = new MemoryBasicInformation();
+        while (next < end)
+        {
+            if (VirtualQuery((nuint)next, &info, (nuint)sizeof(MemoryBasicInformation)) == 0 || info.State != MemoryCommitted
+                || info.Protect == 0 || (info.Protect & PagesClosed) != 0 || (written && (info.Protect & PagesWritable) == 0))
+            {
+                return false;
+            }
+
+            ulong after = (ulong)info.BaseAddress + info.RegionSize;
+            if (after <= next)
+            {
+                return false;
+            }
+
+            next = after;
+        }
+
+        return true;
     }
 
     /// <summary>

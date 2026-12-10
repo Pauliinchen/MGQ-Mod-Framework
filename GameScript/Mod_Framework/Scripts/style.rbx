@@ -2,6 +2,7 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Greyed colors and copies of pictures in C# and asked C# for the outline of a text
 #      Paulinchen  2026-11-18: Kept greyed copies per scale of the screen's spaces
 #                            - Added the band of the window of a redrawn game scene, under the game's windows
 #      Paulinchen  2026-11-15: Left the roles that follow another role to C#
@@ -131,9 +132,8 @@ module Mod_Framework
         # outline_for.
         CONTRAST_OUTLINE = :contrast
 
-        # The least contrast of a text with text_dark, as WCAG measures it, for the dark outline of
-        # outline_for; a grey text with the light outline blurs.
-        OUTLINE_CONTRAST = 3.0
+        # The topic that tells whether a text takes the light outline, ThemeTopics.OutlineTopic in C#.
+        OUTLINE_TOPIC = "ui.theme.outline"
 
         # Pixels the outline's copies reach around a text, see draw_outlined.
         OUTLINE_REACH = 1
@@ -210,7 +210,8 @@ module Mod_Framework
         end
 
         # Tells the outline that contrasts with a text in a color: text_light round a text near
-        # text_dark, whose contrast with it stays under OUTLINE_CONTRAST, else the dark outline.
+        # text_dark, as C# tells it (ThemeModel.LightOutline), else the dark outline; the dark one
+        # without the framework's DLL.
         #
         # @param color [Color] The text's color.
         # @return [Color] The outline's color.
@@ -225,38 +226,9 @@ module Mod_Framework
           end
           key = (color.red.to_i << 16) | (color.green.to_i << 8) | color.blue.to_i
           dark_text = @dark_texts[key]
-          dark_text = @dark_texts[key] = contrast(color, dark) < OUTLINE_CONTRAST if dark_text.nil?
+          dark_text = @dark_texts[key] = Mod_Framework.bridge.call(OUTLINE_TOPIC, [Theme.plain_color(color), Theme.plain_color(dark)]) == true if dark_text.nil?
           dark_text ? light : OUTLINE
         end
-
-        # Tells the WCAG contrast ratio of two colors.
-        #
-        # @param one [Color] A color.
-        # @param other [Color] The other.
-        # @return [Float] The ratio, from 1 to 21.
-        def self.contrast(one, other)
-          mine = luminance(one)
-          theirs = luminance(other)
-          ((mine > theirs ? mine : theirs) + 0.05) / ((mine > theirs ? theirs : mine) + 0.05)
-        end
-
-        # Tells a color's relative luminance as WCAG defines it, as C#'s Rgba works it out.
-        #
-        # @param color [Color] The color.
-        # @return [Float] The luminance, from 0 for black to 1 for white.
-        def self.luminance(color)
-          0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
-        end
-
-        # Turns one sRGB part into its linear light.
-        #
-        # @param part [Numeric] The part, 0 to 255.
-        # @return [Float] Its linear light, 0 to 1.
-        def self.linear(part)
-          share = part.to_f / 255.0
-          share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055)**2.4
-        end
-        private_class_method :linear
 
         # Draws a text in its solid outline: copies in OUTLINE straight above, below and beside it as
         # far as OUTLINE_REACH, the corners left out, then the text in the font's color, which stays
@@ -622,25 +594,16 @@ module Mod_Framework
         end
       end
 
-      # The colors a part that takes no input draws in: those of another palette, each turned to its
-      # grey and dimmed, moved towards the grey of the window's back. A text keeps at least
-      # TEXT_CONTRAST against the window's back. Icons and pictures draw from greyed copies, each made
-      # once per icon and per picture.
+      # The colors a part that takes no input draws in: those of another palette greyed on the
+      # window's back, as C# greys them (Greyed), a text kept readable on the back. Icons and pictures
+      # draw from greyed copies, each made once per icon and per picture (UI::Pictures.grey). Without
+      # the framework's DLL the colors and copies stay as they are.
       class GreyedPalette < Palette
-        # The share of its distance from the back's grey that a grey keeps.
-        DIMMED = 0.5
-
-        # The least contrast of a greyed text against the window's back, as WCAG measures it.
-        TEXT_CONTRAST = 3.0
-
         # The most greyed copies of pictures it keeps, the oldest let go first.
         PICTURES_KEPT = 32
 
-        # How strongly red, green and blue count towards a color's grey.
-        WEIGHTS = [0.299, 0.587, 0.114]
-
-        # How strongly red, green and blue count towards a color's luminance, as WCAG weighs them.
-        LUMINANCE_WEIGHTS = [0.2126, 0.7152, 0.0722]
+        # The topic that greys colors, ThemeTopics.GreysTopic in C#.
+        GREYS_TOPIC = "ui.theme.greys"
 
         # @return [Palette] The palette it greys.
         attr_reader :source
@@ -650,8 +613,6 @@ module Mod_Framework
         # @param source [Palette] The palette.
         def initialize(source)
           @source = source
-          @back = plain_grey(source.back)
-          @window = luminance(source.back.red, source.back.green, source.back.blue)
           @made = {}
           @greys = {}
           @texts = {}
@@ -659,6 +620,7 @@ module Mod_Framework
           @icons = {}
           @faces = {}
           @pictures = {}
+          grey_all(ROLES.map { |role| source[role] })
           super(Hash[ROLES.map { |role| [role, drawn(source[role])] }], source.preset, nil)
         end
 
@@ -673,27 +635,22 @@ module Mod_Framework
           @names[name] = found && drawn(found)
         end
 
-        # Tells the color a fill, a line or a text draws in: its grey, dimmed; a color it made
-        # already as it is.
+        # Tells the color a fill or a line draws in: its grey; a color it made already as it is.
         #
         # @param color [Color] The color.
         # @return [Color] The color drawn.
         def drawn(color)
           return color if @made[color.object_id]
 
-          alpha = color.alpha.to_i
-          key = ((color.red.to_i * 256 + color.green.to_i) * 256 + color.blue.to_i) * 256 + alpha
-          @greys[key] ||= made(grey_of(color), alpha)
+          @greys[key_of(color)] || grey_all([color])
         end
 
-        # Tells the color a text draws in: its grey, dimmed, but never closer to the window's back
-        # than TEXT_CONTRAST.
+        # Tells the color a text draws in: its grey, kept readable on the window's back.
         #
         # @param color [Color] The text's color.
         # @return [Color] The color drawn.
         def drawn_text(color)
-          grey = drawn(color)
-          @texts[grey] ||= readable(grey)
+          @texts[drawn(color).object_id]
         end
 
         # Tells where an icon of the game's iconset is drawn from: its greyed copy, one per scale of
@@ -764,6 +721,36 @@ module Mod_Framework
           copy.dispose unless copy.disposed?
         end
 
+        # Greys the colors it has not greyed yet in one call of the DLL, each with the grey its text
+        # draws in; without the DLL each stays as it is.
+        #
+        # @param colors [Array<Color>] The colors.
+        # @return [Color, nil] The grey of the last color, nil for none.
+        def grey_all(colors)
+          fresh = colors.reject { |color| @made[color.object_id] || @greys.key?(key_of(color)) }.uniq { |color| key_of(color) }
+          return @greys[key_of(colors.last)] if fresh.empty?
+
+          answers = Mod_Framework.bridge.call(GREYS_TOPIC, "back" => Theme.plain_color(@source.back), "colors" => fresh.map { |color| Theme.plain_color(color) })
+          fresh.each_with_index do |color, at|
+            grey, text = answers.is_a?(Array) ? answers[at] : nil
+            alpha = color.alpha.to_i
+            drawn = grey ? made(grey, alpha) : color
+            readable = text.nil? || text == grey ? drawn : made(text, alpha)
+            @greys[key_of(color)] = drawn
+            @texts[drawn.object_id] = readable
+            @texts[readable.object_id] = readable
+          end
+          @greys[key_of(colors.last)]
+        end
+
+        # Tells a color's key among the greys: its red, green, blue and alpha.
+        #
+        # @param color [Color] The color.
+        # @return [Integer] The key.
+        def key_of(color)
+          ((color.red.to_i * 256 + color.green.to_i) * 256 + color.blue.to_i) * 256 + color.alpha.to_i
+        end
+
         # Makes a grey it hands out, noted as its own so it is never greyed twice.
         #
         # @param value [Integer] The grey, from 0 to 255.
@@ -775,57 +762,7 @@ module Mod_Framework
           color
         end
 
-        # Tells a color's grey, dimmed towards the back's.
-        #
-        # @param color [Color] The color.
-        # @return [Integer] The grey, from 0 to 255.
-        def grey_of(color)
-          UI.within((@back + (plain_grey(color) - @back) * DIMMED).round, 0, 255)
-        end
-
-        # Tells a color's grey as it is.
-        #
-        # @param color [Color] The color.
-        # @return [Float] The grey, from 0 to 255.
-        def plain_grey(color)
-          WEIGHTS[0] * color.red + WEIGHTS[1] * color.green + WEIGHTS[2] * color.blue
-        end
-
-        # Moves a grey away from the window's back until it contrasts TEXT_CONTRAST with it, lighter
-        # on a dark back and darker on a light one.
-        #
-        # @param grey [Color] The grey.
-        # @return [Color] The grey, another where it moved.
-        def readable(grey)
-          value = grey.red.to_i
-          step = contrast(255) > contrast(0) ? 1 : -1
-          value += step while contrast(value) < TEXT_CONTRAST && (value + step).between?(0, 255)
-          value == grey.red.to_i ? grey : made(value, grey.alpha.to_i)
-        end
-
-        # Tells the contrast of a grey with the window's back.
-        #
-        # @param value [Integer] The grey, from 0 to 255.
-        # @return [Float] The contrast, from 1 to 21.
-        def contrast(value)
-          lighter, darker = [luminance(value, value, value), @window].sort.reverse
-          (lighter + 0.05) / (darker + 0.05)
-        end
-
-        # Tells a color's relative luminance, as WCAG works it out.
-        #
-        # @param red [Numeric] Its red, from 0 to 255.
-        # @param green [Numeric] Its green.
-        # @param blue [Numeric] Its blue.
-        # @return [Float] The luminance, from 0 to 1.
-        def luminance(red, green, blue)
-          [red, green, blue].zip(LUMINANCE_WEIGHTS).inject(0.0) do |sum, (value, weight)|
-            share = value / 255.0
-            sum + weight * (share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055)**2.4)
-          end
-        end
-
-        # Copies a part of a picture with each pixel greyed as drawn greys a color.
+        # Copies a part of a picture, greyed as the colors are.
         #
         # @param picture [Bitmap] The picture.
         # @param part [Rect] The part.
@@ -833,18 +770,7 @@ module Mod_Framework
         def greyed_copy(picture, part)
           copy = Bitmap.new([part.width, 1].max, [part.height, 1].max)
           copy.blt(0, 0, picture, part)
-          return copy unless copy.respond_to?(:get_pixel)
-
-          copy.height.times do |y|
-            copy.width.times do |x|
-              pixel = copy.get_pixel(x, y)
-              next if pixel.alpha == 0
-
-              grey = grey_of(pixel)
-              pixel.set(grey, grey, grey, pixel.alpha)
-              copy.set_pixel(x, y, pixel)
-            end
-          end
+          Pictures.grey(copy, @source.back)
           copy
         end
       end

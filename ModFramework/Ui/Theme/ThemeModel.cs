@@ -2,6 +2,7 @@
 //  ThemeModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-10: Told whether a text takes the light outline
 //      Paulinchen  2026-12-03: Worked the shades of the parts out along a preset's chain and from the player's own colors
 //                            - Worked a button's look out with the own colors the Theme window shows
 //                            - Gave a wholly see-through role the player colors a color that shows
@@ -71,6 +72,12 @@ internal sealed class ThemeModel
     /// How far a filled button lightens toward white while it is lit, in percent.
     /// </summary>
     private const int LitLift = 5;
+
+    /// <summary>
+    /// The least contrast of a text with text_dark, as WCAG measures it, for the dark outline; a
+    /// grey text with the light outline blurs.
+    /// </summary>
+    private const double OutlineContrast = 3.0;
 
     /// <summary>
     /// The color a lit filled button lightens toward.
@@ -689,6 +696,15 @@ internal sealed class ThemeModel
         Rgba light = resolved.Palette.TryGetValue("text_light", out Rgba setLight) ? setLight : White;
         return fill.ContrastWith(dark) >= fill.ContrastWith(light) ? dark : light;
     }
+
+    /// <summary>
+    /// Tells whether a text takes the light outline, as one near text_dark does: its contrast with
+    /// text_dark stays under <see cref="OutlineContrast"/>; any other takes the dark outline.
+    /// </summary>
+    /// <param name="text">The text's color.</param>
+    /// <param name="dark">The preset's text_dark.</param>
+    /// <returns>Whether it takes the light outline.</returns>
+    public static bool LightOutline(Rgba text, Rgba dark) => text.ContrastWith(dark) < OutlineContrast;
 
     /// <summary>
     /// Tells the text on a fill that moves through colors: text_dark or text_light, whichever keeps

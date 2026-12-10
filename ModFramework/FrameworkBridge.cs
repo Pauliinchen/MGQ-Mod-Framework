@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Handed the text box the clipboard's text for a Ctrl+V that opened it
+//      Paulinchen  2026-12-10: Registered the topic that greys a picture
 //      Paulinchen  2026-12-09: Registered the topic that names the accounts of the frame times
 //      Paulinchen  2026-12-02: Registered the topic that plans a chunk of the map's tiles
 //                            - Registered the topic of the color picker's hive
@@ -140,6 +141,7 @@ internal static class FrameworkBridge
         WheelModel.RegisterTopics(host, input);
         MarkerModel.Register(context);
         PictureScale.Register(context);
+        PictureTopics.Register(context);
         NoticeQueue.Register(host, () => input.Front);
     }
 

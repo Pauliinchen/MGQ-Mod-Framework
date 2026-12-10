@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Told whether a box shows in a viewport's view
+#                            - Told the canvas' lines of each of the game's pixels of a bitmap at a scale
 #                            - Left a window whose skin could not be painted to the engine
 #      Paulinchen  2026-12-03: Let a window be drawn with sprites whatever its factor
 #                            - Drew a window with sprites once places are left out of its back
@@ -442,6 +443,23 @@ class Bitmap
     return mf_native_set_pixel(x, y, color) unless @scale
 
     mf_native_fill_rect(*(Mod_Framework::Screen::Layer.box(x, y, 1, 1, @scale) + [color]))
+  end
+
+  # Tells, for each of the game's pixels along a side of a bitmap at a scale, the canvas' line
+  # get_pixel reads it from and the lines set_pixel writes it to, as UI::Pictures hands them to the
+  # DLL.
+  #
+  # @param across [Boolean] True for the columns, false for the rows.
+  # @return [Array<Integer>] The line read, the first line written and the lines written, of each
+  #   pixel one after another.
+  def mf_game_pixels(across)
+    length, size = across ? [width, mf_native_width] : [height, mf_native_height]
+    lines = []
+    length.times do |at|
+      first, _top, count, _height = Mod_Framework::Screen::Layer.box(at, 0, 1, 1, @scale)
+      lines.push(mf_holding(at, size), first, count)
+    end
+    lines
   end
 
   # Draws a text in the font times the scale, so it stays sharp.

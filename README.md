@@ -90,7 +90,7 @@ Every part and call has a page with examples, pictures and every param; the [UI 
 ### Components
 
 <!-- components -->
-- **Your mod:** [Component](docs/ui/component.md) · [Mod](docs/ui/mod.md) · [Options](docs/ui/options.md) · [Keybinds](docs/ui/hotkeys.md) · [Settings](docs/ui/settings.md) · [Hooks](docs/ui/hooks.md) · [Screen](docs/ui/screen.md)
+- **Your mod:** [Component](docs/ui/component.md) · [Mod](docs/ui/mod.md) · [Options](docs/ui/options.md) · [Keybinds](docs/ui/hotkeys.md) · [Settings](docs/ui/settings.md) · [Hooks](docs/ui/hooks.md) · [Screen](docs/ui/screen.md) · [Pictures](docs/ui/pictures.md)
 - **Roots:** [Window](docs/ui/window.md) · [Dialog](docs/ui/dialog.md) · [HUD](docs/ui/hud.md) · [Popover](docs/ui/popover.md) · [Wheel](docs/ui/wheel.md)
 - **Layout:** [Stack](docs/ui/stack.md) · [Container](docs/ui/container.md) · [Grid](docs/ui/grid.md) · [Paper](docs/ui/paper.md) · [Card](docs/ui/card.md) · [Drop zone](docs/ui/drop_zone.md) · [Aside](docs/ui/aside.md) · [Divider](docs/ui/divider.md) · [Slides](docs/ui/slides.md) · [Drawer](docs/ui/drawer.md) · [Group](docs/ui/group.md) · [Expansion panels](docs/ui/expansion_panels.md)
 - **Navigation:** [Tabs](docs/ui/tabs.md) · [Menu](docs/ui/menu.md) · [Breadcrumbs](docs/ui/breadcrumbs.md)

@@ -117,5 +117,5 @@ end
 <!-- nav -->
 ---
 
-← [Hooks](hooks.md) · [All components](README.md) · [Window](window.md) →
+← [Hooks](hooks.md) · [All components](README.md) · [Pictures](pictures.md) →
 <!-- /nav -->
