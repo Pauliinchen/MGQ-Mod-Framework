@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-11: Framed a container clicked or entered in the frame every part has, in place of the title color
 #                            - Marked a container entered with the focus by the focus line, as a field with the focus, and one clicked by the cursor's plate, as a button
+#                            - Told C# the game places joined to the part under them
 #      Paulinchen  2026-11-20: Laid a container out as the game lays out the windows its children draw
 #      Paulinchen  2026-11-18: Laid a container out with its children over one another
 #      Paulinchen  2026-11-15: Turned the pages of slides at the pace of the look unless they give their own frames
@@ -53,6 +54,10 @@ module Mod_Framework
 
         # Where a stack puts its children along itself when they leave room over.
         JUSTIFIES = [:start, :center, :end, :between]
+
+        # What marks the place of a game arrangement's child that has no gap to the part under it,
+        # Node.JoinedMark in C#.
+        JOINED = :joined
 
         # The options every container takes, with their defaults.
         DEFAULTS = { :layout => :column, :gap => Style::GAP, :justify => :start, :wrap => false, :columns => nil, :clickable => false, :enter => false,
@@ -129,7 +134,7 @@ module Mod_Framework
           props["clickable"] = @options[:clickable] ? true : false
           props["enter"] = @options[:enter] ? true : false
           props["tail"] = @options[:tail] ? true : false
-          props["game_places"] = @options[:game_places] if @options[:game_places]
+          props["game_places"] = game_places_prop if @options[:game_places]
           props["focusable"] = (@options[:clickable] || @options[:enter]) ? true : false if @options[:focusable].nil?
           props
         end
@@ -165,6 +170,13 @@ module Mod_Framework
         end
 
         private
+
+        # Tells C# the places of a game arrangement, a mark such as :joined by its name.
+        #
+        # @return [Array<Array>] The places.
+        def game_places_prop
+          @options[:game_places].map { |place| place.map { |value| value.is_a?(Symbol) ? value.to_s : value } }
+        end
 
         # Reads the grid's columns as C# takes them: a count of equal columns, or each column's width
         # with nil for one that shares the room left; one that names none is logged once.

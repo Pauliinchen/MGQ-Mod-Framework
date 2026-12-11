@@ -2,6 +2,8 @@
 #  mod_config_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Checked that a row of values on the Display tab shows its arrows, which a click steps, and that a
+#                              mod's line of Left and Right leaves its help
 #      Paulinchen  2026-12-03: Checked that the lit tab shows its rows at once and confirm gives them the keys
 #                            - Checked the Display order and that the rows draw as the game's list draws its rows
 #      Paulinchen  2026-12-02: Sorted the rows' names by mod through the shared test support
@@ -129,13 +131,14 @@ def options_dll(tree)
   dll
 end
 
-# Adds the mods' rows to Options > Mods: Level Cap's value and its indented button row, and Party
-# Sheet's value.
+# Adds the mods' rows to Options > Mods: Level Cap's value, its help ending in a line of Left and
+# Right as mods made for Mod Config Remake write it, and its indented button row, and Party Sheet's
+# value.
 def add_rows
   config = NWConst::Config
   config::DATA[:mod_cap] = [1, 0]
   config::DATA_TEXT[:mod_cap] = { 1 => { :name => "On", :help => "Caps it." }, 0 => { :name => "Off", :help => "No cap." } }
-  config::MOD_CONTENTS.insert(-2, { :key => :mod_cap, :name => lambda { $cap_name }, :sub => true, :help => "The cap." })
+  config::MOD_CONTENTS.insert(-2, { :key => :mod_cap, :name => lambda { $cap_name }, :sub => true, :help => "The cap.\r\n←/→ Select" })
   config::MOD_CONTENTS.insert(-2, { :key => :mod_write, :name => "     -> Write Now", :sub => false, :help => "Writes it." })
   config::DATA[:mod_sheet] = [0, 1]
   config::DATA_TEXT[:mod_sheet] = { 0 => { :name => "Off" }, 1 => { :name => "On" } }
@@ -228,7 +231,8 @@ in_game_folder do
     check("pointing at another mod shows its rows at once and the help names it", [texts_of(rows), scene.help_window.text],
           [["Shown"], "The options of Party Sheet.\nConfirm to change them."])
     tell(tree, [[mods.node, "change", texts_of(mods).index("Level Cap")], [rows.node, "focus"]])
-    check("the rows with the focus show the help of the row under the cursor in the game's help window alone, no help line under them",
+    check("the rows with the focus show the help of the row under the cursor in the game's help window alone, no help line under them, " \
+          "without its line of Left and Right, as its value shows the arrows",
           [scene.help_window.text, rows.parent.help], ["The cap.", nil])
 
     tell(tree, [[rows.node, "submit", 1]])
@@ -567,17 +571,29 @@ in_game_folder do
       sheet = rows.inner_surface
       left = rows.rect.x - sheet.x
       top = rows.rect.y - sheet.y
-      [sheet, sheet.bitmap.texts.map { |x, y, text| [x - left, y - top, text] }.select { |_x, y, _text| y < 60 }.sort_by { |x, y, _text| [y, x] }, left, top]
+      [sheet, sheet.bitmap.texts.map { |x, y, text| [x - left, y - top, text] }.sort_by { |x, y, _text| [y, x] }, left, top]
     end
-    sheet, first, left, top = drawn.call(616)
+    sheet, shown, left, top = drawn.call(616)
     plate = sheet.bitmap.fills.map { |x, y, width, height| [x - left, y - top, width, height] }.find { |_x, y, _width, height| y == 0 && height == 30 }
-    check("the Display tab's rows draw as the game's list draws its rows: 30 high, each name at 60 and its value at 380 without arrows, " \
-          "the cursor's plate over the box from 40 for 320 [row height, texts of the first two rows, plate]",
-          [rows.line_height, first, plate], [30, [[60, 0, "Display Mode"], [380, 0, "Window ▾"], [60, 30, "Resolution"], [380, 30, "640x480 ▾"]], [40, 0, 320, 30]])
+    check("the Display tab's rows draw as the game's list draws its rows: 30 high, each name at 60 and its value at 380, a row with list: true " \
+          "with its down mark and no arrows, the cursor's plate over the box from 40 for 320 [row height, texts of the first two rows, plate]",
+          [rows.line_height, shown.select { |_x, y, _text| y < 60 }, plate],
+          [30, [[60, 0, "Display Mode"], [380, 0, "Window ▾"], [60, 30, "Resolution"], [380, 30, "640x480 ▾"]], [40, 0, 320, 30]])
+    explanation = 30 * texts.index("Button Explanation")
+    arrows = shown.select { |_x, y, _text| y == explanation }
+    room = Mod_Framework::UI::Engine::List::VALUE_GAP + 12
+    check("a row Left and Right step shows its value at 380 between the list's arrows, as every such row does at all times, not only under the cursor",
+          arrows, [[60, explanation, "Button Explanation"], [380 - room, explanation, "<"], [380, explanation, "Gamepad"], [380 + 7 * 12 + Mod_Framework::UI::Engine::List::VALUE_GAP, explanation, ">"]])
     check("in a list narrower than the game's, as the rows of a mod on the Mods tab, the values keep their share of the row",
-          drawn.call(412)[1].map { |x, _y, _text| x }, [60, 254, 60, 254])
+          drawn.call(412)[1].select { |_x, y, _text| y < 60 }.map { |x, _y, _text| x }, [60, 254, 60, 254])
     tell(tree, [[rows.node, "side", texts.index("Button Explanation"), 1]])
     check("Button Explanation steps the save's value", $game_system.conf[:key_text], :keyboard)
+    drawn.call(616)
+    $mouse_at = [12 + 380 + 7 * 12 + Mod_Framework::UI::Engine::List::VALUE_GAP + 4, 180 + explanation + 5]
+    $mouse_buttons = 16
+    tell(tree, [[rows.node, "submit", texts.index("Button Explanation")]])
+    $mouse_buttons = 0
+    check("a click on the right arrow of Button Explanation steps its value on, as Right does", $game_system.conf[:key_text], :gamepad)
     # The Theme window itself is theme_window_test's; a window of its id stands in for it here.
     stand_in = Class.new(Mod_Framework::UI::Component) { def render; window("Theme", id: :mf_theme) { text "Colors" }; end }
     Mod_Framework::ThemeWindow.define_singleton_method(:open) { |&closed| Mod_Framework::UI.open(stand_in, {}, &closed) }

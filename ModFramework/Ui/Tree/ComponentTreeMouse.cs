@@ -2,6 +2,7 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Eased a text that scrolls by itself a line a notch of the wheel
 //      Paulinchen  2026-12-02: Picked the spot of a plane under the pointer by a press and a drag, told as done once the drag ended,
 //                              and told the spot under the resting pointer
 //      Paulinchen  2026-11-20: Turned a dial to the pointer's angle round its middle by a press and a drag, round past the top,
@@ -858,8 +859,9 @@ internal sealed partial class ComponentTree
     private static int LocalX(Node node, int x) => x - HitTest.ShiftOf(node).X;
 
     /// <summary>
-    /// Scrolls the nearest list or box the pointer is in whose content outgrows it by the wheel's
-    /// notches, passing over the disabled ones.
+    /// Scrolls the nearest list, box or text the pointer is in whose content outgrows it by the
+    /// wheel's notches, passing over the disabled ones; a text that scrolls by itself eases there, a
+    /// line a notch.
     /// </summary>
     /// <param name="node">The component under the pointer.</param>
     /// <param name="notches">The notches, positive away from the player.</param>
@@ -882,6 +884,12 @@ internal sealed partial class ComponentTree
             if (step.WheelTold)
             {
                 Event(step.Id, "wheel", notches);
+                return;
+            }
+
+            if (step.Overflows && step.ScrollsItself)
+            {
+                AutoScroll.Wheel(step, -notches * step.RowHeight);
                 return;
             }
 

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-11: Drew the focus line while it holds the keys, as a field
+#                            - Took the room of its menu's scrollbar from the list
 #      Paulinchen  2026-12-08: Measured its menu's entries in the font they draw in, the game's in the look of its windows
 #                            - Made its menu at least as wide as the dropdown and opened it above the dropdown where the room below is short
 #      Paulinchen  2026-11-15: Drew the menu in the look of the dropdown it opens from, also as that look changes
@@ -330,7 +331,7 @@ module Mod_Framework
           above = (rect.y - 2 * ROOM) / LINE_HEIGHT
           up = below < lines && above > below
           shown = UI.within(lines, 1, [up ? above : below, 1].max)
-          width = steered ? steered.width : [across * cell - List::CELL_GAP + 2 * ROOM + (shown < lines ? Style::SCROLLBAR_WIDTH + List::BAR_GAP : 0), rect.width].max
+          width = steered ? steered.width : [across * cell - List::CELL_GAP + 2 * ROOM + (shown < lines ? List::BAR_ROOM : 0), rect.width].max
           left = steered ? steered.x : rect.x
           top = up ? rect.y - shown * LINE_HEIGHT - 2 * ROOM : rect.y + rect.height
           super(:at => [UI.within(left, 0, [Graphics.width - width, 0].max), top], :width => width,

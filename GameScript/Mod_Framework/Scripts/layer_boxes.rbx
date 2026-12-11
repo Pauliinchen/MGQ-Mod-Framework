@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Opened a menu beside a row of a game window where the part that draws the window shows the row
+#      Paulinchen  2026-12-11: Took the room of a menu's scrollbar from the list
 #      Paulinchen  2026-12-08: Measured a menu's choices in the font its rows draw in, the game's in the look of its windows
 #                            - Opened a menu under a list's row under the row's value, at least as wide as it, as a select's list
 #                            - Opened a menu under a part above it where the room below does not hold it
@@ -732,7 +733,7 @@ module Mod_Framework
           px = List.row_px(game_look)
           widest = choices.map { |choice| LabelCache.width(choice.is_a?(Hash) ? choice[:text].to_s : choice.to_s, px) }.max.to_i
           widest += LabelCache.width(" #{SUB_MARK}", px) if choices.any? { |choice| choice.is_a?(Hash) && !Array(choice[:items]).empty? }
-          widest += Style::SCROLLBAR_WIDTH + List::BAR_GAP if choices.size > most_rows(place)
+          widest += List::BAR_ROOM if choices.size > most_rows(place)
           room = [widest + 2 * List.row_inset(game_look), UI.text_width(UI.font_bitmap(Style::TEXT_SIZE), place[:title].to_s)].max
           value = value_box(place)
           [[[room + 2 * Window::PADDING + Canvas::OUTLINE_ROOM, Window::MIN_SIZE[0]].max, WIDTH].min, value ? value.width : 0].max

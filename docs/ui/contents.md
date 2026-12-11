@@ -242,13 +242,14 @@ Written `contents ...`.
 | `pages:` | true, false | `false` |  | true draws the pages the framework kept of another window for the game window, one under another as that window drew them, in place of what the game window draws, such as the pages of the novel's message in its backlog |
 | `scroll:` | a whole number | `0` |  | with pages:, how many pixels the pages are scrolled up, such as as far as the game scrolls its backlog |
 | `roll:` | a whole number |  |  | the part's height for a window that rolls its contents up through itself, such as the game's rolling text: they roll from under the part's foot until they leave its top, in the time the game rolls them through its window, such as over the framework's whole screen |
+| `steps:` | true, false | `false` |  | each row of the game list whose help names Left and Right in a line of keys, such as the ←/→ Select of the game's Config rows, shows a list's value arrows around its value at all times, and a click on them steps it by the list's own step, back on the left half and on on the right, as Left and Right do; text steps: leaves that line out of the help; the help of each row is read by running the list's update_help with the cursor on that row, so its update_help must set nothing but its help |
 | `game_windows:` | any value |  |  | in place of game_window:, windows the scene arranges itself one under another and scrolls, such as scene_window(:savefile_windows): those it shows that draw something or show the cursor draw one under another with a line between, the cursor where the game sets it; width: and height: size each window; the pointer on one the game's cursor can reach presses Up or Down until the cursor is there, a click confirms, a right click cancels and a notch of the wheel presses Up or Down once, short of the first and the last window |
 | `game_window:` | any value |  |  | a window of the running game scene, such as scene_window(:item_window), which it follows: what it shows, its cursor and scroll, and whether it shows; the window draws nothing while the part is there, and the pointer on the part works the window by the game's rules; nil, for a window the scene lacks, hides the part and leaves the game's drawing |
 | `press:` | any value |  |  | { click:, right_click:, wheel:, wheel_frames:, active: } with game_window:, for a window the game turns or pages by keys alone: a click on the part presses the game's button click: once, a right click the button right_click: once, a notch of the wheel over it the buttons of wheel: [away from the player, toward], each a button or an Array pressed together, held for wheel_frames: frames, 1 by default; only while the game window active: names has the cursor, the one it follows by default, or always with active: true |
 
 **Keys:** the window's own keys
 
-**Mouse:** the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls
+**Mouse:** the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls; with steps: a click on a value's arrows steps it
 <!-- /generated -->
 
 <!-- nav -->

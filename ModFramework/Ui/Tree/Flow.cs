@@ -2,6 +2,7 @@
 //  Flow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Scrolled the lines of a text that scrolls inside its room
 //      Paulinchen  2026-12-02: Kept a steady root as high as its tallest content
 //                            - Grew a game arrangement under a part over it flush with the bottom, see GameCut.GrowthUnder
 //                            - Kept a steady child of a game arrangement as high as its tallest content
@@ -352,7 +353,7 @@ internal sealed class Flow
         LayoutRect area = inner;
         if (node.Scroll)
         {
-            int content = shown.Count == 0 ? 0 : ContentHeight(node, shown, inner.Width);
+            int content = shown.Count == 0 ? ScrolledLinesHeight(node, inner) : ContentHeight(node, shown, inner.Width);
             node.ScrollShown = inner.Height;
             node.ScrollTotal = content;
             node.ScrollTop = Scroll.Clamp(node, node.ScrollTop);
@@ -912,6 +913,25 @@ internal sealed class Flow
     /// <returns>The height.</returns>
     private int LeafHeight(Node node, int inner) =>
         node.Text is not null ? node.RowHeight * TextLines(node, node.Wrap ? inner : null) : node.RowLines * node.RowHeight;
+
+    /// <summary>
+    /// Measures every line of a text that scrolls inside its room, wrapped in the width its
+    /// scrollbar leaves once they outgrow the room; what the scripts measured of a text they measure,
+    /// and nothing for a box that holds nothing.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <param name="inner">Its room inside its padding.</param>
+    /// <returns>The pixels.</returns>
+    private int ScrolledLinesHeight(Node node, LayoutRect inner)
+    {
+        if (node.Text is null)
+        {
+            return node.MeasuredHeight ?? 0;
+        }
+
+        int height = node.RowHeight * AllTextLines(node, node.Wrap ? inner.Width : null);
+        return node.Wrap && height > inner.Height ? node.RowHeight * AllTextLines(node, Math.Max(inner.Width - Scroll.BarRoom, 1)) : height;
+    }
 
     /// <summary>
     /// Measures a component's text on one line, or its widest line when it has the game's escape codes.

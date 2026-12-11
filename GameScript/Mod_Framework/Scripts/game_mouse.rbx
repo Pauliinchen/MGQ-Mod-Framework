@@ -2,6 +2,7 @@
 #  game_mouse.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Stepped a row's value of a game list by the list's own step for a click on its value arrows
 #      Paulinchen  2026-12-08: Left the tab of a row of tabs to a click and the keys, so pointing at a tab no longer switches to it
 #      Paulinchen  2026-12-02: Read the pointer on a game list only once it moved, turned the wheel or clicked
 #                            - Made no list of buttons for an update without a click
@@ -537,7 +538,8 @@ module Mod_Framework
 
         # Tells the button a click presses in a game list's process_handling: confirm for a left
         # click on a row, which it picks first, or anywhere on a list lit for all its rows, such as
-        # the targets of an item used on the whole party; cancel for a right click anywhere.
+        # the targets of an item used on the whole party; cancel for a right click anywhere. A left
+        # click on a value's arrows steps that row's value instead and presses nothing.
         #
         # @param window [Window_Selectable] The game window.
         # @return [Symbol, nil] :C, :B or nil.
@@ -548,6 +550,9 @@ module Mod_Framework
           if position && inside?(window, position)
             return :C if window.cursor_all && take(:left)
 
+            stepped = GamePanes.step_at(window, position[0], position[1])
+            return step(window, *stepped) if stepped && take(:left)
+
             index = index_at(window, position[0], position[1])
             if index && take(:left)
               window.select(index) if index != window.index
@@ -557,6 +562,20 @@ module Mod_Framework
           Mouse.right_clicked? && take(:right) ? :B : nil
         rescue => e
           log_once([:press, window.class, e.class], "a click on a #{window.class} FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+          nil
+        end
+
+        # Steps a row's value of a game list by the list's own step, which Left and Right call, the
+        # row picked first.
+        #
+        # @param window [Window_Selectable] The game window.
+        # @param index [Integer] The row.
+        # @param step [Integer] -1 back or 1 on.
+        # @return [nil] Always, as the click presses no button.
+        def self.step(window, index, step)
+          window.select(index) if index != window.index
+          step < 0 ? window.cursor_left(false) : window.cursor_right(false)
+          log("a click on the value arrows of row #{index} of #{window.class} stepped its value #{step < 0 ? 'back' : 'on'}")
           nil
         end
 
@@ -644,7 +663,7 @@ module Mod_Framework
           window.select(first) if window.index < first
           window.select(last) if window.index > last
         end
-        private_class_method :press_for, :tabs?, :without_foreign_presses, :selectable?, :shown?, :inside?, :take, :scroll, :aim_at, :wheel_step, :reachable?,
+        private_class_method :press_for, :step, :tabs?, :without_foreign_presses, :selectable?, :shown?, :inside?, :take, :scroll, :aim_at, :wheel_step, :reachable?,
                              :amount_buttons, :amount?, :presses, :hold_on, :let_go?, :pressed_window, :active?
 
         Run.on_start("game mouse", :dll => true) { Mod_Framework::UI::Engine::GameMouse.start }

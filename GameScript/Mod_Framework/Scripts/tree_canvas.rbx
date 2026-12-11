@@ -3,7 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Read a text color of the window skin where the theme says the skin keeps it
-#      Paulinchen  2026-12-11: Drew a pill, a round spot and a border of the theme in the one border every part has, the rim
+#      Paulinchen  2026-12-11: Told where a text lined up in its box starts, for the arrows around a game list's value
+#                            - Drew a pill, a round spot and a border of the theme in the one border every part has, the rim
 #                              showing at one pixel too
 #                            - Drew the box of a check box and of a list row's check in one place, its mark in the on color
 #                            - Left out the rim of a border of the theme on a part too thin to keep room inside it
@@ -486,9 +487,7 @@ module Mod_Framework
           return [] if places.empty?
 
           size = font_size(options[:size])
-          shown = [text_width(full, size), width].min
-          align = ALIGNS[options[:align]] || (options[:align].is_a?(Integer) ? options[:align] : 0)
-          start = x + { 1 => (width - shown) / 2, 2 => width - shown }.fetch(align, 0)
+          start, shown = text_span(x, width, full, options)
           high = [size, height].min
           top = y + (height - high) / 2
           marks = places.map do |first, length|
@@ -532,6 +531,20 @@ module Mod_Framework
         # @return [Integer] Its width in pixels.
         def text_width(text, size = nil)
           LabelCache.width(text.to_s, font_size(size))
+        end
+
+        # Tells where a text drawn whole into a box starts and how wide it shows, lined up as text
+        # lines it up by :align; a text wider than its box fills it.
+        #
+        # @param x [Integer] The box's left in the component.
+        # @param width [Integer] Its width.
+        # @param text [String] The text.
+        # @param options [Hash] :size and :align, as text takes them.
+        # @return [Array<Integer>] The text's left and its width.
+        def text_span(x, width, text, options = {})
+          shown = [text_width(text, options[:size]), width].min
+          align = ALIGNS[options[:align]] || (options[:align].is_a?(Integer) ? options[:align] : 0)
+          [x + { 1 => (width - shown) / 2, 2 => width - shown }.fetch(align, 0), shown]
         end
 
         # Draws an icon of the game's iconset, or a picture file scaled to an icon, greyed out while

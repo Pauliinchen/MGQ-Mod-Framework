@@ -2,6 +2,7 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Added steps: to contents, the value arrows of the rows whose help names Left and Right
 #      Paulinchen  2026-12-02: Left the windows of game_windows: out that draw nothing and show no cursor
 #      Paulinchen  2026-11-19: Added roll: to contents, a rolling window's contents rolled over a height of the part's own
 #                            - Added pages: and scroll: to contents, the pages kept of a window drawn one under another
@@ -122,11 +123,16 @@ module Mod_Framework
                                          :roll => { :type => :int,
                                                     :doc => "the part's height for a window that rolls its contents up through itself, such as the game's rolling text: they roll from under " \
                                                             "the part's foot until they leave its top, in the time the game rolls them through its window, such as over the framework's whole screen" },
+                                         :steps => { :type => :bool, :default => false,
+                                                     :doc => "each row of the game list whose help names Left and Right in a line of keys, such as the ←/→ Select of the game's Config rows, " \
+                                                             "shows a list's value arrows around its value at all times, and a click on them steps it by the list's own step, " \
+                                                             "back on the left half and on on the right, as Left and Right do; text steps: leaves that line out of the help; " \
+                                                             "the help of each row is read by running the list's update_help with the cursor on that row, so its update_help must set nothing but its help" },
                                          :game_windows => { :doc => "in place of game_window:, windows the scene arranges itself one under another and scrolls, such as scene_window(:savefile_windows): " \
                                                                     "those it shows that draw something or show the cursor draw one under another with a line between, the cursor where the game sets it; width: and height: size each window; " \
                                                                     "the pointer on one the game's cursor can reach presses Up or Down until the cursor is there, a click confirms, a right click cancels and a notch of the wheel presses Up or Down once, short of the first and the last window" } }.merge(GAME_PANE),
                             :keys => "the window's own keys",
-                            :mouse => "the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls",
+                            :mouse => "the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls; with steps: a click on a value's arrows steps it",
                             :reads => lambda { |params| GamePanes.followed(params).map { |window| GamePanes.reads(window) }.flatten(1).uniq },
                             :follow => lambda do |part|
                               GamePanes.place(part)
@@ -150,6 +156,7 @@ module Mod_Framework
                                                              :bar => window ? GameDrawing.bar_room(window, params) : 0,
                                                              :left => window && params[:trim_left] == true ? GameDrawing.drawn_left(window) : 0,
                                                              :bottom => window && params[:trim_bottom] == true ? GameDrawing.drawn_bottom(window, params[:inner] == true) : nil,
+                                                             :steps => window && params[:steps] == true && window.respond_to?(:item_max) ? GamePanes.step_rows(window) : nil,
                                                              :drawn => windows.map { |each| GamePanes.signature(each) + [each.ox, each.oy] })
                               # height: sizes the game window; the part is as high as it measures, or to its lowest drawing.
                               options.delete(:height)

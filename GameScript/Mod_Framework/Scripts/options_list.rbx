@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Called the hotkeys of a group keybinds in its heading and in the refusal of a key
+#      Paulinchen  2026-12-11: Drew a key row's key without the arrows only a row of values steps by
+#                            - Left a line that names Left and Right out of the help, as the rows show the arrows that step a value
 #      Paulinchen  2026-12-10: Passed :up_cancels on to the list
 #      Paulinchen  2026-12-08: Opened the list of a row's values under the row's value, as a select's list
 #      Paulinchen  2026-12-03: Drew the rows as a game list window draws its rows with :game_rows
@@ -619,7 +621,8 @@ module Mod_Framework
           rows.map { |row| row[:sub] || Options.key_row?(row) ? Options.value_text(row) : nil }
         end
 
-        # Turns one row of Options > Mods into the list's.
+        # Turns one row of Options > Mods into the list's: only a row of values shows the arrows that
+        # step it, not a key row.
         #
         # @param row [Hash] The row.
         # @param name [String] Its name without its mod's.
@@ -641,6 +644,7 @@ module Mod_Framework
             shown[:value] = Options.value_text(row)
             shown[:right_color] = :dim if row[:dim].respond_to?(:call) && row[:dim].call
           end
+          shown[:arrows] = false if shown.key?(:value) && !row[:sub]
           shown
         end
 
@@ -656,14 +660,15 @@ module Mod_Framework
           emit(:help, text)
         end
 
-        # Writes the cursor row's help.
+        # Writes the cursor row's help, without a line that names Left and Right, as mods made for
+        # Mod Config Remake write, since the rows show the arrows that step a value.
         #
         # @return [String] The help, "" for no row.
         def cursor_help
           row = @list.row_at(@list.index)
           return "" unless row.is_a?(Hash) && row[:data]
 
-          held_of(row[:data]) ? held_help(row[:data]) : Options.help_text(row[:data])
+          GamePanes.without_steps(held_of(row[:data]) ? held_help(row[:data]) : Options.help_text(row[:data]))
         end
 
         # Writes the help of a row whose key is held: its own, then that it is not saved yet.

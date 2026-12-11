@@ -2,6 +2,7 @@
 #  table_view.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Took the room of the list's scrollbar from the list
 #      Paulinchen  2026-11-07: Handed the table's highlight to its list
 #      Paulinchen  2026-11-06: Showed the dots after the pages around the page shown as well as those before them
 #      Paulinchen  2026-11-05: Created
@@ -91,7 +92,7 @@ module Mod_Framework
         # @param bar [Boolean] Whether the list shows its scrollbar.
         def bar_shown(bar)
           _top, right, _bottom, left = @list.send(:padding_sides)
-          wanted = [0, right + List::INSET + (bar ? Style::SCROLLBAR_WIDTH + List::BAR_GAP : 0), 0, left + List::INSET]
+          wanted = [0, right + List::INSET + (bar ? List::BAR_ROOM : 0), 0, left + List::INSET]
           @header.padding = wanted unless @header.padding == wanted
         end
 

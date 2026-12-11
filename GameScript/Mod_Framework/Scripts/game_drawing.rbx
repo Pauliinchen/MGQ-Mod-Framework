@@ -4,7 +4,9 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
-#      Paulinchen  2026-12-11: Kept the picked plate on the cursor of a game window that is not active
+#      Paulinchen  2026-12-11: Drew a list's value arrows around the value of each row of a game list that steps, for a click on them
+#                            - Kept the picked plate on the cursor of a game window that is not active
+#                            - Took the room beside a list's rows for its scrollbar from the list
 #      Paulinchen  2026-12-03: Measured how a game list window draws its rows, for a list that draws its rows the same
 #      Paulinchen  2026-12-02: Made a window of a redrawn scene at the size its part gave its class before, so the game draws it once
 #                            - Drew a game text smaller only where the engine's draw_text cuts it, as measured on a picture
@@ -93,7 +95,7 @@ module Mod_Framework
 
         # Room a part keeps beside the rows of a list for its scrollbar, so the game's values at the
         # rows' right end, such as an ability's AP cost, stay clear of it.
-        BAR_ROOM = Style::SCROLLBAR_WIDTH + List::BAR_GAP
+        BAR_ROOM = List::BAR_ROOM
 
         # The frames of a window's pause sign in its windowskin, their side and the frames each shows,
         # as the engine draws it.
@@ -784,15 +786,47 @@ module Mod_Framework
         # @param floor [Integer] Where the window's drawing ends on the canvas.
         # @param ends [Integer] Where its box ends on the window's contents, see text_end.
         def self.text_cut(canvas, op, dx, dy, floor, ends)
-          left = op[1] + dx
+          left, width, size = text_room(canvas, op, dx, ends)
           top = op[2] + dy
-          right = [ends + dx, canvas.width].min
-          return if right <= 0 || left >= right || top >= floor || top + op[4] <= 0
+          return if width <= 0 || top >= floor || top + op[4] <= 0
 
-          canvas.text(left, top, right - left, op[4], op[5], :color => ::Color.new(*op[7]), :size => fitting_size(op, right - left), :align => op[6], :rows => [0, floor],
-                      :span => left < -EDGE_ROOM ? [0, right] : nil)
+          canvas.text(left, top, width, op[4], op[5], :color => ::Color.new(*op[7]), :size => size, :align => op[6], :rows => [0, floor],
+                      :span => left < -EDGE_ROOM ? [0, left + width] : nil)
         end
         private_class_method :text_cut
+
+        # Tells the box a recorded text draws into on a canvas and the font size it draws in there,
+        # as text_cut draws it.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :text.
+        # @param dx [Integer] How far right it moves.
+        # @param ends [Integer] Where its box ends on the window's contents, see text_end.
+        # @return [Array<Integer>] The box's left and width, not above 0 for a text left out, and the
+        #   font size, see fitting_size.
+        def self.text_room(canvas, op, dx, ends)
+          left = op[1] + dx
+          right = [ends + dx, canvas.width].min
+          return [left, 0, op[8]] if right <= 0 || left >= right
+
+          [left, right - left, fitting_size(op, right - left)]
+        end
+
+        # Tells where a recorded value of a game list's row draws on a canvas: in the box and font size
+        # text_cut draws it in, lined up as the canvas lines it up (Canvas#text_span).
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Selectable] The list.
+        # @param op [Array] The drawing, a :text, see value_of.
+        # @param dx [Integer] How far right the window's drawing moves.
+        # @return [Array<Integer>, nil] The value's left, its width and its font size; nil for a value
+        #   left out.
+        def self.value_span(canvas, window, op, dx)
+          left, width, size = text_room(canvas, op, dx, text_end(op, ops(window).select { |each| each[0] == :blt }))
+          return nil if width <= 0
+
+          canvas.text_span(left, width, op[5], :size => size, :align => op[6]) + [size]
+        end
 
         # Copies a recorded picture onto a canvas, cut at the canvas's edges, such as the face or the
         # state icons of a party row the window draws shorter than they are.
@@ -1130,6 +1164,17 @@ module Mod_Framework
                                   :value => values.min || box.x + box.width, :font => names[0][1], :width => window.contents.width }
         end
 
+        # Finds the drawing of a row's value of a game list: the first text right of its name.
+        #
+        # @param window [Window_Selectable] The list.
+        # @param index [Integer] The row.
+        # @return [Array, nil] The drawing, a :text, see ops; nil for a row that drew no value.
+        def self.value_of(window, index)
+          rect = window.item_rect(index)
+          texts = ops(window).select { |op| op[0] == :text && op[2] >= rect.y && op[2] < rect.y + rect.height }
+          texts.sort_by { |each| each[1] }[1]
+        end
+
         # Draws a row of a game window on a spare picture and tells where its texts start.
         #
         # @remarks The window's own contents stay untouched, since a part that follows the window
@@ -1201,7 +1246,8 @@ module Mod_Framework
       # What a game window draws, drawn by the framework in its own place: see GameDrawing. It shows
       # the window's inside, scrolled as the window is, the cursor's plate under the window's cursor,
       # lit while the window is active, every row lit while it lights them all, and a scrollbar beside
-      # the rows while it has more rows than show. With :inner it draws the windows the window holds
+      # the rows while it has more rows than show. With :steps, the rows GamePanes.step_rows found,
+      # their values show between a list's value arrows (List.draw_arrows). With :inner it draws the windows the window holds
       # inside it too while they show, where they lie; with :windows, in place of one window, the
       # windows a scene arranges itself that it shows, one under another with a line between.
       class GameContents < Component
@@ -1210,6 +1256,9 @@ module Mod_Framework
 
         # The engine's down arrow in a windowskin.
         MORE_ARROW = ::Rect.new(88, 40, 16, 8)
+
+        # A row of a game list whose value steps both ways, as List.draw_arrows reads a row.
+        BOTH_WAYS = {}.freeze
 
         # The window of a list the pointer last aimed at, and whether a click there confirms once
         # the game's cursor reaches it.
@@ -1224,7 +1273,7 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:window => nil, :windows => nil, :inner => false, :pages => false, :scroll => 0, :roll => nil, :drawn => nil, :area => nil, :sight => nil, :most => nil, :bar => 0, :bottom => nil, :left => 0,
-                      :fills => true)
+                      :fills => true, :steps => nil)
         end
 
         # Tells which properties of C#'s tree each option sets: another size measures anew, so do
@@ -1235,7 +1284,7 @@ module Mod_Framework
           super.merge(:area => ["measured"], :sight => ["measured"], :pages => ["measured"], :scroll => ["measured"], :roll => ["measured"], :bar => ["measured"], :bottom => ["measured"], :left => ["measured"])
         end
 
-        options :window, :windows, :inner, :pages, :scroll, :roll, :drawn, :area, :sight, :most, :bar, :bottom, :left, :fills
+        options :window, :windows, :inner, :pages, :scroll, :roll, :drawn, :area, :sight, :most, :bar, :bottom, :left, :fills, :steps
 
         # Tells its size: the inside of the game window and the room for its scrollbar, ending under
         # its lowest drawing where it asks, as high as :roll where it rolls; for a list of windows
@@ -1270,9 +1319,9 @@ module Mod_Framework
           self
         end
 
-        # Draws the cursor's plate, then what the window drew, the windows it holds where it asks
-        # for them but those another part follows, then the scrollbar and the pause sign; or each
-        # window of a list the game shows.
+        # Draws the cursor's plate, then what the window drew with the value arrows of its rows of
+        # :steps, the windows it holds where it asks for them but those another part follows, then
+        # the scrollbar and the pause sign; or each window of a list the game shows.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
@@ -1287,7 +1336,10 @@ module Mod_Framework
           # has its plate under the window's drawing, which it lights.
           marks, drawers = held.partition { |each| GameDrawing.ops(each).empty? }
           marks.each { |each| draw_plates(canvas, each, *(held_offset(window, each) + [canvas.height])) }
-          draw_window(canvas, window, -window.ox - @options[:left], @options[:roll] ? rolled_top(window, canvas.height) : -window.oy)
+          dx = -window.ox - @options[:left]
+          dy = @options[:roll] ? rolled_top(window, canvas.height) : -window.oy
+          draw_window(canvas, window, dx, dy)
+          draw_steps(canvas, window, dx, dy)
           drawers.each { |each| draw_window(canvas, each, *held_offset(window, each)) }
           draw_pause(canvas, window) if GameDrawing.pause_step(window)
           @more_shown = GameDrawing.more_below?(window)
@@ -1318,6 +1370,21 @@ module Mod_Framework
             rect = window.item_rect(index)
             left >= rect.x && top >= rect.y && left < rect.x + rect.width && top < rect.y + rect.height
           end
+        end
+
+        # Tells the row whose value's arrows lie under a point of the screen, as they were drawn last,
+        # and which way a click there steps the value, see List.value_step.
+        #
+        # @param x [Integer] The point's left on the screen.
+        # @param y [Integer] Its top.
+        # @return [Array<Integer>, nil] The row and -1 or 1, nil for none.
+        def step_at_point(x, y)
+          inner = content_rect
+          index = row_at_point(x, y)
+          return nil unless inner && index && @step_spots
+
+          step = List.value_step(@step_spots[index], x - inner.x)
+          step ? [index, step] : nil
         end
 
         # Lists the windows of a list.
@@ -1395,6 +1462,30 @@ module Mod_Framework
           floor ||= canvas.height
           draw_plates(canvas, window, dx, dy, floor)
           GameDrawing.draw(canvas, window, dx, dy, floor, @options[:fills] != false)
+        end
+
+        # Draws the arrows that step a value around the value of each row of :steps in sight, as a
+        # list draws them, where and as large as the value draws (GameDrawing.value_span), and keeps
+        # where they lie for a click on them.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Selectable] The window.
+        # @param dx [Integer] How far right its drawing moves.
+        # @param dy [Integer] How far down.
+        def draw_steps(canvas, window, dx, dy)
+          @step_spots = {}
+          steps = @options[:steps]
+          return if steps.nil? || steps.empty?
+
+          first, last = GameMouse.shown_rows(window)
+          (first...last).each do |index|
+            op = steps[index] && GameDrawing.value_of(window, index)
+            value = op && GameDrawing.value_span(canvas, window, op, dx)
+            next unless value
+
+            left, width, size = value
+            @step_spots[index] = List.draw_arrows(canvas, left, width, op[2] + dy, op[4], BOTH_WAYS, size)
+          end
         end
 
         # Draws a window's cursor plates, moved by an offset, picked whether the window is active or

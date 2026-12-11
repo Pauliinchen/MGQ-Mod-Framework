@@ -2,6 +2,7 @@
 //  GameCut.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Left out the gap under a band whose parts are joined to the part under them
 //      Paulinchen  2026-12-02: Grew the arrangement under a part over the others flush with the bottom by its padding
 //      Paulinchen  2026-11-20: Created
 //
@@ -20,15 +21,17 @@ namespace MGQParadox.ModFramework.Ui.Tree;
 /// <param name="Width">Its width.</param>
 /// <param name="Height">Its height.</param>
 /// <param name="Over">Whether it lies over the other parts instead of among them.</param>
-internal readonly record struct GamePlace(int X, int Y, int Width, int Height, bool Over);
+/// <param name="Joined">Whether it has no gap to the part under it.</param>
+internal readonly record struct GamePlace(int X, int Y, int Width, int Height, bool Over, bool Joined = false);
 
 /// <summary>
 /// Lays the parts of a game screen out as the game lays its windows out: their places on the
 /// game's screen are cut along lines no window crosses, first across into bands one under another,
 /// then down into columns side by side, again inside each band and column, and each part takes its
 /// own size in its band or column, so a part that hides or draws smaller closes its gap; a window
-/// laid over the top or the foot of a larger one comes before or after it. A part that lies over
-/// the others keeps its place on the game's screen by how the game lines it up.
+/// laid over the top or the foot of a larger one comes before or after it; a band whose parts are
+/// all joined has no gap under it. A part that lies over the others keeps its place on the game's
+/// screen by how the game lines it up.
 /// </summary>
 internal static class GameCut
 {
@@ -56,7 +59,7 @@ internal static class GameCut
     /// </remarks>
     /// <param name="places">Each part's place on the game's screen.</param>
     /// <param name="sizes">Each part's size.</param>
-    /// <param name="gap">The pixels between two bands or two columns.</param>
+    /// <param name="gap">The pixels between two bands or two columns, none under a band of joined parts.</param>
     /// <param name="spots">Each part's offset from the arrangement's corner, written.</param>
     /// <returns>The size of all of them.</returns>
     public static (int Width, int Height) Lay(IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes, int gap, (int X, int Y)[] spots)
@@ -231,14 +234,18 @@ internal static class GameCut
 
         int along = 0;
         int breadth = 0;
-        foreach (List<int> part in parts)
+        for (int index = 0; index < parts.Count; index++)
         {
+            List<int> part = parts[index];
             (int width, int height) = across ? Group(part, places, sizes, gap, spots, x, y + along) : Group(part, places, sizes, gap, spots, x + along, y);
-            along += (across ? height : width) + gap;
             breadth = Math.Max(breadth, across ? width : height);
+            along += across ? height : width;
+            if (index < parts.Count - 1 && !(across && part.TrueForAll(each => places[each].Joined)))
+            {
+                along += gap;
+            }
         }
 
-        along -= gap;
         return across ? (breadth, along) : (along, breadth);
     }
 

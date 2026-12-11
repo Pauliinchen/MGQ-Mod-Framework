@@ -138,6 +138,23 @@ running scene, such as its help window, with the game's text codes, and changes 
 another text. While the window's text is empty, such as the help while the cursor is on a row
 without one, the part hides and takes no room.
 
+### A text that scrolls by itself
+
+```ruby
+text game_window: scene_window(:help_window), most_lines: 2, scroll: :auto
+```
+
+With `most_lines:`, `scroll: :auto` keeps a longer text whole in the room of those lines instead
+of ending it in "...": it waits 1.2 s at its top, moves up at 30 pixels a second until its last
+line shows, waits 1.2 s there and goes back to its top, with a scrollbar at its right while it is
+longer than its room. A text that fits never moves and shows no scrollbar. The pointer on it holds
+it, so the player can read at their own pace, and the wheel and the scrollbar move it by hand; once
+the pointer leaves, it waits 1.2 s and goes on from where it is. It takes no keys. A new text
+starts at its top at once. The waits and the speed are those of Jetpack Compose's
+[basicMarquee](https://developer.android.com/reference/kotlin/androidx/compose/foundation/basicMarquee.modifier),
+and the pointer holds it as [WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
+asks of moving text. [Redraw scene](redraw_scene.md)'s `full_help:` shows a help this way.
+
 ## Params, events and keys
 
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
@@ -159,10 +176,11 @@ Written `text text, ...`.
 | `min_font_size:` | a whole number |  |  | it gets this small before it cuts; texts in one row share the smallest size |
 | `fit:` | `:cut`, `:squeeze`, `:narrow` | `:cut` |  | what a line too wide for its room does: :cut ends it in ...; :squeeze hands it whole to the game's draw_text, which draws it narrower into its width as the game's own windows draw a line too wide; not with escapes:; :narrow gives up its room in a row first, then draws narrower, down to 85% of its width, and past that ends in ... with the whole text as its tooltip |
 | `line_height:` | a whole number |  |  | the height of each of its lines in pixels, its text in their middle, never below an icon it draws; its typo:'s own by default |
-| `justify:` | `:start`, `:end` | `:start` |  | where its lines sit in a room taller than they need: :end at its bottom, such as a help that keeps the room of its longest text right above the tabs under it |
+| `scroll:` | `false`, `:auto` | `false` |  | with most_lines:, :auto keeps a longer text whole in the room of those lines: it scrolls by itself, with a scrollbar at its right, waiting 1.2 s at its top and its end, and goes back to its top; the pointer on it holds it, and the wheel and the scrollbar move it; a new text starts at its top |
 | `plate:` | true, false | `false` |  | draws it on a dark plate as wide as its text, so it reads over a busy map |
 | `escapes:` | true, false | `false` |  | draws the game's text codes, such as \C[2] for a color and \I[64] for an icon |
 | `sentences:` | true, false | `false` |  | with game_window:, a line break the game put inside a sentence becomes a space, so the wrap breaks the line where it fits; a break after . ! ? or :, before or after a line of keys such as ←/→ Select, and around an empty line stays |
+| `steps:` | any value |  |  | with game_window:, the game lists whose rows show their value arrows, see contents steps:; while one of them has the cursor, a line of keys that names Left and Right, such as ←/→ Select, leaves the text, as the arrows show those keys |
 | `highlight:` | a text |  | yes | a text drawn on the theme's primary color, its letters in their own color and outline, wherever it occurs, ignoring case, such as the words a search typed |
 | `game_window:` | any value |  |  | a window of the running game scene, such as scene_window(:item_window), which it follows: what it shows, its cursor and scroll, and whether it shows; the window draws nothing while the part is there, and the pointer on the part works the window by the game's rules; nil, for a window the scene lacks, hides the part and leaves the game's drawing |
 | `press:` | any value |  |  | { click:, right_click:, wheel:, wheel_frames:, active: } with game_window:, for a window the game turns or pages by keys alone: a click on the part presses the game's button click: once, a right click the button right_click: once, a notch of the wheel over it the buttons of wheel: [away from the player, toward], each a button or an Array pressed together, held for wheel_frames: frames, 1 by default; only while the game window active: names has the cursor, the one it follows by default, or always with active: true |

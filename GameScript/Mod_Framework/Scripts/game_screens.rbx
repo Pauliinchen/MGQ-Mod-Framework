@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-12: Declared Warp as wide as its window takes with the tabs of four worlds
 #                            - Declared Warp at the size its window takes
 #                            - Declared the Storehouse at the size its window takes with its longest help
+#      Paulinchen  2026-12-11: Showed Config's value rows between the arrows that step them, their help without its ←/→ line
 #      Paulinchen  2026-12-10: Gave Config's help the room of the game's four lines from the start, so Settings keeps its size
 #      Paulinchen  2026-12-02: Laid the key help of Job Change and Job Show over the corner of the job sheet, as step 3 laid it
 #                            - Gave Party Formation's key help a row of its own under the detail pane, which it covered
@@ -139,8 +140,9 @@ module Mod_Framework
     # Storehouse, Skill Erase's lists and Config, Config's Volume box in place of its rows, by the window that holds them in
     # the game's one list and in the translation's tabs, the rows keeping their
     # room while they show none, as a page of Settings lies over them, Config's help running on over
-    # the game's line breaks inside a sentence and keeping the room of the game's four lines from the
-    # start, an ability's details in place of
+    # the game's line breaks inside a sentence and keeping a room of two lines from the start right on
+    # the tabs, a longer help scrolling by itself, Config's value rows between the arrows that step
+    # them, their help without its line of Left and Right, an ability's details in place of
     # the lists, as high as the page, the key help over the corner (Status, Job Change, Job Show),
     # Party Formation's key help in a row of its own under the detail pane, Difficulty's labels
     # ending under their lowest
@@ -157,7 +159,7 @@ module Mod_Framework
       "Scene_Config" => { :id => :mf_config_screen, :title => SettingsScreen::TITLE, :size => [640, 468],
                           :rows => lambda { { SettingsScreen.rows_window => CONFIG_ROWS } }, :room => lambda { [SettingsScreen.rows_window] },
                           :instead => lambda { { :sound_config_window => SettingsScreen.rows_window } }, :sentences => [:help_window],
-                          :full_help => [:help_window] },
+                          :full_help => [:help_window], :steps => lambda { [SettingsScreen.rows_window] } },
       "Scene_Ability" => { :id => :mf_ability_screen, :title => lambda { GameScreens.title(:ability, GameScreens.game_text("Vocab::Ability", "Ability")) },
                            :size => [640, 396], :trim => { :xstatus_ability_window => :bottom },
                            :instead => { :xstatus_ability_window => [:ability_type_window, :equip_ability_window, :stand_ability_window] } },

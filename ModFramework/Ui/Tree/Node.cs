@@ -2,6 +2,10 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Added the text that scrolls its lines by itself, where it is in its loop, and a move of its lines that
+//                              lays nothing out again
+//                            - Added the root a component lies in
+//                            - Added the game place joined to the part under it, with no gap between them
 //      Paulinchen  2026-12-10: Added whether a fresh UP on a list's first line takes cancel
 //                            - Added whether cancel in a root moves the focus back to the part it opened on before it closes
 //      Paulinchen  2026-12-08: Added whether a part closes its root
@@ -318,6 +322,12 @@ internal sealed class Node
     public const int DefaultRowHeight = 24;
 
     /// <summary>
+    /// What marks the place of a child of a game arrangement that has no gap to the part under it,
+    /// Container::JOINED in the scripts.
+    /// </summary>
+    public const string JoinedMark = "joined";
+
+    /// <summary>
     /// Where its scrolling starts, see <see cref="ScrollTop"/>.
     /// </summary>
     private int _scrollTop;
@@ -378,6 +388,21 @@ internal sealed class Node
 
     /// <summary>Gets whether it is a root.</summary>
     public bool IsRoot => Parent is null;
+
+    /// <summary>Gets the root it lies in, itself as a root.</summary>
+    public Node Root
+    {
+        get
+        {
+            Node top = this;
+            while (top.Parent is { } above)
+            {
+                top = above;
+            }
+
+            return top;
+        }
+    }
 
     /// <summary>Gets whether Tab moves the focus inside it, as a root.</summary>
     public bool TakesTab => Kind is NodeKind.Window or NodeKind.Dialog || (Layer && Captures);
@@ -1039,8 +1064,14 @@ internal sealed class Node
     /// </summary>
     public bool Focusable => _focusable ?? (_kindTakesFocus && Acts && !Repeats);
 
-    /// <summary>Gets whether a box scrolls what it holds.</summary>
+    /// <summary>Gets whether a box scrolls what it holds, or a text its lines.</summary>
     public bool Scroll { get; private set; }
+
+    /// <summary>Gets whether a text scrolls its lines by itself while they outgrow it, see <see cref="AutoScroll"/>.</summary>
+    public bool ScrollsItself { get; private set; }
+
+    /// <summary>Gets where it is in scrolling by itself.</summary>
+    public AutoScrollState AutoScrolling { get; } = new();
 
     /// <summary>Gets a list's rows, or a text field's lines.</summary>
     public int Rows { get; private set; }
@@ -1309,15 +1340,19 @@ internal sealed class Node
     /// <summary>
     /// Notes that the root it lies in must be laid out again.
     /// </summary>
-    public void MarkDirty()
-    {
-        Node top = this;
-        while (top.Parent is { } above)
-        {
-            top = above;
-        }
+    public void MarkDirty() => Root.LayoutDirty = true;
 
-        top.LayoutDirty = true;
+    /// <summary>
+    /// Moves where a text's lines start without laying it out again, since its lines move inside it
+    /// and nothing else does.
+    /// </summary>
+    /// <param name="top">The first pixel in sight, within its lines.</param>
+    /// <returns>Whether it moved.</returns>
+    public bool ScrollLinesTo(int top)
+    {
+        bool moved = top != _scrollTop;
+        _scrollTop = top;
+        return moved;
     }
 
     /// <summary>
@@ -1407,6 +1442,7 @@ internal sealed class Node
             case "jump_only": JumpOnly = value.AsBool(); break;
             case "area": Area = value.AsBool(); break;
             case "scroll": Scroll = value.AsBool(); break;
+            case "auto_scroll": ScrollsItself = value.AsBool(); break;
             case "rows": Rows = Whole(name, value); break;
             case "row_cells": RowCells = System.Math.Max(Whole(name, value), 1); break;
             case "row_height": RowHeight = System.Math.Max(Whole(name, value), 1); break;
@@ -1443,7 +1479,7 @@ internal sealed class Node
             case "up_to": UpTo = value.IsNil ? null : value.AsInt(); break;
             case "caret_ends": CaretEnds = value.IsNil ? (false, false) : (value.AsArray()[0].AsBool(), value.AsArray()[1].AsBool()); break;
             case "quiet": Quiet = value.AsBool(); break;
-            case "scroll_top": ScrollTop = Whole(name, value); break;
+            case "scroll_top": ScrollTop = Whole(name, value); AutoScrolling.Restart(); break;
             case "inert": Inert = value.AsBool(); break;
             case "offset": Offset = value.IsNil ? (0, 0) : (value.AsArray()[0].AsInt(), value.AsArray()[1].AsInt()); break;
             case "shrink": Shrinks = value.AsBool(); break;
@@ -1878,12 +1914,14 @@ internal sealed class Node
     /// <summary>
     /// Reads the place of a window a child of a game arrangement draws.
     /// </summary>
-    /// <param name="value">[x, y, width, height] or [x, y, width, height, true] for a window over the others.</param>
+    /// <param name="value">[x, y, width, height], [x, y, width, height, true] for a window over the others or [x, y, width, height, "joined"] for one with no gap to the part under it.</param>
     /// <returns>The place.</returns>
     private static GamePlace GamePlaceFrom(RubyValue value)
     {
         RubyArray place = value.AsArray();
-        return new GamePlace(place[0].AsInt(), place[1].AsInt(), place[2].AsInt(), place[3].AsInt(), place.Count > 4 && place[4].AsBool());
+        RubyValue mark = place.Count > 4 ? place[4] : RubyNil.Value;
+        bool joined = mark is RubyString && mark.AsText() == JoinedMark;
+        return new GamePlace(place[0].AsInt(), place[1].AsInt(), place[2].AsInt(), place[3].AsInt(), !mark.IsNil && !joined && mark.AsBool(), joined);
     }
 
     /// <summary>

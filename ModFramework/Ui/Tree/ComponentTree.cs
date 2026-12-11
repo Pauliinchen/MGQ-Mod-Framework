@@ -2,6 +2,7 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Moved the texts that scroll by themselves a tick on, held while the pointer is on them
 //      Paulinchen  2026-12-08: Gave the focus asked for a window on to where its focus goes as it opens, so a page entered by keys
 //                              takes them
 //      Paulinchen  2026-12-02: Took changes sent ahead of an insert without laying the tree out
@@ -409,6 +410,11 @@ internal sealed partial class ComponentTree : IUiModel
     private readonly HashSet<Node> _cursorsSet = [];
 
     /// <summary>
+    /// The components that scroll by themselves.
+    /// </summary>
+    private readonly HashSet<Node> _autoScrolls = [];
+
+    /// <summary>
     /// The places the scripts were told last, by id.
     /// </summary>
     private readonly Dictionary<int, LayoutRect> _postedRects = [];
@@ -716,6 +722,7 @@ internal sealed partial class ComponentTree : IUiModel
         }
 
         _captureHeld = _capture is null ? 0 : _captureHeld;
+        StepAutoScrolls();
         if (_relayout)
         {
             _relayout = false;
@@ -728,6 +735,95 @@ internal sealed partial class ComponentTree : IUiModel
             _host.Post(EventTopic, report);
         }
     }
+
+    /// <summary>
+    /// Keeps a component among those that scroll by themselves while it does.
+    /// </summary>
+    /// <param name="node">The component, added or changed.</param>
+    private void NoteAutoScroll(Node node)
+    {
+        if (node.ScrollsItself)
+        {
+            _autoScrolls.Add(node);
+        }
+        else
+        {
+            _autoScrolls.Remove(node);
+        }
+    }
+
+    /// <summary>
+    /// Moves the lines of every text that scrolls them by itself and outgrows its room a tick on,
+    /// held while the pointer is on it or drags its scrollbar; one out of sight waits at its top.
+    /// </summary>
+    private void StepAutoScrolls()
+    {
+        foreach (Node node in _autoScrolls)
+        {
+            if (!node.Overflows || node.Rect is not { } rect)
+            {
+                continue;
+            }
+
+            bool moved;
+            if (InSight(node, rect))
+            {
+                moved = AutoScroll.Step(node, _hover == node || _thumb?.Node == node);
+            }
+            else
+            {
+                node.AutoScrolling.Restart();
+                moved = node.ScrollLinesTo(0);
+            }
+
+            if (moved)
+            {
+                _moved.Add(node.Root);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tells whether a component is in sight: it and everything it lies in show, and it lies inside
+    /// the box that scrolls it and the page of slides it is on.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <param name="rect">Its place.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool InSight(Node node, LayoutRect rect)
+    {
+        for (Node? step = node; step is not null; step = step.Parent)
+        {
+            if (!step.Visible)
+            {
+                return false;
+            }
+
+            if (step != node && ClipOf(step) is { } clip && !Meet(rect, clip))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Tells where a component cuts what it holds off: a box that scrolls inside its padding, slides
+    /// at their place.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <returns>The place, null for a component that cuts nothing off.</returns>
+    private static LayoutRect? ClipOf(Node node) => node.Rect is not { } place ? null : node.Scroll ? node.Room.Inside(place) : node.Kind == NodeKind.Slides ? place : null;
+
+    /// <summary>
+    /// Tells whether two places share any pixel.
+    /// </summary>
+    /// <param name="one">One place.</param>
+    /// <param name="other">The other.</param>
+    /// <returns>Whether they do.</returns>
+    private static bool Meet(LayoutRect one, LayoutRect other) =>
+        one.X < other.X + other.Width && other.X < one.X + one.Width && one.Y < other.Y + other.Height && other.Y < one.Y + one.Height;
 
     /// <summary>
     /// Tells whether one root lies above another.
@@ -917,6 +1013,8 @@ internal sealed partial class ComponentTree : IUiModel
                 _cursorsSet.Add(node);
             }
 
+            NoteAutoScroll(node);
+
             if (node.IsRoot && hidden && node.Visible)
             {
                 node.Raise = ++_raise;
@@ -1091,6 +1189,8 @@ internal sealed partial class ComponentTree : IUiModel
         {
             _cursorsSet.Add(node);
         }
+
+        NoteAutoScroll(node);
     }
 
     /// <summary>
@@ -1252,6 +1352,7 @@ internal sealed partial class ComponentTree : IUiModel
         _postedScroll.Remove(node.Id);
         _postedCuts.Remove(node.Id);
         _cursorsSet.Remove(node);
+        _autoScrolls.Remove(node);
         _hover = _hover == node ? null : _hover;
         _pressed = _pressed == node ? null : _pressed;
         _thumb = _thumb?.Node == node ? null : _thumb;
@@ -1282,6 +1383,7 @@ internal sealed partial class ComponentTree : IUiModel
         _orderChanged = false;
         _settledScreen = null;
         _cursorsSet.Clear();
+        _autoScrolls.Clear();
         _postedRects.Clear();
         _postedScroll.Clear();
         _postedCuts.Clear();

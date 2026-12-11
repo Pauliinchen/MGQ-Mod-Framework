@@ -2,6 +2,7 @@
 //  TreeLayoutTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Checked that a help joined to the tabs keeps two lines right on them, a longer help scrolling by itself
 //      Paulinchen  2026-12-02: Checked that a steady window takes the height of the next level of a screen sent ahead without a layout
 //                            - Checked that a steady window keeps its height as its key help hides, a box lying in the middle of it
 //                            - Checked that a box in the corner of a game arrangement lines up what it holds with the parts under it
@@ -30,12 +31,15 @@
 //
 //----------------------------------------------------------------
 
+using System.Collections.Generic;
+using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Ui;
 using MGQParadox.ModFramework.Ui.Layout;
 using MGQParadox.ModFramework.Ui.Text;
 using MGQParadox.ModFramework.Ui.Tree;
 using static MGQParadox.ModFramework.Tests.TreeHarness;
+using TreeNode = MGQParadox.ModFramework.Ui.Tree.Node;
 
 namespace MGQParadox.ModFramework.Tests;
 
@@ -427,6 +431,80 @@ public sealed class TreeLayoutTests
 
         Assert.False(_tree.Frame(Set(12, "measured", Pair(616, 48))).ContainsKey("rects"));
         Assert.Equal([0, 76, 616, 312], Rect(_tree.Frame(Set(13, "measured", Pair(616, 312))), 13));
+    }
+
+    /// <summary>
+    /// Asserts that Settings' help, joined to the tab row under it, keeps a room of two lines right
+    /// on the tabs: a help of four lines scrolls by itself at full size, waiting at its top, moving
+    /// less than a line a frame until its last line shows, waiting there and going back to its top at
+    /// once; the pointer on it holds it, a notch of the wheel eases it a line, and once the pointer
+    /// leaves it waits and goes on; a help of one line shows no scrollbar and never moves; the tabs
+    /// and the rows keep their places throughout.
+    /// </summary>
+    [Fact]
+    public void GameArrangement_ScrollsAJoinedHelpInTwoLinesRightOnTheTabs()
+    {
+        _tree.DefineFont();
+        const int line = TreeNode.DefaultRowHeight;
+        var places = new RubyArray { new RubyArray { 0, 0, 640, 120, TreeNode.JoinedMark }, new RubyArray { 0, 120, 640, 48 }, new RubyArray { 0, 168, 640, 312 } };
+        int[] scroll = [];
+        RubyHash placed = [];
+        List<int> Run(int frames, RubyHash? tree = null)
+        {
+            var tops = new List<int>();
+            for (int frame = 0; frame < frames; frame++)
+            {
+                placed = Placed(frame == 0 && tree is not null ? tree : []);
+                if (!placed["scroll"].IsNil && placed["scroll"].AsHash().TryGetValue(12, out RubyValue? help))
+                {
+                    scroll = [.. help.AsArray().Select(value => value.AsInt())];
+                }
+
+                tops.Add(scroll[0]);
+            }
+
+            return tops;
+        }
+
+        List<int> start = Run(AutoScroll.DelayTicks + 1, Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "game"), ("gap", 8), ("game_places", places)),
+            Node(12, 11, "label", ("text", "aaaa\nbbbb\ncccc\ndddd"), ("font", 1), ("wrap", true), ("most_lines", 2), ("scroll", true), ("auto_scroll", true),
+                 ("size", new RubyArray { 616, RubyNil.Value }), ("min", Pair(0, 2 * line)), ("steady", true)),
+            Node(13, 11, "custom", Measured(616, 28)),
+            Node(14, 11, "custom", Measured(616, 288))));
+        int[][] laidOut = [Rect(placed, 12), Rect(placed, 13), Rect(placed, 14)];
+        Assert.Equal([[0, 0, 616, 2 * line], [0, 2 * line, 616, 28], [0, (2 * line) + 28 + 8, 616, 288]], laidOut);
+        Assert.Equal([2 * line, 4 * line], scroll[1..]);
+        Assert.All(start, top => Assert.Equal(0, top));
+
+        var loop = new List<int>();
+        while (loop.Count < 1000 && (loop.Count == 0 || loop[^1] != 0))
+        {
+            loop.AddRange(Run(1));
+        }
+
+        int end = loop.IndexOf(2 * line);
+        Assert.Equal(1, loop[0]);
+        Assert.All(loop.Take(end).Zip(loop.Skip(1).Take(end)), step => Assert.InRange(step.Second - step.First, 0, line - 1));
+        Assert.Equal([.. Enumerable.Repeat(2 * line, AutoScroll.DelayTicks + 1), 0], loop[end..]);
+        Assert.All(Run(AutoScroll.DelayTicks), top => Assert.Equal(0, top));
+
+        _tree.Point(100, 10);
+        Assert.All(Run(AutoScroll.DelayTicks + 10), top => Assert.Equal(0, top));
+        _tree.Input.Notches = -1;
+        List<int> wheeled = Run(AutoScroll.WheelTicks + AutoScroll.DelayTicks);
+        Assert.All(wheeled.Prepend(0).Zip(wheeled), step => Assert.InRange(step.Second - step.First, 0, line - 1));
+        Assert.Equal(line, wheeled[AutoScroll.WheelTicks - 1]);
+        Assert.All(wheeled[AutoScroll.WheelTicks..], top => Assert.Equal(line, top));
+
+        _tree.Input.Pointer = null;
+        List<int> left = Run(AutoScroll.DelayTicks + 2);
+        Assert.Equal([.. Enumerable.Repeat(line, AutoScroll.DelayTicks + 1), line + 1], left);
+
+        Assert.All(Run(2 * AutoScroll.DelayTicks, Set(12, ("text", "aaaa"), ("scroll_top", 0))), top => Assert.Equal(0, top));
+        Assert.Equal([2 * line, line], scroll[1..]);
+        Assert.Equal(laidOut, [Rect(placed, 12), Rect(placed, 13), Rect(placed, 14)]);
     }
 
     /// <summary>
@@ -967,7 +1045,7 @@ public sealed class TreeLayoutTests
     /// Runs a frame and notes the places it tells, since a frame tells only the places that moved.
     /// </summary>
     /// <param name="tree">The tree's input.</param>
-    /// <returns>A report with the place of every component told so far.</returns>
+    /// <returns>A report with the place of every component told so far and the scrolling the frame told.</returns>
     private RubyHash Placed(RubyHash tree)
     {
         RubyHash report = _tree.Frame(tree);
@@ -979,7 +1057,7 @@ public sealed class TreeLayoutTests
             }
         }
 
-        return new RubyHash { { "rects", _places } };
+        return new RubyHash { { "rects", _places }, { "scroll", report["scroll"] } };
     }
 
     /// <summary>

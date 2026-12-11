@@ -46,8 +46,8 @@ internal static class Scroll
     public const int ThumbLeast = 8;
 
     /// <summary>
-    /// Pixels at the right of a list its rows leave to the scrollbar while it scrolls,
-    /// Style::SCROLLBAR_WIDTH and List::BAR_GAP in the scripts.
+    /// Pixels at the right of a list its rows, or of a text its lines, leave to the scrollbar while
+    /// it scrolls, List::BAR_ROOM in the scripts.
     /// </summary>
     public const int BarRoom = 8;
 

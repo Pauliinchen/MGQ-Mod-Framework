@@ -2,6 +2,7 @@
 #  options.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Told whether a row of add among the game's own rows steps its value, so Settings shows its arrows
 #      Paulinchen  2026-12-02: Left the rows of a tab of their own out of the rows and the mods listed by mod
 #                            - Listed the mods of Options > Mods in the order they load, as the Mod List shows them
 #                            - Named the loading mod the mod of the rows it inserts into Options > Mods by hand
@@ -304,6 +305,17 @@ module Mod_Framework
       mod_rows || own_rows
     end
     private_class_method :game_rows
+
+    # Tells whether a row of add among the game's own rows steps its value by Left and Right: a row
+    # of values without :list.
+    #
+    # @remarks Settings finds the game's own rows that step by their help, which ours need not carry.
+    # @param key [Symbol] The row's key, as the game's rows window answers it.
+    # @return [Boolean] Whether it does.
+    def self.steps?(key)
+      row = (own_rows || []).find { |each| each[:key] == key && each[:tab] == GENERAL_TAB }
+      row && row[:sub] && !row[:list] ? true : false
+    end
 
     # Lists the rows of Options > Mods in their order, without its last row, Return, and each key
     # once: of the rows a mod put in with a key another row has, the later one.

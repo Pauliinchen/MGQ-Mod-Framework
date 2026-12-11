@@ -12,9 +12,13 @@
 #                            - Showed a command's badge given as a block in the screen frame, and a command's icon and badge on its tab
 #                            - Greyed a command the game takes as disabled, its enabled nil, in the screen frame as the game does
 #                            - Gave the screen frame back the height it had while the same windows showed before, as after Equip Info
-#      Paulinchen  2026-12-11: Kept a box that follows a character on the map behind a redrawn scene its shown_in: names
+#      Paulinchen  2026-12-11: Started the lines of a help that full_help: names at the top of its room again
+#                            - Gave the screen frame steps:, the lists whose rows show their value arrows where their help names
+#                              Left and Right, which line their help leaves out while such a list has the cursor
+#                            - Kept a box that follows a character on the map behind a redrawn scene its shown_in: names
 #                            - Put the lines of a help that full_help: names at the bottom of its room, right above the parts under it
 #                            - Told tabs that follow a game window to light their picked tab while the window is active
+#                            - Gave a help that full_help: names a room of HELP_LINES lines right on the part under it, a longer text scrolling by itself
 #      Paulinchen  2026-12-10: Gave a help that full_help: names the room of every line its game window holds from the start
 #      Paulinchen  2026-12-09: Watched the game's windows by their ids, so a window the game drops without freeing it is still collected
 #      Paulinchen  2026-12-03: Told in the Game Screens help that New Look wears the theme and Old Look the game's own windows
@@ -114,11 +118,11 @@ module Mod_Framework
         Rule = Struct.new(:component, :gate, :params, :size, :mod, :site)
 
         # What a call without a component takes to tune the screen frame, see UI.redraw_scene.
-        FRAME_KEYS = [:title, :id, :size, :keys, :foot, :alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help, :over]
+        FRAME_KEYS = [:title, :id, :size, :keys, :foot, :alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help, :steps, :over]
 
         # The keys of FRAME_KEYS that name the scene's windows, each of which may be a lambda that
         # answers its value as the scene starts.
-        WINDOW_KEYS = [:alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help]
+        WINDOW_KEYS = [:alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help, :steps]
 
         # The screen frame of a menu scene no call names.
         FRAME = Rule.new(nil, nil, nil, nil, "Mod Framework", nil)
@@ -534,11 +538,16 @@ module Mod_Framework
         AWAY = :away
 
         # The lines a help pane holds at least where its game window holds more, as the step specs
-        # give every description help.
+        # give every description help, and all a help that full_help: names holds.
         HELP_LINES = 2
 
-        # A line of keys, such as the "←/→ Select" under the help of a row of the game's Config.
-        KEY_LINE = /\A\s*[←↑→↓]/
+        # A line of keys, such as the "←/→ Select" under the help of a row of the game's Config; its
+        # first group holds the "←/→" of a line that names Left and Right, which step the row's value.
+        KEY_LINE = /\A\s*(?:(←\s*\/\s*→)|[←↑→↓])/
+
+        # The step rows measured last, by the class of their window: the window's object id, what it
+        # drew and its rows, and the rows that step.
+        @step_rows = {}
 
         # The end of a line that ends a sentence, the text codes and spaces after it left aside.
         SENTENCE_END = /[.!?:](\\[A-Za-z]+(\[\d*\])?|\s)*\z/
@@ -845,6 +854,18 @@ module Mod_Framework
           pane.respond_to?(:row_at_point) ? pane.row_at_point(x, y) : nil
         end
 
+        # Finds the row of a game list whose value's arrows lie under a point on the part that draws
+        # the list with steps:, and which way they step its value.
+        #
+        # @param window [Window_Selectable] The list.
+        # @param x [Integer] The point's left, in the pixels of the code that asks.
+        # @param y [Integer] Its top.
+        # @return [Array<Integer>, nil] The row and -1 or 1, nil for none.
+        def self.step_at(window, x, y)
+          pane = pane_of(window)
+          pane.is_a?(GameContents) ? pane.step_at_point(*framework_point(x, y)) : nil
+        end
+
         # Finds the window of a list of windows under a point on the part that draws it.
         #
         # @param pane [GameContents] The part.
@@ -1048,6 +1069,122 @@ module Mod_Framework
           joined.join("\n")
         end
 
+        # Tells whether a line names Left and Right as the keys that step a value, such as
+        # "←/→ Select" under the help of a row of the game's Config.
+        #
+        # @param line [String] The line.
+        # @return [Boolean] Whether it does.
+        def self.step_line?(line)
+          match = KEY_LINE.match(line.to_s)
+          match && match[1] ? true : false
+        end
+
+        # Leaves out the lines of a text that name Left and Right as the keys that step a value, as
+        # the value's arrows show it.
+        #
+        # @param text [String] The text, such as a row's help.
+        # @return [String] The text, its lines separated as they were where it had such a line.
+        def self.without_steps(text)
+          text = text.to_s
+          lines = text.split(/\r?\n/, -1)
+          kept = lines.reject { |line| step_line?(line) }
+          kept.size == lines.size ? text : kept.join(text.include?("\r\n") ? "\r\n" : "\n")
+        end
+
+        # Tells the text of a help window a text part shows: run on over the game's breaks inside a
+        # sentence where asked, then without the lines that name Left and Right as the keys that
+        # step a value while a list whose part shows its value arrows (contents steps:) has the
+        # cursor, so the help of its rows does not tell those keys again.
+        #
+        # @remarks The line goes only after the join, since it is a break the join keeps, such as
+        #   after the game's "Change settings for loss events" without a period.
+        # @param window [Window_Base, nil] The help window.
+        # @param lists [Array<Window_Base>, nil] The lists that show their value arrows.
+        # @param joined [Boolean] Whether the lines run on over the breaks inside a sentence.
+        # @return [String] The text, empty for none.
+        def self.help_text(window, lists, joined)
+          text = text_of(window)
+          text = sentences(text) if joined
+          stepping = Array(lists).any? { |list| list.is_a?(::Window_Base) && !list.disposed? && list.active }
+          stepping ? without_steps(text) : text
+        end
+
+        # Tells the rows of a game list that step their value by Left and Right: those whose help
+        # names those keys, such as the value rows of the game's Config, and the rows of values the
+        # framework put among them (Options.steps?), found by the key the list answers for a row;
+        # read again only once the list drew anew.
+        #
+        # @param window [Window_Selectable] The list.
+        # @return [Hash{Integer => true}] The rows that step.
+        def self.step_rows(window)
+          seen = [window.object_id, GameDrawing.version(window), window.item_max]
+          kept = @step_rows[window.class]
+          return kept[1] if kept && kept[0] == seen
+
+          keyed = window.respond_to?(:key)
+          rows = {}
+          (0...window.item_max).each do |index|
+            own = keyed && Options.steps?(window.key(index))
+            rows[index] = true if own || row_help(window, index).split(/\r?\n/).any? { |line| step_line?(line) }
+          end
+          log_once([:step_rows, window.class, rows.size], "#{rows.size} rows of #{window.class} show their value arrows, found by their ←/→ help line or as the framework's rows of values")
+          @step_rows[window.class] = [seen, rows]
+          rows
+        end
+
+        # Stands in for a game list's help window while row_help reads the help of a row.
+        class HelpProbe
+          # @return [String] The text the list set, empty for none.
+          attr_reader :text
+
+          # Makes it without a text.
+          def initialize
+            @text = ""
+          end
+
+          # Keeps a text, as Window_Help#set_text shows it.
+          #
+          # @param text [String] The text.
+          def set_text(text)
+            @text = text.to_s
+          end
+
+          # Keeps an item's description, as Window_Help#set_item shows it.
+          #
+          # @param item [RPG::BaseItem, nil] The item.
+          def set_item(item)
+            set_text(item ? item.description : "")
+          end
+
+          # Forgets the text, as Window_Help#clear does.
+          def clear
+            set_text("")
+          end
+        end
+
+        # Tells the help a game list shows for a row, as its update_help sets it with the cursor on
+        # the row, read into a HelpProbe while the list's own help window and cursor stay as they are.
+        #
+        # @param window [Window_Selectable] The list.
+        # @param index [Integer] The row.
+        # @return [String] The help, empty for none or where the list's update_help fails.
+        def self.row_help(window, index)
+          help = window.instance_variable_get(:@help_window)
+          cursor = window.instance_variable_get(:@index)
+          probe = HelpProbe.new
+          window.instance_variable_set(:@help_window, probe)
+          window.instance_variable_set(:@index, index)
+          window.send(:update_help)
+          probe.text
+        rescue => e
+          log_once([:row_help, window.class, e.class], "reading the help of a row of #{window.class} FAILED, so its rows show no value arrows: #{Logging.failure(e)}")
+          ""
+        ensure
+          window.instance_variable_set(:@help_window, help)
+          window.instance_variable_set(:@index, cursor)
+        end
+        private_class_method :row_help
+
         # Tells how many lines a help pane holds at least: those its game window holds, at most
         # HELP_LINES; a text that draws more lines makes the pane taller.
         #
@@ -1067,15 +1204,18 @@ module Mod_Framework
           [(window.height - window.padding * 2) / window.line_height, 1].max
         end
 
-        # Tells the params that size a part drawing a help window: at least its help_lines, or every
-        # line its game window holds where full, and as tall as the most lines it drew since its
-        # window opened, so the parts beside it stay put as the help gets shorter again.
+        # Tells the params that size a part drawing a help window: at least its help_lines, and as
+        # tall as the most lines it drew since its window opened, so the parts beside it stay put as
+        # the help gets shorter again; where full, its help_lines alone, in which a longer text
+        # scrolls by itself, so it never changes its size.
         #
         # @param window [Window_Help] The help window.
-        # @param full [Boolean] Whether it holds every line of its game window from the start.
-        # @return [Hash] The params, :min_size and :steady.
+        # @param full [Boolean] Whether it keeps the room of its help_lines from the start.
+        # @return [Hash] The params, :min_size and :steady, where full also :most_lines and :scroll.
         def self.help_size(window, full = false)
-          { :min_size => [0, (full ? window_lines(window) : help_lines(window)) * window.line_height], :steady => true }
+          lines = help_lines(window)
+          size = { :min_size => [0, lines * window.line_height], :steady => true }
+          full ? size.merge(:most_lines => lines, :scroll => :auto) : size
         end
 
         # Tells what of a window a part follows, so a change shows at the next frame.
@@ -1601,7 +1741,7 @@ module Mod_Framework
         # @param tune [Hash] The call's options.
         def arrangement(panes, tune)
           ids = {}
-          stack game: panes.map { |pane| pane.over ? pane.place + [true] : pane.place }, grow: 1 do
+          stack game: panes.map { |pane| game_place(pane, tune) }, grow: 1 do
             panes.each do |pane|
               first = Array(pane.window).first
               id = GameWindows.sets(first)[:id] || WindowView.id_of(first.class)
@@ -1611,6 +1751,18 @@ module Mod_Framework
               pane.over ? over_box(pane, tune, id) : room(pane, tune, id)
             end
           end
+        end
+
+        # Tells a pane's place for stack game:, marked over the others or, for a help that full_help:
+        # names, joined to the part under it.
+        #
+        # @param pane [Pane] The pane.
+        # @param tune [Hash] The call's options.
+        # @return [Array] The place.
+        def game_place(pane, tune)
+          return pane.place + [true] if pane.over
+
+          Array(tune[:full_help]).include?(pane.name) ? pane.place + [Container::JOINED] : pane.place
         end
 
         # Describes a pane in the room the call keeps for it, height: of its window's name.
@@ -1641,7 +1793,10 @@ module Mod_Framework
         end
 
         # Describes the part that draws a pane's window: a list of windows, a help's text, tabs, a
-        # list, else what the window draws; a list shows the call's rows, else the game's.
+        # list, else what the window draws; a list shows the call's rows, else the game's. A help
+        # leaves out the line of Left and Right of the rows of the lists whose value arrows show.
+        # Tabs take the window's width or the width their tabs need where that is wider, so the
+        # frame's window widens just enough for them.
         #
         # @remarks The tabs of Warp's four worlds need more than the game's window of 480 holds, which
         #   cut "Merged World".
@@ -1659,17 +1814,18 @@ module Mod_Framework
           case ScreenFrame.part(window)
           when :text
             full = Array(tune[:full_help]).include?(pane.name)
-            text params.merge(GamePanes.help_size(window, full)).merge(:game_window => window, :width => width, :sentences => Array(tune[:sentences]).include?(pane.name),
-                                                                       :justify => full ? :end : :start)
-          when :tabs then tabs params.merge(:game_window => window, :pages => false, :width => width)
+            steps = Array(tune[:steps]).map { |name| scene.instance_variable_get(:"@#{name}") }.compact
+            params[:steps] = steps unless steps.empty?
+            text params.merge(GamePanes.help_size(window, full)).merge(:game_window => window, :width => width, :sentences => Array(tune[:sentences]).include?(pane.name))
+          when :tabs then tabs params.merge(:game_window => window, :pages => false, :min_size => [width, nil])
           when :list then list params.merge(:game_window => window, :rows_shown => rows || window.page_row_max, :width => width)
           else contents params.merge(contents_params(pane, tune, width, rows))
           end
         end
 
         # Tells the params of the contents part of a pane: the patch's press:, its active: a window's
-        # name in the scene, the windows it keeps inside it, the call's width, trim and rows; a part
-        # that ends under its lowest drawing keeps the height of its tallest page.
+        # name in the scene, the windows it keeps inside it, the call's width, trim, rows and steps; a
+        # part that ends under its lowest drawing keeps the height of its tallest page.
         #
         # @param pane [Pane] The pane.
         # @param tune [Hash] The call's options.
@@ -1686,6 +1842,7 @@ module Mod_Framework
           params[:trim] = true if trim == true || trim == :left
           params[:trim_left] = true if trim == :left
           params.update(:trim_bottom => true, :steady => true) if trim == :bottom
+          params[:steps] = true if Array(tune[:steps]).include?(pane.name)
           params
         end
 
@@ -1732,10 +1889,12 @@ module Mod_Framework
     #   :rows ({ window => how many of its rows show, or list of windows => how many of them show }),
     #   :room (windows that keep their room while the game shows them, also while they draw nothing,
     #   such as a list a page of the UI layer covers), :sentences (windows whose text runs on over the
-    #   line breaks the game put inside a sentence, such as Config's help), :full_help (help windows whose pane keeps the room of every line its game
-    #   window holds from the start, so the frame keeps its size as the help changes, its lines at the bottom of that room) and :over (a game window's class name the frame lies over), each window by the name of the
+    #   line breaks the game put inside a sentence, such as Config's help), :full_help (help windows whose pane keeps a room of two lines from the
+    #   start, right on the part under it, a longer text scrolling by itself, so the frame keeps its size as the help changes), :steps (lists
+    #   whose rows show their value arrows where their help names Left and Right, see contents steps:, the help leaving that line out
+    #   while such a list has the cursor, such as Config's rows) and :over (a game window's class name the frame lies over), each window by the name of the
     #   scene's variable that keeps it; each of :alone, :instead, :trim, :width, :height, :rows,
-    #   :room, :sentences and :full_help may be a lambda that answers it as the scene starts.
+    #   :room, :sentences, :full_help and :steps may be a lambda that answers it as the scene starts.
     # @param options [Hash] With a component: :if (a lambda: the component draws while it answers
     #   true, asked as the scene starts), :params (a lambda of the scene answering the component's
     #   params), :size (the window's largest [width, height], which the UI's screen holds whole, see

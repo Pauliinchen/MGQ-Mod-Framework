@@ -120,10 +120,11 @@ UI.redraw_scene Scene_Config, title: "Config", trim: { config_window: true },
 | `rows:` | `{ window => count }` | how many rows of the window show, or how many of a list of windows |
 | `room:` | windows | each keeps its room while the game shows it, also while it draws nothing, such as a list a page of the UI layer covers |
 | `sentences:` | windows | the text of each runs on over the line breaks the game put inside a sentence, wrapped where it fits; a line of keys such as ←/→ Select keeps its own line, such as Config's help |
-| `full_help:` | windows | the help pane of each keeps the room of every line its game window holds from the start, so the frame keeps its size as a longer help shows, such as Config's help under its tab row |
+| `full_help:` | windows | the help pane of each keeps a room of two lines from the start, right on the part under it, a short help on its top line, and a longer help scrolls by itself inside it (text's `scroll: :auto`), so the frame keeps its size as the help changes, such as Config's help on its tab row |
+| `steps:` | windows | the rows of each whose help names Left and Right, such as ←/→ Select, show a list's value arrows around their value at all times, which a click steps (contents' `steps:`), and the help leaves that line out while such a window has the cursor, such as Config's rows; the list's `update_help` must set nothing but its help, as it runs for each row to read it |
 | `over:` | a game window's class name | the frame lies over that window's place, such as the title's commands |
 
-Each of `alone:`, `instead:`, `trim:`, `width:`, `height:`, `rows:`, `room:`, `sentences:` and `full_help:` may also be a lambda
+Each of `alone:`, `instead:`, `trim:`, `width:`, `height:`, `rows:`, `room:`, `sentences:`, `full_help:` and `steps:` may also be a lambda
 that answers its value as the scene starts, for a screen whose windows another script keeps in other
 variables, such as the newest translation, which shows Config's rows under tabs of its own.
 

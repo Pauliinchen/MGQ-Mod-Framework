@@ -2,7 +2,7 @@
 #  components_text.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-11: Let a text's lines sit at the bottom of a room taller than they need with :justify => :end
+#      Paulinchen  2026-12-11: Let a wrapped text with :scroll => :auto scroll its lines by itself inside the room of its :most_lines, with a scrollbar
 #      Paulinchen  2026-11-09: Drew a label's line whole with :whole, which the game's draw_text squeezes into its width
 #                            - Put a part right after a header's title and its marks
 #                            - Measured a field's caption by the helper the list's columns share
@@ -40,9 +40,9 @@ module Mod_Framework
       # :shorter (ever shorter texts) stands in for a text that does not fit: the first of them that
       # fits shows, else the last, and the whole text becomes its tooltip. :highlight draws the places
       # of its text that hold that text, ignoring case, on the theme's primary color, the letters in
-      # their own color and outline. With :justify => :end its lines sit at the bottom of a room
-      # taller than they need, such as a help that keeps the room of its longest text right above
-      # the tabs under it.
+      # their own color and outline. With :scroll => :auto a wrapped text keeps every line instead of cutting
+      # after its :most_lines: they scroll inside the room of those lines by themselves, as C#'s
+      # tree moves them (AutoScroll), with a scrollbar at its right; a new text starts at the top.
       #
       # Events: click.
       class Label < Component
@@ -65,7 +65,8 @@ module Mod_Framework
         def self.defaults
           super.merge(:text => "", :wrap => false, :escapes => false, :icon => nil, :icon_file => nil, :color => nil, :font_size => :normal,
                       :item => nil, :bag => false, :squeeze => false, :row_height => nil, :faint => false, :most_lines => nil, :plate => false,
-                      :min_font_size => nil, :hide_cut => false, :body => false, :shorter => nil, :highlight => nil, :whole => false, :justify => :start)
+                      :min_font_size => nil, :hide_cut => false, :body => false, :shorter => nil, :highlight => nil, :whole => false,
+                      :scroll => false)
         end
 
         # Tells which properties of C#'s tree each option sets, the text's for its own.
@@ -76,6 +77,8 @@ module Mod_Framework
           [:text, :wrap, :escapes, :icon, :icon_file, :font_size, :item, :row_height, :body].each { |name| keys[name] = TextSized::PROPS }
           keys[:most_lines] = TextSized::PROPS + ["most_lines"]
           keys[:plate] = ["padding"]
+          keys[:scroll] = ["scroll", "auto_scroll"]
+          keys[:wrap] = TextSized::PROPS + keys[:scroll]
           keys
         end
 
@@ -87,6 +90,9 @@ module Mod_Framework
 
         # What :most_lines names to keep as many lines as the label's room holds.
         FILL = :fill
+
+        # What :scroll names to scroll the lines by themselves.
+        AUTO = :auto
 
         # The opacity of a faint label.
         FAINT = 128
@@ -101,14 +107,25 @@ module Mod_Framework
         CUT_LINE = { :cut => true }.freeze
 
         options :text, :wrap, :escapes, :icon, :icon_file, :color, :font_size, :item, :bag, :squeeze, :row_height, :faint, :most_lines, :plate, :min_font_size,
-                :hide_cut, :body, :shorter, :highlight, :whole, :justify
+                :hide_cut, :body, :shorter, :highlight, :whole, :scroll
 
-        # Tells the properties C#'s tree lays it out by: the lines it keeps added.
+        # Makes the label, on a picture of its own when it scrolls, which cuts the lines it scrolls
+        # out of its room.
+        #
+        # @param options [Hash] Its options.
+        def initialize(options = {})
+          super
+          layer! if scrolls_itself?
+        end
+
+        # Tells the properties C#'s tree lays it out by: the lines it keeps and whether they scroll
+        # by themselves added.
         #
         # @return [Hash{String => Object}] The properties.
         def node_props
           props = super
           props["most_lines"] = most_lines_prop
+          props["scroll"] = props["auto_scroll"] = scrolls_itself?
           props
         end
 
@@ -147,21 +164,22 @@ module Mod_Framework
         def draw(canvas)
           top, right, bottom, left = padding_sides
           top = line_top(canvas.height, top, bottom) unless wraps? || escapes?
-          width = [canvas.width - left - right, 1].max
+          width = [canvas.width - left - right - (overflows? ? List::BAR_ROOM : 0), 1].max
           look = text_look
           look[:size] = shared_px(width) if @options[:min_font_size] && !escapes? && !wraps?
           @shown_text = @options[:shorter] && !escapes? && !wraps? ? fitted_text(canvas, width, look[:size]) : nil
           draw_plate(canvas, left, width, look[:size]) if @options[:plate]
           draw_mark(canvas, left - ICON_STEP, top) if marked?
           room = canvas.height - top - bottom
+          canvas.scrollbar(canvas.width - right - Style::SCROLLBAR_WIDTH, top, room, *@scrolling) if overflows?
           if escapes?
-            draw_runs(canvas, left, top, width, room)
+            draw_runs(canvas, left, top - scrolled_top, width, room)
           elsif wraps?
-            draw_wrapped(canvas, left, top, width, room)
+            draw_wrapped(canvas, left, top - scrolled_top, width, room)
           else
             return note_cut(label_text) if @options[:hide_cut] && !fits?(canvas, width, look[:size])
 
-            cut = canvas.text(left, ended(top, 1, room), width, line_height, label_text, look.merge(fit_look))
+            cut = canvas.text(left, top, width, line_height, label_text, look.merge(fit_look))
             note_cut(shorter_shown? || (cut && (@options[:squeeze] || @options[:min_font_size])) ? whole_text : nil)
           end
         end
@@ -176,17 +194,6 @@ module Mod_Framework
           return WHOLE_LINE if @options[:whole]
 
           @options[:squeeze] ? SQUEEZED_LINE : CUT_LINE
-        end
-
-        # Tells where the first of its lines draws: at the top of its room, or with :justify => :end as
-        # far down as the room leaves below the lines.
-        #
-        # @param top [Integer] The room's top.
-        # @param count [Integer] The lines it draws.
-        # @param room [Integer] The room's height.
-        # @return [Integer] The first line's top.
-        def ended(top, count, room)
-          @options[:justify] == :end ? top + [room - count * line_height, 0].max : top
         end
 
         # Tells where a text of one line starts: at the top of its room.
@@ -260,7 +267,7 @@ module Mod_Framework
         # @param room [Integer] The height its lines may take.
         def draw_wrapped(canvas, left, top, width, room)
           bitmap = UI.font_bitmap(text_px)
-          lines = UI.wrap(bitmap, label_text, width)
+          lines = laid(width) { UI.wrap(bitmap, label_text, width) }
           kept = kept_lines(lines.size, room)
           if @parent && @parent.container? && @parent.tail && lines.size > room / [line_height, 1].max
             lines = lines.last([room / [line_height, 1].max, 1].max)
@@ -268,20 +275,19 @@ module Mod_Framework
           end
           cut = lines.size > kept
           lines = UI.keep_lines(bitmap, lines, kept, width)
-          top = ended(top, lines.size, room)
           lines.each_with_index { |line, row| canvas.text(left, top + row * line_height, width, line_height, line, text_look) }
           note_cut(cut ? label_text : nil)
         end
 
         # Tells how many lines it keeps of some: :most_lines of them, as many as its room holds with
-        # :fill, else all of them.
+        # :fill, else, and while they scroll, all of them.
         #
         # @param count [Integer] The lines there are.
         # @param room [Integer] The height its lines may take.
         # @return [Integer] The lines kept, at least one.
         def kept_lines(count, room)
           most = @options[:most_lines]
-          return count if most.nil?
+          return count if most.nil? || scrolls_itself?
 
           most = room / [line_height, 1].max if most == FILL
           [[most.to_i, 1].max, count].min
@@ -295,6 +301,38 @@ module Mod_Framework
           return 0 if most.nil? || !wraps?
 
           most == FILL ? -1 : [most.to_i, 1].max
+        end
+
+        # Tells whether its lines scroll by themselves inside the room of its :most_lines.
+        #
+        # @return [Boolean] Whether they do.
+        def scrolls_itself?
+          @options[:scroll] == AUTO && wraps?
+        end
+
+        # Tells whether its lines outgrow their room, as C# told, so they scroll beside a scrollbar.
+        #
+        # @return [Boolean] Whether they do.
+        def overflows?
+          scrolls_itself? && !@scrolling.nil? && @scrolling[2].to_i > @scrolling[1].to_i
+        end
+
+        # Tells how far its lines are scrolled up, as C# told.
+        #
+        # @return [Integer] The pixels.
+        def scrolled_top
+          overflows? ? @scrolling[0].to_i : 0
+        end
+
+        # Follows a changed option: lines that scroll by themselves draw on a picture of their own
+        # and start at the top for a new text.
+        #
+        # @param name [Symbol] The option.
+        def follow_scroll(name)
+          return unless scrolls_itself?
+
+          layer! if name == :scroll
+          Tree.set(self, "scroll_top" => 0) if [:text, :item].include?(name)
         end
 
         # Tells the font size it draws in with :min_font_size: the smallest that it or another label
@@ -312,11 +350,12 @@ module Mod_Framework
         end
 
         # Follows a changed option: a label with :min_font_size has the others of its row draw anew,
-        # whose shared size may change with its text.
+        # whose shared size may change with its text; see follow_scroll.
         #
         # @param name [Symbol] The option.
         def changed(name)
           super
+          follow_scroll(name)
           return unless @options[:min_font_size] && @parent && [:text, :item, :min_font_size].include?(name)
 
           @parent.children.each { |child| child.redraw if child.is_a?(Label) && child.min_font_size }
@@ -486,13 +525,12 @@ module Mod_Framework
         # @param width [Integer] Its width.
         # @param room [Integer] The height its lines may take.
         def draw_runs(canvas, left, top, width, room)
-          lines = Escapes.runs(UI.font_bitmap(text_px), label_text, wraps? ? width : nil)
+          lines = laid(wraps? ? width : nil) { Escapes.runs(UI.font_bitmap(text_px), label_text, wraps? ? width : nil) }
           unless lines.is_a?(Array)
             plain = Escapes.convert(label_text).gsub(Escapes::CODE, "")
-            cut = canvas.text(left, ended(top, 1, room), width, line_height, plain, text_look.merge(@options[:squeeze] ? { :squeeze => true } : { :cut => true }))
+            cut = canvas.text(left, top, width, line_height, plain, text_look.merge(@options[:squeeze] ? { :squeeze => true } : { :cut => true }))
             return note_cut(cut && @options[:squeeze] ? plain : nil)
           end
-          top = ended(top, lines.size, room)
           return draw_squeezed(canvas, lines[0], left, top, width) if @options[:squeeze] && !wraps? && lines.size == 1
 
           lines.each_with_index do |line, row|
@@ -500,6 +538,18 @@ module Mod_Framework
             shift = { :center => (width - line["width"].to_i) / 2, :right => width - line["width"].to_i }[text_align] || 0
             Array(line["runs"]).each { |run| draw_run(canvas, run, left + shift, y, left + width) }
           end
+        end
+
+        # Tells the lines its text breaks into, kept for the text, its font and its width, so lines
+        # that scroll draw anew without breaking the text again.
+        #
+        # @param width [Integer, nil] The width the lines break at, nil to break only at line breaks.
+        # @yieldreturn [Array, nil] The lines, broken anew.
+        # @return [Array, nil] The lines.
+        def laid(width)
+          key = [label_text, text_px, width, escapes?]
+          @laid = [key, yield] unless @laid && @laid[0] == key
+          @laid[1]
         end
 
         # Draws a line of runs too wide for its width narrower, every run alike, down to the canvas's

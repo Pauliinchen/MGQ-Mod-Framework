@@ -194,7 +194,7 @@ Written `options_list ...`.
 | `help_line:` | true, false | `true` |  | the help line under the rows |
 | `up_cancels:` | true, false | `false` |  | a fresh Up on its first row takes cancel, as rows under a tab row go back to it, the opposite of Down entering them; a held Up stops there |
 | `help_window:` | a game window that shows a text with set_text, such as the scene's help window |  |  | a game window that shows the row's help in place of the help line, such as the help window of the game's Options |
-| `game_rows:` | a game list window, such as the scene's options rows |  |  | a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over that window's cursor box, the names and the values in its columns and font size, the values without arrows and at the same share of a narrower row; measured from the window's rows, the last measure kept while the window has none |
+| `game_rows:` | a game list window, such as the scene's options rows |  |  | a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over that window's cursor box, the names and the values in its columns and font size, at the same share of a narrower row, every value Left and Right step between its arrows, a keybind's key and the value of a row with list: true without; measured from the window's rows, the last measure kept while the window has none |
 | `empty:` | a text |  |  | what it says without rows |
 
 | Event | Tells |

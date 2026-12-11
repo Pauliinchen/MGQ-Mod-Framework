@@ -2,9 +2,13 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-11: Drew every badge on a pill in the color of what it means, the primary color unless told, and gave a
+#      Paulinchen  2026-12-11: Gave a text steps:, the game lists whose help leaves out the line of Left and Right while they have the cursor,
+#                              a list row arrows:, and drew the values options_list game_rows: steps between their arrows
+#                            - Drew every badge on a pill in the color of what it means, the primary color unless told, and gave a
 #                              tab badge_color: and a list check_color:
 #                            - Lit the picked tab of tabs that follow a game window while the window is active
+#                            - Gave text scroll: :auto, a longer text scrolling by itself in the room of its most_lines:
+#                            - Gave stack game: places joined to the part under them, with no gap between
 #      Paulinchen  2026-12-10: Showed a hud on the title or the game over once its shown_in: names them
 #                            - Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
 #                            - Gave window and dialog cancel_home:, cancel moving the focus back to the part they opened on first
@@ -1101,7 +1105,8 @@ module Mod_Framework
                                                        :doc => "true lays its parts over one another, each as wide as the stack, the later over the earlier, at its top, with justify: :end at its bottom or with justify: :center in its middle, " \
                                                                "such as a key help over the corner of a list or a question over the middle of a screen" },
                                          :game => { :type => :array,
-                                                    :doc => "the places on the game's 640x480 screen of the game windows its parts draw, one per part in order, each [x, y, width, height], or [x, y, width, height, true] for one that lies over the others: " \
+                                                    :doc => "the places on the game's 640x480 screen of the game windows its parts draw, one per part in order, each [x, y, width, height], [x, y, width, height, true] for one that lies over the others, " \
+                                                            "or [x, y, width, height, :joined] for one with no gap to the part under it, such as a help right on the tabs: " \
                                                             "the places are cut into bands and columns along lines no window crosses and each part takes its own size there, so a part that hides closes its gap; " \
                                                             "one over the others keeps its place as the game lines it up, flush with an edge or in the middle, the stack growing by its padding under one flush with the bottom edge, so what it holds lines up with theirs" },
                                          :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its parts, 4 px a unit, also half a unit such as 2.5" },
@@ -1401,21 +1406,24 @@ module Mod_Framework
                                                            ":squeeze hands it whole to the game's draw_text, which draws it narrower into its width as the game's own windows draw a line too wide; not with escapes:; " \
                                                            ":narrow gives up its room in a row first, then draws narrower, down to 85% of its width, and past that ends in ... with the whole text as its tooltip" },
                                          :line_height => { :type => :int, :doc => "the height of each of its lines in pixels, its text in their middle, never below an icon it draws; its typo:'s own by default" },
-                                         :justify => { :values => [:start, :end], :default => :start,
-                                                       :doc => "where its lines sit in a room taller than they need: :end at its bottom, such as a help that keeps the room of its longest text right above the tabs under it" },
+                                         :scroll => { :values => [false, :auto], :default => false,
+                                                      :doc => "with most_lines:, :auto keeps a longer text whole in the room of those lines: it scrolls by itself, with a scrollbar at its right, waiting 1.2 s at its top and its end, " \
+                                                              "and goes back to its top; the pointer on it holds it, and the wheel and the scrollbar move it; a new text starts at its top" },
                                          :plate => { :type => :bool, :default => false, :doc => "draws it on a dark plate as wide as its text, so it reads over a busy map" },
                                          :escapes => { :type => :bool, :default => false, :doc => "draws the game's text codes, such as \\C[2] for a color and \\I[64] for an icon" },
                                          :sentences => { :type => :bool, :default => false,
                                                          :doc => "with game_window:, a line break the game put inside a sentence becomes a space, so the wrap breaks the line where it fits; " \
-                                                                 "a break after . ! ? or :, before or after a line of keys such as ←/→ Select, and around an empty line stays" } }.merge(HIGHLIGHT).merge(GAME_PANE),
+                                                                 "a break after . ! ? or :, before or after a line of keys such as ←/→ Select, and around an empty line stays" },
+                                         :steps => { :doc => "with game_window:, the game lists whose rows show their value arrows, see contents steps:; while one of them has the cursor, " \
+                                                             "a line of keys that names Left and Right, such as ←/→ Select, leaves the text, as the arrows show those keys" } }.merge(HIGHLIGHT).merge(GAME_PANE),
                             :events => { :click => "nothing; it was clicked" },
                             :keys => "none", :mouse => "a click tells on_click",
                             :make => lambda { |options| Label.new(options) },
                             :reads => GAME_PANE_READS, :follow => GAME_PANE_FOLLOW,
                             :options => lambda do |params|
                               if params.key?(:game_window)
-                                shown = GamePanes.text_of(params[:game_window])
-                                params = params.merge(:text => params[:sentences] ? GamePanes.sentences(shown) : shown, :escapes => true, :wrap => true)
+                                shown = GamePanes.help_text(params[:game_window], params[:steps], params[:sentences] == true)
+                                params = params.merge(:text => shown, :escapes => true, :wrap => true)
                               end
                               texts = params[:text].is_a?(Array) ? params[:text] : [params[:text]]
                               options = common(params).merge(:text => texts.first.to_s, :shorter => texts.size > 1 ? texts.drop(1).map { |each| each.to_s } : nil,
@@ -1426,7 +1434,7 @@ module Mod_Framework
                               options[:most_lines] = params[:most_lines] if params[:most_lines]
                               options[:min_font_size] = params[:min_font_size] if params[:min_font_size]
                               options[:row_height] = params[:line_height] if params[:line_height]
-                              options[:justify] = params[:justify] if params[:justify]
+                              options[:scroll] = params[:scroll] if params[:scroll]
                               options[:whole] = true if params[:fit] == :squeeze
                               options[:squeeze] = options[:shrink] = true if params[:fit] == :narrow
                               options[:highlight] = params[:highlight].to_s if params[:highlight]
@@ -1434,6 +1442,7 @@ module Mod_Framework
 
                               options = GamePanes.pane_options(options, params)
                               options[:visible] = false if params[:text].to_s.strip.empty?
+                              options[:inert] = false if options[:scroll]
                               options
                             end,
                             :wire => lambda { |part| wire_click(part) })
@@ -1690,9 +1699,9 @@ module Mod_Framework
                                                            :doc => "a game window that shows the row's help in place of the help line, such as the help window of the game's Options" },
                                          :empty => { :type => :text, :doc => "what it says without rows" },
                                          :game_rows => { :doc => "a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over " \
-                                                                 "that window's cursor box, the names and the values in its columns and font size, the values without arrows " \
-                                                                 "and at the same share of a narrower row; measured from the window's rows, the last measure kept while the " \
-                                                                 "window has none" },
+                                                                 "that window's cursor box, the names and the values in its columns and font size, at the same share of a " \
+                                                                 "narrower row, every value Left and Right step between its arrows, a keybind's key and the value of a row " \
+                                                                 "with list: true without; measured from the window's rows, the last measure kept while the window has none" },
                                          :help => { :type => :text,
                                                     :doc => "what the help line or help_window: tells while the rows lack the focus, such as what the list of the mods beside them does; " \
                                                             "the help of the row under the cursor by default" },
@@ -1840,8 +1849,8 @@ module Mod_Framework
                                                            ":check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), " \
                                                            ":note and :note_color (a small text after its text, from the column note_at:, dim unless told), " \
                                                            ":badge and :badge_color (a count above 0 on a pill at its end, \"9+\" above 9, true a dot, in the color of what it means, see badge, the primary color unless told; its room kept while it shows nothing), " \
-                                                           "and :value with :less and :more (a value at its right end that Left and Right step, see on_side; less: false or more: false dims that arrow " \
-                                                           "and buzzes a step that way, see on_refuse), :cells (its texts in the list's columns, see cells:); a row { heading: \"Online (2)\" } heads the rows under it " \
+                                                           "and :value with :less and :more (a value at its right end between arrows in the primary color, which Left and Right step, see on_side; less: false or more: false dims that arrow " \
+                                                           "and buzzes a step that way, see on_refuse; arrows: false draws the value without its arrows, for a value Left and Right do not step), :cells (its texts in the list's columns, see cells:); a row { heading: \"Online (2)\" } heads the rows under it " \
                                                            "across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row" },
                                          :cells => { :type => :array,
                                                      :doc => "the widths of the columns the rows' cells: stand in, such as [52, 172, nil, 64], each in pixels or nil to share the room left; " \

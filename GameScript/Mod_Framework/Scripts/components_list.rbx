@@ -2,10 +2,13 @@
 #  components_list.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-11: Drew the cursor's row, the lit row, the row under the pointer and the row being moved in the frame
+#      Paulinchen  2026-12-11: Drew a stepping value of :game_rows between its arrows, and a value with :arrows false without them
+#                            - Drew the value arrows in the theme's primary color
+#                            - Drew the cursor's row, the lit row, the row under the pointer and the row being moved in the frame
 #                              every part has, a row's check through Canvas#check in :check_color, an on toggle in the on color
 #                              and a toggle under the cursor on the picked plate, and a row's badge in the primary color by default
 #                            - Kept the picked plate on the cursor's row while the list has no focus
+#                            - Named the room the scrollbar takes beside the rows, which every part with a scrollbar keeps
 #                            - Drew the focus line on the row that holds the keys, and an on toggle under the cursor darkened as a
 #                              filled button that holds the keys
 #      Paulinchen  2026-12-10: Hid the cursor in an inert root without :lit and took a fresh UP on the first line as cancel with
@@ -107,7 +110,8 @@ module Mod_Framework
       # text codes; with :round the cursor goes round at the ends on every press, and left unset a list
       # of the new UI layer goes round on a fresh press only; with :cells each row's :cells lie
       # in table columns of those widths. A row with a :value takes :less and :more, false drawing
-      # that arrow dim and buzzing a step that way. A row's :key keeps the cursor on it when the rows
+      # that arrow dim and buzzing a step that way, and :arrows, false drawing the value without its
+      # arrows, for a value Left and Right do not step, such as a key. A row's :key keeps the cursor on it when the rows
       # are set anew. A row's :gauge (0 to 1) draws a thin bar left of its right text, in its
       # :gauge_color (:bad unless told), and its :indent moves what it shows that many pixels right.
       # A row's :badge draws a count or a dot at its end in its :badge_color, see Badge. A row's
@@ -137,9 +141,9 @@ module Mod_Framework
       #
       # :game_rows draws each plain row as a game list window draws its rows, measured by
       # GameDrawing.row_layout: that row height, the cursor's plate over its cursor box, the text from
-      # its text column in its font size, and the :value or :right from its value column, plain
-      # without arrows, at the same share of a row narrower than the game's; the other parts of a row
-      # keep their look.
+      # its text column in its font size, and the :value or :right from its value column, at the
+      # same share of a row narrower than the game's, a :value between its arrows; the other parts of
+      # a row keep their look.
       #
       # Events: change (row, index: the row the cursor moved to, nil for none), submit (row, index:
       # a click on the cursor's row, a double click or Enter), moved (row, from, to: a row carried was
@@ -170,6 +174,9 @@ module Mod_Framework
         # Room between the rows and the scrollbar, so the right texts end clear of it.
         BAR_GAP = 4
 
+        # Room the scrollbar and its gap take beside the rows while they scroll, Scroll.BarRoom in C#.
+        BAR_ROOM = Style::SCROLLBAR_WIDTH + BAR_GAP
+
         # How thick the line a row's :line_above draws along its top is.
         LINE_ABOVE = 2
 
@@ -191,6 +198,10 @@ module Mod_Framework
 
         # Room between a row's value and its arrows.
         VALUE_GAP = 6
+
+        # The color of a value's arrow that steps, the theme's own in every look; one that does not
+        # step is dim.
+        ARROW_COLOR = :primary
 
         # Room between a card's edge and what it shows.
         CARD_INSET = 4
@@ -298,6 +309,51 @@ module Mod_Framework
         # @return [Integer] The pixels.
         def self.row_inset(game_look)
           game_look ? GAME_INSET : INSET
+        end
+
+        # Tells the room an arrow of a value takes beside it: the arrow and the gap to the value.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param size [Integer, Symbol, nil] The font size, the canvas's normal one by default.
+        # @return [Integer] The pixels.
+        def self.arrow_room(canvas, size = nil)
+          canvas.text_width(VALUE_RIGHT, size) + VALUE_GAP
+        end
+
+        # Draws the arrows that step a value around it, each in ARROW_COLOR, dim where the row's
+        # :less or :more is false; only while the canvas draws enabled, as a row that takes no input
+        # steps nothing.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param left [Integer] Where the value starts.
+        # @param width [Integer] The value's width.
+        # @param y [Integer] The row's top.
+        # @param height [Integer] The row's height.
+        # @param row [Hash] The row, for its :less and :more.
+        # @param size [Integer, Symbol, nil] The font size, the value's.
+        # @return [Array<Integer>] Where the left arrow starts and the right arrow ends, the spot a
+        #   click steps the value on, see value_step.
+        def self.draw_arrows(canvas, left, width, y, height, row, size = nil)
+          arrow = canvas.text_width(VALUE_RIGHT, size)
+          start = left - VALUE_GAP - arrow
+          after = left + width + VALUE_GAP
+          if canvas.enabled?
+            canvas.text(start, y, arrow + Canvas::OUTLINE_ROOM, height, VALUE_LEFT, :color => row[:less] != false ? ARROW_COLOR : :dim, :size => size)
+            canvas.text(after, y, arrow + Canvas::OUTLINE_ROOM, height, VALUE_RIGHT, :color => row[:more] != false ? ARROW_COLOR : :dim, :size => size)
+          end
+          [start, after + arrow]
+        end
+
+        # Tells which way a click at a spot of a value's arrows steps the value: its left half back and
+        # its right half on.
+        #
+        # @param spot [Array<Integer>, nil] Where the left arrow starts and the right arrow ends.
+        # @param x [Integer] The click's left, in the spot's units.
+        # @return [Integer, nil] -1 or 1, nil for a click outside the spot.
+        def self.value_step(spot, x)
+          return nil unless spot && x >= spot[0] && x < spot[1]
+
+          x < (spot[0] + spot[1]) / 2 ? -1 : 1
         end
 
         options :rows, :rows_shown, :label_width, :index, :follow_pointer, :shoulder_pages, :empty_text, :note_at, :submit_to,
@@ -1233,7 +1289,7 @@ module Mod_Framework
             entry = shown_row(row)
             lead + entry[:indent].to_i + (entry[:cells] && @options[:cells] ? cells_width(entry) : widths[entry.hash] ||= row_width(entry))
           end.max.to_i
-          widest * across + UI.whole(@options[:cell_gap]) * (across - 1) + (lines_of(rows.size) > shown ? Style::SCROLLBAR_WIDTH + BAR_GAP : 0)
+          widest * across + UI.whole(@options[:cell_gap]) * (across - 1) + (lines_of(rows.size) > shown ? BAR_ROOM : 0)
         end
 
         # Hands out the widths of rows row_width measured, by the hash of each row as it draws, as
@@ -1411,7 +1467,7 @@ module Mod_Framework
         def row_grid(rows, width, height)
           pad_top, pad_right, _pad_bottom, pad_left = padding_sides
           first, shown, total = @scrolling || [0, height / line_height, lines_of(rows.size)]
-          room = width - pad_left - pad_right - (total > shown ? Style::SCROLLBAR_WIDTH + BAR_GAP : 0)
+          room = width - pad_left - pad_right - (total > shown ? BAR_ROOM : 0)
           gap = UI.whole(@options[:cell_gap])
           [pad_left, pad_top, [(room - (across - 1) * gap) / across, 1].max, gap, first, shown, total]
         end
@@ -1633,9 +1689,9 @@ module Mod_Framework
         end
 
         # Draws a plain row as the game list of :game_rows draws its rows: its text from the text
-        # column and its :value or :right from the value column, plain, both in the game list's font;
-        # in a list narrower than the game's the value column keeps its share of the row, where the
-        # row's value starts.
+        # column and its :value or :right from the value column, both in the game list's font, a
+        # :value between the arrows that step it unless its :arrows is false; in a list narrower than
+        # the game's the value column keeps its share of the row, where the row's value starts.
         #
         # @param canvas [Canvas] Where it draws.
         # @param entry [Hash] The row as it draws.
@@ -1652,12 +1708,32 @@ module Mod_Framework
           right = x + width - row_inset
           unless value.nil?
             column = value_column(x, width, right)
+            column = draw_game_arrows(canvas, entry, place, column, right, y) if entry[:value] && entry[:arrows] != false
             @value_lefts[place] = column
             canvas.text(column, y, [right - column, 1].max, line_height, value.to_s, :color => entry[:right_color] || color, :size => game[:font], :cut => true)
-            right = column - Style::GAP
+            right = (@value_spots[place] ? @value_spots[place][0] : column) - Style::GAP
           end
           canvas.text(left, y, [right - left, 1].max, line_height, entry[:text].to_s, :color => color, :size => game[:font], :cut => true,
                       :opacity => entry[:faint] ? Label::FAINT : nil, :highlight => @options[:highlight])
+        end
+
+        # Draws the arrows that step a row's value of :game_rows around the value in the value column,
+        # the value moved left only as far as its right arrow needs to end inside the row, and keeps
+        # where they lie for a click on them.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param entry [Hash] The row as it draws.
+        # @param place [Integer] Its place.
+        # @param column [Integer] The value column's left.
+        # @param right [Integer] Where the room for its texts ends.
+        # @param y [Integer] Its top.
+        # @return [Integer] Where the value starts.
+        def draw_game_arrows(canvas, entry, place, column, right, y)
+          size = @options[:game_rows][:font]
+          width = canvas.text_width(entry[:value].to_s, size)
+          column = [column, right - width - List.arrow_room(canvas, size)].min
+          @value_spots[place] = List.draw_arrows(canvas, column, width, y, line_height, entry, size)
+          column
         end
 
         # Tells the room at the left and the right of a row: the game's in the look of its own windows.
@@ -1728,33 +1804,25 @@ module Mod_Framework
         # @return [Integer] Where the room left for the rest of the row ends.
         def draw_value(canvas, entry, place, right, y)
           text = entry[:value].to_s
-          arrow = canvas.text_width(VALUE_RIGHT)
+          room = entry[:arrows] == false ? 0 : List.arrow_room(canvas)
           width = canvas.text_width(text)
-          left = right - arrow - VALUE_GAP - width - VALUE_GAP - arrow
-          less = entry[:less] != false ? :system : :dim
-          more = entry[:more] != false ? :system : :dim
-          canvas.text(left, y, arrow + Canvas::OUTLINE_ROOM, LINE_HEIGHT, VALUE_LEFT, :color => less) if canvas.enabled?
-          canvas.text(left + arrow + VALUE_GAP, y, width + Canvas::OUTLINE_ROOM, LINE_HEIGHT, text, :color => entry[:right_color] || entry[:color])
-          canvas.text(right - arrow, y, arrow + Canvas::OUTLINE_ROOM, LINE_HEIGHT, VALUE_RIGHT, :color => more) if canvas.enabled?
-          @value_spots[place] = [left, right]
+          left = right - room - width - room
+          canvas.text(left + room, y, width + Canvas::OUTLINE_ROOM, LINE_HEIGHT, text, :color => entry[:right_color] || entry[:color])
+          @value_spots[place] = List.draw_arrows(canvas, left + room, width, y, LINE_HEIGHT, entry) unless entry[:arrows] == false
           @value_lefts[place] = left
           left - Style::GAP
         end
 
         # Tells which way a click stepped a row's value: the pick came from the left button let go over
-        # the value of a row of a list with :sides, its left half stepping back and its right half on.
+        # the value's arrows of a row of a list with :sides, see List.value_step.
         #
         # @param place [Integer] The row picked.
         # @return [Integer, nil] -1 or 1, nil for a pick that is no such click.
         def value_click(place)
-          spot = @value_spots && @value_spots[place]
           at = Mouse.position
-          return nil unless @options[:sides] && spot && at && @rect && Mouse.released?
+          return nil unless @options[:sides] && at && @rect && Mouse.released?
 
-          x = at[0] - @rect.x
-          return nil unless x >= spot[0] && x < spot[1]
-
-          x < (spot[0] + spot[1]) / 2 ? -1 : 1
+          List.value_step(@value_spots && @value_spots[place], at[0] - @rect.x)
         end
 
         # Draws the box of a row with :checked, marked in :check_color while it is on.

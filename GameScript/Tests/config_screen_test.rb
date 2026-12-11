@@ -2,7 +2,12 @@
 #  config_screen_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-11: Checked that a help of one line sits on the last of the four lines
+#      Paulinchen  2026-12-11: Checked that the rows of values show the value arrows, which a click steps, and that their help
+#                              leaves its line of Left and Right while the rows have the cursor
+#                            - Checked that the value arrows draw in the theme's primary color
+#                            - Checked that a help of one line sits on the top line of its room
+#                            - Checked that a help of one line sits on the last of the four lines
+#                            - Checked that Config's help keeps two lines right on the tabs, a longer one scrolling by itself from its top beside a scrollbar
 #      Paulinchen  2026-12-10: Checked that Config's help keeps the room of the game's four lines from the start
 #      Paulinchen  2026-12-02: Checked that the rows of Config's one list are as wide as its help
 #                            - Checked that Config's help runs on over the game's line breaks inside a sentence
@@ -19,7 +24,8 @@
 # game_screens.rbx) in a booted game against FakeTree: opened without the menu, as from the title,
 # it is titled Settings; the game's four-line help shows in a pane of
 # two lines that takes every line a longer text wraps into and keeps its tallest height, the
-# game's line breaks inside a sentence run on; the options, which the game draws at a fixed place
+# game's line breaks inside a sentence run on, its line of Left and Right left out while the rows of
+# values have the cursor, whose values show the value arrows in the theme's primary color, which a click steps; the options, which the game draws at a fixed place
 # narrower than its help, show as wide as the help, twelve rows, the game's list sized to them and scrolled with its cursor; and Options > Mods
 # lies exactly over those rows. The newest translation's tabbed Config shows its tab row as the
 # framework's tabs, one row high over twelve of its rows, which keep their room while they show none, so Options > Mods lies over
@@ -27,14 +33,37 @@
 
 require_relative "scene_views_support"
 
+$text_colors = {}
+
+# Has a picture also note the color each text was last drawn in.
+module TextColors
+  # Notes the text's color by the text in $text_colors and draws it as the plain picture does.
+  def draw_text(x, y, width, height, text, align = 0)
+    $text_colors[text.to_s.strip] = @font.color.to_a.map { |value| value.to_i }
+    super
+  end
+end
+Bitmap.send(:prepend, TextColors)
+
 # The game's options screen: its four-line help over its list of 16 options, 14 rows high, each
-# row at the game's fixed place 320 pixels wide.
+# row at the game's fixed place 320 pixels wide; every second row a row of values, its value at
+# 380 and its help ending in the game's line of Left and Right, which steps it as the game does.
 CONFIG_SCENE = <<-'RUBY'
   class Window_Config < Window_Selectable
-    def initialize; super(0, 120, 640, 360); create_contents; refresh; end
+    attr_reader :values
+    def initialize; @values = Hash.new("Off"); super(0, 120, 640, 360); create_contents; refresh; end
     def item_max; 16; end
     def item_rect(index); Rect.new(40, index * item_height, 320, item_height); end
-    def draw_item(index); rect = item_rect(index); draw_text(rect.x + 20, rect.y, 240, rect.height, "Option #{index + 1}"); end
+    def sub?(index); index.odd?; end
+    def draw_item(index)
+      rect = item_rect(index)
+      draw_text(rect.x + 20, rect.y, 240, rect.height, "Option #{index + 1}")
+      draw_text(380, rect.y, 160, rect.height, @values[index]) if sub?(index)
+    end
+    def update_help; @help_window.set_text(sub?(index) ? "Change option #{index + 1}.\r\n←/→ Select\r\n#{@values[index]}" : "Open option #{index + 1}."); end
+    def cursor_right(wrap = false); step; end
+    def cursor_left(wrap = false); step; end
+    def step; return unless sub?(index); @values[index] = @values[index] == "Off" ? "On" : "Off"; refresh; end
   end
   class Scene_Config < Scene_MenuBase
     def start
@@ -65,39 +94,80 @@ in_game_folder do
     window = ui::Engine::Layer.tops.last.root.engine
     props = tree.nodes[window.find(:mf_window_help).node][:props]
     check("Config opened without the menu is titled Settings", window.title, "Settings")
-    check("Config's four-line help shows in a pane of its four lines from the start that keeps every line a longer text wraps into and its " \
-          "tallest height, so Settings keeps its size [fixed size, least size, lines kept (0 for every one), steady]",
-          props.values_at("size", "min", "most_lines", "steady"), [[616, nil], [0, 96], 0, true])
-
-    # A help of one line sits on the last of the four lines C# gives its room, right above the list,
-    # three lines lower than it would at the top of its room.
     label = window.find(:mf_window_help)
-    tree.rects[label.node] = [label.rect.x, label.rect.y, 616, 96]
-    top = lambda do |text|
-      help.set_text(text)
-      4.times { frame }
-      Graphics.update
-      label.surface.bitmap.texts.reverse.find { |_x, _y, shown| shown == text }[1]
-    end
-    low = top.call("Help.")
-    label.send(:set_option, :justify, :start)
-    high = top.call("Help!")
-    check("a help of one line on the last of its four lines [pixels below the room's top line, three lines]", low - high, 3 * label.send(:line_height))
+    check("Config's four-line help shows in a pane of two lines from the start, joined to the part under it, a longer text scrolling by itself " \
+          "inside them, so Settings keeps its size [fixed size, least size, lines kept, steady, scrolls by itself, its place's mark]",
+          props.values_at("size", "min", "most_lines", "steady", "auto_scroll") + [tree.nodes[label.parent.node][:props]["game_places"].first.last],
+          [[616, nil], [0, 48], 2, true, true, "joined"])
 
-    # The player steps through three rows whose game help the game broke inside a sentence, a value's
+    # A help of one line sits on the top line of the two lines C# gives its room, the empty line
+    # under it.
+    tree.rects[label.node] = [label.rect.x, label.rect.y, 616, 48]
+    help.set_text("Help.")
+    4.times { frame }
+    Graphics.update
+    check("a help of one line on the top line of its two lines [pixels below the room's top]",
+          label.surface.bitmap.texts.reverse.find { |_x, _y, shown| shown == "Help." }[1], 0)
+    check("a new help starts at the top of its room", tree.nodes[label.node][:props]["scroll_top"], 0)
+
+    # A help of four lines C# scrolled a line up draws a line higher on its own picture, which cuts
+    # it to its room, beside the scrollbar at its right.
+    help.set_text("One.\nTwo.\nThree.\nFour.")
+    4.times { frame }
+    line = label.send(:line_height)
+    label.scrolled([line, 2 * line, 4 * line])
+    Graphics.update
+    picture = label.surface.bitmap
+    check("a help C# scrolled a line up draws a line higher on a picture of its room, beside the scrollbar [its text's top, the picture's size, the bar's left]",
+          [picture.texts.last[1], [picture.width, picture.height], picture.fills.map { |fill| fill[0] }.max], [-line, [616, 2 * line], 616 - ui::Engine::Style::SCROLLBAR_WIDTH])
+
+    # The player steps through four rows whose game help the game broke inside a sentence, a value's
     # help under its line of keys.
     helps = ["【Battle】Change whether to automatically skip regeneration\r\nmessages each turn.\r\n←/→ Select\r\nOn",
              "【Battle】Change whether to display simple status windows\r\nduring turns.\r\n←/→Select.",
-             "Change whether how multi-hit skills is condensed\r\ninto a single total or displayed per hit.\r\n←/→Select"]
+             "Change whether how multi-hit skills is condensed\r\ninto a single total or displayed per hit.\r\n←/→Select",
+             "Change settings for loss events\r\n←/→ Select\r\nAlways show loss scenes"]
     shown = helps.map do |each|
       help.set_text(each)
       2.times { frame }
       Mod_Framework::UI::Engine::Layer.tops.last.root.engine.find(:mf_window_help).text
     end
-    check("Config's help runs on over the game's line breaks inside a sentence, the line of keys and the value's help on lines of their own",
-          shown, ["【Battle】Change whether to automatically skip regeneration messages each turn.\n←/→ Select\nOn",
-                  "【Battle】Change whether to display simple status windows during turns.\n←/→Select.",
-                  "Change whether how multi-hit skills is condensed into a single total or displayed per hit.\n←/→Select"])
+    rows.deactivate
+    help.set_text(helps[0])
+    2.times { frame }
+    waiting = window.find(:mf_window_help).text
+    rows.activate
+    check("Config's help runs on over the game's line breaks inside a sentence, the value's help on a line of its own also after a line without a period, " \
+          "and its line of Left and Right leaves while the rows have the cursor, whose values show the arrows, but stays while another window has it, such as the Volume box",
+          shown + [waiting], ["【Battle】Change whether to automatically skip regeneration messages each turn.\nOn",
+                              "【Battle】Change whether to display simple status windows during turns.",
+                              "Change whether how multi-hit skills is condensed into a single total or displayed per hit.",
+                              "Change settings for loss events\nAlways show loss scenes",
+                              "【Battle】Change whether to automatically skip regeneration messages each turn.\n←/→ Select\nOn"])
+
+    # The rows of values show the arrows a list draws around their values, from the line of Left and
+    # Right in their help; a row whose help has no such line shows its name alone.
+    part = window.find(:mf_config_rows)
+    tree.rects[part.node] = [12, 80, 592, 288]
+    4.times { frame }
+    Graphics.update
+    drawn = window.surface.bitmap.texts.map { |x, y, text| [x, y, text.strip] }
+    line = lambda do |name|
+      top = drawn.find { |_x, _y, text| text == name }[1]
+      drawn.select { |_x, y, _text| y == top }.sort_by { |x, _y, _text| x }.map { |_x, _y, text| text }
+    end
+    check("a row of values shows its value between the list's arrows in the theme's primary color, not the game's label color, a row without the line " \
+          "of Left and Right in its help its name alone [a row of values, a row without, the arrows' colors]",
+          [line.call("Option 2"), line.call("Option 1"), $text_colors.values_at("<", ">")],
+          [["Option 2", "<", "Off", ">"], ["Option 1"], [ui::Engine::Theme.live_role(:primary).to_a.map { |value| value.to_i }] * 2])
+
+    # A click on the right half of a value's arrows steps it by the game's own step, as Right does.
+    spot = part.instance_variable_get(:@step_spots)[1]
+    inner = part.send(:content_rect)
+    tree.post("over", window.node)
+    frame
+    mouse_frame(rows, [inner.x + spot[1] - 2, inner.y + 24 + 5], LEFT_CLICK)
+    check("a click on the right arrow of a row of values steps its value by the game's own step and picks the row", [rows.values[1], rows.index], ["On", 1])
 
     check("Config's rows are as wide as its help, not at the game's fixed place [the first row's left, it spans the list's inside, " \
           "the list's width: the help's window less the room of its scrollbar]",
