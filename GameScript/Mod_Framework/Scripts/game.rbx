@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-11: Counted a sprite on a hidden viewport as not shown, such as on a map an instant menu keeps behind it
+#                            - Told the width of a map character's sprite with where it shows, for a root beside it
+#                            - Told whether a value is a map character in one place
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #                            - Kept the item rows of a slot, the type filters, the type keys and the favorites until the gear, the bag or the favorites change
 #      Paulinchen  2026-11-18: Told places on the map in the pixels of the code that asks and at the map's zoom
@@ -651,11 +653,20 @@ module Mod_Framework
       #
       # @param target [Symbol, Integer, Game_Character, Sprite] What is followed: the player
       #   (:player), the event of an id on this map, a character or a sprite.
-      # @return [Hash, nil] :x (its middle), :y (its feet), :height, :viewport and :tile (its map
-      #   place; for a sprite its character's, nil for a sprite of none); nil while it does not show:
+      # @return [Hash, nil] :x (its middle), :y (its feet), :width, :height, :viewport and :tile (its
+      #   map place; for a sprite its character's, nil for a sprite of none); nil while it does not show:
       #   none, gone, see-through, on another map, with no sprite that shows (see sprite_shows?).
       def self.anchor_of(target)
         Screen::Layer.placed(target) { MapZoom.anchor_on_screen(world_anchor(target), target) }
+      end
+
+      # Tells whether a value is a map character, such as an event, the player, a follower or a
+      # mod's own, which tells its place on the screen.
+      #
+      # @param value [Object] The value.
+      # @return [Boolean] Whether it is.
+      def self.character?(value)
+        value.respond_to?(:screen_x)
       end
 
       # Finds where a map character, the player or a sprite shows on the map's world, see anchor_of.
@@ -671,13 +682,15 @@ module Mod_Framework
 
           target = target.character
         end
-        return nil unless target.respond_to?(:screen_x) && !(target.respond_to?(:transparent) && target.transparent)
+        return nil unless character?(target) && !(target.respond_to?(:transparent) && target.transparent)
 
         sprite = character_sprite(target)
         return nil unless sprite_shows?(sprite)
 
         x, y = on_screen(sprite.viewport, target.screen_x.round, target.screen_y.round)
-        { :x => x, :y => y, :height => sprite.src_rect ? sprite.src_rect.height : Screen::Tilemap::TILE, :viewport => sprite.viewport, :tile => [target.x, target.y] }
+        rect = sprite.src_rect
+        { :x => x, :y => y, :width => rect ? rect.width : Screen::Tilemap::TILE, :height => rect ? rect.height : Screen::Tilemap::TILE, :viewport => sprite.viewport,
+          :tile => [target.x, target.y] }
       end
       private_class_method :world_anchor
 
@@ -693,7 +706,7 @@ module Mod_Framework
         x, y = on_screen(sprite.viewport, sprite.x - sprite.ox.to_i + width / 2, sprite.y - sprite.oy.to_i + height)
         character = sprite.respond_to?(:character) ? sprite.character : nil
         tile = character.respond_to?(:x) && character.respond_to?(:y) ? [character.x, character.y] : nil
-        { :x => x, :y => y, :height => height, :viewport => sprite.viewport, :tile => tile }
+        { :x => x, :y => y, :width => width, :height => height, :viewport => sprite.viewport, :tile => tile }
       end
       private_class_method :sprite_anchor
 

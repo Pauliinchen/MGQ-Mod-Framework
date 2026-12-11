@@ -2,6 +2,8 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Put a window or a dialog beside a map character's sprite, hidden while the sprite does not show and
+#                              closed once the character left its map
 #      Paulinchen  2026-11-19: Forgot the windows laid on the art as their scene ends
 #                            - Laid a hud with at: :game_window and box: :art over the whole screen as the game's art lies, each window
 #                              keeping its place on the art
@@ -119,6 +121,57 @@ module Mod_Framework
           # @return [Symbol] :scene for a game window, :script for a part.
           def lost_reason
             @lost_reason || :script
+          end
+        end
+
+        # Finds the place a map character's sprite takes on the screen each frame, for a root beside
+        # it, and tells once the character left the map it was on.
+        class CharacterPlace
+          # Makes the finder of a character on the map shown now.
+          #
+          # @param character [Game_Character] The character.
+          def initialize(character)
+            @character = character
+            @map_id = CharacterPlace.map_id
+          end
+
+          # @return [Game_Character] The character.
+          attr_reader :character
+
+          # Tells the place of the character's sprite now.
+          #
+          # @return [Array<Integer>, nil] [x, y, width, height], nil while the sprite does not show
+          #   (see Game.anchor_of).
+          def current
+            anchor = Game.anchor_of(@character)
+            anchor && [anchor[:x] - anchor[:width] / 2, anchor[:y] - anchor[:height], anchor[:width], anchor[:height]]
+          end
+
+          # Tells whether the character is gone: the game shows another map, or a map whose events
+          # are made anew, such as after a transfer to the same map.
+          #
+          # @remarks A gone character never shows again, so a root beside it would stay hidden and
+          #   open for good.
+          # @return [Boolean] Whether it is.
+          def lost?
+            return true if CharacterPlace.map_id != @map_id
+            return false unless defined?(::Game_Event) && @character.is_a?(::Game_Event) && $game_map.respond_to?(:events)
+
+            !$game_map.events[@character.id].equal?(@character)
+          end
+
+          # Tells why a root beside a gone character closes.
+          #
+          # @return [Symbol] :script.
+          def lost_reason
+            :script
+          end
+
+          # Tells the id of the map the game shows.
+          #
+          # @return [Integer, nil] The id, nil without a map.
+          def self.map_id
+            $game_map.respond_to?(:map_id) ? $game_map.map_id : nil
           end
         end
 
@@ -424,7 +477,7 @@ module Mod_Framework
         # Tells where a window, a dialog or a hud sits by default: beside the character it follows (a
         # hud, which the engine moves there from the screen's corner each frame), in the column it
         # names (a hud, which neither the player nor its own place moves), along an edge,
-        # beside a part or a place [x, y, width, height], at a spot, stacked in a zone (a hud), exactly over a game window, which it
+        # beside a part, a place [x, y, width, height] or a map character's sprite, at a spot, stacked in a zone (a hud), exactly over a game window, which it
         # hides (cover: a game window or its class name), in the place of the window that opened it,
         # which it hides (cover: true), over that window (a dialog without a zone) or alone at a zone.
         #
@@ -497,13 +550,18 @@ module Mod_Framework
           { :place_key => Layout.place_key(mod, owner), :stores_place => true }
         end
 
-        # Hands out a root's finder of what it lies beside, the same while the selector stays.
+        # Hands out a root's finder of what it lies beside, the same while the selector or the map
+        # character stays.
         #
         # @param part [Layer::Part] The root's part.
-        # @param text [String] The selector.
-        # @return [Target] The finder.
-        def self.beside(part, text)
-          part.beside = Target.new(text.to_s) unless part.beside.is_a?(Target) && part.beside.text == text.to_s
+        # @param target [String, Game_Character] The selector or the map character.
+        # @return [Target, CharacterPlace] The finder.
+        def self.beside(part, target)
+          if Game.character?(target)
+            part.beside = CharacterPlace.new(target) unless part.beside.is_a?(CharacterPlace) && part.beside.character.equal?(target)
+          else
+            part.beside = Target.new(target.to_s) unless part.beside.is_a?(Target) && part.beside.text == target.to_s
+          end
           part.beside
         end
 

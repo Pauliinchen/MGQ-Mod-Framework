@@ -11,8 +11,8 @@ them in a menu beside its row, and cancel there steps back. A menu lies above ev
 dialog, also one opened after it; it moves with the window it was opened from as the player
 Alt-drags it and closes with it, and one menu opens at a time.
 
-`UI.menu` opens the same menu from your code, at a spot, at the pointer, beside a row of a list or
-under a part, such as when the player clicks a name.
+`UI.menu` opens the same menu from your code, at a spot, at the pointer, beside a row of a list,
+beside a map character or under a part, such as when the player clicks a name.
 
 ## Examples
 
@@ -54,6 +54,7 @@ when the menu closed without one. Where it opens:
 | none | in the middle of the screen |
 | `at: [x, y]`, `at: :pointer` | its bottom at that spot, or at the pointer |
 | `beside: "#members", row: 2` | beside that row of a list, or of a game window such as `"Window_MenuCommand"` or a plugin's `"Foo::PTEdit::Window_PartyMember"` |
+| `beside: npc` | beside a map character's sprite, such as an event, `$game_player` or a follower: right of it, else left of it, its top level with the sprite's; it follows the sprite as the map scrolls, hides while the sprite does not show and closes once the character left the map, see [A menu at an NPC](map_characters.md#a-menu-at-an-npc-on-a-right-click) |
 | `under: "#ana_name"` | under that part or game window, over it where the room below is short |
 | `under: "#options", row: 2` | under the value of that row of a list, at least as wide as the value, as a select's list |
 

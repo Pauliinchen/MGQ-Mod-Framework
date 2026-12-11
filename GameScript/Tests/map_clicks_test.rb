@@ -2,6 +2,8 @@
 #  map_clicks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Covered a menu beside a follower, which follows it, hides while its sprite does not show and
+#                              closes once the game shows another map
 #      Paulinchen  2026-12-02: Gave the map its events, tiles and scroll, which a click on the map reads to walk
 #      Paulinchen  2026-11-18: Dropped the clicks with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-16: Checked that a left click on the map presses nothing
@@ -253,5 +255,45 @@ in_game_folder do
     frame
     check("a failing block is logged once and presses nothing",
           [$logged.grep(/map characters: test_followers FAILED: ArgumentError: no party/).size, pressed], [1, false])
+
+    # A right click on the follower opens a menu beside its sprite, given the follower itself: C#
+    # learns the sprite's place, right of it and lined up with its top; the place follows the
+    # follower as it steps on, and the menu hides while the sprite does not show.
+    sprite = Sprite.new
+    sprite.src_rect = Rect.new(0, 0, 32, 48)
+    sprite.define_singleton_method(:character) { follower }
+    spriteset = Object.new
+    spriteset.instance_variable_set(:@character_sprites, [sprite])
+    $scene_now.instance_variable_set(:@spriteset, spriteset)
+    closed = []
+    ui::Game.on_character(:test_followers, :takes => [:right_click], :characters => lambda { [follower] }) do |character, _how|
+      ui.menu(["Talk", "Turn to me"], beside: character) { |choice, _index, why| closed << [choice, why] }
+    end
+    click_frame([176, 184], RIGHT_CLICK)
+    frame
+    menu = ui::Engine::Tree.roots.last
+    props = tree.nodes[menu.node][:props]
+    check("a menu beside the follower [its id, the sprite's place, the side, lined up with its top]",
+          [menu.id, props["beside"], props["side"], props["line_up"]], [:mf_menu, [160, 176, 32, 48], "right", "start"])
+    follower.x = 6
+    frame
+    stepped = props["beside"]
+    sprite.visible = false
+    frame
+    hidden = [props["visible"], menu.open?]
+    sprite.visible = true
+    frame
+    check("the menu follows the follower a tile right, hides while its sprite does not show and shows again",
+          [stepped, hidden, props["visible"]], [[192, 176, 32, 48], [false, true], true])
+
+    # With the map zoomed to 200% the sprite's place is twice as large on the screen; once the game
+    # shows another map, where the follower has no sprite, the menu closes without a choice.
+    Mod_Framework::Screen::Layer.with_zoom(2) { frame }
+    zoomed = props["beside"]
+    $game_map.define_singleton_method(:map_id) { 2 }
+    sprite.visible = false
+    2.times { frame }
+    check("the menu at a zoom of 200%, and after the game showed another map [the place, open, the block told]",
+          [zoomed, menu.open?, closed], [[384, 352, 64, 96], false, [[nil, "its mod closed it"]]])
   end
 end

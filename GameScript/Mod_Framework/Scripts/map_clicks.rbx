@@ -2,6 +2,7 @@
 #  map_clicks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Asked Game.character? whether a listed value is a map character
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #                            - Walked the leader on a left click on the free map that no mod took
 #      Paulinchen  2026-11-20: Told whether a scene is of a class click_scene kept, for the screen frame that leaves it alone
@@ -554,7 +555,7 @@ module Mod_Framework
         def self.characters(registration)
           return map_events if registration.characters == :events
 
-          Array(registration.characters.call).select { |character| character.respond_to?(:screen_x) }
+          Array(registration.characters.call).select { |character| Game.character?(character) }
         rescue => e
           log_once([:characters, registration.id, e.class], "#{registration.id} FAILED to list its characters: #{Logging.failure(e)}")
           MapHover.turn_off(registration) if registration.takes.include?(:hover)

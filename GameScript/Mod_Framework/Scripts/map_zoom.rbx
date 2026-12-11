@@ -2,6 +2,7 @@
 #  map_zoom.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Put the width of a place of the world on the screen at the zoom too
 #      Paulinchen  2026-12-02: Told the zoom a step goes to and the next step out, for the chunks of the map's tiles
 #                            - Made the pictures of the world's screen anew once a step ended
 #                            - Worked the view's size and the bounds of the events near it out once per zoom and camera place
@@ -597,14 +598,15 @@ module Mod_Framework
     # Puts a place of the world on the screen at the zoom now, unless a spot worked out from it
     # puts it there whole, see spot_on_screen.
     #
-    # @param place [Hash, nil] An anchor, :x, :y and :height in the world's pixels.
+    # @param place [Hash, nil] An anchor, :x, :y, :width and :height in the world's pixels.
     # @param target [Object] What the place is asked for.
     # @return [Hash, nil] The place on the screen.
     def self.anchor_on_screen(place, target)
       zoom = Screen::Layer.zoom
       return place unless zoom != 1 && place.is_a?(Hash) && !@raw && world_target?(target)
 
-      place.merge(:x => (place[:x] * zoom).round, :y => (place[:y] * zoom).round, :height => (place[:height].to_i * zoom).round)
+      place.merge(:x => (place[:x] * zoom).round, :y => (place[:y] * zoom).round, :width => (place[:width].to_i * zoom).round,
+                  :height => (place[:height].to_i * zoom).round)
     end
 
     # Works a spot out of a place of the world, the anchors it reads left in the world's pixels, and

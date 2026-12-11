@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-11: Gave a text steps:, the game lists whose help leaves out the line of Left and Right while they have the cursor,
 #                              a list row arrows:, and drew the values options_list game_rows: steps between their arrows
+#                            - Let a window and a dialog sit beside a map character with beside:
 #                            - Drew every badge on a pill in the color of what it means, the primary color unless told, and gave a
 #                              tab badge_color: and a list check_color:
 #                            - Lit the picked tab of tabs that follow a game window while the window is active
@@ -264,7 +265,8 @@ module Mod_Framework
           :anchor => { :values => ZONES, :default => :center, :doc => "the zone of the screen it sits in; a dialog without one sits over the window that opened it" },
           :dock => { :values => EDGES, :doc => "the edge of the screen it takes the whole length of, such as a full-height side window" },
           :beside => { :type => :beside,
-                       :doc => "what it sits next to: a game window's class name, another window's #id, or a place on the screen, such as a bar of your mod's by UI.place(:camp_bar)[0, 4]; " \
+                       :doc => "what it sits next to: a game window's class name, another window's #id, a place on the screen, such as a bar of your mod's by UI.place(:camp_bar)[0, 4], " \
+                               "or a map character, such as an event, whose sprite it follows as the map scrolls, hidden while the sprite does not show and closed once the character left the map; " \
                                "a place given anew as it renders moves it there" },
           :side => { :values => BESIDE_SIDES, :default => :right, :doc => "the side of beside: it sits on, the other side where that has no room; :over centers it on what it sits next to, such as a window drawn in the place of a game window" },
           :start => { :type => :bool, :default => false, :doc => "with beside:, lines it up with the left or the top of what it sits next to instead of its middle" }

@@ -2,6 +2,7 @@
 #  dialogs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Opened UI.menu beside a map character given as beside:
 #      Paulinchen  2026-11-16: Let UI.menu open for the mouse alone, close once the pointer stays off it, open down from its spot and close
 #                              by a gate, and told its block why it closed without a choice
 #      Paulinchen  2026-11-07: Gave UI.number its max: as given and named its text after the number adornment:
@@ -305,7 +306,7 @@ module Mod_Framework
     end
 
     # Opens a menu of choices above every root open: centered, with its bottom at a spot or at the
-    # pointer, beside a row of a list, or under a part, always on the screen. Up and Down pick and go
+    # pointer, beside a row of a list, beside a map character, or under a part, always on the screen. Up and Down pick and go
     # round, confirm or a click takes a choice, cancel or a click outside closes it. A choice with
     # items: opens them in a menu beside its row, whose cancel steps back. A disabled choice buzzes
     # and shows its tooltip. With mouse_only: the keys never reach it and cancel reaches what lies
@@ -319,7 +320,10 @@ module Mod_Framework
     # @param choices [Array<String, Hash>] The choices, each a text or { text:, disabled:, tooltip:,
     #   data:, items: }.
     # @param params [Hash] at: ([x, y] or :pointer, where its bottom lies), beside: (a selector of a
-    #   list, such as "#members", or a game window's class name) with row: (the row's place),
+    #   list, such as "#members", or a game window's class name, with row: (the row's place); or a
+    #   map character, such as an event, right of its sprite, else left of it, its top level with
+    #   the sprite's, following it as the map scrolls, hidden while it does not show and closed once the
+    #   character left the map),
     #   under: (a selector of a part or a game window, or of a list with row: for under that row's
     #   value and at least as wide, as a select's list; over it where the room below is short),
     #   title: (a line over the choices), most_rows: (the rows it shows before it scrolls, 10), width: (pixels; as wide as its choices unless
@@ -346,6 +350,7 @@ module Mod_Framework
       place.update(menu_ways(params, caller))
       [:beside, :under].each do |key|
         next if params[key].nil?
+        next place[key] = params[key] if key == :beside && Game.character?(params[key])
 
         found = Engine::Placement.find(params[key].is_a?(Symbol) ? "##{params[key]}" : params[key].to_s)
         found ? place[key] = found : Engine::Tree.log("UI.menu #{key}: #{params[key].inspect} names no part open, so the menu opens in the middle")

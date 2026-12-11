@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-12: Told the factor an object draws at
 #                            - Copied a part of a picture file to another scale without the pixels beside it
+#      Paulinchen  2026-12-11: Turned the width of an anchor into the pixels of the code that asks too
 #      Paulinchen  2026-12-02: Told whether the framework's tilemap draws the map now from whether it draws it at a zoom
 #                            - Told whether the framework's tilemap draws the map at a zoom
 #                            - Made the pictures of the world's screen at the world's factor, anew once a zoom step ended
@@ -975,7 +976,7 @@ module Mod_Framework
 
       # Turns a place from the pixels of one share into those of another.
       #
-      # @param place [Hash, Array, nil] An anchor (:x, :y and :height), or numbers and lists of them,
+      # @param place [Hash, Array, nil] An anchor (:x, :y, :width and :height), or numbers and lists of them,
       #   such as a spot [x, y] or [[x, y], [width, height]].
       # @param from [Numeric] The share it is in.
       # @param to [Numeric] The share it goes to.
@@ -985,7 +986,8 @@ module Mod_Framework
         return place.map { |value| value.is_a?(Array) ? shared(value, from, to) : between(value, from, to) } if place.is_a?(Array)
         return place unless place.is_a?(Hash)
 
-        place.merge(:x => between(place[:x], from, to), :y => between(place[:y], from, to), :height => between(place[:height].to_i, from, to))
+        place.merge(:x => between(place[:x], from, to), :y => between(place[:y], from, to), :width => between(place[:width].to_i, from, to),
+                    :height => between(place[:height].to_i, from, to))
       end
 
       # Turns the pointer's place in the UI's pixels at the framework's share, as the framework's input

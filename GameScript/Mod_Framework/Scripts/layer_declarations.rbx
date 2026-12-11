@@ -2,6 +2,7 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Let beside: take a map character
 #      Paulinchen  2026-12-02: Added area: to the params every built-in takes
 #                            - Added steady: to the params every built-in takes
 #      Paulinchen  2026-11-20: Added the param type of a value shown as true, false or a lambda of the value answering its text,
@@ -258,7 +259,8 @@ module Mod_Framework
             when :point then "[x, y]"
             when :place then "[x, y], or :game_window in a component of UI.replace_window"
             when :sizes then "an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock:"
-            when :beside then "a selector, such as \"#gear_compare_score\", a game window's class name, such as \"Window_Gold\", or a place [x, y, width, height] on the screen"
+            when :beside then "a selector, such as \"#gear_compare_score\", a game window's class name, such as \"Window_Gold\", a place [x, y, width, height] on the screen, " \
+                              "or a map character, such as an event"
             when :target then "a selector, such as \"#slots\", or :pointer"
             when :array then "an Array"
             when :completions then "an Array of words, or a lambda of the word typed answering them"
@@ -356,7 +358,7 @@ module Mod_Framework
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
             when :beside
               place = value.is_a?(Array) && value.size == 4 && value.all? { |each| each.is_a?(Integer) } && value[2] >= 0 && value[3] >= 0
-              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless value.is_a?(String) || place
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless value.is_a?(String) || place || Game.character?(value)
             when :size, :count
               return if (value.is_a?(Integer) && value >= 0) || Array(@values).include?(value)
 
@@ -493,7 +495,7 @@ module Mod_Framework
           # @param value [Object] The value.
           # @raise [MarkupError] It is none of them.
           def check_character(value)
-            return if value == :player || value.is_a?(Integer) || value.respond_to?(:screen_x) || (defined?(::Sprite) && value.is_a?(::Sprite))
+            return if value == :player || value.is_a?(Integer) || Game.character?(value) || (defined?(::Sprite) && value.is_a?(::Sprite))
 
             near = value.is_a?(Symbol) ? Declarations.nearest(value, [:player]) : nil
             fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}#{near ? "; did you mean #{near.inspect}?" : ''}")

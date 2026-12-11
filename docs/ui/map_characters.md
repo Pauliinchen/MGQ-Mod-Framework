@@ -120,9 +120,7 @@ module Npc_Menu
     @picked = how == :right_click ? npc : nil
     if @picked
       mark(npc, true)
-      sprite = UI::Game.character_sprite(npc)
-      width = sprite ? sprite.src_rect.width : 32
-      UI.menu(["Talk", "Turn to me"], at: [npc.screen_x + width / 2, npc.screen_y]) do |choice, _index|
+      UI.menu(["Talk", "Turn to me"], beside: npc) do |choice, _index|
         npc.start if choice == "Talk"
         npc.turn_toward_player if choice == "Turn to me"
       end
@@ -133,8 +131,11 @@ end
 ![A small menu of Talk and Turn to me beside the villager that was right clicked](images/map_characters-menu.png)
 
 A right click on an event tints it as picked and opens a small menu just right of its sprite, its
-bottom at the event's feet, the way a tooltip shows beside what it explains, instead of opening
-the game's menu. Near the right edge of the screen the menu moves left to stay on it. Talk starts
+top level with the sprite's top, the way a tooltip shows beside what it explains, instead of
+opening the game's menu. `beside: npc` takes the event itself: the framework finds where its sprite
+shows at every screen size and zoom, so your code never works out pixels. Where the right has no
+room the menu opens left of the sprite; it follows the event as the map scrolls, hides while
+the event's sprite does not show and closes once the player leaves the map. Talk starts
 the event as confirm in front of it would; cancel, Numpad 0 or a click outside closes the menu.
 The tint stays until another event is right clicked or a left click on the map hits no event,
 which runs the block with `:miss`. A left click on an event walks up to it and acts on it, as any

@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Opened a menu beside a row of a game window where the part that draws the window shows the row
 #      Paulinchen  2026-12-11: Took the room of a menu's scrollbar from the list
+#                            - Laid a menu beside a map character as a dialog beside one lies
 #      Paulinchen  2026-12-08: Measured a menu's choices in the font its rows draw in, the game's in the look of its windows
 #                            - Opened a menu under a list's row under the row's value, at least as wide as it, as a select's list
 #                            - Opened a menu under a part above it where the room below does not hold it
@@ -178,7 +179,7 @@ module Mod_Framework
       # The choices.
       param(:choices) { [] }
 
-      # Where and how it shows: :title, :at, :beside (an engine part) with :row, :under (an engine
+      # Where and how it shows: :title, :at, :beside (an engine part with :row, or a map character), :under (an engine
       # part) with :side, or a list with :row for under that row's value, :most_rows, :width, :from
       # (the engine part it opens from, which it closes and moves with), :before (the rect of the menu it opened after), :opens (:down puts its top
       # left at :at), :mouse_only (true for a menu the keys never reach), :close_on_leave (the frames
@@ -192,8 +193,9 @@ module Mod_Framework
       def render
         menus = Engine::Menus
         id = menus.id_of(level)
-        root = { :id => id, :at => menus.spot(choices, place), :width => menus.width(choices, place), :close_outside => true, :movable => false,
-                 :opened_from => menus.opener(place), :opaque => true }
+        root = { :id => id, :width => menus.width(choices, place), :close_outside => true, :movable => false, :opened_from => menus.opener(place),
+                 :opaque => true }
+        root.update(menus.root_place(choices, place))
         gate = menus.gate(level, place)
         root[:if] = gate if gate
         root.update(:captures => false, :closable => false, :modal => false) if place[:mouse_only]
@@ -760,6 +762,18 @@ module Mod_Framework
           place[:row] && list.is_a?(List) ? list.value_box(place[:row].to_i) : nil
         end
         private_class_method :value_box
+
+        # Tells where a menu's root lies: beside a map character as a dialog beside one lies, right of
+        # its sprite, else left of it, lined up with its top; else at its spot.
+        #
+        # @param choices [Array] The choices.
+        # @param place [Hash] See MenuBox's place.
+        # @return [Hash] The root's params of its place.
+        def self.root_place(choices, place)
+          return { :beside => place[:beside], :start => true } if Game.character?(place[:beside])
+
+          { :at => spot(choices, place) }
+        end
 
         # Tells a menu's top left: its bottom at :at or the pointer, its top left there with :opens
         # :down, beside :beside's :row, or on :side of :under, kept on the screen; nil centered.
