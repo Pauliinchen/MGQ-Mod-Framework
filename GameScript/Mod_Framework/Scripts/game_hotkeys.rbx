@@ -2,6 +2,10 @@
 #  game_hotkeys.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Joined the jobs of one kind across screens into the Menu rows Previous, Next, Use and Open, and
+#                              gave Remove the hiding of a skill type
+#                            - Let a place read other buttons than its use follows, so Open answers Abilities' D and Poker's
+#                              Shift from S, its wraps alone at work while no game hotkey is active
 #      Paulinchen  2026-12-02: Named the keybinds F5 and Alt+Enter Display Mode and Engine Display Mode
 #                            - Found the uses of a call without a list as their key and borrowed the original of each call of a place
 #                            - Said in the Engine Fullscreen row's help that it does what Fullscreen does
@@ -27,7 +31,7 @@
 
 module Mod_Framework
   # The game's own uses of its extra buttons (A, X, Y, Z, L and R), of Ctrl and of F5, F6 and F8,
-  # one hotkey of the framework in the group "[Game Hotkeys]" per job, under a section (Game
+  # one hotkey of the framework in the group "[Game Hotkeys]" per kind of job, under a section (Game
   # Window, Movement, Menu, Dialogue) or the heading of the one screen that does it, which the
   # player moves on the Keybinds page.
   #
@@ -35,8 +39,10 @@ module Mod_Framework
   # of the game's scripts, each of a class and optionally of a scene), its button answers from that
   # key or a gamepad's press of the button, never from the button's keyboard keys, and the button
   # stays as it was everywhere else. Inside its help places the game's key name of that button
-  # names the key. An F-key use answers every read of its F key from the bound key, and an engine
-  # key (F1, F2, F12, Alt+Enter) is moved for the engine itself by EngineKeys. Of the places
+  # names the key. A place may read other buttons than its use follows: there those reads answer
+  # for the use as its own buttons do, from its buttons while nothing is bound, and the game's key
+  # names of them name its key. An F-key use answers every read of its F key from the bound key, and
+  # an engine key (F1, F2, F12, Alt+Enter) is moved for the engine itself by EngineKeys. Of the places
   # running, the innermost that covers the button asked about decides; of places on one call, the
   # narrower class, then the one with a scene. The rows of two different screens' headings may share
   # a key, since two screens never show at once; a section's rows share none.
@@ -117,9 +123,13 @@ module Mod_Framework
     # whose key it binds in WASD (nil for none but a WASD row).
     Use = Struct.new(:action, :heading, :name, :buttons, :game_key, :places, :help_places, :help, :lacking, :engine, :wasd_buttons, :row_button)
 
-    # A place found in the game: its class or module, method, scene (nil for every scene), use and
-    # whether the method is the module's own rather than an instance method.
-    Place = Struct.new(:klass, :method, :scene, :use, :single)
+    # A place found in the game: its class or module, method, scene (nil for every scene), use,
+    # whether the method is the module's own rather than an instance method, and its reads.
+    Place = Struct.new(:klass, :method, :scene, :use, :single, :reads)
+
+    # A button the game reads at a place or an F key, the use that answers it and the button or F
+    # key that use follows for it.
+    Read = Struct.new(:button, :use, :follows)
 
     # The places of the page steps: the lists, the saves, the backlog, the states, the item details,
     # the characters of the menu's screens, the library's jumps, the storehouse's steps of 10, the
@@ -146,9 +156,10 @@ module Mod_Framework
     # key, an engine key or the button a WASD row binds), places, help places, help (or its Classic
     # and its WASD help) and
     # options: :wasd_key (its own key in WASD) and :wasd_buttons (the buttons it follows in WASD, the
-    # others idle in its places there). A place is [class, method, scene, :inherited], the last two
-    # optional; :inherited takes a method the class gets from a parent, which a place otherwise must
-    # define itself.
+    # others idle in its places there). A place is [class, method, scene, :inherited, options], all
+    # but the first two optional; :inherited takes a method the class gets from a parent, which a
+    # place otherwise must define itself; the option :reads names the buttons the place reads in
+    # place of the use's buttons, one for each in their order, such as Abilities' Z for Open's Y.
     USES = [
       ["Game Window", Screen::MODE_OPTION_NAME, :game_fullscreen, :F5, [], [], DISPLAY_MODE_HELP],
       ["Game Window", "Window Size", :game_window_size, :F6, [], [], "Changes the size of the window."],
@@ -184,24 +195,32 @@ module Mod_Framework
        [["Window_EquipSlot", :process_handling], ["Window_EnchantItemList", :process_handling], ["Window_EquipStone", :process_handling],
         ["Scene_EquipStoneBase", :update_socket_selection], ["Scene_EquipStoneActor", :update_socket_selection], ["Foo::Ability::Window_EquipAbility", :process_handling],
         ["Foo::Ability::Window_AbilityType", :process_handling], ["Foo::PTEdit::Window_PartyMember", :process_move_member, "Scene_PartyEdit"],
-        ["MultiParty::Window_MultiMember", :process_move_member]],
+        ["MultiParty::Window_MultiMember", :process_move_member], ["Window_SkillCommand", :process_handling]],
        [["ShowKey_Help", :equip_shift], ["ShowKey_Help", :stone_shift_all], ["ShowKey_Help", :stone_shift], ["ShowKey_Help", :ability_shift],
-        ["ShowKey_Help", :ability_shift_all], ["Scene_PartyEdit", :show_key_text], ["Help", :party_edit], ["Scene_MultiPartyEdit", :show_key_text]],
-       "Takes off what the cursor is on: equipment, a gem or all gems, an ability or all of a type, a party member."],
+        ["ShowKey_Help", :ability_shift_all], ["Scene_PartyEdit", :show_key_text], ["Help", :party_edit], ["Scene_MultiPartyEdit", :show_key_text],
+        ["ShowKey_Help", :stype_disable], ["Help", :skill_type_key]],
+       "Takes off what the cursor is on: equipment, a gem or all gems, an ability or all of a type, a party member; in Skills, hides the skill type in battle and turns it off in auto mode."],
       ["Menu", "Favorite", :game_favorite, [:Y], [["FavoriteItem", :update]], [["ShowKey_Help", :favorite_item]], "Marks the item under the cursor as a favorite, or takes the mark away."],
       ["Menu", "Show Only Favorites", :game_show_only_favorites, [:Z], [["FavoriteItem", :update]], [["ShowKey_Help", :favorite_mode]], "Shows only the favorite items, or all again."],
       ["Menu", "State Info", :game_state_info, [:Y], [["Window_SkillList", :process_handling, "Scene_Skill"], ["Window_SkillList", :process_handling, "Scene_Battle"]], [],
        "Shows the states of the skill under the cursor, in Skills and in battle, while the game's option for it is on."],
-      ["Main Menu", "Heal Party", :game_heal_party, [:A], [["Window_MenuCommand", :process_handling]], [["Window_PartyRecover", :refresh]], "Heals the party, as the menu's Heal line says."],
+      ["Menu", "Previous", :game_previous, [:Y], [["Foo::JobChange::Window_SortEval", :process_eval], ["Window_Library_MainCommand", :process_handling]],
+       [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text], ["Help", :library]],
+       "Sorts by the order before in Job Change; held, scrolls the text up in the Library."],
+      ["Menu", "Next", :game_next, [:Z], [["Foo::JobChange::Window_SortEval", :process_eval], ["Window_Library_MainCommand", :process_handling]],
+       [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text], ["Help", :library]],
+       "Sorts by the next order in Job Change; held, scrolls the text down in the Library."],
+      ["Menu", "Use", :game_use, [:A], [["Window_MenuCommand", :process_handling], ["Foo::JobChange::Window_ClassName", :process_handling]],
+       [["Window_PartyRecover", :refresh], ["Scene_JobChange", :show_key_text]],
+       "Heals the party in the main menu, as its Heal line says; uses EXP items on the job under the cursor in Job Change."],
+      ["Menu", "Open", :game_open, [:Y],
+       [["Window_EquipSlot", :process_handling], ["Foo::Ability::Window_AbilityType", :process_handling, { :reads => [:Z] }], ["Window_PokerManual", :update, { :reads => [:A] }]],
+       [["ShowKey_Help", :equip_stone], ["ShowKey_Help", :ability_form_call, { :reads => [:Z] }], ["Window_PokerHelp", :refresh, { :reads => [:A] }]],
+       "Opens the gems of the slot under the cursor in Equip and the ability sets in Abilities; opens and closes the rules in Poker."],
       ["Skills", "Sort Skill Types", :game_sort_skill_types, [:X], [["Window_SkillCommand", :process_handling], ["Window_SkillCommand", :cursor_movable?]],
        [["ShowKey_Help", :stype_move], ["Help", :skill_type_key]], "Held with Up or Down, moves the skill type; with cancel, puts the order back."],
-      ["Skills", "Hide Skill Type", :game_hide_skill_type, [:A], [["Window_SkillCommand", :process_handling]], [["ShowKey_Help", :stype_disable], ["Help", :skill_type_key]],
-       "Hides the skill type in battle and turns it off in auto mode."],
-      ["Equip", "Gems of the Slot", :game_gems_of_the_slot, [:Y], [["Window_EquipSlot", :process_handling]], [["ShowKey_Help", :equip_stone]], "Opens the gems of the slot under the cursor."],
       ["Equip", "Gems of the Item", :game_gems_of_the_item, [:A], [["Window_EquipItem", :process_handling]], [["ShowKey_Help", :equip_stone_a]], "Opens the gems of the item under the cursor."],
       ["Equip", "Stat Rates", :game_stat_rates, [:CTRL], [["Scene_Equip", :update]], [], "Shows the character's stat rates."],
-      ["Abilities", "Ability Set Function", :game_ability_set_function, [:Z], [["Foo::Ability::Window_AbilityType", :process_handling]], [["ShowKey_Help", :ability_form_call]],
-       "Opens the ability sets."],
       ["Party", "Favorite Member", :game_favorite_member, [:A],
        [["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"], ["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_MultiPartyEdit"]],
        [["ShowKey_Help", :favorite_actor, "Scene_PartyEdit"], ["ShowKey_Help", :favorite_actor, "Scene_MultiPartyEdit"]],
@@ -210,19 +229,10 @@ module Mod_Framework
        [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit], ["Scene_MultiPartyEdit", :show_key_text]], "Sorts the waiting members."],
       ["Party", "Warp To", :game_warp_to, [:Z], [["Foo::PTEdit::Window_WaitMember", :process_handling, "Scene_PartyEdit"]], [["Scene_PartyEdit", :show_key_text], ["Help", :party_edit]],
        "In the Pocket Castle, goes to where the member under the cursor stays."],
-      ["Job Change", "Previous Sort", :game_previous_sort, [:Y], [["Foo::JobChange::Window_SortEval", :process_eval]], [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text]],
-       "Sorts the list by the order before."],
-      ["Job Change", "Next Sort", :game_next_sort, [:Z], [["Foo::JobChange::Window_SortEval", :process_eval]], [["Help", :job_change], ["Scene_ActorSelectBase", :show_key_text]],
-       "Sorts the list by the next order."],
-      ["Job Change", "Use EXP Items", :game_use_exp_items, [:A], [["Foo::JobChange::Window_ClassName", :process_handling]], [["Scene_JobChange", :show_key_text]],
-       "Uses EXP items on the job under the cursor."],
       ["Shop", "Next Stat Page", :game_next_stat_page, [:A], [["Window_ShopStatus", :update_page]], [], "Turns the stat comparison to its next page."],
-      ["Library", "Scroll Text Up", :game_scroll_text_up, [:Y], [["Window_Library_MainCommand", :process_handling]], [["Help", :library]], "Held, scrolls the text up."],
-      ["Library", "Scroll Text Down", :game_scroll_text_down, [:Z], [["Window_Library_MainCommand", :process_handling]], [["Help", :library]], "Held, scrolls the text down."],
       ["Library", "Pocket Castle Music", :game_pocket_castle_music, [:Y], [["LibraryMusic::Window_MainCommand", :process_handling]],
        [["LibraryMusic::Window_MainCommand", :show_key_text]], "Sets the picked piece as the Pocket Castle's music."],
       ["Name Entry", "Jump to OK", :game_jump_to_ok, [:A], [["Window_NameInput", :process_handling]], [], "Moves the cursor to OK."],
-      ["Poker", "Rules", :game_poker_rules, [:A], [["Window_PokerManual", :update]], [["Window_PokerHelp", :refresh]], "Opens and closes the poker rules."],
       ["Dialogue", "Skip", :game_skip_messages, [:X],
        [["Window_Message", :wait], ["Window_Message", :wait_for_one_character], ["Window_Message", :input_pause], ["Window_Message", :message_pause_input],
         ["Window_NovelMessage", :input_pause], ["Game_Interpreter", :command_111], ["Game_Enemy", :battle_show_skip?], ["Scene_Battle", :battle_show_skip?]], [],
@@ -250,10 +260,10 @@ module Mod_Framework
         ["\\n<Ilias>Try it out with the slime you just recruited. Use %s in the organization screen to remove her from the party.",
          :game_remove, "map 126 event 1"],
       "\\n<Scholar>If that happens, if you use button 1 (Shift on the keyboard) and... the whole skill type will no longer be displayed in combat." =>
-        ["\\n<Scholar>If that happens, if you use %s and... the whole skill type will no longer be displayed in combat.", :game_hide_skill_type, "map 252 event 30"],
+        ["\\n<Scholar>If that happens, if you use %s and... the whole skill type will no longer be displayed in combat.", :game_remove, "map 252 event 30"],
       "\\n<Scholar>They will only be temporarily hidden and not forgotten, so don't worry. If you press button 1 again, you will make them appear again." =>
         ["\\n<Scholar>They will only be temporarily hidden and not forgotten, so don't worry. If you press %s again, you will make them appear again.",
-         :game_hide_skill_type, "map 252 event 30"],
+         :game_remove, "map 252 event 30"],
       "Shall we enter the Towers of Light and Darkness?\\n[To switch between 2 parties press D on keyboard.]" =>
         ["Shall we enter the Towers of Light and Darkness?\\n[To switch between 2 parties press %s.]", :game_shortcut, "common event 9041"]
     }
@@ -286,20 +296,23 @@ module Mod_Framework
     @places = {}
     @help_places = {}
 
-    # The F-key uses by F key.
+    # The reads of the F-key uses by F key.
     @game_keys = {}
 
-    # The places and help places running, innermost last: each Hash of a button and its use.
+    # Whether a moved read reads the button it follows now, while which no place answers.
+    @following = false
+
+    # The places and help places running, innermost last: each Hash of a button and its read.
     @stack = []
     @help_stack = []
 
-    # Which use each button belongs to on each kind of call, by kind, method, the scene's class and
+    # Which read each button is on each kind of call, by kind, method, the scene's class and
     # the class of what the call runs on, so a call finds it without a list as its key.
     @mappings = {}
 
     # The keys' serial @active was worked out at, whether a game hotkey is bound in the layout in use,
-    # without which no wrap does anything, and the bound key of each use by action, which a read
-    # inside a place asks many times a frame.
+    # without which only the wraps of moved reads do anything, and the bound key of each use by
+    # action, which a read inside a place asks many times a frame.
     @serial = nil
     @active = false
     @codes = {}
@@ -330,7 +343,7 @@ module Mod_Framework
                       ENGINE_KEYS.key?(input) ? input : nil, options[:wasd_buttons], ROW_BUTTONS.include?(input) ? input : nil)
         @uses << use
         @by_action[action] = use
-        @game_keys[use.game_key] = use if use.game_key
+        @game_keys[use.game_key] = Read.new(use.game_key, use, use.game_key) if use.game_key
         Hotkeys.define(action, :game => use, :wasd_key => options[:wasd_key], :name => "#{GROUP}#{heading}: #{name}", :help => Array(help).first)
       end
     end
@@ -524,8 +537,8 @@ module Mod_Framework
     end
 
     # Tells whether a game hotkey is bound in the layout in use, or in WASD a use follows fewer
-    # buttons, worked out anew once the keys' serial changed; while neither, every wrap only runs
-    # the game's method.
+    # buttons, worked out anew once the keys' serial changed; while neither, every wrap but those of
+    # places with a moved read only runs the game's method.
     #
     # @return [Boolean] Whether one is.
     def self.active?
@@ -558,25 +571,53 @@ module Mod_Framework
       @codes[use.action].to_i
     end
 
+    # Tells whether a read of one of the game's buttons asks answer: while a game hotkey is active, or
+    # a place runs, which then is one with a moved read.
+    #
+    # @return [Boolean] Whether it does.
+    def self.answers?
+      !@stack.empty? || active?
+    end
+
     # Answers a read of one of the game's buttons for the game hotkey that holds it now: an F-key
     # use for its F key, else the innermost place running that covers the button.
     #
     # @param method [Symbol] :press?, :trigger? or :repeat?.
     # @param button [Symbol] The button.
-    # @return [Boolean, nil] The answer from the bound key or a gamepad's press of the button, false
-    #   for a button the use does not follow in WASD; nil while the use follows its button or no
-    #   place covers it.
+    # @return [Boolean, nil] The answer from the bound key or a gamepad's press of the button the use
+    #   follows, while nothing is bound from that button where the place reads another, false for a
+    #   button the use does not follow in WASD; nil while the use follows the button read or no place
+    #   covers it.
     def self.answer(method, button)
-      use = @game_keys[button] || placed_use(button)
-      return nil unless use
+      return nil if @following
 
+      read = @game_keys[button] || placed_read(button)
+      return nil unless read
+
+      use = read.use
       code = bound_code(use)
-      return idle?(use, button) ? false : nil unless code > 0
+      unless code > 0
+        return false if idle?(use, read.follows)
 
+        return read.follows == button ? nil : following { ::Input.send(method, read.follows) }
+      end
       by_key = key_says?(method, code)
       note_press(use, code) if by_key
-      by_key || pad_says?(method, button)
+      by_key || pad_says?(method, read.follows)
     end
+
+    # Runs a block that reads the button a moved read follows, through Input or the game's key
+    # names, with no place answering, so that button reads as it does outside every place.
+    #
+    # @yieldreturn [Object] The read.
+    # @return [Object] What the block answers.
+    def self.following
+      @following = true
+      yield
+    ensure
+      @following = false
+    end
+    private_class_method :following
 
     # Tells whether a button is idle in a use's places: in WASD one of its buttons it does not follow
     # there, such as Auto Mode's R.
@@ -599,16 +640,21 @@ module Mod_Framework
     end
 
     # Names a button inside a help place running: the key of the use it names there while that use
-    # is bound.
+    # is bound, else where the place reads another button, the button the use follows.
     #
     # @param button [Symbol] The button, such as :A.
-    # @return [String, nil] The key's name, nil while no help place names a bound use's button.
+    # @return [String, nil] The key's name, nil while no help place names a bound use's button or a
+    #   moved one.
     def self.help_name(button)
-      return nil if @help_stack.empty? || !active?
+      return nil if @following || @help_stack.empty?
 
-      use = innermost(@help_stack, button)
-      code = use ? bound_code(use) : 0
-      code > 0 ? Options::Keys.name(code) : nil
+      read = innermost(@help_stack, button)
+      return nil unless read
+
+      code = bound_code(read.use)
+      return Options::Keys.name(code) if code > 0
+
+      read.follows == button ? nil : following { UI::Game.key_name(read.follows) }
     end
 
     # Tells whether a game hotkey's key is held now, as the game's own read at its place would:
@@ -684,18 +730,22 @@ module Mod_Framework
 
     # Finds a place in the game and keeps it.
     #
-    # @param spec [Array] [class, method, scene, :inherited], see USES.
+    # @param spec [Array] [class, method, scene, :inherited, options], see USES.
     # @param use [Use] Its use.
     # @param kept [Hash] The places by method it goes into.
     # @param missing [Hash, nil] Where a place not found is noted by its use, nil to note nothing.
     # @return [Place, nil] The place, nil for one this game lacks.
     def self.add_place(spec, use, kept, missing)
-      name, method, scene_name, inherited = spec
+      options = spec.last.is_a?(Hash) ? spec.last : {}
+      name, method, scene_name, inherited = options.empty? ? spec : spec[0...-1]
       klass = constant(name)
       scene = scene_name ? constant(scene_name) : nil
       place = klass && (scene || !scene_name) ? place_of(klass, method, scene, use, inherited) : nil
       missing[use] << "#{name}##{method}" if missing && !place
-      (kept[method] ||= []) << place if place
+      return nil unless place
+
+      place.reads = (options[:reads] || use.buttons).each_with_index.map { |button, at| Read.new(button, use, use.buttons[at]) }
+      (kept[method] ||= []) << place
       place
     end
     private_class_method :add_place
@@ -734,24 +784,30 @@ module Mod_Framework
     private_class_method :constant
 
     # Wraps the method of every place once where the class gets it from, so each call runs inside
-    # its frame.
+    # its frame; the wrap of a place with a moved read runs it also while no game hotkey is active.
     #
     # @param places [Hash] The places by method.
     # @param tag [String] Who wraps.
     # @param kind [Symbol] :place or :help.
     def self.wrap(places, tag, kind)
-      wrapped = {}
+      moved = {}
       places.each do |method, list|
-        list.each do |place|
-          owner = place.single ? place.klass.singleton_class : place.klass.instance_method(method).owner
-          next if wrapped[[owner, method]]
-
-          wrapped[[owner, method]] = true
-          Hooks.around(owner, method, tag, nil, :lend => true) { |object, _args, original| Mod_Framework::GameHotkeys.run(kind, method, object, original) }
-        end
+        list.each { |place| moved[[owner_of(place), method]] ||= place.reads.any? { |read| read.button != read.follows } }
+      end
+      moved.each do |(owner, method), always|
+        Hooks.around(owner, method, tag, nil, :lend => true) { |object, _args, original| Mod_Framework::GameHotkeys.run(kind, method, object, original, always) }
       end
     end
     private_class_method :wrap
+
+    # Tells where a place's method is wrapped: where its class gets it from.
+    #
+    # @param place [Place] The place.
+    # @return [Module] The class, module or singleton class that defines the method.
+    def self.owner_of(place)
+      place.single ? place.klass.singleton_class : place.klass.instance_method(place.method).owner
+    end
+    private_class_method :owner_of
 
     # Runs a wrapped method inside the frame of its places: while it runs, the buttons its places
     # cover answer for their uses.
@@ -760,9 +816,11 @@ module Mod_Framework
     # @param method [Symbol] The method.
     # @param object [Object] What it runs on.
     # @param original [Hooks::Original] Runs the game's method.
+    # @param always [Boolean] Whether a place of the wrap has a moved read, which answers while no
+    #   game hotkey is active too.
     # @return [Object] What the game's method returns.
-    def self.run(kind, method, object, original)
-      return original.call unless active?
+    def self.run(kind, method, object, original, always = false)
+      return original.call unless always || active?
 
       frame = mapping(kind, method, object)
       return original.call unless frame
@@ -781,14 +839,13 @@ module Mod_Framework
       end
     end
 
-    # Tells which use each button belongs to in a call: of the places on the method that cover the
-    # object and the scene, the narrower class, then the one with a scene. Kept per class, method and
-    # scene.
+    # Tells which read each button is in a call: of the places on the method that cover the object
+    # and the scene, the narrower class, then the one with a scene. Kept per class, method and scene.
     #
     # @param kind [Symbol] :place or :help.
     # @param method [Symbol] The method.
     # @param object [Object] What it runs on.
-    # @return [Hash{Symbol => Use}, nil] Each button with its use, nil for none.
+    # @return [Hash{Symbol => Read}, nil] Each button with its read, nil for none.
     def self.mapping(kind, method, object)
       scene = UI::Game.current_scene
       klass = object.is_a?(Module) ? object : object.class
@@ -800,7 +857,7 @@ module Mod_Framework
         next unless covers?(place, object) && (place.scene.nil? || scene.is_a?(place.scene))
 
         rank = [place.single ? 0 : object.class.ancestors.index(place.klass).to_i, place.scene ? 0 : 1]
-        place.use.buttons.to_a.each { |button| best[button] = [rank, place.use] if best[button].nil? || (rank <=> best[button][0]) < 0 }
+        place.reads.each { |read| best[read.button] = [rank, read] if best[read.button].nil? || (rank <=> best[read.button][0]) < 0 }
       end
       mapped = {}
       best.each { |button, ranked| mapped[button] = ranked[1] }
@@ -818,25 +875,25 @@ module Mod_Framework
     end
     private_class_method :covers?
 
-    # Finds the use of the innermost place running that covers a button.
+    # Finds the read of the innermost place running that covers a button.
     #
     # @param button [Symbol] The button.
-    # @return [Use, nil] The use, nil for none.
-    def self.placed_use(button)
+    # @return [Read, nil] The read, nil for none.
+    def self.placed_read(button)
       @stack.empty? ? nil : innermost(@stack, button)
     end
-    private_class_method :placed_use
+    private_class_method :placed_read
 
-    # Finds the use of the innermost frame of a stack that covers a button.
+    # Finds the read of the innermost frame of a stack that covers a button.
     #
     # @param stack [Array<Hash>] The frames, innermost last.
     # @param button [Symbol] The button.
-    # @return [Use, nil] The use, nil for none.
+    # @return [Read, nil] The read, nil for none.
     def self.innermost(stack, button)
       place = stack.size - 1
       while place >= 0
-        use = stack[place][button]
-        return use if use
+        read = stack[place][button]
+        return read if read
 
         place -= 1
       end

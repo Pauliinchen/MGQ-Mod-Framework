@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Asked the game hotkeys also while a place of theirs runs with none active
 #      Paulinchen  2026-12-02: Told whether any watched key went down in the frame
 #                            - Told whether the pointer is on the game's screen without turning its place into other pixels
 #                            - Looked for a marked direction only while a button is marked and borrowed the original of each read
@@ -1387,7 +1388,7 @@ module Mod_Framework
 
           read = IDLE[method] == false
           held_back = read && (@swallowed[button] || Controls.stale?(button))
-          moved = read && !held_back && GameHotkeys.active? ? GameHotkeys.answer(method, button) : nil
+          moved = read && !held_back && GameHotkeys.answers? ? GameHotkeys.answer(method, button) : nil
           @asked[button] = true if read && moved.nil? && !Capture.reading?
           return IDLE[method] if held_back
           return moved || marked?(button) unless moved.nil?

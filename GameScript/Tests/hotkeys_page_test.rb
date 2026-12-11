@@ -2,6 +2,7 @@
 #  hotkeys_page_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Bound Level Cap's Open under its heading, as the game's Menu has an Open row too
 #      Paulinchen  2026-12-03: Entered the page from its lit tab, read its help in the game's help window and gave the tabs the keys back by cancel
 #      Paulinchen  2026-12-02: Expected the remembered keybind of a mod the website does not know under the group of its rows
 #                            - Expected the keybind F5 named Display Mode
@@ -113,9 +114,11 @@ end
 # @param list [Mod_Framework::UI::Engine::List] The page's list.
 # @param text [String] The row's name.
 # @param code [Integer] Windows' code of the key.
+# @param heading [String, nil] The heading the row is under, nil for the first row of that name.
 # @return [Integer] The row's place.
-def press_on(tree, list, text, code)
-  place = list.rows.index { |row| row[:text] == text }
+def press_on(tree, list, text, code, heading = nil)
+  start = heading ? list.rows.index { |row| row[:heading] == heading } : 0
+  place = start + list.rows.drop(start).index { |row| row[:text] == text }
   list.index = place
   tell(tree, [[list.node, "submit", place]])
   tell(tree, [[list.node, "captured", code], [list.node, "released"]])
@@ -267,7 +270,7 @@ in_game_folder do
     answer(true)
     press_on(tree, list, "Open Arena", KEY_B)
     answer(true)
-    press_on(tree, list, "Open", KEY_P)
+    press_on(tree, list, "Open", KEY_P, "Level Cap")
     tell(tree, [[window.node, "cancel"]])
     answer(true)
     check("Save binds the held keys, World Map follows its buttons again, the older mod hotkey has none, the remembered one is bound for later",

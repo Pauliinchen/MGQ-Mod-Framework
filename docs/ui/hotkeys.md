@@ -160,20 +160,25 @@ World Map), `:game_previous_page` (Menu: Previous Page) or `:game_skip_messages`
 The Keybinds page lists them first, under the sections *Game Window*, *Movement* and *Menu*, then
 the headings of the screens that have jobs of their own (*Skills*, *Equip*, ...), then *Dialogue*,
 each row named by its job ("World Map" under "Movement"). A job the game does in several screens is
-one row: *Remove* takes off equipment, gems, abilities and party members alike. Each follows its
-button, and so the layout and F1, until the player binds it a key there; then the game's own reads
-of that button answer from the key inside that job's places alone, and the game's help texts there
-name the key. A gamepad's press of the button still counts.
+one row: *Remove* takes off equipment, gems, abilities and party members alike. Jobs of one kind
+join across screens into one row under *Menu* too: *Previous* and *Next* sort in Job Change and
+scroll the Library's text, *Use* heals the party in the main menu and uses EXP items in Job Change,
+*Open* opens the gems of a slot, the ability sets and the poker rules, and *Remove* also hides a
+skill type. Each follows its button, and so the layout and F1, until the player binds it a key
+there; then the game's own reads of that button answer from the key inside that job's places alone,
+and the game's help texts there name the key. A gamepad's press of the button still counts. Where a
+screen read another button for a joined job, the job follows its row's button there: the ability
+sets and the poker rules open on S (the game's Y) in place of D and Shift, and their key help names S.
 
 | Section | Rows and actions |
 |---|---|
 | Game Window | Display Mode `:game_fullscreen`, Window Size `:game_window_size`, Key Settings `:game_key_settings`, Frame Rate `:game_frame_rate`, Back to Title `:game_back_to_title`, Engine Display Mode `:game_engine_fullscreen` |
 | Movement | in WASD alone Up `:game_up`, Down `:game_down`, Left `:game_left`, Right `:game_right`; Dash `:game_dash`, World Map `:game_world_map`, Shortcut `:game_shortcut` |
-| Menu | in WASD alone Confirm `:game_confirm`, Cancel `:game_cancel`; Previous Page `:game_previous_page`, Next Page `:game_next_page`, Details `:game_details`, Remove `:game_remove`, Favorite `:game_favorite`, Show Only Favorites `:game_show_only_favorites`, State Info `:game_state_info` |
+| Menu | in WASD alone Confirm `:game_confirm`, Cancel `:game_cancel`; Previous Page `:game_previous_page`, Next Page `:game_next_page`, Details `:game_details`, Remove `:game_remove`, Favorite `:game_favorite`, Show Only Favorites `:game_show_only_favorites`, State Info `:game_state_info`, Previous `:game_previous`, Next `:game_next`, Use `:game_use`, Open `:game_open` |
 | Dialogue | Skip `:game_skip_messages`, Fast Text `:game_fast_text`, Hide Window `:game_hide_window`, Novel Window `:game_novel_window`, Auto Mode `:game_auto_mode` |
 
-The screens' own rows take `:game_` and their job's name the same way, such as `:game_hide_skill_type`
-(Skills: Hide Skill Type) or `:game_sort` (Party: Sort).
+The screens' own rows take `:game_` and their job's name the same way, such as `:game_sort_skill_types`
+(Skills: Sort Skill Types) or `:game_sort` (Party: Sort).
 
 - `Hotkeys.label(:game_world_map)` names what its row shows: the button's keys while it
   follows them ("Q", "S or D"), else the key. A row that follows its buttons draws its key dim, as

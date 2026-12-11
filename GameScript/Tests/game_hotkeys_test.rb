@@ -2,6 +2,9 @@
 #  game_hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Counted the page's rows with the joined jobs last under Menu, Previous bound to 6 in Job Change and
+#                              the Library, Open on S and bound to 5 in Abilities and Poker with its key help, and Remove
+#                              hiding a skill type
 #      Paulinchen  2026-11-16: Expected 2 and 3 left to mods' keybinds on a free map in WASD
 #                            - Expected the number keys of WASD's extra buttons watched before one is held
 #      Paulinchen  2026-11-15: Moved the game's jobs by their one row each: Remove in two of its places, two screens' rows sharing
@@ -14,11 +17,14 @@
 #----------------------------------------------------------------
 
 # Covers game_hotkeys.rbx in a booted game against FakeTree, as a player moves the game's own jobs:
-# each row follows its buttons and shows its keys by the layout; World Map bound to 7 opens the map
-# from 7 and a pad's L but not from Q, while Q still pages a list; Hide Skill Type bound to 8
-# answers 8 in the skills screen and the game's help names 8, a row of another screen shares 8 and a
-# row of Menu may not; Remove bound to 9 takes off equipment and gems with 9, not Shift; Fullscreen
-# moved to F7 answers over a framework window and F5 does nothing; Q on World Map's row puts it
+# each row follows its buttons and shows its keys by the layout, and the page shows 34 rows in
+# Classic, the joined jobs last under Menu; Open answers S, not the game's D and Shift, in Abilities
+# and Poker, whose key help names S, and bound to 5 they answer 5 and name it; World Map bound to 7
+# opens the map from 7 and a pad's L but not from Q, while Q still pages a list; Remove bound to 8
+# hides a skill type and takes off equipment and gems with 8, not Shift, and the skills help names
+# 8; a row of another screen shares 9 with Sort Skill Types and a row of Menu may not; Previous
+# bound to 6 sorts in Job Change and scrolls in the Library; Fullscreen moved to F7 answers over a
+# framework window and F5 does nothing; Q on World Map's row puts it
 # back; 1, 2 and 3 are watched before one is held; in WASD Skip holds Ctrl, which skips messages
 # while 1 does not, Shortcut answers F while 2 does nothing and leaves 2 and 3 to mods' keybinds, a
 # story tip names the WASD key, and Reset Keybinds puts both back on Ctrl and F and keeps the
@@ -30,6 +36,10 @@ require_relative "game_lists_support"
 KEY_Q = 0x51
 KEY_Z = 0x5A
 KEY_F = 0x46
+KEY_D = 0x44
+KEY_S = 0x53
+KEY_FIVE = 0x35
+KEY_SIX = 0x36
 KEY_ONE = 0x31
 KEY_TWO = 0x32
 KEY_THREE = 0x33
@@ -45,7 +55,8 @@ KEY_F7 = 0x76
 GUARD_TIP = "\\n<Guard>Try pressing Q or W when you're outside. It should display the world map and your current location."
 
 # The game's places the test runs: the map's world map and party switch, a list's paging, the skills
-# screen's commands and their help, the equip slots and the gems taking off, a message window's
+# screen's commands and their help, the equip slots and the gems taking off, Job Change's sorting,
+# the Library's scrolling, the ability sets and the poker rules with their help, a message window's
 # wait, its key names and its messages.
 HOTKEY_GAME = lambda do
   define_game_lists
@@ -74,14 +85,38 @@ HOTKEY_GAME = lambda do
     class Window_Message
       def wait(duration); $done << :skipped if Input.press?(:X); end
     end
+    module Foo
+      module JobChange
+        class Window_SortEval
+          def process_eval; $done << :sorted_before if Input.trigger?(:Y); end
+        end
+      end
+      module Ability
+        class Window_AbilityType
+          def process_handling; $done << :ability_sets if Input.trigger?(:Z); end
+        end
+      end
+    end
+    class Window_Library_MainCommand < Window_Selectable
+      def process_handling; $done << :scrolled_up if Input.press?(:Y); end
+    end
+    class Window_PokerManual
+      def update; $done << :poker_rules if Input.trigger?(:A); end
+    end
+    class Window_PokerHelp
+      def refresh; "\#{Vocab.key_a} : Game description"; end
+    end
     module ShowKey_Help
       class << self
         def stype_disable; "\#{Vocab.key_a}:Hide in Battle + Disable in Auto Mode"; end
+        def ability_form_call; "\#{Vocab.key_z}:Ability Set Function"; end
       end
     end
     module Vocab
       def self.key_a; "Shift"; end
       def self.key_x; "A"; end
+      def self.key_y; "S"; end
+      def self.key_z; "D"; end
     end
     class Game_Message
       attr_reader :texts
@@ -130,6 +165,31 @@ in_game_folder do
           [hotkeys.label(:game_world_map), hotkeys.label(:game_shortcut), hotkeys.label(:game_stat_rates), hotkeys.label(:game_fullscreen),
            hotkeys.label(:game_shortcut, :wasd), hotkeys.label(:game_auto_mode, :wasd)], ["Q", "S or D", "Ctrl", "F5", "F", "Q"])
 
+    page = Mod_Framework::HotkeysPage.rows(false)
+    menu = page.index { |row| row[:heading] == "Menu" }
+    under_menu = page[(menu + 1)..-1].take_while { |row| !row[:heading] }
+    check("the page shows 34 game rows in Classic, Previous, Next, Use and Open last under Menu",
+          [page.count { |row| row[:list_name] }, under_menu.last(4).map { |row| row[:list_name] }], [34, ["Previous", "Next", "Use", "Open"]])
+
+    # Open follows S with nothing bound, also where the game reads D (Abilities) or Shift (Poker).
+    abilities = Foo::Ability::Window_AbilityType.new
+    rules = Window_PokerManual.new
+    by_s = with_keys([KEY_S], [:Y]) { abilities.process_handling; rules.update }
+    by_d_and_shift = with_keys([KEY_D, KEY_SHIFT], [:Z, :A]) { abilities.process_handling; rules.update }
+    check("Open answers S in Abilities and Poker, not the game's D and Shift, and their key help names S",
+          [by_s, by_d_and_shift, ShowKey_Help.ability_form_call, Window_PokerHelp.new.refresh],
+          [[:ability_sets, :poker_rules], [], "S:Ability Set Function", "S : Game description"])
+
+    # Open bound to 5 answers 5 and a pad's Y there, and neither S nor the game's D and Shift.
+    hotkeys.bind(:game_open, KEY_FIVE)
+    by_five = with_keys([KEY_FIVE]) { abilities.process_handling; rules.update }
+    by_s = with_keys([KEY_S], [:Y]) { abilities.process_handling; rules.update }
+    by_d_and_shift = with_keys([KEY_D, KEY_SHIFT], [:Z, :A]) { abilities.process_handling; rules.update }
+    by_pad = with_keys([], [:Y]) { abilities.process_handling; rules.update }
+    check("Open moved to 5 answers 5 and a pad's Y in Abilities and Poker, not S, D or Shift, and their key help names 5",
+          [by_five, by_s, by_d_and_shift, by_pad, ShowKey_Help.ability_form_call, Window_PokerHelp.new.refresh],
+          [[:ability_sets, :poker_rules], [], [], [:ability_sets, :poker_rules], "5:Ability Set Function", "5 : Game description"])
+
     # World Map bound to 7: Q opens no map, 7 does and so does a pad's L, and Q still pages a list.
     hotkeys.bind(:game_world_map, KEY_SEVEN)
     list = Window_Selectable.new(0, 0, 100, 100)
@@ -139,26 +199,30 @@ in_game_folder do
     check("World Map moved to 7 opens from 7 and a pad's L, while Q pages a list but opens no map, logged",
           [by_q, by_seven, by_pad, $logged.grep(/hotkey 7 pressed: \[Game Hotkeys\] Movement: World Map/).size], [[:paged], [:world_map], [:world_map], 1])
 
-    # Hide Skill Type bound to 8: 8 hides in the skills screen, Shift does not, and the game's help
-    # there names 8.
+    # Remove bound to 8 hides a skill type in the skills screen and takes off the equipment and the
+    # gem with 8, Shift doing none, and the skills help names 8.
     $scene_now = Scene_Skill.new
-    hotkeys.bind(:game_hide_skill_type, KEY_EIGHT)
+    hotkeys.bind(:game_remove, KEY_EIGHT)
     command = Window_SkillCommand.new(0, 0, 100, 100)
-    by_shift = with_keys([KEY_SHIFT], [:A]) { command.process_handling }
-    by_eight = with_keys([KEY_EIGHT]) { command.process_handling }
-    check("Hide Skill Type moved to 8 hides from 8, not Shift, and the game's help names 8",
-          [by_shift, by_eight, ShowKey_Help.stype_disable], [[], [:hidden], "8:Hide in Battle + Disable in Auto Mode"])
-    check("8 is free for a row of another screen and taken for a row of Menu",
-          [hotkeys.taken_keys(:game_gems_of_the_item).key?(KEY_EIGHT), hotkeys.taken_keys(:game_remove)[KEY_EIGHT]],
-          [false, "[Game Hotkeys] Skills: Hide Skill Type"])
-
-    # Remove bound to 9 takes off the equipment and the gem with 9, and Shift does neither.
-    hotkeys.bind(:game_remove, KEY_NINE)
     slot = Window_EquipSlot.new(0, 0, 100, 100)
     stone = Window_EquipStone.new(0, 0, 100, 100)
-    by_shift = with_keys([KEY_SHIFT], [:A]) { slot.process_handling; stone.process_handling }
-    by_nine = with_keys([KEY_NINE]) { slot.process_handling; stone.process_handling }
-    check("Remove moved to 9 takes off the equipment and the gem with 9, not with Shift", [by_shift, by_nine], [[], [:unequipped, :gem_out]])
+    by_shift = with_keys([KEY_SHIFT], [:A]) { command.process_handling; slot.process_handling; stone.process_handling }
+    by_eight = with_keys([KEY_EIGHT]) { command.process_handling; slot.process_handling; stone.process_handling }
+    check("Remove moved to 8 hides a skill type and takes off the equipment and the gem with 8, not with Shift, and the skills help names 8",
+          [by_shift, by_eight, ShowKey_Help.stype_disable], [[], [:hidden, :unequipped, :gem_out], "8:Hide in Battle + Disable in Auto Mode"])
+
+    hotkeys.bind(:game_sort_skill_types, KEY_NINE)
+    check("9 of Sort Skill Types is free for a row of another screen and taken for a row of Menu",
+          [hotkeys.taken_keys(:game_gems_of_the_item).key?(KEY_NINE), hotkeys.taken_keys(:game_remove)[KEY_NINE]],
+          [false, "[Game Hotkeys] Skills: Sort Skill Types"])
+
+    # Previous bound to 6 sorts in Job Change and scrolls in the Library, and S does neither.
+    hotkeys.bind(:game_previous, KEY_SIX)
+    sorting = Foo::JobChange::Window_SortEval.new
+    library = Window_Library_MainCommand.new(0, 0, 100, 100)
+    by_s = with_keys([KEY_S], [:Y]) { sorting.process_eval; library.process_handling }
+    by_six = with_keys([KEY_SIX]) { sorting.process_eval; library.process_handling }
+    check("Previous moved to 6 sorts in Job Change and scrolls in the Library with 6, not with S", [by_s, by_six], [[], [:sorted_before, :scrolled_up]])
 
     # Fullscreen moved to F7 answers also while a framework window holds the game's buttons.
     $scene_now = map
@@ -214,7 +278,7 @@ in_game_folder do
     hotkeys.reset(:wasd, "Options > Keybinds")
     frame
     check("Reset Keybinds in WASD puts Skip and Shortcut back on Ctrl and F and keeps the Classic keys, logged, its help by the layout",
-          [hotkeys.label(:game_skip_messages), hotkeys.label(:game_shortcut), hotkeys.label(:game_hide_skill_type, :classic),
+          [hotkeys.label(:game_skip_messages), hotkeys.label(:game_shortcut), hotkeys.label(:game_remove, :classic),
            $logged.grep(/hotkeys: reset 2 hotkeys in WASD \(Options > Keybinds\): \[Game Hotkeys\] Movement: Shortcut 7 -> F, \[Game Hotkeys\] Dialogue: Skip Z -> Ctrl/).size,
            Mod_Framework::Options.help_text(reset_row)],
           ["Ctrl", "F", "8", 1, "Forgets the keys you bound in WASD; each keybind takes its WASD key again. Your Classic keys stay."])

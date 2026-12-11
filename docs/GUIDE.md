@@ -30,6 +30,8 @@ This guide names the default keybinds. To bind others, open the *Keybinds* tab o
 
 The Keybinds page lists every keybind on one page: *Layout* and *Reset Keybinds* first, then the game's own, then the framework's under *Mod Framework*, then each mod's under the mod's name.
 
+The game's own keybinds are rows by kind of job: one row does its job in every screen that has it, so one key moves it everywhere. Under *Menu*, *Previous* and *Next* (**S** and **D**) sort in Job Change and scroll the Library's text, *Use* (**Shift**) heals the party in the main menu and uses EXP items in Job Change, *Open* (**S**) opens the gems of an equipment slot, the ability sets in Abilities and the poker rules, and *Remove* (**Shift**) takes things off and hides a skill type.
+
 - Keys the framework's windows use themselves can't be bound: the arrows, Enter, Space, Esc, Tab, Page Up, Page Down, Home, End, the Menu key, the left Alt, numpad 0, and the keys of confirm, cancel, L and R in your [layout](#layout) (in Classic the keys F1 binds, Z, X, Q and W unless you changed them; in WASD also the keys of Up, Down, Left, Right, Confirm and Cancel, W, S, A, D, E and Esc unless you moved them, and R). A key another keybind already uses can be taken: a warning names that keybind and where it is ("7 is already the key of Movement: World Map in Base Game. Confirm takes it from Movement: World Map."). *Confirm* takes the key from it, and both rows show yellow until you save: a mod's keybind then shows None until you bind one, and a game keybind follows its buttons again. *Cancel* leaves the row as it was.
 - The keybinds of your mods are bound the same way, under each mod's name.
 - Your keybinds are kept in the framework's settings, so they hold in every save.
