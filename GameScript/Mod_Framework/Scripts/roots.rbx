@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Told whether a root lies on the map a scene draws behind its windows
 #      Paulinchen  2026-12-10: Gave roots :cancel_home, cancel moving the focus back to the part a root opened on before it closes
 #      Paulinchen  2026-11-19: Copied a part drawn anew over all the pixels its place was cleared on, also at a scale
 #                            - Showed a root :over_cg over a CG too, such as a view of the game's message in place of its window
@@ -482,6 +483,16 @@ module Mod_Framework
           return (UI.freed?(@follow_viewport) ? nil : Game.follow_viewport(@follow_viewport)) if @options[:follow]
 
           @options[:under_windows] ? Game.top_viewport : nil
+        end
+
+        # Tells whether it lies on the map a scene draws behind its windows: it follows a character
+        # whose sprite lies on a viewport, and its :shown_in names the scene, so it belongs to that
+        # map, under every window of the scene.
+        #
+        # @param scene [Scene_Base, nil] The scene.
+        # @return [Boolean] Whether it does.
+        def on_map_behind?(scene)
+          @options[:follow] && @follow_viewport && !UI.freed?(@follow_viewport) && scene && Root.scene_in?(scene, @options[:shown_in]) ? true : false
         end
 
         # Takes an event of C#'s tree: a root C# closed, on cancel, closes here too, a root with
@@ -1268,7 +1279,8 @@ module Mod_Framework
         end
 
         # Tells whether it hides now: what it lies beside does not show, it lies above the scene's
-        # pictures while the game shows a CG, a redrawn game scene shows (SceneViews.hides?), it is
+        # pictures while the game shows a CG, a redrawn game scene shows and it does not lie on the
+        # map behind it (SceneViews.hides?), it is
         # the window of a redrawn game scene whose parts all hide, its scene is one of :hidden_in or
         # none of :shown_in (classes, or patterns of the scene class's name) or its :hide_while
         # answers true.

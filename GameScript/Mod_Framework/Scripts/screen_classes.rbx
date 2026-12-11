@@ -6,7 +6,8 @@
 #                            - Left a window whose skin could not be painted to the engine
 #      Paulinchen  2026-12-03: Let a window be drawn with sprites whatever its factor
 #                            - Drew a window with sprites once places are left out of its back
-#      Paulinchen  2026-12-02: Stretched a sprite's picture of the world's screen over it while a zoom step runs
+#      Paulinchen  2026-12-02: Ran a scene transition with the engine's collection held until the Collector finds one due
+#                            - Stretched a sprite's picture of the world's screen over it while a zoom step runs
 #                            - Left a sprite's and a viewport's values on the canvas alone where the game's did not change
 #                            - Sent Fullscreen++'s fullscreen to the framework's at 640x480 too
 #      Paulinchen  2026-11-19: Copied a box of a bitmap over the pixels a box covers by its edges
@@ -1197,12 +1198,13 @@ class << Graphics
     Mod_Framework::Screen::Brightness.own? ? Mod_Framework::Screen::Brightness.fade(255, duration) : mf_native_fadein(duration)
   end
 
-  # Shows the screen from the frozen one, the brightness back at 255 first, as the engine's own.
+  # Shows the screen from the frozen one, the brightness back at 255 first, as the engine's own;
+  # the engine's collection inside it runs only once the Collector finds one due.
   #
   # @param args [Array] The frames, the picture that shapes it and its softness.
   def transition(*args)
     Mod_Framework::Screen::Brightness.before_transition
-    mf_native_transition(*args)
+    Mod_Framework::UI::Engine::Collector.transition { mf_native_transition(*args) }
   end
 
   if method_defined?(:ratio=) && method_defined?(:toggle_fullscreen) && method_defined?(:toggle_ratio)

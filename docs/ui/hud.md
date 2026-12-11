@@ -359,10 +359,11 @@ end
 ![A name over the player's head on the map that stays dimmed behind the game's menu](images/hud-behind-menu.png)
 
 Where a scene draws the map on behind its windows, such as a menu over a map that goes on moving,
-a box that follows a character shows there too once `shown_in:` names that scene. It lies on the
-viewport of the character's sprite on that map, under the menu's windows, so a tone the scene puts
-on that map tints the box too. Where the scene draws no such map, the character shows nowhere and
-the box hides.
+a box that follows a character shows there too once `shown_in:` names that scene, under Game
+Screens New Look as under Old Look. It belongs to that map, like the characters on it: it lies on
+the viewport of the character's sprite on that map, under every window of the menu, the New Look
+window too, so a tone the scene puts on that map tints the box too. Where the scene draws no such
+map, or keeps the map hidden behind it, the character shows nowhere and the box hides.
 
 ## Params, events and keys
 

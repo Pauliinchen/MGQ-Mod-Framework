@@ -2,10 +2,12 @@
 #  idle_frame_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Checked that a picture disposed makes no object in the picture cache's ownership
 #      Paulinchen  2026-12-09: Left the lists of arguments of the frame times' calls of the DLL out of the objects counted
 #      Paulinchen  2026-12-02: Checked that an idle key help works out its keys no more
 #                            - Counted objects with the collector off only up to a count of objects
 #                            - Checked that no key going down leaves the buttons unwalked for their hotkeys
+#                            - Checked that a picture asked of the game's cache makes no object in the fix of its size
 #                            - Checked that a game window dressed and kept at its anchor makes no object
 #                            - Checked that a game method followed before and after makes no object
 #                            - Checked that the party's readers wrapped for the screens to look at only make no object
@@ -36,7 +38,8 @@
 # size and every event asks whether it is near the view; nor after the map zoomed out and back, when
 # the game's own camera and characters run again. Asking for the keys of the hotkeys, as every
 # frame does, makes none either, nor does a game method a mod follows before and after, nor a game
-# window dressed in its look and kept at the anchor a patch gave it, nor do the
+# window dressed in its look and kept at the anchor a patch gave it, nor a picture asked of the
+# game's cache, whose size the framework checks, nor do the
 # party's readers the screens to look at only wrap for the session. Every object brings the game's
 # next garbage collection closer.
 
@@ -56,6 +59,9 @@ MOST_SCREEN_OBJECTS = 36
 
 # The hotkeys whose keys a frame asks for: the notices' answers and the jump hotkey.
 ASKED_HOTKEYS = [:accept, :decline, :list_jump]
+
+# The picture the game asks its cache for.
+PICTURE = "Graphics/Pictures/Probe"
 
 # The members of the party the screens to look at only read.
 NO_MEMBERS = [].freeze
@@ -162,6 +168,14 @@ def define_map
     def DataManager.save_game(_index); true; end
     def Graphics.frame_count; 0; end
   RUBY
+end
+
+# Defines Paradox's picture cache as far as the framework fixes it: each picture asked for checks
+# the cache's size first.
+def define_picture_cache
+  Cache.instance_variable_set(:@cache, PICTURE => Bitmap.new(1, 1))
+  def Cache.check_filesize; nil; end
+  def Cache.normal_bitmap(path); check_filesize; @cache[path]; end
 end
 
 # Defines the game's characters and party as far as the screens to look at only wrap them.
@@ -293,6 +307,17 @@ in_game_folder do
     window_frame.call
     check("a game window dressed in the game's look and kept at its anchor makes no object in a frame",
           [framework_objects(&window_frame), window.x, window.y], [0, 440, 380])
+
+    # Paradox's picture cache checks its size at every picture the game asks for, many a frame, and
+    # the cache owns every picture it hands out, which a dispose asks.
+    define_picture_cache
+    Mod_Framework::UI::Engine::GameMenus::PictureCache.own_pictures
+    Mod_Framework::UI::Engine::GameMenus::PictureCache.install
+    plain = Bitmap.new(1, 1)
+    picture_frame = lambda { IDLE_FRAMES.times { Cache.normal_bitmap(PICTURE); plain.dispose } }
+    picture_frame.call
+    check("a picture asked of the game's cache and a picture of no cache disposed make no object in the fix of its size and " \
+          "the cache's ownership", framework_objects(&picture_frame), 0)
 
     # The first screen opened on other characters to look at only wraps the party's readers, which
     # the game reads many times a frame, for the rest of the session.

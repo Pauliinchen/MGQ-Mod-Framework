@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Counted a sprite on a hidden viewport as not shown, such as on a map an instant menu keeps behind it
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #                            - Kept the item rows of a slot, the type filters, the type keys and the favorites until the gear, the bag or the favorites change
 #      Paulinchen  2026-11-18: Told places on the map in the pixels of the code that asks and at the map's zoom
@@ -652,7 +653,7 @@ module Mod_Framework
       #   (:player), the event of an id on this map, a character or a sprite.
       # @return [Hash, nil] :x (its middle), :y (its feet), :height, :viewport and :tile (its map
       #   place; for a sprite its character's, nil for a sprite of none); nil while it does not show:
-      #   none, gone, see-through, on another map, with no sprite that shows or on a freed viewport.
+      #   none, gone, see-through, on another map, with no sprite that shows (see sprite_shows?).
       def self.anchor_of(target)
         Screen::Layer.placed(target) { MapZoom.anchor_on_screen(world_anchor(target), target) }
       end
@@ -673,20 +674,19 @@ module Mod_Framework
         return nil unless target.respond_to?(:screen_x) && !(target.respond_to?(:transparent) && target.transparent)
 
         sprite = character_sprite(target)
-        return nil unless sprite && !sprite.disposed? && sprite.visible && sprite.opacity.to_i > 0 && !UI.freed?(sprite.viewport)
+        return nil unless sprite_shows?(sprite)
 
         x, y = on_screen(sprite.viewport, target.screen_x.round, target.screen_y.round)
         { :x => x, :y => y, :height => sprite.src_rect ? sprite.src_rect.height : Screen::Tilemap::TILE, :viewport => sprite.viewport, :tile => [target.x, target.y] }
       end
       private_class_method :world_anchor
 
-
       # Finds where a sprite shows on the screen.
       #
       # @param sprite [Sprite] The sprite.
       # @return [Hash, nil] See anchor_of; nil while it does not show.
       def self.sprite_anchor(sprite)
-        return nil if sprite.disposed? || !sprite.visible || sprite.opacity.to_i <= 0 || UI.freed?(sprite.viewport)
+        return nil unless sprite_shows?(sprite)
 
         height = sprite.src_rect ? sprite.src_rect.height : (sprite.bitmap ? sprite.bitmap.height : 0)
         width = sprite.src_rect ? sprite.src_rect.width : (sprite.bitmap ? sprite.bitmap.width : 0)
@@ -696,6 +696,20 @@ module Mod_Framework
         { :x => x, :y => y, :height => height, :viewport => sprite.viewport, :tile => tile }
       end
       private_class_method :sprite_anchor
+
+      # Tells whether a sprite shows on the screen: alive, visible, not see-through, and on the
+      # screen or on a viewport that is alive and shows.
+      #
+      # @remarks A map an instant menu keeps behind it hides its viewports, not its sprites.
+      # @param sprite [Sprite, nil] The sprite.
+      # @return [Boolean] Whether it does.
+      def self.sprite_shows?(sprite)
+        return false if sprite.nil? || sprite.disposed? || !sprite.visible || sprite.opacity.to_i <= 0
+
+        viewport = sprite.viewport
+        viewport.nil? || (!UI.freed?(viewport) && viewport.visible) ? true : false
+      end
+      private_class_method :sprite_shows?
 
       # Finds the sprite the game draws a map character with: in the scene's spriteset, else the
       # newest one made that shows, such as on the live map behind a menu or among a mod's own
@@ -717,7 +731,7 @@ module Mod_Framework
             place += 1
           end
         end
-        @character_sprites.reverse.find { |sprite| !sprite.disposed? && sprite.character.equal?(character) && sprite.visible }
+        @character_sprites.reverse.find { |sprite| sprite_shows?(sprite) && sprite.character.equal?(character) }
       end
 
       # Turns a place on a viewport into one on the screen, with the viewport's shake.

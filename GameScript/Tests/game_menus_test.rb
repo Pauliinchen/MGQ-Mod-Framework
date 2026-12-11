@@ -2,6 +2,7 @@
 #  game_menus_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Covered the pictures of the game's cache an animation and a copy dispose
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-09: Covered the cursor of a long item list as the wheel scrolls it
 #                            - Created
@@ -10,7 +11,10 @@
 
 # Covers the fixes of game_menus.rbx in the menus: the party list opened again reads no face from
 # its file, and turned off reads every face anew as the game does; the wheel scrolls a long item
-# list with its cursor on the item it was on.
+# list with its cursor on the item it was on. The picture cache owns the pictures it hands out: an
+# animation played by two sprites and freed by both leaves its picture to the collector and none in
+# the game's count, a hue-changed picture freed by one sprite stays alive for another, and a copy of
+# a picture is freed as it is disposed.
 
 require_relative "support"
 require_relative "game_support"
@@ -269,6 +273,75 @@ module Cache
     $faces_read << name
     @faces[name] = Bitmap.new(384, 384)
   end
+
+  # Hands out an animation's picture as the game's cache does: one picture of a file and hue for
+  # every sprite that asks, read anew once disposed, a hue-changed one copied from the plain one.
+  #
+  # @param name [String] The picture's file.
+  # @param hue [Integer] The hue.
+  # @return [Bitmap] The picture.
+  def self.animation(name, hue)
+    @cache ||= {}
+    hue == 0 ? normal_bitmap("Graphics/Animations/" + name) : hue_changed_bitmap("Graphics/Animations/" + name, hue)
+  end
+
+  # Hands out a plain picture.
+  #
+  # @param path [String] The picture's file.
+  # @return [Bitmap] Its picture.
+  def self.normal_bitmap(path)
+    @cache[path] = Bitmap.new(960, 768) unless include?(path)
+    @cache[path]
+  end
+
+  # Hands out a picture in a hue.
+  #
+  # @param path [String] The picture's file.
+  # @param hue [Integer] The hue.
+  # @return [Bitmap] Its picture in that hue.
+  def self.hue_changed_bitmap(path, hue)
+    @cache[[path, hue]] = normal_bitmap(path).clone unless include?([path, hue])
+    @cache[[path, hue]]
+  end
+
+  # Tells whether the cache holds a picture.
+  #
+  # @param key [Object] A picture's key.
+  # @return [Boolean] Whether the cache holds it undisposed.
+  def self.include?(key)
+    @cache[key] && !@cache[key].disposed?
+  end
+end
+
+# Stands in for the game's sprite of an animation, which counts the sprites that use each of its
+# pictures and disposes one no sprite counts any more, as RPG Maker VX Ace does.
+class Sprite_Base < Sprite
+  @@_reference_count = {}
+
+  # Starts an animation.
+  #
+  # @param name [String] Its picture's file.
+  # @param hue [Integer] Its picture's hue.
+  def start_animation(name, hue)
+    @ani_bitmap1 = Cache.animation(name, hue)
+    @@_reference_count[@ani_bitmap1] = (@@_reference_count[@ani_bitmap1] || 0) + 1
+  end
+
+  # Frees the animation, and its picture once no sprite counts it.
+  def dispose_animation
+    if @ani_bitmap1
+      @@_reference_count[@ani_bitmap1] -= 1
+      @ani_bitmap1.dispose if @@_reference_count[@ani_bitmap1] == 0
+    end
+    @ani_bitmap1 = nil
+  end
+
+  # Tells the count.
+  #
+  # @return [Hash{Bitmap => Integer}] The sprites that use each picture.
+  def self.counts
+    @@_reference_count
+  end
 end
 
 load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "game_menus", "game_mouse"
@@ -302,4 +375,28 @@ in_game_folder do
   2.times { Mod_Framework::UI::Engine::GameMouse.send(:scroll, list, -1) }
   check("the wheel scrolls a long item list and its cursor stays on the item picked",
         [list.top_row, list.index, list.drawn_at[list.cursor_rect.y]], [2, 3, 3])
+
+  menus::PictureCache.own_pictures
+  first, second = Sprite_Base.new, Sprite_Base.new
+  played = 2.times.map do
+    first.start_animation("Fire", 0)
+    second.start_animation("Fire", 0)
+    picture = Cache.animation("Fire", 0)
+    first.dispose_animation
+    second.dispose_animation
+    picture
+  end
+  check("an animation played twice by two sprites, each freeing it, reads its picture anew and leaves the pictures " \
+        "undisposed for the collector and none in the game's count [new picture, disposed, count]",
+        [played[0].equal?(played[1]), played.map(&:disposed?), Sprite_Base.counts.size], [false, [false, false], 0])
+
+  hued = Cache.animation("Ice", 120)
+  plain = Cache.animation("Ice", 0)
+  copy = plain.clone
+  first.start_animation("Ice", 120)
+  hued.dispose
+  copy.dispose
+  check("a hue-changed picture disposed by one holder stays alive for a sprite that shows it and leaves the cache, while a " \
+        "copy of a picture of the cache is disposed and the picture stays [hued disposed, hued cached, copy, plain]",
+        [hued.disposed?, Cache.include?(["Graphics/Animations/Ice", 120]) ? true : false, copy.disposed?, plain.disposed?], [false, false, true, false])
 end

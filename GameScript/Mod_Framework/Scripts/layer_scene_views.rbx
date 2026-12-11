@@ -12,6 +12,7 @@
 #                            - Showed a command's badge given as a block in the screen frame, and a command's icon and badge on its tab
 #                            - Greyed a command the game takes as disabled, its enabled nil, in the screen frame as the game does
 #                            - Gave the screen frame back the height it had while the same windows showed before, as after Equip Info
+#      Paulinchen  2026-12-11: Kept a box that follows a character on the map behind a redrawn scene its shown_in: names
 #      Paulinchen  2026-12-10: Gave a help that full_help: names the room of every line its game window holds from the start
 #      Paulinchen  2026-12-09: Watched the game's windows by their ids, so a window the game drops without freeing it is still collected
 #      Paulinchen  2026-12-03: Told in the Game Screens help that New Look wears the theme and Old Look the game's own windows
@@ -82,7 +83,8 @@ module Mod_Framework
       # Look, which a call without a component tunes. The component opens as the scene starts,
       # before its fade in, and closes with it; its window lies under the game's windows, takes no key
       # and no cancel, and passes the pointer to the game windows its parts follow (GamePanes). While
-      # it shows, the HUDs and the windows on :hud or :over hide; so they do behind the stand-in of
+      # it shows, the HUDs and the windows on :hud or :over hide, but for a box that follows a
+      # character and whose shown_in: names the scene; so they do behind the stand-in of
       # UI.replace_scene under New Look, which shows the same plain map. A scene one of whose windows
       # a patch places (at:) or a gated UI.replace_window replaces keeps the game's drawing, decided
       # before it makes its windows, so the mod's own layout of it holds.
@@ -369,12 +371,14 @@ module Mod_Framework
 
         # Tells whether a root hides behind a redrawn scene: a HUD or a window on :hud or :over while
         # the component of a scene that shows the map behind it is open, or while a stand-in of
-        # UI.replace_scene runs over the plain map.
+        # UI.replace_scene runs over the plain map; a box on the map the scene draws behind its
+        # windows (Root#on_map_behind?) stays.
         #
         # @param root [Component] The root.
         # @return [Boolean] Whether it hides.
         def self.hides?(root)
           return false unless HIDDEN_DEPTHS.include?(root.z.to_i)
+          return false if root.on_map_behind?(Game.current_scene)
 
           (@view && !@view.closed && @view_over_map) || (@stand_in && @stand_in.equal?(Game.current_scene)) ? true : false
         end

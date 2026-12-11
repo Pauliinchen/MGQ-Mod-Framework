@@ -2,6 +2,7 @@
 #  layer_scene_views_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Checked that a name over the player shows on a map drawn behind the window, under it, and hides without one
 #      Paulinchen  2026-12-02: Checked that a scene built on the redrawn one opens in the screen frame, not the mod's window
 #      Paulinchen  2026-11-18: Checked that the window hides with its parts while the game hides its windows and shows again in its place
 #                            - Checked that a window laid over a pane follows the pane as it moves
@@ -20,7 +21,9 @@
 # click anywhere on a target list lit for the whole party uses the item; the window closes with its
 # scene, a scene built on the redrawn one opens in the screen frame, not the mod's window, and every
 # screen keeps the game's drawing once the Game Screens row says Old Look. A window laid over a pane hides the pane until it closes and
-# follows it as it moves. While the game hides its windows, the window hides with its parts.
+# follows it as it moves. While the game hides its windows, the window hides with its parts. A name over
+# the player that names the scene in shown_in: shows on a map drawn behind the window and under it,
+# where one without shown_in: hides, and hides once that map is hidden or none is drawn.
 
 require_relative "scene_views_support"
 
@@ -52,9 +55,38 @@ ITEM_VIEW = <<-RUBY
       end
     end
 
+    class Name < UI::Component
+      param :tag_id
+      param :scenes, nil
+
+      def render
+        hud follow: :player, shown_in: scenes, mouse: :none, id: tag_id do
+          text "Luka"
+        end
+      end
+    end
+
     UI.redraw_scene Scene_Item, ItemScreen, if: -> { UI.new_look? }
   end
 RUBY
+
+# The sprite the game draws a map character with, 32 pixels high.
+class Sprite_Character < Sprite
+  attr_reader :character
+
+  # Makes the sprite of a character on a viewport.
+  #
+  # @param character [Object] The character.
+  # @param viewport [Viewport] The viewport.
+  def initialize(character, viewport)
+    super(viewport)
+    @character = character
+    @src_rect = Rect.new(0, 0, 32, 32)
+  end
+end
+
+# The player as a box that follows it reads it: its middle and feet on the screen and its tile.
+FakePlayer = Struct.new(:screen_x, :screen_y, :x, :y, :transparent)
 
 in_game_folder do
   tree = FakeTree.new
@@ -154,6 +186,30 @@ in_game_folder do
     frame
     check("the window hides at once with its parts while the game hides its windows, and shows again in its place with them",
           [hidden, window.visible?, window.rect.to_a], [[false, false], true, place])
+
+    # A name over the player asked for in the item screen, and one asked for nowhere: with no map
+    # behind the window both hide; on a map drawn behind it the asked name lies on that map's
+    # viewport, under the window, and hides again once that map is hidden, as an instant menu keeps it.
+    $game_player = FakePlayer.new(320, 240, 5, 7, false)
+    asked = ui.show(Item_View::Name, tag_id: :item_view_asked, scenes: [Scene_Item])
+    unasked = ui.show(Item_View::Name, tag_id: :item_view_unasked)
+    root_of = lambda { |handle| ui::Engine::Layer.tops.find { |each| each.id == handle.id }.root.engine }
+    frame
+    without_map = [root_of.call(asked).visible?, root_of.call(unasked).visible?]
+    map = Viewport.new
+    Sprite_Character.new($game_player, map)
+    frame
+    Graphics.update
+    name_sprite = root_of.call(asked).base_surface.instance_variable_get(:@sprite)
+    on_map = [root_of.call(asked).visible?, name_sprite && name_sprite.viewport.equal?(map) ? true : false, window.surface_viewport.nil? && window.z > map.z, root_of.call(unasked).visible?]
+    map.visible = false
+    frame
+    check("the names [without a map behind the window], [on a map behind it: the asked one shows on that map's viewport under the window, the other hides], " \
+          "[the asked one once that map is hidden]",
+          [without_map, on_map, root_of.call(asked).visible?], [[false, false], [true, true, true, false], false])
+    asked.hide
+    unasked.hide
+    $game_player = nil
 
     # The scene ends; a storehouse built on it opens in the screen frame, and the Old Look keeps the
     # game's drawing.

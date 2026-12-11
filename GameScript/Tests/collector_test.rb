@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
+#      Paulinchen  2026-12-02: Loaded the instant menus, whose kept map sprites a run low on memory lets go of
+#                            - Checked that a menu transition holds the game's collection until one is due
 #      Paulinchen  2026-11-12: Dropped the checks of a dark scene change, which no longer collects
 #      Paulinchen  2026-11-11: Checked that a dark scene change collects only after the next scene set up, never at a battle start
 #                            - Checked the collections at a faded map change, a dark scene change and a battle start
@@ -12,12 +14,13 @@
 #----------------------------------------------------------------
 
 # Covers collector.rbx: the garbage collection at a map change behind a fade once ten seconds passed
-# since the last collection, the game's own counted too, and the collection and the pictures let go
-# while the game runs low on memory.
+# since the last collection, the game's own counted too, the game's collection inside a scene
+# transition held until then, and the collection and the pictures let go while the game runs low on
+# memory.
 
 require_relative "support"
 
-load_scripts "logging", "hooks", "run", "collector"
+load_scripts "logging", "hooks", "frame_times", "run", "collector", "instant_menus"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 collector = Mod_Framework::UI::Engine::Collector
 
@@ -87,3 +90,28 @@ check("running low lets go of pictures down to a few, collects at once and logs 
       [trimmed, GC.count > collections, lines],
       [[[:framework, guard::PICTURES_LEFT], [:game, guard::GAME_PICTURES_LEFT]], true,
        ["memory: the game ran low on memory, 280 MB of address space free with 1750 MB used and 1100 MB private: let go of 88 pictures and collected in #{lines.first[/in (\d+) ms/, 1]} ms, 700 MB free now"]])
+
+# A menu opened and closed: the engine collects inside every scene transition unless the collector
+# is disabled, as rb_gc does on Ruby 1.9.2. Within ten seconds of the last collection the transition
+# runs with it held; once due the engine collects as before; a hold another script set stays.
+engine_transition = lambda do
+  was = GC.disable
+  GC.enable unless was
+  GC.start unless was
+  :shown
+end
+collector.note_frame
+GC.start
+collector.note_frame
+answered = held = nil
+held_lines = logged_lines { held = collects.call { answered = collector.transition(&engine_transition) } }
+due.call
+due_collects = collects.call { collector.transition(&engine_transition) }
+GC.disable
+collector.note_frame
+other_hold = collector.transition(&engine_transition) && GC.disable
+GC.enable
+check("a menu transition right after a collection runs held, answers what the engine answered, collects nothing and logs " \
+      "the hold; once due the engine collects inside it; a hold of another script stays after it",
+      [held, answered, held_lines.size, held_lines.first.to_s.include?("held the game's collection in a scene transition"), due_collects, other_hold],
+      [false, :shown, 1, true, true, true])

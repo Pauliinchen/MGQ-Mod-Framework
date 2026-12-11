@@ -93,6 +93,38 @@ end
   lines.
 - Each takes `log:`, where a failing block is logged.
 
+## The map behind the menus
+
+The menus open over the map at once, and the map's sprites stay alive behind them, hidden, and show
+again as they close. Meanwhile `Scene_Map#dispose_spriteset` and `Scene_Map#create_spriteset` do not
+run, so hooks on them do not either. A mod that draws on the map hides or frees its parts on
+**Map hidden** and shows or makes them again on **Map shown**:
+
+```ruby
+module Camp_Overlay
+  # Hides the overlay drawn on the map behind the menus, or shows it again.
+  def self.show(shown)
+    @overlay.visible = shown if @overlay && !@overlay.disposed?
+  end
+
+  Mod_Framework::InstantMenus.on_map_hidden("Camp Overlay") { |_spriteset| Camp_Overlay.show(false) }
+  Mod_Framework::InstantMenus.on_map_shown("Camp Overlay") { |_spriteset| Camp_Overlay.show(true) }
+end
+```
+
+- `InstantMenus.on_map_hidden(tag) { |spriteset| }` runs as the map ends for a menu with its sprites
+  kept, in place of `dispose_spriteset`; `on_map_shown(tag) { |spriteset| }` runs as the map comes
+  back with them, in place of `create_spriteset`. Both get the map's `Spriteset_Map`.
+- When the framework lets go of kept sprites, such as as a save is written or loaded, a battle comes
+  next, memory runs low or they fail to come back, it frees them through `Spriteset_Map#dispose`,
+  and the map makes new ones through `create_spriteset` as it comes back; Map shown does not run then.
+- A second `Spriteset_Map` your mod makes behind the menus may be freed as usual: the kept sprites
+  take the same pictures from the game's `Cache`, and a picture of the cache that is disposed is only
+  forgotten by the cache; the collector frees it once nothing holds it, so keep no picture of the
+  cache in a list or variable after disposing it.
+- A second registration with the same tag replaces the first; `log:` is where a failing block is
+  logged.
+
 ## Running behind other windows
 
 `Mod_Framework.keep_running = true` keeps the game running while another window is in front, such as

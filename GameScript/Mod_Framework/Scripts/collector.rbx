@@ -2,6 +2,8 @@
 #  collector.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Let go of the map's sprites kept behind the menus while the game runs low on memory
+#                            - Held the game's own collection in a scene transition until ten seconds passed since the last one
 #      Paulinchen  2026-11-12: Collected only behind a map change fade, since the game collects in every scene transition itself
 #      Paulinchen  2026-11-11: Collected behind a dark scene change only after the next scene started, and never at a battle start
 #                            - Collected behind a fade or a battle start once ten seconds passed since the last collection
@@ -20,9 +22,9 @@ module Mod_Framework
       # heap needs come there rather than while the player walks.
       #
       # A collection of a late-game heap takes about 220 ms, which a covered screen hides, while a
-      # menu or any screen that answers a key press on a visible frame would show it; a scene change,
-      # a battle start among them, needs none, since the game collects inside every scene transition
-      # itself and a second collection would only lengthen that hold.
+      # menu or any screen that answers a key press on a visible frame would show it. The game
+      # collects inside every scene transition itself, holding the frozen picture of a menu as it
+      # opens or closes that long, so a transition collects only once DUE seconds passed too.
       module Collector
         # The seconds after a collection, the game's own or the framework's, from which a covered
         # moment collects.
@@ -61,9 +63,8 @@ module Mod_Framework
         # @param moment [String] What covers the screen, such as "the map change to map 51".
         # @return [Boolean] Whether it collected.
         def self.collect_if_due(moment)
-          note_frame
           started = Time.now.to_f
-          since = @collected_at ? started - @collected_at : nil
+          since = since_collected(started)
           return false if since && since < DUE
 
           GC.start
@@ -73,6 +74,35 @@ module Mod_Framework
           log(format("collected at %s in %.0f ms, %s", moment, (@collected_at - started) * 1000.0, last))
           true
         end
+
+        # Runs a scene transition with the game's collection inside it held, unless DUE seconds
+        # passed since the last collection; the heap's collections then come at map change fades.
+        #
+        # @yield Runs the transition.
+        # @return [Object] What the transition answers.
+        def self.transition
+          since = since_collected(Time.now.to_f)
+          return yield unless since && since < DUE
+
+          held = GC.disable
+          log(format("held the game's collection in a scene transition, %.0f s after the last collection", since))
+          begin
+            yield
+          ensure
+            GC.enable unless held
+          end
+        end
+
+        # Tells the seconds since the last collection, the game's own or the framework's, once a
+        # collection the game ran is noted.
+        #
+        # @param now [Float] The time now.
+        # @return [Float, nil] The seconds, nil while none was seen.
+        def self.since_collected(now)
+          note_frame
+          @collected_at ? now - @collected_at : nil
+        end
+        private_class_method :since_collected
 
         # Collects in the hold of a map change while a fade covers the screen. Called before
         # Scene_Map#post_transfer, after the player moved.
@@ -137,12 +167,14 @@ module Mod_Framework
           trim(reading) if reading.is_a?(Hash) && reading["low"]
         end
 
-        # Lets go of the pictures kept least long ago, never one that shows, and collects.
+        # Lets go of the pictures kept least long ago, never one that shows, and of the map's sprites
+        # kept behind the menus, and collects.
         #
         # @param reading [Hash] The check's reading, see Mod_Framework.memory.
         def self.trim(reading)
           started = Time.now.to_f
           gone = UI.trim_pictures(PICTURES_LEFT) + GameMenus::PictureCache.forget(GAME_PICTURES_LEFT)
+          InstantMenus.drop("the game ran low on memory")
           GC.start
           after = Mod_Framework.memory
           log(format("the game ran low on memory, %d MB of address space free with %d MB used and %d MB private: let go of %d pictures and collected in %.0f ms, %s MB free now",

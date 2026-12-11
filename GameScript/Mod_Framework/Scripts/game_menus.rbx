@@ -2,7 +2,10 @@
 #  game_menus.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Forgot a picture of the game's cache the game disposes, with or without the DLL, so another sprite may still show it
+#                            - Took the pictures of an animation out of the game's count once no sprite counts them
 #      Paulinchen  2026-12-02: Wrote the help of Quick Gear Previews in plain words
+#                            - Lent the wrap of the picture cache's size check its original
 #                            - Let the help of Quick Gear Previews wrap inside its first sentence
 #      Paulinchen  2026-11-09: Forgot the game's pictures down to a few as memory runs low
 #                            - Kept the faces of the menu's party list in the game's cache
@@ -162,6 +165,13 @@ module Mod_Framework
         # The game's cache of pictures, which Paradox empties whole once it holds more than 100 and
         # then stops the game for a garbage collection: it forgets the pictures used least long ago
         # instead, and collects only once the pictures it forgot take more than FORGOTTEN_BYTES.
+        #
+        # It owns the life of every picture the cache hands out: one that is disposed is forgotten
+        # instead, and the collector frees it once nothing holds it.
+        #
+        # @remarks The cache hands one picture to every sprite that asks for its file, such as the
+        #   parallax of the map kept behind the menus and of a second map made there, so a dispose on
+        #   one side would free it under the other.
         module PictureCache
           # The most pictures the cache keeps, as Paradox keeps.
           MOST = 100
@@ -172,6 +182,15 @@ module Mod_Framework
           # The bytes of forgotten pictures that start a garbage collection, which frees them.
           FORGOTTEN_BYTES = 64 * 1024 * 1024
 
+          # The instance variable that marks a picture the cache handed out: the picture itself and
+          # its key in the cache.
+          #
+          # @remarks The picture itself tells a copy of it apart, which takes the mark along.
+          MARK = :@__mf_cached
+
+          # What forgot the pictures as the game disposed them, for the log.
+          DISPOSED = "the game disposed pictures of the cache"
+
           extend Logging
 
           # What starts this script's lines in the log.
@@ -181,18 +200,51 @@ module Mod_Framework
           @forgotten = 0
           @collections = nil
 
-          # Puts the fix on Paradox's cache.
-          def self.install
-            return unless defined?(::Cache) && ::Cache.respond_to?(:check_filesize) && ::Cache.respond_to?(:normal_bitmap)
+          # Gives the game's cache the ownership of the pictures it hands out, with or without the
+          # DLL, since the map kept behind the menus shares them either way.
+          def self.own_pictures
+            return unless defined?(::Cache) && defined?(::Bitmap) && ::Cache.respond_to?(:normal_bitmap)
 
             owner = ::Cache.singleton_class
-            Hooks.around(owner, :check_filesize, "Mod Framework picture cache") do |cache, _args, original|
+            Hooks.around(owner, :normal_bitmap, "Mod Framework picture cache", nil, :lend => true) do |cache, args, original|
+              Mod_Framework::UI::Engine::GameMenus::PictureCache.hand_out(cache, args[0], original)
+            end
+            if owner.method_defined?(:hue_changed_bitmap)
+              Hooks.around(owner, :hue_changed_bitmap, "Mod Framework picture cache", nil, :lend => true) do |cache, args, original|
+                Mod_Framework::UI::Engine::GameMenus::PictureCache.hand_out(cache, [args[0], args[1]], original)
+              end
+            end
+            Hooks.around(::Bitmap, :dispose, "Mod Framework picture cache", nil, :lend => true) do |picture, _args, original|
+              Mod_Framework::UI::Engine::GameMenus::PictureCache.let_go?(picture) ? nil : original.call
+            end
+            if defined?(::Sprite_Base) && ::Sprite_Base.class_variable_defined?(:@@_reference_count) &&
+               (::Sprite_Base.method_defined?(:dispose_animation) || ::Sprite_Base.private_method_defined?(:dispose_animation))
+              Hooks.around(::Sprite_Base, :dispose_animation, "Mod Framework picture cache", nil, :lend => true) do |sprite, _args, original|
+                Mod_Framework::UI::Engine::GameMenus::PictureCache.dispose_animation(sprite, original)
+              end
+            end
+          end
+
+          # Puts the fix on Paradox's cache.
+          def self.install
+            return unless defined?(::Cache) && ::Cache.respond_to?(:check_filesize)
+
+            Hooks.around(::Cache.singleton_class, :check_filesize, "Mod Framework picture cache", nil, :lend => true) do |cache, _args, original|
               GameMenus.on?(:pictures) ? Mod_Framework::UI::Engine::GameMenus::PictureCache.trim(cache) : original.call
             end
-            Hooks.before(owner, :normal_bitmap, "Mod Framework picture cache") { |path| Mod_Framework::UI::Engine::GameMenus::PictureCache.used(self, path) }
-            return unless owner.method_defined?(:hue_changed_bitmap)
+          end
 
-            Hooks.before(owner, :hue_changed_bitmap, "Mod Framework picture cache") { |path, hue| Mod_Framework::UI::Engine::GameMenus::PictureCache.used(self, [path, hue]) }
+          # Hands out a picture as the cache does, marked used and owned by the cache.
+          #
+          # @param cache [Module] The game's Cache.
+          # @param key [Object] The picture's key in the cache.
+          # @param original [Hooks::Original] Hands out the picture.
+          # @return [Bitmap] The picture.
+          def self.hand_out(cache, key, original)
+            used(cache, key)
+            picture = original.call
+            own(cache, key, picture)
+            picture
           end
 
           # Marks a picture used, so it is forgotten last.
@@ -206,6 +258,67 @@ module Mod_Framework
             pictures[key] = pictures.delete(key)
           end
 
+          # Marks a picture the cache holds as the cache's, once.
+          #
+          # @param cache [Module] The game's Cache.
+          # @param key [Object] The picture's key in the cache.
+          # @param picture [Bitmap, nil] The picture.
+          def self.own(cache, key, picture)
+            return unless picture.is_a?(::Bitmap)
+
+            mark = picture.instance_variable_get(MARK)
+            return if mark && mark[0].equal?(picture)
+
+            pictures = cache.instance_variable_get(:@cache)
+            picture.instance_variable_set(MARK, [picture, key]) if pictures.is_a?(Hash) && pictures[key].equal?(picture)
+          end
+
+          # Lets go of a picture the cache handed out in place of disposing it, since other sprites
+          # may show it: the cache forgets it, and the collector frees it once nothing holds it.
+          # Called in place of Bitmap#dispose.
+          #
+          # @param picture [Bitmap] The picture.
+          # @return [Boolean] Whether it is the cache's, so it stays undisposed.
+          def self.let_go?(picture)
+            mark = picture.instance_variable_get(MARK)
+            return false unless mark && mark[0].equal?(picture)
+
+            pictures = ::Cache.instance_variable_get(:@cache)
+            return true unless pictures.is_a?(Hash) && pictures[mark[1]].equal?(picture)
+
+            pictures.delete(mark[1])
+            count_forgotten(bytes_of(picture))
+            collect_forgotten(DISPOSED)
+            true
+          end
+
+          # Frees a sprite's animation as the game does, and takes the pictures no sprite counts any
+          # more out of the game's count of them. Called in place of Sprite_Base#dispose_animation.
+          #
+          # @remarks The game's count never forgets a picture, which held only a disposed one before
+          #   the cache owned them and would now hold every animation picture for good.
+          # @param sprite [Sprite_Base] The sprite.
+          # @param original [Hooks::Original] Frees the animation.
+          # @return [Object] What freeing it answers.
+          def self.dispose_animation(sprite, original)
+            first = sprite.instance_variable_get(:@ani_bitmap1)
+            second = sprite.instance_variable_get(:@ani_bitmap2)
+            freed = original.call
+            counts = ::Sprite_Base.class_variable_get(:@@_reference_count)
+            uncount(counts, first)
+            uncount(counts, second)
+            freed
+          end
+
+          # Takes a picture out of the game's count of animation pictures once no sprite counts it.
+          #
+          # @param counts [Hash{Bitmap => Integer}] The count.
+          # @param picture [Bitmap, nil] The picture.
+          def self.uncount(counts, picture)
+            counts.delete(picture) if picture && counts.is_a?(Hash) && counts[picture] == 0
+          end
+          private_class_method :uncount
+
           # Forgets the pictures used least long ago once the cache holds more than MOST.
           #
           # @param cache [Module] The game's Cache.
@@ -213,18 +326,12 @@ module Mod_Framework
             pictures = cache.instance_variable_get(:@cache)
             return unless pictures.is_a?(Hash) && pictures.size > MOST
 
-            @forgotten = 0 if @collections != GC.count
             dropped = pictures.keys.first(pictures.size - KEPT)
-            dropped.each do |key|
-              picture = pictures.delete(key)
-              @forgotten += picture.width * picture.height * 4 if picture && !picture.disposed?
-            end
-            collect = @forgotten > FORGOTTEN_BYTES
-            log(format("forgot the %d pictures used least long ago, %.0f MB forgotten since the last collection%s",
-                       dropped.size, @forgotten / 1_048_576.0, collect ? ", collecting" : ""))
-            GC.start if collect
-            @forgotten = 0 if collect
-            @collections = GC.count
+            bytes = 0
+            dropped.each { |key| bytes += bytes_of(pictures.delete(key)) }
+            log(format("forgot the %d pictures used least long ago, %.0f MB forgotten since the last collection",
+                       dropped.size, count_forgotten(bytes) / 1_048_576.0))
+            collect_forgotten("the cache held more than #{MOST} pictures")
           end
 
           # Forgets the pictures kept least long ago down to a count, as memory runs low; a picture
@@ -240,6 +347,40 @@ module Mod_Framework
             dropped.each { |key| pictures.delete(key) }
             dropped.size
           end
+
+          # Tells the bytes a picture takes.
+          #
+          # @param picture [Bitmap, nil] The picture.
+          # @return [Integer] Its bytes, 0 for none or a disposed one.
+          def self.bytes_of(picture)
+            picture && !picture.disposed? ? picture.width * picture.height * 4 : 0
+          end
+          private_class_method :bytes_of
+
+          # Adds bytes to those of the pictures forgotten since the last collection.
+          #
+          # @param bytes [Integer] The bytes.
+          # @return [Integer] The bytes forgotten since the last collection.
+          def self.count_forgotten(bytes)
+            @forgotten = 0 if @collections != GC.count
+            @collections = GC.count
+            @forgotten += bytes
+          end
+          private_class_method :count_forgotten
+
+          # Collects once the pictures forgotten since the last collection take more than
+          # FORGOTTEN_BYTES.
+          #
+          # @param why [String] What forgot them, for the log.
+          def self.collect_forgotten(why)
+            return unless @forgotten > FORGOTTEN_BYTES
+
+            log(format("%s, %.0f MB forgotten since the last collection: collecting", why, @forgotten / 1_048_576.0))
+            GC.start
+            @forgotten = 0
+            @collections = GC.count
+          end
+          private_class_method :collect_forgotten
         end
 
         # Long item lists, which the game draws onto one picture as tall as all their rows, which
@@ -459,6 +600,9 @@ module Mod_Framework
 
       # Once the game runs, the fixes of its menus go in.
       Run.on_start("game menus", :dll => true) { Mod_Framework::UI::Engine::GameMenus.install }
+
+      # Once the game runs, the game's cache owns its pictures, with or without the DLL.
+      Run.on_start("picture cache") { Mod_Framework::UI::Engine::GameMenus::PictureCache.own_pictures }
     end
   end
 end

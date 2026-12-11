@@ -2,6 +2,7 @@
 #  run.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Ran a registered block with what it is given, naming its moment in the log of its failure
 #      Paulinchen  2026-10-30: Ended the game on request, at an F12 reset before its scenes start again
 #                            - Ran a block before the others at the first run when asked
 #      Paulinchen  2026-10-28: Created
@@ -198,11 +199,13 @@ module Mod_Framework
     # Runs a registered block, logging its failure in its log.
     #
     # @param entry [Array] The tag, the block and its log.
-    def self.call(entry)
+    # @param moment [String] When the block runs, for the log.
+    # @param args [Array] What the block gets.
+    def self.call(entry, moment = "at the run", *args)
       tag, block, logger = entry
-      block.call
+      block.call(*args)
     rescue => e
-      message = "#{tag} failed at the run: #{Logging.failure(e)}"
+      message = "#{tag} failed #{moment}: #{Logging.failure(e)}"
       logger.respond_to?(:log) ? logger.log(message) : log(message)
     end
   end
