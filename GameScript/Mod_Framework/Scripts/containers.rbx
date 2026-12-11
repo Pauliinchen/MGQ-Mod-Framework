@@ -2,6 +2,8 @@
 #  containers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Framed a container clicked or entered in the frame every part has, in place of the title color
+#                            - Marked a container entered with the focus by the focus line, as a field with the focus, and one clicked by the cursor's plate, as a button
 #      Paulinchen  2026-11-20: Laid a container out as the game lays out the windows its children draw
 #      Paulinchen  2026-11-18: Laid a container out with its children over one another
 #      Paulinchen  2026-11-15: Turned the pages of slides at the pace of the look unless they give their own frames
@@ -132,17 +134,27 @@ module Mod_Framework
           props
         end
 
-        # Draws what a container draws under what it holds: as one part clicked or entered, the
-        # cursor's plate or frame while it has the focus.
+        # Draws what a container draws under what it holds, in the frame every part has: as one part
+        # clicked, the cursor's plate while it has the focus, as a button, and the frame alone
+        # while the pointer is on it; as one part entered, the focus line while it has the focus.
         #
         # @param canvas [Canvas] Where it draws.
         def draw_container(canvas)
           if @options[:clickable]
-            canvas.fill(0, 0, canvas.width, canvas.height, :picked) if focused? && canvas.enabled?
-            canvas.outline(0, 0, canvas.width, canvas.height, focused? ? :title : :edge) if focused? || hovered?
+            if focused? && canvas.enabled?
+              canvas.box(0, 0, canvas.width, canvas.height, :fill => :picked)
+            end
+            canvas.frame(0, 0, canvas.width, canvas.height) if hovered? && !(focused? && canvas.enabled?)
           elsif @options[:enter] && focused?
-            canvas.outline(0, 0, canvas.width, canvas.height, :title)
+            draw_focus(canvas)
           end
+        end
+
+        # Draws the focus line round it, the mark of a box with the focus, as a field with the focus.
+        #
+        # @param canvas [Canvas] Where it draws.
+        def draw_focus(canvas)
+          canvas.focus_line(0, 0, canvas.width, canvas.height)
         end
 
         # Draws the cursor's plate, under what it holds.

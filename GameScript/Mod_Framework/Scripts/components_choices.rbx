@@ -2,6 +2,9 @@
 #  components_choices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Ringed a chip in the frame every part has, drew a check box's mark through Canvas#check, a switch's
+#                              track while on in the on color, and a focused or hovered box's picked plate in the frame
+#                            - Greyed a chip that takes no input out whole, its text dim
 #      Paulinchen  2026-12-02: Ringed a chip in a darker shade of its own color
 #      Paulinchen  2026-11-09: Let a chip show several icons side by side
 #                            - Filled the tooltip of a slot that stands for markup through :tips
@@ -490,18 +493,17 @@ module Mod_Framework
         def draw(canvas)
           return super unless @options[:text].to_s.empty?
 
-          look = look_of(canvas)
-          look ? draw_look(canvas, look) : draw_plate(canvas)
+          draw_background(canvas, look_of(canvas))
           draw_mark(canvas, (canvas.width - icons_width) / 2, 0) if marked?
         end
 
-        # Draws its pill in the look of the theme: its fill, ringed in a darker shade of it, or in its
-        # edge where it has no fill.
+        # Draws its pill in the look of the theme: its fill, if it has one, in the frame every part
+        # has; a text chip, which has neither, draws its text alone.
         #
         # @param canvas [Canvas] Where it draws.
         # @param look [Hash] The look, see Theme.button_look.
         def draw_look(canvas, look)
-          canvas.pill(0, 0, canvas.width, canvas.height, :fill => look[:fill], :edge => look[:fill] ? :shade : look[:edge])
+          canvas.pill(0, 0, canvas.width, canvas.height, :fill => look[:fill], :edge => look[:fill] || look[:edge] ? :theme : nil)
         end
 
         private
@@ -513,12 +515,20 @@ module Mod_Framework
           false
         end
 
-        # Draws its pill in its plate's color, ringed in a darker shade of it, where the theme gives no
+        # Draws its pill greyed out while it takes no input, as it only shows.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param look [Hash, nil] The look, see Theme.button_look; nil for its plate.
+        def draw_disabled(canvas, look)
+          draw_background(canvas, look)
+        end
+
+        # Draws its pill in its plate's color in the frame every part has, where the theme gives no
         # look, without the DLL.
         #
         # @param canvas [Canvas] Where it draws.
         def draw_plate(canvas)
-          canvas.pill(0, 0, canvas.width, canvas.height, :fill => plate_fill, :edge => :shade)
+          canvas.pill(0, 0, canvas.width, canvas.height, :fill => plate_fill, :edge => :theme)
         end
 
         # Tells the plate's color where the theme gives no look: its :color.
@@ -672,7 +682,7 @@ module Mod_Framework
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           top, right, _bottom, left = padding_sides
-          canvas.fill(0, 0, canvas.width, canvas.height, focused? ? :picked : :tab) if (focused? || hovered?) && enabled_here?
+          canvas.box(0, 0, canvas.width, canvas.height, :fill => focused? ? :picked : :tab) if (focused? || hovered?) && enabled_here?
           mark_x = left - mark_width - MARK_GAP
           mark_y = top + (LINE_HEIGHT - BOX) / 2
           switch? ? draw_switch(canvas, mark_x, mark_y) : draw_box(canvas, mark_x, mark_y)
@@ -750,25 +760,23 @@ module Mod_Framework
           [0, 0, 0, mark_width + MARK_GAP]
         end
 
-        # Draws the box, its middle filled while ticked and a bar across it while neither.
+        # Draws the box, its middle marked while ticked and a bar across it while neither.
         #
         # @param canvas [Canvas] Where it draws.
         # @param x [Integer] Its left.
         # @param y [Integer] Its top.
         def draw_box(canvas, x, y)
-          canvas.box(x, y, BOX, BOX, :fill => :field)
-          canvas.fill(x + 4, y + 4, BOX - 8, BOX - 8, :text) if checked?
-          canvas.fill(x + 4, y + BOX / 2 - 1, BOX - 8, 2, :text) if @options[:tri_state] && @options[:checked].nil?
+          canvas.check(x, y, BOX, @options[:tri_state] && @options[:checked].nil? ? nil : checked?)
         end
 
-        # Draws the switch: its track, picked while on, and its knob at the left while off and at the
-        # right while on.
+        # Draws the switch: its track, in the on color while on, and its knob at the left while off and
+        # at the right while on.
         #
         # @param canvas [Canvas] Where it draws.
         # @param x [Integer] Its left.
         # @param y [Integer] Its top.
         def draw_switch(canvas, x, y)
-          canvas.box(x, y, SWITCH_WIDTH, BOX, :fill => checked? ? :picked : :well)
+          canvas.box(x, y, SWITCH_WIDTH, BOX, :fill => checked? ? Canvas::ON_COLOR : :well)
           knob = BOX - 6
           canvas.fill(checked? ? x + SWITCH_WIDTH - knob - 3 : x + 3, y + 3, knob, knob, :text)
         end

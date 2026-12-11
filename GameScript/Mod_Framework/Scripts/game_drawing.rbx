@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
+#      Paulinchen  2026-12-11: Kept the picked plate on the cursor of a game window that is not active
 #      Paulinchen  2026-12-03: Measured how a game list window draws its rows, for a list that draws its rows the same
 #      Paulinchen  2026-12-02: Made a window of a redrawn scene at the size its part gave its class before, so the game draws it once
 #                            - Drew a game text smaller only where the engine's draw_text cuts it, as measured on a picture
@@ -1396,7 +1397,8 @@ module Mod_Framework
           GameDrawing.draw(canvas, window, dx, dy, floor, @options[:fills] != false)
         end
 
-        # Draws a window's cursor plates, moved by an offset.
+        # Draws a window's cursor plates, moved by an offset, picked whether the window is active or
+        # not, as a list's selected row keeps its plate without the focus.
         #
         # @param canvas [Canvas] Where it draws.
         # @param window [Window_Base] The window.
@@ -1404,9 +1406,8 @@ module Mod_Framework
         # @param dy [Integer] How far down.
         # @param floor [Integer] Where its drawing ends.
         def draw_plates(canvas, window, dx, dy, floor)
-          plate = window.active ? :picked : :tab
           cursor_boxes(window).each do |rect|
-            canvas.fill(rect.x + dx, rect.y + dy, rect.width, rect.height, plate) if rect.y + dy >= 0 && rect.y + dy + rect.height <= floor
+            canvas.fill(rect.x + dx, rect.y + dy, rect.width, rect.height, :picked) if rect.y + dy >= 0 && rect.y + dy + rect.height <= floor
           end
         end
 

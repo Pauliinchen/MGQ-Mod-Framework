@@ -2,6 +2,7 @@
 #  mods_browser.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Marked an update in the info color through one map of the statuses' colors, the filters picked in the secondary color and the player's upvote in the tertiary color
 #      Paulinchen  2026-11-18: Asked Restart now or Later as the browser closes with a change that waits for the game to start again,
 #                              unless the browser asked about it already
 #      Paulinchen  2026-11-11: Left turning a collection on, the mods it keeps on, the needs an install brings and finding a mod by
@@ -600,6 +601,14 @@ module Mod_Framework
       AVAILABLE = "available"
       OTHER_PLATFORM = "other_platform"
 
+      # The color of what each status of an installed mod means, on its badge, its name and every
+      # update mark: an update is news, a changed copy something to look at, a current one in order.
+      STATUS_COLORS = { UPDATE => :info, CHANGED => :warning, CURRENT => :success }
+
+      # The color of the filters the player picked: the count on the Filters button and their checks,
+      # as Material 3 gives filters the secondary color.
+      FILTERS_COLOR = :secondary
+
       # The tag whose mods run from the start of the game.
       FRAMEWORK = "Framework"
 
@@ -911,11 +920,8 @@ module Mod_Framework
       # @param mod [Hash] The mod.
       # @return [Hash, nil] {:text, :color}; nil for a mod not installed.
       def badge_of(mod)
-        case mod["status"]
-        when UPDATE then { :text => TEXTS[:badge_update], :color => :gold }
-        when CURRENT then { :text => TEXTS[:badge_installed], :color => :success }
-        when CHANGED then { :text => TEXTS[:badge_changed], :color => :warning }
-        end
+        text = { UPDATE => TEXTS[:badge_update], CURRENT => TEXTS[:badge_installed], CHANGED => TEXTS[:badge_changed] }[mod["status"]]
+        text ? { :text => text, :color => STATUS_COLORS[mod["status"]] } : nil
       end
 
       # Tells how a mod's screenshot shows: blurred under "Spoiler" on a card or row while it shows a
@@ -933,13 +939,13 @@ module Mod_Framework
         { :file => mod["picture"], :blur => hidden, :label => label, :badge => badge_of(mod) }
       end
 
-      # Tells the color of a mod's name: gold for an update, warning for a changed copy, success for
-      # one installed, plain for one not installed.
+      # Tells the color of a mod's name: its status's, see STATUS_COLORS, plain for one not
+      # installed.
       #
       # @param mod [Hash] The mod.
       # @return [Symbol, nil] The color.
       def name_color(mod)
-        { UPDATE => :gold, CHANGED => :warning, CURRENT => :success }[mod["status"]]
+        STATUS_COLORS[mod["status"]]
       end
 
       # Lists the installed mods a mod does not work with.
@@ -1020,7 +1026,7 @@ module Mod_Framework
             text_field bind: :search, id: :mf_browser_search, placeholder: TEXTS[:search_placeholder], max_length: SEARCH_CHARS, width: SEARCH_WIDTH,
                        letters: false, leave_sides: true, on_submit: ->(_text) { part(:mf_browser_refresh).focus },
                        on_cancel: -> { clear_search }
-            button TEXTS[:filters], id: :mf_browser_filters_button, variant: :outlined, badge: answer["picks"].to_i, disabled: shown_tab != MODS_TAB,
+            button TEXTS[:filters], id: :mf_browser_filters_button, variant: :outlined, badge: answer["picks"].to_i, badge_color: FILTERS_COLOR, disabled: shown_tab != MODS_TAB,
                                     on_click: -> { switch_filters }
             text message.to_s, typo: :caption, color: color || :text, grow: 1, key: :said
           end
@@ -1122,7 +1128,7 @@ module Mod_Framework
         count = mod["upvotes"].to_i
         return nil if count <= 0
 
-        [{ :text => count.to_s, :icon => { :file => UI.graphic("thumb_up") }, :color => mod["vote"] == UP ? :gold : :dim }]
+        [{ :text => count.to_s, :icon => { :file => UI.graphic("thumb_up") }, :color => mod["vote"] == UP ? :tertiary : :dim }]
       end
 
       # Tells what the mods box says while it shows nothing.

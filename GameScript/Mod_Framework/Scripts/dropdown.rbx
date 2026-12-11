@@ -2,6 +2,7 @@
 #  dropdown.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew the focus line while it holds the keys, as a field
 #      Paulinchen  2026-12-08: Measured its menu's entries in the font they draw in, the game's in the look of its windows
 #                            - Made its menu at least as wide as the dropdown and opened it above the dropdown where the room below is short
 #      Paulinchen  2026-11-15: Drew the menu in the look of the dropdown it opens from, also as that look changes
@@ -225,12 +226,14 @@ module Mod_Framework
           menu_open? ? close_menu : open_menu
         end
 
-        # Draws its plate, its text in the room before the arrow and the arrow at its right; the arrow
-        # hides while it takes no input, which opens nothing.
+        # Draws its plate, the focus line while it holds the keys, its text in the room before the
+        # arrow and the arrow at its right; the arrow hides while it takes no input, which opens
+        # nothing.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           draw_plate(canvas)
+          canvas.focus_line(0, 0, canvas.width, canvas.height) if keys_here? && enabled_here?
           _top, edge_right, _bottom, edge_left = edge_sides
           right = canvas.width - edge_right - ARROW
           top = (canvas.height - LINE_HEIGHT) / 2

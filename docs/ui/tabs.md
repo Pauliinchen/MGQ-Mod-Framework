@@ -4,7 +4,10 @@
 
 # Tabs
 
-`tabs` shows one page per `tab`, only the picked tab's page at a time. Tab and Shift+Tab step the
+`tabs` shows one page per `tab`, only the picked tab's page at a time. As MudBlazor's tabs they have
+no boxes: the picked tab's title and a bar under it are in the primary color, the others in the
+plain text color, and the tab under the cursor stands on the picked plate in the one border, as a
+lit row, its title in the text on that plate. Tab and Shift+Tab step the
 tabs nearest the focus, the pad's shoulders do the same, and a click picks one; the arrows stay in
 the page. `tabs_header` holds parts before the tabs in their row, such as a Back button, and
 `tabs_subheader` parts under that row and over every page, which stay where they are as the tabs
@@ -68,7 +71,7 @@ end
 <!-- example: tabs-badge -->
 ```ruby
 tabs do
-  tab "Chat", badge: -> { unread } do
+  tab "Chat", badge: -> { unread }, badge_color: :info do
     list messages
   end
   if in_party
@@ -100,14 +103,15 @@ end
 ```ruby
 tabs pages: false, bind: :channel do
   tab "All", id: :all
-  tab "Global", id: :global, badge: -> { unread.include?(:global) }
-  tab "Party", id: :party, color: [170, 170, 255], badge: -> { unread.include?(:party) }
+  tab "Global", id: :global, badge: -> { unread.include?(:global) }, badge_color: :info
+  tab "Party", id: :party, color: [170, 170, 255], badge: -> { unread.include?(:party) }, badge_color: :info
 end
 ```
 ![A bar of tabs, a tab in its own color, dots on the tabs with news](images/tabs-dots.png)
 
-`badge: true` draws a dot, such as for a chat that holds lines the player has not read. A tab with
-`color:` writes its title in that color and fills its plate with it while picked.
+`badge: true` draws a dot, such as for a chat that holds lines the player has not read; unread
+lines are new, so `badge_color: :info` ([Badge](badge.md)). A tab with `color:` writes its title and
+the bar under it in that color while picked.
 
 ### A bar alone over the list it fills
 
@@ -185,8 +189,9 @@ It goes inside `tabs`.
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
 | `title:` | a text |  | yes | the tab's text |
-| `badge:` | any value |  | yes | a count above 0 on a plate at the tab's end, "9+" above 9; true shows a dot |
-| `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the tab's own color: its text, and its plate while it is picked |
+| `badge:` | any value |  | yes | a count above 0 on a pill at the tab's end, "9+" above 9; true shows a dot |
+| `badge_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the color of what its badge means, such as :info for unread lines; the primary color by default; see badge |
+| `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the tab's own color: its text and the bar under it while it is picked |
 | `icon:` | an IconSet index, a name UI.icon gave one, or { file: "Graphics/Pictures/x" } |  |  | an icon drawn before its text |
 | `spacing:` | `0`, `1`, `2`, `3`, `4`, `5`, `6` | `1` |  | room between the parts of its page, 4 px a unit |
 <!-- /generated -->

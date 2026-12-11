@@ -148,14 +148,15 @@ here every name, so the levels start in one column after the longest name.
 
 <!-- example: list-badges -->
 ```ruby
-list [{ text: "Browser", badge: 2 }, { text: "List", badge: true, badge_color: :warning }, { text: "Configuration" }],
+list [{ text: "Browser", badge: 2, badge_color: :info }, { text: "List", badge: true, badge_color: :warning }, { text: "Configuration" }],
      bind: :picked
 ```
 ![Rows with a count and a dot at their end, as the title's Mods box shows them](images/list-badges.png)
 
-A row's `badge:` is a count on a plate at its end, "9+" above 9, nothing at 0, or a dot for `true`,
-gold unless `badge_color:` says otherwise. The row keeps the badge's room while it shows nothing, so
-the texts keep their width as a count comes and goes.
+A row's `badge:` is a count on a pill at its end, "9+" above 9, nothing at 0, or a dot for `true`,
+in the color of what it means ([Badge](badge.md)), the primary color unless `badge_color:` says
+otherwise: here the updates are new, the trouble a warning. The row keeps the badge's room while it
+shows nothing, so the texts keep their width as a count comes and goes.
 
 ### Rows to read
 
@@ -243,8 +244,8 @@ list mods, look: :cards, columns: 3, text: :name, right: :version, bind: :mod,
 ```
 ![Mod cards as the mod browser shows them](images/list-mod-cards.png)
 
-The mod browser's card: `badge:` puts a small text on a dark plate at the picture's top left, such
-as `{ text: "Installed", color: :success }`; the row's `right:` stands at the end of the name line,
+The mod browser's card: `badge:` puts a small text on a pill in its color at the picture's top left,
+such as `{ text: "Installed", color: :success }`; the row's `right:` stands at the end of the name line,
 here the version; a line `{ text:, right: }` puts its right part at the line's end, a text or parts
 `[{ text:, icon:, color: }]`, each its icon then its text, such as the upvotes with their thumb.
 A click on a card other than the cursor's only moves the cursor there; with `click_picks: true` it
@@ -353,7 +354,7 @@ Written `list items, ...`.
 | `text:` | a lambda of one item, or its method name |  |  | an item's row text; the item itself by default |
 | `icon:` | a lambda of one item, or its method name |  |  | an item's icon before its text: an IconSet index, a name UI.icon gave one, or { file: } |
 | `right:` | a lambda of one item, or its method name |  |  | what an item's row says at its right end, such as a count; on a card, at the end of its name line, such as its version |
-| `row:` | a lambda of one item, or its method name |  |  | an item's whole row, a Hash of :text, :icon, :right (a text, or parts [{ text:, icon:, color: }]), :right_color, :color, :disabled, :tooltip, :item (a game item shown as the game's menus show it), :faint, :label (a caption in the system color in a column before its text, see label_width:), :check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), :note and :note_color (a small text after its text, from the column note_at:, dim unless told), :badge and :badge_color (a count above 0 on a plate at its end, "9+" above 9, true a dot, gold unless told; its room kept while it shows nothing), and :value with :less and :more (a value at its right end that Left and Right step, see on_side; less: false or more: false dims that arrow and buzzes a step that way, see on_refuse), :cells (its texts in the list's columns, see cells:); a row { heading: "Online (2)" } heads the rows under it across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row |
+| `row:` | a lambda of one item, or its method name |  |  | an item's whole row, a Hash of :text, :icon, :right (a text, or parts [{ text:, icon:, color: }]), :right_color, :color, :disabled, :tooltip, :item (a game item shown as the game's menus show it), :faint, :label (a caption in the system color in a column before its text, see label_width:), :check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), :note and :note_color (a small text after its text, from the column note_at:, dim unless told), :badge and :badge_color (a count above 0 on a pill at its end, "9+" above 9, true a dot, in the color of what it means, see badge, the primary color unless told; its room kept while it shows nothing), and :value with :less and :more (a value at its right end that Left and Right step, see on_side; less: false or more: false dims that arrow and buzzes a step that way, see on_refuse), :cells (its texts in the list's columns, see cells:); a row { heading: "Online (2)" } heads the rows under it across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row |
 | `cells:` | an Array |  |  | the widths of the columns the rows' cells: stand in, such as [52, 172, nil, 64], each in pixels or nil to share the room left; a cell is a text, { text:, color:, typo:, align: :start, :center or :end } or { icons: [...] }, each cut with "..." to its column; a cell's avatar: { character:, index:, face:, hue:, image:, shape:, size:, width:, height: } draws that avatar before its text, and the rows grow to the highest avatar and 2 px above and below it |
 | `describe:` | true, false | `false` |  | a row of a game item (its :item) shows the item's description as its tooltip, unless the row has a tooltip: of its own |
 | `escapes:` | true, false | `false` |  | the rows draw the game's text codes |
@@ -375,8 +376,9 @@ Written `list items, ...`.
 | `look:` | `:rows`, `:cards` | `:rows` |  | :cards shows each item as a card on a dark plate: its picture across its top, its text, then its lines |
 | `columns:` | a whole number |  |  | how many rows or cards stand side by side; 3 for cards, else 1; it may change while the list shows, such as 2 cards across beside an open drawer, and the cursor stays on its item, scrolled into sight |
 | `spacing:` | `0`, `1`, `2`, `3`, `4`, `5`, `6` |  |  | room between two columns of rows or cards, 4 px a unit; 2 for rows, else the cards' own |
-| `picture:` | a lambda of one item, or its method name |  |  | an item's picture: { file:, blur:, label:, badge: { text:, color: } }, blur: for a picture that spoils the story, marked Spoiler unless label: says otherwise, badge: a small text on a dark plate at its top left, such as Installed; a card shows it across its top, a row at its left; a row Hash takes picture: too |
+| `picture:` | a lambda of one item, or its method name |  |  | an item's picture: { file:, blur:, label:, badge: { text:, color: } }, blur: for a picture that spoils the story, marked Spoiler unless label: says otherwise, badge: a small text on a pill in its color at its top left, such as Installed in :success; a card shows it across its top, a row at its left; a row Hash takes picture: too |
 | `picture_width:` | a whole number | `96` |  | the width of a picture at a row's left, its height 16:9 of it; a row Hash takes picture_width: too |
+| `check_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the color of the mark in a row's check: box while it is on, the primary color by default, such as :secondary for filters, as Material 3 colors filters |
 | `lines:` | a lambda of one item, or its method name |  |  | an item's lines under its text on a card or a row, such as ["by Ana", summary], on a card the last wrapped to two lines; a line is a text or { text:, color:, right: }, its right a text or parts [{ text:, icon:, color: }] at the line's end; a row Hash takes lines: too |
 | `on_button:` | { z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes |  |  | what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting |
 | `button_help:` | { z: "Filter" }: what each button of on_button: does, for the key help |  |  | what each button of on_button: does, which the key help names, such as { z: "Filter" }; nil leaves a button out, such as on a row it does nothing on |

@@ -6,6 +6,7 @@
 #                            - Told whether the component of a mod draws a window now
 #      Paulinchen  2026-12-12: Read a command's look given as a block, its text and whether it can be picked the same way for the game's
 #                              drawing and the screen frame's rows and tabs
+#      Paulinchen  2026-12-11: Drew a command's badge in Badge::COLOR unless told
 #      Paulinchen  2026-12-02: Kept the params a patch set on a window and its hidden visible without making objects every frame
 #                            - Read the width the game gave a window through GameDrawing.game_size
 #                            - Sized the view of a help window as a help pane of the screen frame
@@ -443,9 +444,9 @@ module Mod_Framework
             window.send(:draw_icon, look[:icon], left, rect.y, enabled)
             left += ICON_STEP
           end
-          window.send(:draw_text, left, rect.y, right - left, rect.height, entry[SHOWN_NAME] || entry[:name], window.send(:alignment))
-          text = look.key?(:badge) ? Badge.text_of(live(look[:badge])) : nil
-          Badge.draw(window, index, rect, text, look[:badge_color] || :gold) if text
+          window.send(:draw_text, left, rect.y, right - left, rect.height, shown_name(entry), window.send(:alignment))
+          text = look.key?(:badge) ? Badge.text_of(look[:badge]) : nil
+          Badge.draw(window, index, rect, text, look[:badge_color] || Badge::COLOR) if text
         end
         private_class_method :draw_row
 

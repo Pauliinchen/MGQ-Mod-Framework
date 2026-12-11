@@ -2,6 +2,7 @@
 #  theme_window_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Checked every part drawn in its examples, the arrow gone
 #      Paulinchen  2026-12-10: Expected the theme select, the parts, the buttons and each of the Recent and Saved rows as areas, the
 #                              parts marked for the focus to start on and the window to move the focus back home on cancel
 #      Paulinchen  2026-12-03: Walked every part, its arrow pointing at the example that draws in the color picked for it
@@ -23,15 +24,14 @@
 # Covers the Theme window in a booted game against FakeTree and a fake of C#'s looks, as a player
 # uses it: it opens on Primary in the look in use, both pickers showing its color, and the game's
 # window of the Examples shows from the frame its window opened whole and hides with it, the
-# window's own back leaves the Examples out, an arrow points at the bar of the Examples, and the
-# Recent row, the Saved row, the theme select, the parts, the picker, the buttons and the Examples
-# are areas, the parts where the focus starts and cancel goes back to; every part
-# picked points the arrow at one example, which draws in the color the player picks for that part
-# there, the chips and buttons too; a hexagon picked gives Primary that color in the Examples only,
+# window's own back leaves the Examples out, and the Recent row, the Saved row, the theme select,
+# the parts, the picker, the buttons and the Examples are areas, the parts where the focus starts
+# and cancel goes back to; every part picked draws its examples in the color the player picks for
+# it, Frame and Outline the window's border; a hexagon picked gives Primary that color in the
+# Examples only,
 # and Apply in every window and in the game's windows, kept for every save and logged; a theme
 # picked shows in the Examples only until Apply, the game's windows then following its window back;
-# a click on an example picks its part, the arrow following, the game's window among the Examples
-# picking Primary, the focus going to the parts as after Apply; Reset loads the theme in use again;
+# a click on an example picks its part, the game's window among the Examples picking Primary, the focus going to the parts as after Apply; Reset loads the theme in use again;
 # New makes a theme of the look and the colors shown, kept for every save and put back as the game
 # starts; and closing the window without Apply leaves everything as it was.
 
@@ -47,11 +47,12 @@ LOOKS = { "Monarch" => { "back" => [36, 10, 14, 235], "plate" => [36, 10, 14, 20
           "Legacy" => { "back" => [0, 0, 0, 170], "picked" => [48, 96, 176, 220], "primary" => [160, 200, 255, 255] } }
 
 # The parts as C# lists them.
-PARTS = [["Accents", "Primary", "primary", "Bars, filled buttons and the window backs."], ["Accents", "Secondary", "secondary", "Badges and update marks."],
-         ["Accents", "Tertiary", "tertiary", "A third accent color."], ["Alerts", "Info", "info", "Messages that inform you."],
+PARTS = [["Accents", "Primary", "primary", "Filled buttons, bars, checks, sliders, the selected tab, counts and the window backs."],
+         ["Accents", "Secondary", "secondary", "Toggle groups and filters."], ["Accents", "Tertiary", "tertiary", "Upvotes and set names."],
+         ["Alerts", "Info", "info", "Messages, new marks and updates."],
          ["Alerts", "Success", "success", "Messages about a success."], ["Alerts", "Warning", "warning", "Warning messages."],
-         ["Alerts", "Error", "error", "Error messages."], ["Windows", "Frame", "edge", "The window border and the tabs."],
-         ["Windows", "Outline", "rim", "The dark line around the border."], ["Windows", "Highlight", "picked", "The color of the selected row."],
+         ["Alerts", "Error", "error", "Error messages."], ["Windows", "Frame", "edge", "Every border, and the plates of buttons."],
+         ["Windows", "Outline", "rim", "The dark line around every border."], ["Windows", "Highlight", "picked", "The color of the selected row."],
          ["Windows", "Title", "title", "Window titles and headings."], ["Windows", "Text", "text", "The text and the faint text."]]
 
 # Notes which component draws, so a drawing can be told to an example.
@@ -107,25 +108,15 @@ def sample_window(tree)
   [sample, ObjectSpace.each_object(Mod_Framework::UI::Engine::SampleWindow).find { |window| !window.disposed? }]
 end
 
-# Finds the examples an arrow points at.
+# Finds the parts of the Examples that show a part: its examples, and for Frame and Outline the
+# Examples' window, whose border they color.
 #
 # @param tree [FakeTree] The tree.
+# @param name [String] The part.
 # @return [Array] Their engine parts.
-def pointed_examples(tree)
-  engine = Mod_Framework::UI::Engine
-  tree.nodes.keys.map { |node| engine::Tree.component(node) }.grep(engine::Arrow).map do |arrow|
-    part = arrow
-    part = part.parent until part.nil? || part.instance_variable_get(:@options)[:tooltip]
-    part
-  end
-end
-
-# Names the parts of the examples an arrow points at.
-#
-# @param tree [FakeTree] The tree.
-# @return [Array<String>] Their parts.
-def pointed(tree)
-  pointed_examples(tree).map { |part| part && part.instance_variable_get(:@options)[:tooltip] }
+def examples_of(tree, name)
+  shown = name == "Outline" ? Mod_Framework::ThemeWindow::FRAME_PART : name
+  tree.nodes.keys.map { |node| Mod_Framework::UI::Engine::Tree.component(node) }.select { |part| part.instance_variable_get(:@options)[:tooltip] == shown }
 end
 
 # Tells whether a color was drawn by a part or by anything inside it since $drawn was emptied.
@@ -187,7 +178,7 @@ def own_colors(fake, asked)
     name, variant, color, _text_color, shown = request
     palette = resolve.call(name, own[name].merge(shown || {}))["palette"]
     fill = variant == "filled" ? palette[color || "primary"] : nil
-    { "fill" => fill, "edge" => fill ? nil : "edge", "text" => fill ? [0, 0, 0, 255] : "text", "lit" => "picked", "focus" => "title" }
+    { "fill" => fill, "edge" => fill ? nil : "edge", "text" => fill ? [0, 0, 0, 255] : "text", "lit" => "picked" }
   end
   fake.answer("ui.theme.parts") { |_request| PARTS }
   fake.answer("ui.theme.edit") do |request|
@@ -245,11 +236,10 @@ in_game_folder do
     button = lambda { |text| nodes_of(tree, "button").find { |node| engine::Tree.component(node).respond_to?(:text) && engine::Tree.component(node).text == text } }
     focused = lambda { (change = tree.changes.reverse.find { |each| each["focus"] }) && change["focus"] }
     parts_list = nodes_of(tree, "list").find { |node| engine::Tree.component(node).id.to_s == "mf_theme_parts" }
-    check("the window as it opens [part, both pickers' color, the help line, the examples pointed at, the game's window color]",
+    check("the window as it opens [part, both pickers' color, the help line, the game's window color]",
           [window.picked_part.name, pickers.map { |picker| picker.value }, nodes_of(tree, "label").map { |node| engine::Tree.component(node).text }.grep(/\APrimary:/).first,
-           pointed(tree), tone.call],
-          ["Primary", ["#C8A050", "#C8A050"], "Primary: Bars, filled buttons and the window backs.",
-           ["Primary"], [-24, -50, -46]])
+           tone.call],
+          ["Primary", ["#C8A050", "#C8A050"], "Primary: Filled buttons, bars, checks, sliders, the selected tab, counts and the window backs.", [-24, -50, -46]])
     parts = tree.nodes.keys.map { |node| engine::Tree.component(node) }
     area = lambda { |part| tree.nodes[part.node][:props]["area"] }
     by_id = lambda { |id| parts.find { |part| part.id.to_s == id } }
@@ -265,7 +255,7 @@ in_game_folder do
     check("the place the window's own back leaves out [x, y, width, height], the Examples' in the window",
           root.base_surface.frame.instance_variable_get(:@back_holes), [[examples.x - root.rect.x, examples.y - root.rect.y, examples.width, examples.height]])
 
-    # Each part picked points the arrow at one example, which draws in a color picked for the part.
+    # Each part picked draws its examples in a color picked for it.
     walked = engine::ThemeColors.parts.each_with_index.map do |part, place|
       window.send(:pick_part, part)
       frame
@@ -275,15 +265,13 @@ in_game_folder do
       pickers[0].send(:pick, format("#%02X%02X%02X", *color))
       frame
       Graphics.update
-      examples = pointed_examples(tree)
-      drawn = examples.size == 1 && drawn_in?(examples[0], color)
+      drawn = examples_of(tree, part.name).any? { |example| drawn_in?(example, color) }
       $drawn = nil
-      [part.name, pointed(tree), drawn]
+      [part.name, drawn]
     end
-    check("every part [its name, the example its arrow points at, drawn there in the color picked]", walked,
-          [["Primary", ["Primary"], true], ["Secondary", ["Secondary"], true], ["Tertiary", ["Tertiary"], true], ["Info", ["Info"], true],
-           ["Success", ["Success"], true], ["Warning", ["Warning"], true], ["Error", ["Error"], true], ["Frame", ["Frame"], true],
-           ["Outline", ["Frame"], true], ["Highlight", ["Highlight"], true], ["Title", ["Title"], true], ["Text", ["Text"], true]])
+    check("every part [its name, drawn in its examples in the color picked]", walked,
+          [["Primary", true], ["Secondary", true], ["Tertiary", true], ["Info", true], ["Success", true], ["Warning", true], ["Error", true],
+           ["Frame", true], ["Outline", true], ["Highlight", true], ["Title", true], ["Text", true]])
     tell(tree, [[button.call("Reset"), "click"]])
     window.send(:pick_part, engine::ThemeColors.part("Primary"))
     frame
@@ -317,11 +305,10 @@ in_game_folder do
     # A click on Highlight's example, then on the game's window among the Examples, which picks Primary again.
     tell(tree, [[example_nodes(tree, "Highlight").first, "click"]])
     frame
-    check("the examples pointed at after a click on Highlight", pointed(tree), ["Highlight"])
+    check("the part picked after a click on Highlight's example", window.picked_part.name, "Highlight")
     tell(tree, [[example_nodes(tree, "Primary").last, "click"]])
     frame
-    check("after a click on the game's window [the part, the examples pointed at, the focus on the parts and no example]", [window.picked_part.name, pointed(tree), focused.call],
-          ["Primary", ["Primary"], parts_list])
+    check("after a click on the game's window [the part, the focus on the parts and no example]", [window.picked_part.name, focused.call], ["Primary", parts_list])
 
     # A grey for Primary, then Reset: the Examples and the pickers show Legacy as it is in use again.
     pickers[0].send(:pick, "#3C3C3C")

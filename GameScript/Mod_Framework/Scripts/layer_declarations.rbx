@@ -741,7 +741,7 @@ module Mod_Framework
                        :doc => "a line along the inside of its edge, in that color: :shade a darker shade of its own color (its color:, the first of colors:), :theme the theme's frame, false none; " \
                                "by default the theme's frame on a paper, card, hud, popover and text field, the theme's edge on a progress bar, none elsewhere; while the focus or the pointer lights a part by its edge, the light shows instead" },
           :border_width => { :type => :count,
-                             :doc => "how thick its border is, in pixels, inside its size; with :theme the theme's rim takes the outer pixel and its edge the rest; by default the part's own, 1 where it draws none" },
+                             :doc => "how thick its border is, in pixels, inside its size; with :theme the theme's rim takes the outer pixel where it shows and its edge the rest, never thinner than the theme's frame; by default the part's own, 1 where it draws none" },
           :background => { :kind => :live, :type => :background,
                            :doc => "fills its size under everything it draws, inside its border: a color, :theme for the look's own back, false for none, or { color:, fade: [:right, 48] }, which thins it from its alpha to nothing over its last pixels toward that side, " \
                                    "or toward both sides with :horizontal and both ends with :vertical; " \

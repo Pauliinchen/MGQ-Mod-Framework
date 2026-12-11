@@ -2,6 +2,7 @@
 #  colors.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Darkened an animated color as C# darkens the fill of a filled part that holds the keys
 #      Paulinchen  2026-12-02: Told a color by its hue, saturation and value, and the hue, saturation and value of a color,
 #                              for the spectrum of the color picker
 #                            - Told a color by its hue and lightness, for the hive of the color picker
@@ -30,15 +31,21 @@ module Mod_Framework
         # @return [Integer] How far an area in it lightens toward white, in percent.
         attr_reader :lift
 
+        # @return [Boolean] Whether an area in it darkens as a filled part that holds the keys, see
+        #   Theme.focused.
+        attr_reader :darkened
+
         # Makes an animated color as drawn in a preset.
         #
         # @param name [Symbol] Its name.
         # @param preset [Theme::Preset] The preset.
         # @param lift [Integer] How far an area in it lightens toward white, in percent.
-        def initialize(name, preset, lift = 0)
+        # @param darkened [Boolean] Whether an area in it darkens as a filled part that holds the keys.
+        def initialize(name, preset, lift = 0, darkened = false)
           @name = name
           @preset = preset
           @lift = lift
+          @darkened = darkened
         end
 
         # Tells the colors of its first letters or bands now.
@@ -50,9 +57,10 @@ module Mod_Framework
         end
       end
 
-      # An animated color name lightened toward white, as C# answers the lit fill of a filled part in
-      # it: its name and how far, in percent.
-      Lifted = Struct.new(:name, :lift)
+      # An animated color name lightened toward white or darkened, as C# answers the lit fill and the
+      # fill while it holds the keys of a filled part in it: its name, how far it lightens in percent,
+      # and whether it darkens.
+      Lifted = Struct.new(:name, :lift, :darkened)
 
       # The animated color names: the slides and pulses and the lambdas mods named colors by, the
       # colors of each frame, and the parts drawn in an animated color, which draw anew every REDRAW
@@ -171,9 +179,10 @@ module Mod_Framework
         # @param name [Symbol] The name.
         # @param preset [Theme::Preset] The preset.
         # @param lift [Integer] How far an area in it lightens toward white, in percent.
+        # @param darkened [Boolean] Whether an area in it darkens as a filled part that holds the keys.
         # @return [Animated, nil] The color, nil for a name that does not move.
-        def self.find(name, preset, lift = 0)
-          @lambdas.key?(name) || @moving.key?(name) ? Animated.new(name, preset, lift) : nil
+        def self.find(name, preset, lift = 0, darkened = false)
+          @lambdas.key?(name) || @moving.key?(name) ? Animated.new(name, preset, lift, darkened) : nil
         end
 
         # Tells the colors of an animated color's first letters or bands in this frame, each worked

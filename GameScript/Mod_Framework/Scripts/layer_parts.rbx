@@ -2,6 +2,7 @@
 #  layer_parts.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Gave a tab the color of its badge
 #      Paulinchen  2026-12-02: Let the handle of every part forget the tallest height a steady part held
 #      Paulinchen  2026-11-20: Read only a live param's lambda without arguments as it is now
 #      Paulinchen  2026-11-18: Joined a window beside another window to the game window that window's part follows
@@ -238,6 +239,7 @@ module Mod_Framework
 
           tab.text = look[:text].to_s
           tab.badge = look[:badge]
+          tab.badge_color = look[:badge_color] || Badge::COLOR
           tab.color = look[:color]
           tab.icon = look[:icon]
           tab.tooltip = look[:tooltip]

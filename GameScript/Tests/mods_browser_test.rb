@@ -2,6 +2,7 @@
 #  mods_browser_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Expected an upvote in the tertiary color
 #      Paulinchen  2026-11-11: Had the DLL turn the collection on and tell the other mods that are on and the needs an install brings
 #      Paulinchen  2026-11-08: Covered a Data mod, whose page has no Install and which a collection's install leaves out
 #      Paulinchen  2026-11-07: Checked that the framework's update installs and then starts the game again
@@ -210,7 +211,7 @@ in_game_folder do
     browser.close_page
     frame
 
-    # An upvote reads Upvoted in gold; a refused one says why.
+    # An upvote reads Upvoted in the tertiary color; a refused one says why.
     open_card(tree, window, "Invasions")
     press_page(tree, "Upvote")
     $browsed["mods"].find { |mod| mod["name"] == "Invasions" }.merge!("upvotes" => 4, "vote" => "up")
@@ -218,7 +219,7 @@ in_game_folder do
     frame
     Graphics.update
     upvote = page_window.find(:mf_browser_upvote)
-    check("an upvote reads Upvoted in gold", [upvote.text, upvote.instance_variable_get(:@options)[:color], browser.said], ["Upvoted", :gold, ["Upvoted.", nil]])
+    check("an upvote reads Upvoted in the tertiary color", [upvote.text, upvote.instance_variable_get(:@options)[:color], browser.said], ["Upvoted", :tertiary, ["Upvoted.", nil]])
     tell(tree, [[upvote.node, "click"]])
     $dll.post("mods.voted", "id" => "site:invasions", "vote" => "up", "error" => "RateLimited")
     frame

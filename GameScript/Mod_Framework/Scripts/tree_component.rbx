@@ -2,6 +2,8 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew every component inside one anew once its theme changed
+#                            - Kept the room a border of the theme draws in, its rim included
 #      Paulinchen  2026-12-09: Found a sprite, window, plane or tilemap by its object id for the tables that follow them by id
 #      Paulinchen  2026-12-08: Told C# whether a component closes its root, so the focus starts elsewhere when it can
 #      Paulinchen  2026-12-02: Gave every component area, which the jump keybind leaves whole
@@ -743,6 +745,16 @@ module Mod_Framework
           redraw
         end
 
+        # Draws it and every component inside it again on the next frame, as after its :theme
+        # changed, whose colors they all draw in.
+        #
+        # @return [Component] Itself.
+        def redraw_within
+          redraw_content
+          @children.each { |child| child.redraw_within }
+          self
+        end
+
         # Measures it again and lays it out anew on the next frame, after what measure answers changed.
         #
         # @return [Component] Itself.
@@ -955,7 +967,7 @@ module Mod_Framework
           Tree.set_later(self, keys) if keys
           changed(name)
           came_into_sight if name == :visible && value && !out_of_sight?
-          redraw
+          name == :theme ? redraw_within : redraw
         end
 
         # Runs the blocks of an event that may refuse what it tells.
@@ -1072,11 +1084,13 @@ module Mod_Framework
         end
 
         # Tells the room its border takes inside its size: its width once a :border or a
-        # :border_width is given, else the room of its own border.
+        # :border_width is given, as deep as a border of the theme draws, else the room of its own
+        # border.
         #
         # @return [Array<Integer>] Top, right, bottom and left.
         def border_room
           px = @options[:border].nil? && @options[:border_width].nil? ? own_border_room : border_px
+          px = Canvas.theme_depth(px, palette) if px > 0 && border_look == :theme
           [px, px, px, px]
         end
 

@@ -2,6 +2,12 @@
 #  components_tabs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew the tabs without boxes as MudBlazor does, the selected tab's text and a bar under it in the
+#                              on color, the tab under the cursor on the picked plate
+#                            - Drew the picked tab on the picked plate with :lit, as the tab under a game window's cursor while
+#                              that window has the keys
+#                            - Wrote the title of the tab under the cursor in the text on the picked plate, its page shown or not,
+#                              and framed that plate in the frame every part has, as a lit row
 #      Paulinchen  2026-11-18: Told the tab under a point of the screen
 #      Paulinchen  2026-11-09: Told C#'s tree how many tabs show
 #      Paulinchen  2026-11-07: Wrote the text of a tab on its plate in the plain text color unless it has contrast
@@ -26,11 +32,12 @@ module Mod_Framework
       # Events: change (index).
       #
       # With :pages => false they are a bar alone that tells which tab is picked; add_tab(title,
-      # :color => c) draws the title in a color of its own and the picked tab filled with it. With
+      # :color => c) draws the picked tab's text and bar in a color of its own. With
       # :arrows LEFT and RIGHT step the tabs, round, whenever the focused part has no use for them, the
       # tabs then off the cursor's way too, and with :enter a tab picked moves the focus into its page.
       # :font_size draws every tab in that font, its row as high as the font's line; add_tab(title,
-      # :font_size => :small) sets one tab's.
+      # :font_size => :small) sets one tab's. :lit draws the picked tab on the picked plate, as the
+      # tab under a game window's cursor while that window has the keys.
       class Tabs < Component
         include Container
 
@@ -47,7 +54,8 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:index => 0, :shoulder => false, :tab_key => false, :pad_shoulders => false, :pages => true, :arrows => false, :font_size => :normal)
+          super.merge(:index => 0, :shoulder => false, :tab_key => false, :pad_shoulders => false, :pages => true, :arrows => false, :font_size => :normal,
+                      :lit => false)
         end
 
         # Tells which properties of C#'s tree each option sets.
@@ -60,7 +68,7 @@ module Mod_Framework
         # The options of a tab itself; the others of add_tab are its page's.
         TAB_OPTIONS = [:color, :badge, :badge_color, :tooltip, :icon, :font_size]
 
-        options :index, :shoulder, :tab_key, :pad_shoulders, :pages, :arrows, :font_size
+        options :index, :shoulder, :tab_key, :pad_shoulders, :pages, :arrows, :font_size, :lit
 
         # @return [Stack] The row the tabs lie in, for components beside them.
         attr_reader :bar
@@ -255,13 +263,14 @@ module Mod_Framework
         end
 
         # Follows a changed option: with a key that steps the tabs they leave the arrows' way unless
-        # they are stops, and a new font size reaches every tab.
+        # they are stops, a new font size reaches every tab, and :lit draws them anew.
         #
         # @param name [Symbol] The option.
         def changed(name)
           super
           @header.children.each { |tab| tab.focusable = stops? } if [:shoulder, :tab_key, :pad_shoulders, :arrows].include?(name)
           @header.children.each { |tab| tab.font_size = @options[:font_size] } if name == :font_size
+          @header.children.each { |tab| tab.redraw } if name == :lit
         end
       end
 
@@ -279,8 +288,12 @@ module Mod_Framework
         end
       end
 
-      # One tab of Tabs: a button on the picked plate while its page shows.
+      # One tab of Tabs, as MudBlazor draws one: no box; its text and a bar under it in the on color
+      # while its page shows, the picked plate in the frame every part has while lit, as a lit row.
       class Tab < Button
+        # How thick the bar under the picked tab is.
+        BAR = 2
+
         # Makes the tab.
         #
         # @param tabs [Tabs] Its Tabs.
@@ -310,25 +323,54 @@ module Mod_Framework
           @tabs.show_chosen
         end
 
-        private
-
-        # Tells the plate's color: picked while its page shows, in its own :color when it has one.
+        # Draws the picked plate in the frame every part has while lit, and the bar under it while its
+        # page shows.
         #
-        # @return [Symbol, Integer, Color] A color.
-        def plate_fill
-          return :tab unless @tabs.index == @place
-
-          @options[:color] || :picked
+        # @param canvas [Canvas] Where it draws.
+        def draw_plate(canvas)
+          canvas.box(0, 0, canvas.width, canvas.height, :fill => :picked) if lit? && canvas.enabled? && enabled_here?
+          canvas.fill(0, canvas.height - BAR, canvas.width, BAR, mark_color) if shown?
         end
 
-        # Tells its text's color: its own :color while its page hides, else the text on its plate
-        # (Component#text_on).
+        private
+
+        # Draws it while it takes no input: no box, as ever, only its bar while its page shows.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param _look [Hash, nil] The look of a button, which a tab has none of.
+        def draw_disabled(canvas, _look)
+          draw_plate(canvas)
+        end
+
+        # Tells whether it is lit: as every pressable, or picked among tabs with :lit.
+        #
+        # @return [Boolean] Whether it is.
+        def lit?
+          super || (@tabs.lit && shown?) ? true : false
+        end
+
+        # Tells whether its page shows.
+        #
+        # @return [Boolean] Whether it does.
+        def shown?
+          @tabs.index == @place
+        end
+
+        # Tells the color of its text and bar while its page shows: its own :color, else the on color.
+        #
+        # @return [Symbol, Integer, Color] A color.
+        def mark_color
+          @options[:color] || Canvas::ON_COLOR
+        end
+
+        # Tells its text's color: the text on the picked plate while lit, as every text on a fill,
+        # else mark_color while its page shows and the plain text color otherwise.
         #
         # @return [Symbol, Integer, Color] A color.
         def text_color
-          return @options[:color] if @options[:color] && @tabs.index != @place
+          return text_on(:picked) if lit? && enabled_here?
 
-          text_on(plate_fill)
+          shown? ? mark_color : :text
         end
 
         # Tells the height of its text's line: its font's, so a tab in the small font takes a lower row.

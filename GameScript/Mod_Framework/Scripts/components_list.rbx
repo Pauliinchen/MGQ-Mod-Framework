@@ -2,6 +2,12 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew the cursor's row, the lit row, the row under the pointer and the row being moved in the frame
+#                              every part has, a row's check through Canvas#check in :check_color, an on toggle in the on color
+#                              and a toggle under the cursor on the picked plate, and a row's badge in the primary color by default
+#                            - Kept the picked plate on the cursor's row while the list has no focus
+#                            - Drew the focus line on the row that holds the keys, and an on toggle under the cursor darkened as a
+#                              filled button that holds the keys
 #      Paulinchen  2026-12-10: Hid the cursor in an inert root without :lit and took a fresh UP on the first line as cancel with
 #                              :up_cancels
 #      Paulinchen  2026-12-08: Told where a row's value lies on the screen, for the list of values a select row opens under it
@@ -93,7 +99,8 @@ module Mod_Framework
       # focus as in a list without it, so a list of values and boxes hands RIGHT on to its neighbour.
       #
       # A row's :toggles are small on/off buttons at its right end, each {:text, :color, :on,
-      # :tooltip}, outlined while off and filled while on, which a heading's :toggle_titles titles;
+      # :tooltip}, framed while off and filled while on, in their :color or Canvas::ON_COLOR, which a
+      # heading's :toggle_titles titles;
       # RIGHT and LEFT move the cursor from the row's text onto its toggles and back, and confirm or a
       # click on one tells toggle. With :describe a row of an :item shows
       # the game's description of it as its tooltip; with :escapes the rows' texts draw the game's
@@ -103,7 +110,8 @@ module Mod_Framework
       # that arrow dim and buzzing a step that way. A row's :key keeps the cursor on it when the rows
       # are set anew. A row's :gauge (0 to 1) draws a thin bar left of its right text, in its
       # :gauge_color (:bad unless told), and its :indent moves what it shows that many pixels right.
-      # A row's :badge draws a count or a dot at its end in its :badge_color, see Badge.
+      # A row's :badge draws a count or a dot at its end in its :badge_color, see Badge. A row's
+      # :checked box marks in :check_color, Canvas::ON_COLOR unless told.
       #
       # A row with :lines shows as a card too, with or without a :picture: its name on the first line
       # with its :right at the end (at most a third of the room, small and :right_color, dim unless
@@ -184,9 +192,6 @@ module Mod_Framework
         # Room between a row's value and its arrows.
         VALUE_GAP = 6
 
-        # Room between that box's edge and its filling.
-        CHECK_INSET = 3
-
         # Room between a card's edge and what it shows.
         CARD_INSET = 4
 
@@ -263,7 +268,7 @@ module Mod_Framework
                       :columns => 1, :cell_gap => CELL_GAP, :reorder => false, :move_hotkeys => false, :leave_ends => false, :up_cancels => false,
                       :sides => false, :quiet => false, :row_height => nil, :leave_sides => false, :describe => false, :escapes => false, :round => nil, :cells => nil,
                       :click_picks => false, :share_room => false, :pages_beside => false, :highlight => nil, :lit => nil, :top_row => nil,
-                      :game_rows => nil)
+                      :game_rows => nil, :check_color => nil)
         end
 
         # Tells which properties of C#'s tree each option sets.
@@ -297,7 +302,7 @@ module Mod_Framework
 
         options :rows, :rows_shown, :label_width, :index, :follow_pointer, :shoulder_pages, :empty_text, :note_at, :submit_to,
                 :most_rows, :columns, :cell_gap, :reorder, :move_hotkeys, :leave_ends, :sides, :quiet, :row_height, :leave_sides, :describe, :escapes, :round,
-                :cells, :click_picks, :share_room, :pages_beside, :highlight, :lit, :top_row, :game_rows, :up_cancels
+                :cells, :click_picks, :share_room, :pages_beside, :highlight, :lit, :top_row, :game_rows, :up_cancels, :check_color
 
         # The option :describe keeps only its setter, as its reader would hide Component#describe,
         # which names the list in the log.
@@ -834,14 +839,15 @@ module Mod_Framework
         end
 
         # Tells what of a cell's look follows the cursor and the pointer: whether the cursor's plate
-        # shows on it and is lit, the pointer's frame, a row carried, and the cursor's toggle.
+        # shows on it and is lit, whether the focus line shows on it, the pointer's frame, a row
+        # carried, and the cursor's toggle.
         #
         # @param place [Integer] The row's place.
         # @return [Array] The state.
         def cell_state(place)
           cursor = cursor_here?(place)
           lit = cursor && cursor_lit?
-          [cursor ? (lit ? 2 : 1) : 0, place == @hover_row && !@options[:follow_pointer], @moving && place == @options[:index] ? true : false,
+          [cursor ? (lit ? 2 : 1) : 0, cursor && focused?, place == @hover_row && !@options[:follow_pointer], @moving && place == @options[:index] ? true : false,
            lit ? @toggle_cursor : nil]
         end
 
@@ -998,9 +1004,7 @@ module Mod_Framework
         def draw_card(canvas, row, place, x, y, width, height)
           return draw_lined_card(canvas, row, place, [x, y, width, height]) if row[:lines].is_a?(Array)
 
-          enabled = row[:disabled] != true
-          canvas.fill(x, y, width, height, cursor_lit? && enabled ? :picked : :tab) if cursor_here?(place)
-          canvas.outline(x, y, width, height, :edge) if (place == @hover_row && !@options[:follow_pointer]) || (@moving && place == @options[:index])
+          draw_marks(canvas, row, place, [x, y, width, height])
           inner = width - 2 * CARD_INSET
           picture = [height - 2 * CARD_INSET - CARD_GAP - CARD_TEXT_ROW - CARD_NOTE_ROW, 0].max
           PictureLook.draw(canvas, x + CARD_INSET, y + CARD_INSET, inner, picture, row[:picture])
@@ -1015,6 +1019,36 @@ module Mod_Framework
           cut || (note_cut ? parts_text(parts) : false)
         end
 
+        # Draws the marks of a card's cell in the frame every part has: the cursor's plate, else the
+        # frame alone while the pointer is on it or it is being moved; the focus line while the keys
+        # stand on it.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param row [Hash] The row.
+        # @param place [Integer] Its place.
+        # @param box [Array<Integer>] Its cell's left, top, width and height.
+        def draw_marks(canvas, row, place, box)
+          x, y, width, height = box
+          if cursor_here?(place)
+            canvas.box(x, y, width, height, :fill => :picked)
+          elsif (place == @hover_row && !@options[:follow_pointer]) || (@moving && place == @options[:index])
+            canvas.frame(x, y, width, height)
+          end
+          canvas.focus_line(x, y, width, height) if keys_on_row?(place, row)
+        end
+
+        # Tells whether the keys stand on a row's text: the cursor is on it and the list itself has
+        # the focus, not a field that steers it, and the cursor stands on none of its toggles.
+        #
+        # @param place [Integer] The row's place.
+        # @param entry [Hash] The row as shown.
+        # @return [Boolean] Whether they do.
+        def keys_on_row?(place, entry)
+          return false unless cursor_here?(place) && focused?
+
+          @toggle_cursor.nil? || @toggle_cursor < 0 || @toggle_cursor >= Array(entry[:toggles]).size
+        end
+
         # Draws a card row with lines, see the class: its plate, the cursor's plate and the pointer's
         # frame, its picture, its name with its right text, then its lines; it tells whether its name
         # was cut.
@@ -1026,11 +1060,9 @@ module Mod_Framework
         # @return [Boolean] Whether its name was cut.
         def draw_lined_card(canvas, row, place, box)
           x, y, width, height = box
-          enabled = row[:disabled] != true
           opacity = row[:faint] ? Label::FAINT : nil
           canvas.fill(x, y, width, height, Color.new(0, 0, 0, CARD_PLATE)) if row[:plate]
-          canvas.fill(x, y, width, height, cursor_lit? && enabled ? :picked : :tab) if cursor_here?(place)
-          canvas.outline(x, y, width, height, :edge) if (place == @hover_row && !@options[:follow_pointer]) || (@moving && place == @options[:index])
+          draw_marks(canvas, row, place, box)
           lines = Array(row[:lines]).map { |line| line.is_a?(Hash) ? line : { :text => line.to_s } }
           wrap = [row[:wrap_lines].to_i, 1].max
           left = x + CARD_INSET
@@ -1535,12 +1567,14 @@ module Mod_Framework
         #   they were.
         def draw_row(canvas, row, place, x, y, width, icons, checks = false)
           entry = shown_row(row)
-          enabled = entry[:disabled] != true
           color = entry[:color]
           plate_x, plate_width = cursor_box(x, width)
-          canvas.fill(plate_x, y, plate_width, line_height, cursor_lit? && enabled ? :picked : :tab) if cursor_here?(place)
-          canvas.fill(plate_x, y, plate_width, line_height, :picked) if hover_lit?(place)
-          canvas.outline(plate_x, y, plate_width, line_height, :edge) if hover_framed?(place) || (@moving && place == @options[:index])
+          if cursor_here?(place) || hover_lit?(place)
+            canvas.box(plate_x, y, plate_width, line_height, :fill => :picked)
+          elsif hover_framed?(place) || (@moving && place == @options[:index])
+            canvas.frame(plate_x, y, plate_width, line_height)
+          end
+          canvas.focus_line(plate_x, y, plate_width, line_height) if keys_on_row?(place, entry)
           canvas.fill(x, y, width, LINE_ABOVE, entry[:line_above]) if entry[:line_above]
           return draw_game_row(canvas, entry, place, x, y, width, color) if game_row?(entry)
 
@@ -1654,8 +1688,8 @@ module Mod_Framework
           [x + game[:value] * [width, game[:width]].min / game[:width], right].min
         end
 
-        # Draws a row's :badge at the end of the room left, see Badge, in its :badge_color (:gold
-        # unless told), and keeps its room while it shows nothing, so the texts of the rows keep
+        # Draws a row's :badge at the end of the room left, see Badge, in its :badge_color
+        # (Badge::COLOR unless told), and keeps its room while it shows nothing, so the texts of the rows keep
         # their width as a count comes and goes.
         #
         # @param canvas [Canvas] Where it draws.
@@ -1665,7 +1699,7 @@ module Mod_Framework
         # @return [Integer] Where the room left of the badge ends.
         def draw_badge(canvas, entry, edge, y)
           text = Badge.text_of(entry[:badge])
-          Badge.draw_on(canvas, edge, y, line_height, text, entry[:badge_color] || :gold) if text
+          Badge.draw_on(canvas, edge, y, line_height, text, entry[:badge_color] || Badge::COLOR) if text
           edge - Badge::ROOM
         end
 
@@ -1723,16 +1757,33 @@ module Mod_Framework
           x < (spot[0] + spot[1]) / 2 ? -1 : 1
         end
 
-        # Draws the box of a row with :checked, filled while it is on.
+        # Draws the box of a row with :checked, marked in :check_color while it is on.
         #
         # @param canvas [Canvas] Where it draws.
         # @param x [Integer] Its left.
         # @param y [Integer] The row's top.
         # @param on [Boolean] Whether it is on.
         def draw_check(canvas, x, y, on)
-          top = y + (LINE_HEIGHT - CHECK) / 2
-          canvas.box(x, top, CHECK, CHECK, :fill => :field)
-          canvas.fill(x + CHECK_INSET, top + CHECK_INSET, CHECK - 2 * CHECK_INSET, CHECK - 2 * CHECK_INSET, :text) if on
+          canvas.check(x, y + (LINE_HEIGHT - CHECK) / 2, CHECK, on ? true : false, @options[:check_color])
+        end
+
+        # Draws one toggle of a row in the frame every part has: filled in its :color, the on color
+        # unless told, while on, darkened under the cursor as a filled button that holds the keys; on
+        # the picked plate while off under the cursor; its text in its :color while off.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param toggle [Hash] The toggle.
+        # @param box [Array<Integer>] Its left, top, width and height.
+        # @param y [Integer] The row's top.
+        # @param lit [Boolean] Whether the cursor is on it.
+        def draw_toggle(canvas, toggle, box, y, lit)
+          right, top, wide, height = box
+          on = toggle[:color] || Canvas::ON_COLOR
+          look = toggle[:on] && lit ? canvas.palette.button_look(:filled, on) : nil
+          fill = toggle[:on] ? (look ? look[:focus] : on) : (lit ? :picked : nil)
+          fill ? canvas.box(right, top, wide, height, :fill => fill) : canvas.frame(right, top, wide, height)
+          color = toggle[:on] ? text_on(on) : (lit ? text_on(:picked) : toggle[:color] || :text)
+          canvas.text(right, y, wide, LINE_HEIGHT, toggle[:text].to_s, :size => :small, :color => color, :align => :center, :cut => true)
         end
 
         # Draws a heading row: its text in its :size, the small font unless told, and the system
@@ -1796,15 +1847,8 @@ module Mod_Framework
             right -= wide
             top = y + 2
             height = LINE_HEIGHT - 4
-            color = toggle[:color] || :text
-            if toggle[:on]
-              canvas.fill(right, top, wide, height, color)
-              canvas.text(right, y, wide, LINE_HEIGHT, toggle[:text].to_s, :size => :small, :color => text_on(color), :align => :center, :cut => true)
-            else
-              canvas.outline(right, top, wide, height, color)
-              canvas.text(right, y, wide, LINE_HEIGHT, toggle[:text].to_s, :size => :small, :color => color, :align => :center, :cut => true)
-            end
-            canvas.outline(right - 1, top - 1, wide + 2, height + 2, :title) if place == @options[:index] && @toggle_cursor == index && cursor_lit?
+            lit = place == @options[:index] && @toggle_cursor == index && cursor_lit?
+            draw_toggle(canvas, toggle, [right, top, wide, height], y, lit)
             spots.unshift([right, right + wide])
             right -= TOGGLE_GAP
           end

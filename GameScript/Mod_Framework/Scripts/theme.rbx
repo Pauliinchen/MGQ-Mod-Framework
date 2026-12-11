@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-12: Copied the parts a painted window skin keeps from the game's skin one by one
 #                            - Read the system text color through the one layout of the skin's palette
+#      Paulinchen  2026-12-11: Read a button's fill while it holds the keys and darkened the colors of an animated one in C#
 #      Paulinchen  2026-12-10: Put the look to use again once for many presets and color names added together, not once for each
 #      Paulinchen  2026-12-03: Drew a button of a look the Theme window shows in the own colors it shows
 #                            - Took the look of the game's windows from Game Screens and left the look's pick to the Theme window alone
@@ -118,6 +119,7 @@ module Mod_Framework
         PICK_TOPIC = "ui.theme.pick"
         RESOLVE_TOPIC = "ui.theme.resolve"
         LOOK_TOPIC = "ui.theme.look"
+        FOCUSED_TOPIC = "ui.theme.focused"
         GAME_TOPIC = "ui.theme.game"
 
         # The topic of NoticeQueue in C# that takes the pace of the toasts.
@@ -665,9 +667,9 @@ module Mod_Framework
         end
 
         # Tells the look of a button's variant in a color, as C# works it out, in a palette's preset
-        # with the own colors the Theme window shows in it: each of :fill, :edge, :text, :lit and
-        # :focus a color name of the palette, a Color, an animated color name lightened toward white
-        # (Lifted) or nil.
+        # with the own colors the Theme window shows in it: each of :fill, :edge, :text and :lit a
+        # color name of the palette, a Color, an animated color name lightened toward white (Lifted)
+        # or nil; :focus the fill while it holds the keys, an animated one darkened (Lifted).
         #
         # @param palette [Palette] The palette.
         # @param variant [Symbol] :filled, :outlined or :text.
@@ -699,13 +701,29 @@ module Mod_Framework
 
         # Reads a color of a button's look as C# writes it.
         #
-        # @param paint [String, Array, Hash, nil] A color name, [r, g, b, a], {"name", "lift"} or nil.
+        # @param paint [String, Array, Hash, nil] A color name, [r, g, b, a], {"name", "lift"},
+        #   {"name", "darken"} or nil.
         # @return [Symbol, Color, Lifted, nil] The color.
         def self.look_paint(paint)
           return paint.to_sym if paint.is_a?(String)
-          return Lifted.new(paint["name"].to_sym, paint["lift"].to_i) if paint.is_a?(Hash)
+          return Lifted.new(paint["name"].to_sym, paint["lift"].to_i, paint["darken"] ? true : false) if paint.is_a?(Hash)
 
           paint && Color.new(*paint)
+        end
+
+        # Darkens the colors of an animated fill in this frame as C# darkens the fill of a filled
+        # part that holds the keys (ThemeModel.Focused).
+        #
+        # @param colors [Array<Color>] The colors.
+        # @return [Array<Color>] The colors darkened; as they are without the DLL.
+        def self.focused(colors)
+          return colors unless with_model?
+
+          answer = ask(FOCUSED_TOPIC, colors.map { |color| plain_color(color) })
+          answer.is_a?(Array) && answer.size == colors.size ? answer.map { |rgba| Color.new(*rgba) } : colors
+        rescue => e
+          log_once(:focused, "darkening an animated fill FAILED: #{e.class}: #{e.message}")
+          colors
         end
 
         # Writes a button's color for C#: a color name as a text, a Color as an Array.

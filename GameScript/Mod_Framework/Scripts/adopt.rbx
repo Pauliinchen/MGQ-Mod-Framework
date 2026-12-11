@@ -2,6 +2,7 @@
 #  adopt.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew every badge as a pill in its color with its text on it, the primary color by default
 #      Paulinchen  2026-12-02: Kept the adoptions that apply to a window per class and borrowed the original of each update
 #      Paulinchen  2026-11-18: Handed a game window beside a joined window the keys back as the pointer moves onto the part that draws it
 #                            - Followed adopted game windows of another UI Size in the UI's pixels
@@ -693,24 +694,25 @@ module Mod_Framework
         end
       end
 
-      # A badge at the end of a command of a game window or of a button: a count on a dark plate, or a
-      # dot.
+      # A badge: a count or a text on a pill in the color of what it means, or a dot, at the end of a
+      # command of a game window or of a button, on a picture, or over the parts a badge holds.
       module Badge
+        # The color of a badge whose caller names no meaning, as MudBlazor's own count example
+        # passes; a meaning takes its own color, such as :info for something new.
+        COLOR = :primary
+
         # The highest count a badge shows; more shows as this count and a "+".
         MOST = 9
 
         # The room a badge takes at the end of its command, kept while it shows nothing.
         ROOM = 26
 
-        # The plate's width and height.
+        # The pill's width and height at the end of a command.
         WIDTH = 22
         HEIGHT = 18
 
         # The side of a dot.
         DOT = 8
-
-        # The plate under a count, black at 70 %.
-        PLATE = Color.new(0, 0, 0, 178)
 
         # Tells what a badge's value shows: a count above 0, "9+" above 9, or a dot for true.
         #
@@ -730,14 +732,28 @@ module Mod_Framework
         # @param y [Integer] The room's top.
         # @param height [Integer] Its height.
         # @param text [String] The count, "" for a dot.
-        # @param color [Symbol, Color] Its color: a text color's name, such as :gold, or a Color.
+        # @param color [Symbol, Color] Its color: a color name, such as COLOR, or a Color.
         def self.draw_on(canvas, right, y, height, text, color)
-          left = right - WIDTH
-          return canvas.fill(left + (WIDTH - DOT) / 2, y + (height - DOT) / 2, DOT, DOT, color) if text.empty?
+          paint(canvas, right - WIDTH, y + (height - HEIGHT) / 2, WIDTH, HEIGHT, text, color)
+        end
 
-          top = y + (height - HEIGHT) / 2
-          canvas.fill(left, top, WIDTH, HEIGHT, PLATE)
-          canvas.text(left, top, WIDTH, HEIGHT, text, :size => :small, :color => color, :align => :center)
+        # Draws a badge in a box of a component: a pill as large as the box with its text on it, or
+        # a dot in the box's middle.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param x [Integer] The box's left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param text [String] The text, "" for a dot.
+        # @param color [Symbol, Color] Its color: a color name, such as COLOR, or a Color.
+        # @param size [Symbol] The text's font size, see Canvas#text.
+        def self.paint(canvas, x, y, width, height, text, color, size = :small)
+          return canvas.pill(x + (width - DOT) / 2, y + (height - DOT) / 2, DOT, DOT, :fill => color) if text.empty?
+
+          canvas.pill(x, y, width, height, :fill => color)
+          part = canvas.component
+          canvas.text(x, y, width, height, text, :size => size, :color => part.is_a?(Component) ? part.text_on(color) : :text, :align => :center, :cut => true)
         end
 
         # Draws a badge at the end of a command's room on its window's contents, in a color name of
@@ -748,27 +764,37 @@ module Mod_Framework
         # @param index [Integer] The command's row.
         # @param rect [Rect] The command's room.
         # @param text [String] The count, "" for a dot.
-        # @param color [Symbol, String, Array, Integer, Color] Its color: a color name, such as :gold
+        # @param color [Symbol, String, Array, Integer, Color] Its color: a color name, such as COLOR
         #   or :rainbow, "#RRGGBB", [r, g, b(, a)], a game text color or a Color.
         def self.draw(window, index, rect, text, color)
           color = color_in(window, index, color)
           bitmap = window.contents
-          right = rect.x + rect.width
-          y = rect.y
-          height = rect.height
-          left = right - WIDTH
-          return bitmap.fill_rect(left + (WIDTH - DOT) / 2, y + (height - DOT) / 2, DOT, DOT, color) if text.empty?
+          left = rect.x + rect.width - WIDTH
+          return fill_pill(bitmap, left + (WIDTH - DOT) / 2, rect.y + (rect.height - DOT) / 2, DOT, DOT, color) if text.empty?
 
-          top = y + (height - HEIGHT) / 2
-          bitmap.fill_rect(left, top, WIDTH, HEIGHT, PLATE)
+          top = rect.y + (rect.height - HEIGHT) / 2
+          fill_pill(bitmap, left, top, WIDTH, HEIGHT, color)
           size = bitmap.font.size
           before = bitmap.font.color
           bitmap.font.size = Style::SMALL_SIZE
-          bitmap.font.color = color
+          bitmap.font.color = Theme.palette_for(window).now(:text) || before
           bitmap.draw_text(left, top, WIDTH, HEIGHT, text, 1)
           bitmap.font.size = size
           bitmap.font.color = before
         end
+
+        # Fills a pill on a game window's contents, the shape Canvas#pill draws.
+        #
+        # @param bitmap [Bitmap] The contents.
+        # @param x [Integer] Its left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param color [Color] Its color.
+        def self.fill_pill(bitmap, x, y, width, height, color)
+          Canvas.pill_insets(width, height).each_with_index { |inset, row| bitmap.fill_rect(x + inset, y + row, width - 2 * inset, 1, color) }
+        end
+        private_class_method :fill_pill
 
         # Finds a badge's color in its window's look; an animated name notes the row, which draws
         # anew while the window shows.
@@ -776,14 +802,15 @@ module Mod_Framework
         # @param window [Window_Selectable] The window.
         # @param index [Integer] The command's row.
         # @param color [Object] The color, see draw.
-        # @return [Color] The color, gold for a name nobody named.
+        # @return [Color] The color, COLOR's for a name nobody named.
         def self.color_in(window, index, color)
           return UI.text_color(color) if color.is_a?(Integer)
-          return Colors.color_of(color) || Style::GOLD unless color.is_a?(Symbol) || (color.is_a?(String) && !color.start_with?("#"))
 
           palette = Theme.palette_for(window)
+          return Colors.color_of(color) || palette.now(COLOR) unless color.is_a?(Symbol) || (color.is_a?(String) && !color.start_with?("#"))
+
           Colors.note_row(window, index) if palette.animated(color.to_sym)
-          palette.now(color.to_sym) || Style::GOLD
+          palette.now(color.to_sym) || palette.now(COLOR)
         end
         private_class_method :color_in
       end

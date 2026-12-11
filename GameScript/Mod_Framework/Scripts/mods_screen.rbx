@@ -2,6 +2,7 @@
 #  mods_screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Noted an update in its status's color, the info color, as the browser marks it
 #      Paulinchen  2026-12-02: Removed the title's Mod Configuration and Keybinds window, now pages of Settings
 #      Paulinchen  2026-11-18: Asked Restart now or Later as the screen closes with a change that waits for the game to start again
 #      Paulinchen  2026-11-15: Opened the Keybinds window
@@ -407,7 +408,7 @@ module Mod_Framework
         later = Array(mod["warnings"]).find { |kind, _name, _version| %w[order loads_before loads_after].include?(kind) }
         return [format(later[0] == "loads_after" ? TEXTS[:note_after] : TEXTS[:note_order], title_of(later[1], all)), :warning] if later
         return [TEXTS[:note_off_after], :warning] if Mods.off_after_restart?(mod)
-        return [format(TEXTS[:note_update], mod["latest"]), :gold] if mod["update"]
+        return [format(TEXTS[:note_update], mod["latest"]), ModBrowser::STATUS_COLORS[ModBrowser::UPDATE]] if mod["update"]
         return [TEXTS[:note_changed], :warning] if changed_copy?(mod)
         return [TEXTS[:note_unknown], :dim] unless mod["id"]
 

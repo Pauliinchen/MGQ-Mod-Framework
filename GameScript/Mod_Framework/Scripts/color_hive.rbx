@@ -2,6 +2,8 @@
 #  color_hive.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Framed the lit hexagon in the frame every part has
+#                            - Drew the lit hexagon's frame through the canvas' framed hexagon
 #      Paulinchen  2026-12-02: Told the size of a hive without a hive made, which the Theme window sizes its column by
 #                            - Took a hexagon's corners from the canvas' shapes of equal sides
 #                            - Drew the hive as a plane, which the color field and the brightness bar are too
@@ -212,8 +214,8 @@ module Mod_Framework
           scale = canvas.real_scale.to_f
           side = hive["side"] / MILLI / scale
           picked = spot_of(value)
-          [hover, (focused? ? cursor || picked : nil)].compact.uniq.each { |lit| frame(canvas, hive, lit, side, scale, :picked) }
-          frame(canvas, hive, picked, side, scale, nil) if picked
+          [hover, (focused? ? cursor || picked : nil)].compact.uniq.each { |lit| frame(canvas, hive, lit, side, scale, true) }
+          frame(canvas, hive, picked, side, scale, false) if picked
         end
 
         # Frees the picture of its hexagons with it.
@@ -260,27 +262,26 @@ module Mod_Framework
           @sheet
         end
 
-        # Draws a frame round a hexagon: the picked one white inside a black line, else in a
-        # color of the look.
+        # Draws a frame round a hexagon: a lit one in the frame every part has, the picked one white
+        # inside a black line.
         #
         # @param canvas [Canvas] Where it draws.
         # @param hive [Hash] The hive laid out.
         # @param spot [Integer, nil] The hexagon.
         # @param side [Float] A hexagon's middle to a corner.
         # @param scale [Float] The real pixels in a pixel.
-        # @param look [Symbol, nil] The frame's color, nil for the picked hexagon's.
-        def frame(canvas, hive, spot, side, scale, look)
+        # @param lit [Boolean] Whether it is lit, else picked.
+        def frame(canvas, hive, spot, side, scale, lit)
           cell = spot && spot >= 0 && hive["cells"][spot]
           return unless cell
 
           middle = [cell[0] / MILLI / scale, cell[1] / MILLI / scale]
-          if look
-            canvas.polygon(corners(middle, side), look)
-          else
-            canvas.polygon(corners(middle, side), Color.new(0, 0, 0))
-            canvas.polygon(corners(middle, side - inset(1, scale)), Color.new(255, 255, 255))
-          end
-          canvas.polygon(corners(middle, side - inset(1, scale) - inset(scale, scale)), Colors.given(Hive.colors(rings)[spot]))
+          color = Colors.given(Hive.colors(rings)[spot])
+          return canvas.framed_hexagon(middle[0], middle[1], side, color) if lit
+
+          canvas.polygon(corners(middle, side), Color.new(0, 0, 0))
+          canvas.polygon(corners(middle, side - inset(1, scale)), Color.new(255, 255, 255))
+          canvas.polygon(corners(middle, side - inset(1, scale) - inset(scale, scale)), color)
         end
 
         # Tells the corners of a hexagon with flat sides at its top and bottom.
@@ -299,7 +300,7 @@ module Mod_Framework
         # @param scale [Float] The real pixels in a pixel.
         # @return [Float] The pixels.
         def inset(pixels, scale)
-          pixels / scale * 2 / Math.sqrt(3)
+          Canvas.hexagon_inset(pixels / scale)
         end
 
         # Finds the hexagon that holds a color.

@@ -2,6 +2,7 @@
 #  drop_zones.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew the carried zone's picked plate in the frame every part has
 #      Paulinchen  2026-11-07: Created
 #
 #----------------------------------------------------------------
@@ -147,15 +148,14 @@ module Mod_Framework
           redraw
         end
 
-        # Draws its frame, and while carried the picked plate and a frame in the title color.
+        # Draws its frame, and while carried the picked plate in the frame every part has.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           super
           return unless lifted?
 
-          canvas.fill(0, 0, canvas.width, canvas.height, :picked)
-          canvas.outline(0, 0, canvas.width, canvas.height, :title)
+          canvas.box(0, 0, canvas.width, canvas.height, :fill => :picked)
         end
       end
     end

@@ -2,6 +2,7 @@
 #  modder_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Dropped the focus edge from the look the stand-in answers
 #      Paulinchen  2026-12-03: Answered Monarch with the roles that follow another, as C# does
 #      Paulinchen  2026-11-18: Ran the blocks of the screen page too
 #      Paulinchen  2026-11-07: Read the blocks of the modder pages of docs/ui in place of MODDER.md
@@ -112,7 +113,7 @@ def modder_dll(tree)
     { "name" => "Monarch", "game" => false, "palette" => palette,
       "colors" => Hash[plain.map { |each| [each["name"], each["value"] + [255]] }], "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] }
   end
-  fake.answer("ui.theme.look") { |request| { "fill" => request[2], "edge" => nil, "text" => [0, 0, 0, 255], "lit" => request[2] && { "name" => request[2], "lift" => 5 }, "focus" => "title" } }
+  fake.answer("ui.theme.look") { |request| { "fill" => request[2], "edge" => nil, "text" => [0, 0, 0, 255], "lit" => request[2] && { "name" => request[2], "lift" => 5 } } }
   fake.answer("notices.toast") { |_toast| nil }
   fake
 end

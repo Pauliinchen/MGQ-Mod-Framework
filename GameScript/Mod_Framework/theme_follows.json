@@ -2,7 +2,7 @@
   "primary": "heading",
   "info": "heading",
   "system": "heading",
-  "tertiary": "edge",
+  "gold": "tertiary",
   "ally": "success",
   "default": "text"
 }

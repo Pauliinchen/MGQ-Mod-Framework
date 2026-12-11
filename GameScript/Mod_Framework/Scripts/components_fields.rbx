@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Typed the character of the key that wakes a resting field once, by the keyboard's layout
+#      Paulinchen  2026-12-11: Drew the focus line on a field that types or has the focus, and a text field picked while hovered
+#                            - Drew a text field with the focus on the picked plate with the focus line before it types, as a numeric field
 #      Paulinchen  2026-11-18: Let a digit that wakes a numeric field take the place of its number
 #                            - Wrote the key that starts typing in a field's help as "Z: Type"
 #      Paulinchen  2026-11-17: Let a text field the focus reaches by Tab or an arrow wait for typing, and rest again once Enter gave its text
@@ -473,13 +475,14 @@ module Mod_Framework
         end
         private :note_submit
 
-        # Draws the field: its well in the theme's field color, framed brighter while it has the focus,
-        # and the text being typed with its cursor, else its text; its placeholder while it is empty,
+        # Draws the field: its well in the theme's field color, picked while hovered or focused, its
+        # frame's edge in the primary color while focused or typing, as MudBlazor's focused field, and
+        # the text being typed with its cursor, else its text; its placeholder while it is empty,
         # typing or not.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
-          draw_well(canvas, :field, @editor ? :title : :edge, !@editor.nil?)
+          draw_well(canvas)
           _top, right, _bottom, left = padding_sides
           width = [canvas.width - left - right, 1].max
           return draw_typing(canvas, width) if @editor
@@ -496,17 +499,21 @@ module Mod_Framework
           draw_lines(canvas, width, lines, nil)
         end
 
-        # Draws its well and frame: its background in place of the well, and its border in place of
-        # the frame unless the frame lights it, which then shows in the frame's lit color.
+        # Draws its well and frame: the well in the theme's field color, picked while hovered or
+        # focused and not typing, its background in place of it; the focus line while it types or
+        # has the focus, else the frame, or its border in place of the frame.
         #
         # @param canvas [Canvas] Where it draws.
-        # @param fill [Symbol] The well's color.
-        # @param edge [Symbol, nil] The frame's edge color, nil for the theme's.
-        # @param lit [Boolean] Whether its frame lights it.
-        def draw_well(canvas, fill, edge, lit)
+        def draw_well(canvas)
+          typing = !@editor.nil?
+          live = enabled_here?
+          lit = typing || (focused? && live)
+          fill = !typing && (hovered? || focused?) && live ? :picked : :field
           canvas.background(0, 0, canvas.width, canvas.height, @options[:background].nil? ? fill : @options[:background])
-          if @options[:border].nil? || lit
-            canvas.frame(0, 0, canvas.width, canvas.height, edge)
+          if lit
+            canvas.focus_line(0, 0, canvas.width, canvas.height)
+          elsif @options[:border].nil?
+            canvas.frame(0, 0, canvas.width, canvas.height)
           else
             canvas.border(0, 0, canvas.width, canvas.height, @options[:border], border_px, :of => shade_base)
           end
@@ -1025,14 +1032,15 @@ module Mod_Framework
           submit_text
         end
 
-        # Draws its field, picked while hovered or focused, its number between arrows and each arrow
-        # dimmed at its end; while it types, the text typed with its caret and both arrows dimmed.
+        # Draws its field, picked while hovered or focused, its frame's edge in the primary color while
+        # focused or typing, its number between arrows and each arrow dimmed at its end; while it
+        # types, the text typed with its caret and both arrows dimmed.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           live = enabled_here?
           typing = !@editor.nil?
-          draw_well(canvas, !typing && (hovered? || focused?) && live ? :picked : :field, typing || focused? ? :title : nil, typing || focused?)
+          draw_well(canvas)
           top = (canvas.height - LINE_HEIGHT) / 2
           room = [canvas.width - 2 * side_room, 1].max
           value = @options[:value].to_i

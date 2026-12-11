@@ -2,6 +2,7 @@
 #  theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Checked that gold follows Monarch's tertiary
 #      Paulinchen  2026-12-03: Checked that Game Screens alone decides the look of the game's windows and the Theme window alone picks the look
 #      Paulinchen  2026-12-02: Checked the game's windows in the window color that shows Monarch's Background
 #                            - Checked the window color kept before handed over to the settings Settings keeps for every save
@@ -116,8 +117,8 @@ in_game_folder do
   $game_system.conf = { :tone_r => 10, :tone_g => -20, :tone_b => 30 }
   Graphics.update
   check("without the DLL no ini is read or written", fake.calls.map { |call| call[0] }.grep(/\Aini\./), [])
-  check("without the DLL a role Monarch leaves out takes the color of the role it follows [ally, info, default]",
-        [:ally, :info, :default].map { |name| Mod_Framework::UI.color_now(name).to_a }, [[92, 184, 92, 255], [240, 204, 130, 255], [255, 255, 255, 255]])
+  check("without the DLL a role Monarch leaves out takes the color of the role it follows [ally, gold, default]",
+        [:ally, :gold, :default].map { |name| Mod_Framework::UI.color_now(name).to_a }, [[92, 184, 92, 255], [255, 200, 64, 255], [255, 255, 255, 255]])
 end
 
 # The player picks the presets and the game's look, the windows each look dresses, and the window

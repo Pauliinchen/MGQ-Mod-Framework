@@ -27,7 +27,7 @@ end
 ```ruby
 UI.patch "Window_MenuCommand" do |t|
   t.append do
-    command "Medals", id: :medals, if: -> { UI::Game.switch(12) }, badge: -> { new_medals }, on_click: -> { open_medals }
+    command "Medals", id: :medals, if: -> { UI::Game.switch(12) }, badge: -> { new_medals }, badge_color: :info, on_click: -> { open_medals }
   end
 end
 ```
@@ -62,8 +62,8 @@ Written `command text, ...`.
 | `text:` | a text |  | yes | what it says |
 | `if:` | a lambda answering true or why not, or :map_free |  |  | asked each time the window makes its list; while it answers false the command takes no line |
 | `icon:` | a whole number |  |  | an IconSet index drawn before its text |
-| `badge:` | any value |  | yes | a count above 0 on a plate at the end of its row, "9+" above 9; true shows a dot |
-| `badge_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the badge's color, :gold by default |
+| `badge:` | any value |  | yes | a count above 0 on a pill at the end of its row, "9+" above 9; true shows a dot |
+| `badge_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the color of what its badge means, such as :info for new medals; the primary color by default; see badge |
 
 | Event | Tells |
 |---|---|

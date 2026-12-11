@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Called the hotkeys of a group keybinds in the field's refusal
+#      Paulinchen  2026-12-11: Drew the focus line while it holds the keys, as a field
 #      Paulinchen  2026-11-15: Named the hotkey that has a key a keybind in the field's refusal and the log
 #      Paulinchen  2026-11-14: Took the keys that put a hotkey back on its default though another hotkey has them, refused a key
 #                              WASD takes, and logged a refusal with the layout
@@ -167,11 +168,13 @@ module Mod_Framework
           super
         end
 
-        # Draws its plate, its name at its start and its key at its end.
+        # Draws its plate, the focus line while it holds the keys, its name at its start and its key
+        # at its end.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           draw_plate(canvas)
+          canvas.focus_line(0, 0, canvas.width, canvas.height) if keys_here? && enabled_here?
           row = line_height
           top = (canvas.height - row) / 2
           key = key_text

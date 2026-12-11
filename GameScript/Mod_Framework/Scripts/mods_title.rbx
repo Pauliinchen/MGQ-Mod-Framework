@@ -2,6 +2,7 @@
 #  mods_title.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Counted the updates on Browser in the color of an update, the info color
 #      Paulinchen  2026-12-02: Kept Browser and Mods, the Mod List, in the Mods box, now that Settings holds the rest
 #      Paulinchen  2026-11-18: Joined the Mods box to the title's commands the framework draws, beside their window
 #      Paulinchen  2026-11-15: Added Keybinds to the Mods box, which opens the Keybinds window
@@ -190,12 +191,13 @@ module Mod_Framework
         drawn ? COMMANDS_ID : GAME_COMMANDS
       end
 
-      # Tells the box's commands: Browser with the count of the updates, greyed while the browser
-      # cannot open, and Mods, the Mod List, with its dot while a mod has trouble.
+      # Tells the box's commands: Browser with the count of the updates in the color of an update,
+      # greyed while the browser cannot open, and Mods, the Mod List, with its dot in the warning
+      # color while a mod has trouble.
       #
       # @return [Array<Hash>] Each command {:id, :text, :disabled, :badge, :badge_color, :open}.
       def self.commands
-        [{ :id => :mods_browser, :text => TEXTS[:browser], :disabled => !browser?, :badge => update_count, :open => lambda { Mod_Framework::Mods::Title.open_browser } },
+        [{ :id => :mods_browser, :text => TEXTS[:browser], :disabled => !browser?, :badge => update_count, :badge_color => ModBrowser::STATUS_COLORS[ModBrowser::UPDATE], :open => lambda { Mod_Framework::Mods::Title.open_browser } },
          { :id => :mods_list, :text => TEXTS[:list], :badge => trouble?, :badge_color => :warning, :open => lambda { Mod_Framework::Mods::Title.open_mods } }]
       end
 

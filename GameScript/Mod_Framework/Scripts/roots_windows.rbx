@@ -2,6 +2,7 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Marked a box with the focus by its frame's edge in the primary color, as a field with the focus
 #      Paulinchen  2026-12-03: Left the place of a box with :cutout out of the back of its window
 #      Paulinchen  2026-12-02: Named a window's least size
 #      Paulinchen  2026-11-16: Let a dialog with modal: false leave the roots below it their input
@@ -463,7 +464,8 @@ module Mod_Framework
         end
 
         # Draws its background and border, by default the theme's back and frame, and its title row;
-        # a border it was given gives way to the frame that lights it while it has the focus.
+        # a border it was given gives way to the frame whose edge is the primary color while it has
+        # the focus, as a field with the focus.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
@@ -472,19 +474,19 @@ module Mod_Framework
           unless focused? && !@options[:border].nil?
             canvas.border(0, 0, canvas.width, canvas.height, border_look, border_px, :opacity => plate_opacity, :of => shade_base)
           end
-          canvas.outline(0, 0, canvas.width, canvas.height, :title) if focused? && !framed?
+          draw_focus(canvas) if focused? && !framed?
           draw_container(canvas)
           top, right, _bottom, left = title_edges
           draw_title(canvas, left, top, canvas.width - left - right) if titled?
         end
 
-        # Draws its scrollbar at its right, on the picture of what it scrolls, and a frame around it
-        # while a key gave it the focus to scroll it; a box without a frame draws that frame around
-        # the picture, in the room it keeps for it.
+        # Draws its scrollbar at its right, on the picture of what it scrolls, and the frame whose edge
+        # is the primary color around it while a key gave it the focus to scroll it; a box without a
+        # frame draws that frame around the picture, in the room it keeps for it.
         #
         # @param canvas [Canvas] Where it draws, the box's own place.
         def draw_part(canvas)
-          canvas.outline(0, 0, canvas.width, canvas.height, :title) if focused? && framed?
+          draw_focus(canvas) if focused? && framed?
           return unless @scrolling
 
           top, shown, total = @scrolling

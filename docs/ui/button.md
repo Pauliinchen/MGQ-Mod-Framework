@@ -97,13 +97,15 @@ button "Accept", hotkey: :my_mod_accept, show_key: true, on_click: -> { accept }
 
 <!-- example: button-badge -->
 ```ruby
-button "Filters", badge: picks.size, on_click: -> { self.filters_open = !filters_open }
+button "Filters", badge: picks.size, badge_color: :secondary, on_click: -> { self.filters_open = !filters_open }
 ```
 ![The mod browser's Filters button with the count of the filters picked](images/button-badge.png)
 
 The mod browser's Filters button counts the filters picked. `badge:` shows a count at the button's
-end on a dark plate, "9+" above 9, or a dot for `true`. At 0 it shows nothing but keeps its room,
-so the button keeps its width as the count comes and goes. `badge_color:` colors it (gold).
+end on a pill, "9+" above 9, or a dot for `true`. At 0 it shows nothing but keeps its room, so the
+button keeps its width as the count comes and goes. `badge_color:` gives it the color of what it
+means ([Badge](badge.md)), the primary color unless told; the filters picked are the player's own
+picks, so `:secondary`.
 
 ### Disabled
 
@@ -114,8 +116,9 @@ button "Rest", disabled: true, on_click: -> { rest }
 ```
 ![A button and the same button disabled](images/button-disabled.png)
 
-A disabled button is greyed out, the keys skip it, and a press only buzzes. Its tooltip still shows
-on hover.
+A disabled button drops its plate and its text and icon grey out; a filled or outlined button keeps
+the one border every part has, not greyed. The keys skip it, and a press only buzzes. Its tooltip
+still shows on hover.
 
 ## Params, events and keys
 
@@ -129,14 +132,14 @@ Written `button text, ...`.
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
 | `text:` | a text |  | yes | what it says |
-| `variant:` | `:filled`, `:outlined`, `:text` | `:text` |  | its look, which the theme draws in its color: :filled a plate in it, :outlined its edge in it, :text its text in it; each lights while the pointer, a press or the focus is on it |
+| `variant:` | `:filled`, `:outlined`, `:text` | `:text` |  | its look, which the theme draws in its color: :filled a plate in it, :outlined its text in it inside the frame every part has, :text its text in it; each lights while the pointer, a press or the focus is on it, a filled one lightening under the pointer or a press and darkening while it holds the keys |
 | `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | its color, a color name of its theme's palette or one a mod added |
 | `text_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | its text's color, which wins over the theme's, such as the text on a :filled plate |
 | `hotkey:` | the name of a keybind of Mod_Framework::Hotkeys |  |  | a keybind of Mod_Framework::Hotkeys that presses it; quiet while anything types, while a window above holds the game's buttons, while it is hidden, off the keybind's scenes, and where a screen uses the game's button its key is bound to |
 | `show_key:` | true, false | `false` |  | draws its keybind's key before its text, "Y: Accept", anew after the player binds another |
 | `icon:` | an IconSet index, a name UI.icon gave one, or { file: "Graphics/Pictures/x" } |  | yes | an icon drawn before its text |
-| `badge:` | a whole number, `true`, `false` |  |  | a count at its end on a dark plate, such as the filters picked: "9+" above 9 and nothing at 0, or a dot for true; it keeps its room at 0, so the button never changes its width |
-| `badge_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 | `:gold` |  | the color of its badge's count or dot |
+| `badge:` | a whole number, `true`, `false` |  |  | a count at its end on a pill, such as the filters picked: "9+" above 9 and nothing at 0, or a dot for true; it keeps its room at 0, so the button never changes its width |
+| `badge_color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the color of what its badge means, such as :secondary for the player's own picks; the primary color by default; see badge |
 | `size:` | `:small`, `:medium`, `:large` | `:medium` |  | its size, as MudBlazor's: :small in the small font with less room around it, such as beside a list's row; :large in the large font with more room |
 
 | Event | Tells |

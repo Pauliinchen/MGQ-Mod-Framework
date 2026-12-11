@@ -23,10 +23,13 @@ Mod_Framework::ThemeWindow.open
   [picker of Windows 11](color_picker.md#the-picker-of-windows-11), both pickers showing the color of
   the part picked; then **New**, **Reset** and **Apply**.
 - **Under the left and the middle:** the help line names the part and what it colors.
-- **Right:** the Examples, every part in its colors, an arrow pointing at what the part picked
-  colors, for Frame and Outline at the Examples' window; a click or confirm on one picks its part. The
-  window's own back leaves the Examples out, so they are as see-through as the colors shown would be
-  once applied.
+- **Right:** the Examples, each a real part in its own default role: in a window bordered in Frame
+  and Outline its title and heading (Title), tabs with the selected one in Primary and a badge in Info
+  beside Skills, the row of the cursor (Highlight), an HP bar and a check (Primary), a set name
+  (Tertiary), a toggle group (Secondary), plain and faint text (Text), a name field and the buttons
+  Leave and Rest; under it the alert chips and the game's window. A click or confirm on one picks its
+  part. The window's own back leaves the Examples out, so they are as see-through as the colors shown
+  would be once applied.
 
 The window opens on the parts. Each part of it is an [area](hotkeys.md#areas): the hive, the Recent
 row, the Saved row, the theme select, the parts, the picker's field, its brightness bar, the rest of
@@ -47,8 +50,8 @@ own.
 | Part | Role it sets | Roles worked out from it |
 |---|---|---|
 | Primary | `primary` | the shades `back`, `plate`, `well`, `field` and `track`, and `own`; the game's own windows take `back` too, through the game's window color that tints their skin |
-| Secondary | `secondary` | the shade `gold` |
-| Tertiary | `tertiary` | |
+| Secondary | `secondary` | |
+| Tertiary | `tertiary` | `gold` follows `tertiary` |
 | Info, Success, Warning, Error | `info`, `success`, `warning`, `error` | `ally` follows `success` |
 | Frame | `edge` | the shade `tab` |
 | Outline | `rim` | |

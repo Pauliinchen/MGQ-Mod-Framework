@@ -2,6 +2,8 @@
 #  theme_window.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Showed each role on the real parts that use it in their own default role, without the arrow, the Secondary and Tertiary chips, the badge on Skills in the info color
+#                            - Made the badge beside Skills an example of its own, which picks Info
 #      Paulinchen  2026-12-10: Opened on the parts, made the theme select, the parts and the buttons areas of their own and
 #                              moved the focus back to the parts on cancel before the window closes
 #      Paulinchen  2026-12-03: Showed the twelve parts, each example drawn in the part its arrow points at
@@ -32,7 +34,7 @@ module Mod_Framework
   # The Theme window, the framework's own design window that the Display tab's Theme row opens: on
   # the left the hive with the Recent and Saved rows, in the middle the theme in use, the parts and
   # the picker of Windows 11, the help line under both, on the right the Examples of every part in
-  # its colors, an arrow pointing at the part picked. The two pickers share one state, so they
+  # its colors, each a real part in its own default role. The two pickers share one state, so they
   # always show the same color. A theme or a color picked shows only in the Examples; Apply puts the
   # theme to use with the colors shown, in every window at once and kept for every save, Reset loads
   # the theme in use again, and closing without Apply leaves everything as it was. It opens on the
@@ -59,7 +61,8 @@ module Mod_Framework
     # and gives the help line under it and the hive room for two lines.
     MIDDLE = 256
 
-    # The units of spacing between two examples side by side, whose arrow's room parts them already.
+    # The units of spacing between two examples, close enough that the window fits the screen at
+    # 640x480 with every example of the Examples' window on a row of its own.
     EXAMPLE_SPACING = 0.5
 
     # The units of spacing between its columns.
@@ -71,17 +74,13 @@ module Mod_Framework
     # What marks a part or a theme with colors of the player's own.
     CHANGED = " *"
 
-    # The examples that show the parts without one of their own: the outline round the window, with
-    # its frame.
-    SHOWN_IN = { "Outline" => "Frame" }
-
     # The part the window opens on.
     FIRST_PART = "Primary"
 
     # The part whose shades the windows' backs, the Examples' name field and the game's window show.
     BACK_PART = "Primary"
 
-    # The part of the windows' border, whose arrow points at the Examples' window.
+    # The part of the windows' border, which the Examples' window names as its tooltip.
     FRAME_PART = "Frame"
 
     # The id of the parts' list, which takes the focus once a click picked a part or Apply or Reset
@@ -106,6 +105,12 @@ module Mod_Framework
 
     # The tab the example's tab bar shows, the first.
     state :example_tab, 0
+
+    # Whether the example's check box is on.
+    state :example_check, true
+
+    # The item on of the example's toggle group.
+    state :example_toggle, :single
 
     watch { UI::Engine::Theme.serial }
 
@@ -327,53 +332,63 @@ module Mod_Framework
     end
 
     # Describes the Examples: every part in its colors, each a part a click or confirm picks in the
-    # list, in a window whose border the arrow points at while Frame or Outline is picked.
+    # list, in a window whose border shows Frame and Outline.
     def examples
-      text "Examples", color: :heading, typo: :body2
-      stack row: true, spacing: 0.5, tooltip: FRAME_PART, key: :window do
-        pointer(FRAME_PART, :window)
-        paper grow: 1, key: "window back" do
-          window_examples
+      stack spacing: EXAMPLE_SPACING do
+        text "Examples", color: :heading, typo: :body2
+        paper tooltip: FRAME_PART, key: "window back" do
+          stack spacing: EXAMPLE_SPACING do
+            window_examples
+          end
         end
-      end
-      stack row: true, spacing: EXAMPLE_SPACING, key: :accents do
-        example("Secondary") { chip_set { chip "New", color: :secondary } }
-        example("Tertiary") { chip_set { chip "Rare", color: :tertiary } }
-      end
-      stack row: true, spacing: EXAMPLE_SPACING, key: :alerts do
-        example("Info") { chip_set { chip "Info", color: :info } }
-        example("Success") { chip_set { chip "Success", color: :success } }
-      end
-      stack row: true, spacing: EXAMPLE_SPACING, key: :warnings do
-        example("Warning") { chip_set { chip "Warning", color: :warning } }
-        example("Error") { chip_set { chip "Error", color: :error } }
-      end
-      example(BACK_PART, "Game window", false) do
-        UI::Engine::Builder.build(:game_sample, [{ :tone => UI::Engine::ThemeTone.tone_for(UI::Engine::ColorPicker.hex(:back, shown_palette)) }], nil, self)
+        stack row: true, spacing: EXAMPLE_SPACING, key: :alerts do
+          example("Info") { chip_set { chip "Info", color: :info } }
+          example("Success") { chip_set { chip "Success", color: :success } }
+        end
+        stack row: true, spacing: EXAMPLE_SPACING, key: :warnings do
+          example("Warning") { chip_set { chip "Warning", color: :warning } }
+          example("Error") { chip_set { chip "Error", color: :error } }
+        end
+        example(BACK_PART, "Game window") do
+          UI::Engine::Builder.build(:game_sample, [{ :tone => UI::Engine::ThemeTone.tone_for(UI::Engine::ColorPicker.hex(:back, shown_palette)) }], nil, self)
+        end
       end
     end
 
-    # Describes the examples inside the Examples' window, its name field and buttons among them
-    # with the part whose shades or fill they show.
+    # Describes the examples inside the Examples' window, each with the part whose color, shades or
+    # fill it shows: the selected tab, the bar, the check, the name field and the buttons Primary's,
+    # the toggle group Secondary's, the set name Tertiary's and the badge beside Skills Info's, the
+    # meaning of something new.
     def window_examples
       example("Title") { text "Inn", color: :title, typo: :subtitle1 }
-      example("Title", "Heading", false) { text "Party", color: :heading, typo: :body2 }
-      example(FRAME_PART, "Tabs", false) do
-        tabs pages: false, bind: :example_tab do
-          tab "Items"
-          tab "Skills"
+      example("Title", "Heading") { text "Party", color: :heading, typo: :body2 }
+      stack row: true, spacing: 0 do
+        example("Primary", "Tabs") do
+          tabs pages: false, bind: :example_tab do
+            tab "Items"
+            tab "Skills"
+          end
         end
+        example("Info", "Badge") { badge content: 2, color: :info }
       end
       example("Highlight") do
-        stack background: :picked do
+        stack background: :picked, border: :theme do
           text "Alice  Lv 99", typo: :body2
         end
       end
-      example("Primary") { progress value: 60, label: "HP", color: :primary }
+      example("Primary", "HP bar") { progress value: 60, label: "HP" }
+      example("Tertiary") { text "Angel set  2/4", color: :tertiary, typo: :body2 }
+      example("Primary", "Check") { checkbox "Auto save", bind: :example_check }
+      example("Secondary") do
+        toggle_group bind: :example_toggle do
+          toggle_item "Single", value: :single
+          toggle_item "Double", value: :double
+        end
+      end
       example("Text") { text "Rest for 50 G?", typo: :body2 }
-      example("Text", "Faint text", false) { text "Saves on rest.", color: :dim, typo: :body2 }
-      example(BACK_PART, "Name field", false) { text_field placeholder: "Name" }
-      example(BACK_PART, "Buttons", false) do
+      example("Text", "Faint text") { text "Saves on rest.", color: :dim, typo: :body2 }
+      example(BACK_PART, "Name field") { text_field placeholder: "Name" }
+      example("Primary", "Buttons") do
         stack row: true, spacing: 1 do
           button "Leave", variant: :outlined
           button "Rest", variant: :filled
@@ -381,32 +396,13 @@ module Mod_Framework
       end
     end
 
-    # Describes one example: what it holds, as one part a click or confirm picks in the list, with
-    # the room before it where the arrow points at it while it shows the part picked.
+    # Describes one example: what it holds, as one part a click or confirm picks in the list.
     #
     # @param name [String] The part's name.
     # @param key [String] What tells it from another example of the same part.
-    # @param points [Boolean] Whether the arrow points at it, false for another example of a part
-    #   that has one the arrow points at, such as the name field in a shade of Primary.
     # @yield The markup of what it shows.
-    def example(name, key = name, points = true, &block)
-      paper clickable: true, border: false, background: false, padding: 0, key: key, tooltip: name, on_click: -> { picked_by_click(name) } do
-        stack row: true, spacing: 0.5, key: "#{key} row" do
-          pointer(points ? name : nil, key)
-          stack grow: 1, key: "#{key} shown", &block
-        end
-      end
-    end
-
-    # Describes the room before an example where the arrow points at it while it shows the part
-    # picked.
-    #
-    # @param name [String, nil] The part it shows, nil for one the arrow never points at.
-    # @param key [Object] What tells it from the room of another example.
-    def pointer(name, key)
-      stack width: pointer_room, justify: :center, key: "#{key} pointer" do
-        arrow color: :primary if name && pointed?(name)
-      end
+    def example(name, key = name, &block)
+      paper clickable: true, border: false, background: false, padding: 0, key: key, tooltip: name, on_click: -> { picked_by_click(name) }, &block
     end
 
     # Picks the part of an example clicked, the focus going to the parts' list that shows it, so no
@@ -416,23 +412,6 @@ module Mod_Framework
     def picked_by_click(name)
       pick_part(colors.part(name))
       part(PARTS_ID).focus
-    end
-
-    # Tells whether an example shows the part picked.
-    #
-    # @param name [String] The example's part.
-    # @return [Boolean] Whether it does.
-    def pointed?(name)
-      part = picked_part
-      part ? (SHOWN_IN[part.name] || part.name) == name : false
-    end
-
-    # Tells the width of the arrow, which the room before each example keeps.
-    #
-    # @return [Integer] The width, 0 without the DLL.
-    def pointer_room
-      arrow = UI::Engine::Markers.arrow(0)
-      arrow ? arrow[2] : 0
     end
   end
 

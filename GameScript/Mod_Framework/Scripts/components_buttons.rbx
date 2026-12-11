@@ -2,6 +2,14 @@
 #  components_buttons.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Showed the focus and the one chosen among others by the picked plate in the frame every part has,
+#                              framed an outlined button in the edge whatever its color, and drew its badge in the primary color
+#                              by default
+#                            - Framed an icon button's empty well in the frame every part has
+#                            - Drew a button that takes no input in the frame every part has, not greyed, with dim text
+#                            - Darkened a filled button while it holds the keys as MudBlazor darkens a focused one, lightening it
+#                              only under the pointer or a press
+#                            - Kept the picked plate of the one chosen among others while its root takes no input
 #      Paulinchen  2026-12-02: Looked for the buttons pressed by their hotkeys only in a frame a key went down or the keys changed
 #      Paulinchen  2026-11-09: Let a button's padding replace the room around its text and drew a border it was given in place of its plate's edge
 #      Paulinchen  2026-11-07: Wrote the text of a filled button in the plain text color unless it has contrast
@@ -20,14 +28,11 @@ module Mod_Framework
       # any of which clicks it), and :closes, which closes its root after its click blocks ran. A
       # click plays the confirm sound unless nothing answers it or it is :quiet, such as a button whose
       # block plays the game's own sound. :chosen draws it as the one chosen
-      # among others, in a bright frame on its plain plate, and :focused picked and framed as focused
-      # instead, as when the row it stands in has the focus.
+      # among others on the picked plate, and :focused so too, as when the row it stands in has the
+      # focus.
       module Pressable
         # The options every pressable component takes, with their defaults.
         DEFAULTS = { :icon => nil, :icon_file => nil, :hotkey => nil, :closes => false, :flat => false, :chosen => false, :quiet => false }
-
-        # How thick the bright frame of the one chosen among others is.
-        CHOSEN_FRAME = 2
 
         # The key codes of a component without a hotkey.
         NO_CODES = [].freeze
@@ -156,20 +161,18 @@ module Mod_Framework
           Key.watch(*hotkey_codes)
         end
 
-        # Tells whether it shows as picked: hovered, pressed, focused or chosen in a row that has the
-        # focus.
+        # Tells whether it shows as picked: hovered, pressed, or holding the keys.
         #
         # @return [Boolean] Whether it does.
         def lit?
-          hovered? || pressed? || focused? || @options[:chosen] == :focused ? true : false
+          hovered? || pressed? || keys_here?
         end
 
-        # Tells whether it draws the bright frame of the one chosen among others: chosen in a row
-        # that has no focus.
+        # Tells whether it holds the keys: focused, or chosen in a row that has the focus.
         #
         # @return [Boolean] Whether it does.
-        def chosen_frame?
-          @options[:chosen] == true
+        def keys_here?
+          focused? || @options[:chosen] == :focused ? true : false
         end
 
         # Tells how opaque its icon and its text draw while it takes input.
@@ -179,41 +182,18 @@ module Mod_Framework
           nil
         end
 
-        # Tells whether it draws framed as focused: focused, or chosen in a row that has the focus.
-        #
-        # @return [Boolean] Whether it does.
-        def framed_as_focused?
-          focused? || @options[:chosen] == :focused
-        end
-
-        # Draws its plate: picked while lit, framed brighter while focused, in the bright frame of
-        # chosen_frame?, greyed out while it takes no input; with :flat only while lit.
+        # Draws its plate in the frame every part has, or in a border it was given: picked while lit
+        # or chosen, greyed out while it takes no input; with :flat only while lit.
         #
         # @param canvas [Canvas] Where it draws.
         def draw_plate(canvas)
           return if @options[:flat] && !(lit? && canvas.enabled?)
 
-          if @options[:border].nil? || lit_by_edge?
-            canvas.box(0, 0, canvas.width, canvas.height, :fill => plate_fill, :edge => canvas.enabled? && framed_as_focused? ? :title : nil)
+          if @options[:border].nil?
+            canvas.box(0, 0, canvas.width, canvas.height, :fill => plate_fill)
           else
             canvas.fill(0, 0, canvas.width, canvas.height, plate_fill)
           end
-          draw_chosen_frame(canvas) if chosen_frame?
-        end
-
-        # Tells whether the focus lights its edge now, which then shows in place of a border it was
-        # given.
-        #
-        # @return [Boolean] Whether it does.
-        def lit_by_edge?
-          draws_enabled? && framed_as_focused?
-        end
-
-        # Draws a border it was given after what it draws, unless the focus lights its edge.
-        #
-        # @param canvas [Canvas] Where it draws.
-        def draw_border(canvas)
-          super unless lit_by_edge?
         end
 
         # Tells how opaque its icon and its text draw: as content_opacity tells while it takes input,
@@ -225,18 +205,11 @@ module Mod_Framework
           canvas.enabled? ? content_opacity : nil
         end
 
-        # Draws the bright frame of the one chosen among others, CHOSEN_FRAME thick.
-        #
-        # @param canvas [Canvas] Where it draws.
-        def draw_chosen_frame(canvas)
-          CHOSEN_FRAME.times { |inset| canvas.outline(inset, inset, canvas.width - 2 * inset, canvas.height - 2 * inset, :system) }
-        end
-
-        # Tells the plate's color.
+        # Tells the plate's color: picked while lit and taking input, or chosen.
         #
         # @return [Symbol] A color of the theme.
         def plate_fill
-          lit? && enabled_here? ? :picked : :tab
+          (lit? && enabled_here?) || @options[:chosen] == true ? :picked : :tab
         end
 
         # Draws its icon, or the picture of its icon file, as large as an icon; a smaller picture, such
@@ -264,8 +237,8 @@ module Mod_Framework
       end
 
       # A text button with an optional icon before its text, both in its middle, in a :font_size and
-      # a :color of its own, and a badge at its end: a count on a dark plate, "9+" above 9 and nothing
-      # at 0, or a dot for true, in :badge_color (:gold by default). A button with a :badge keeps the
+      # a :color of its own, and a badge at its end: a count on a pill, "9+" above 9 and nothing at 0,
+      # or a dot for true, in :badge_color (Badge::COLOR by default). A button with a :badge keeps the
       # badge's room while it shows nothing, so its width never jumps.
       #
       # Events: click.
@@ -275,7 +248,11 @@ module Mod_Framework
       #
       # With :variant (:filled, :outlined or :text) it draws in the look the theme gives that variant
       # in its :color (Palette#button_look), else in the plate every pressable has, its text on a
-      # filled plate without an outline. A :text_color of its own wins over both.
+      # filled plate without an outline; an outlined button's :color colors its text, its edge the
+      # frame every part has. A :text_color of its own wins over both. A filled button lightens while
+      # the pointer or a press is on it and darkens while it holds the keys; the others show both on
+      # the picked plate. While it takes no input it drops its plate and its text is dim; one with a
+      # plate or an edge keeps the frame every part has, not greyed.
       #
       # :button_size (:small, :medium or :large) gives it the font and the room of MudBlazor's sizes.
       class Button < Component
@@ -298,7 +275,7 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:text => "", :font_size => :normal, :color => nil, :text_color => nil, :badge => nil, :badge_color => :gold, :show_key => false,
+          super.merge(:text => "", :font_size => :normal, :color => nil, :text_color => nil, :badge => nil, :badge_color => Badge::COLOR, :show_key => false,
                       :variant => nil, :button_size => nil)
         end
 
@@ -344,12 +321,13 @@ module Mod_Framework
           relayout
         end
 
-        # Draws its plate, then its icon and its text together in its middle, and its badge at its end.
+        # Draws its plate, or its frame alone while it takes no input, then its icon and its text
+        # together in its middle, and its badge at its end.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           look = look_of(canvas)
-          look ? draw_look(canvas, look) : draw_plate(canvas)
+          canvas.enabled? ? draw_background(canvas, look) : draw_disabled(canvas, look)
           text = measured_text
           mark = mark_room
           text_width = text.empty? ? 0 : canvas.text_width(text, text_px)
@@ -360,33 +338,78 @@ module Mod_Framework
           top = (canvas.height - row) / 2
           draw_mark(canvas, left, top) if marked?
           canvas.text(left + mark, top, [right - left - mark, 1].max, row, text,
-                      :color => look ? look_text(look) : text_color, :size => text_px, :cut => true, :opacity => drawn_opacity(canvas))
+                      :color => drawn_text_color(canvas, look), :size => text_px, :cut => true, :opacity => drawn_opacity(canvas))
           badge = Badge.text_of(@options[:badge])
-          Badge.draw_on(canvas, canvas.width - edge_right, top, row, badge, @options[:badge_color] || :gold) if badge
+          Badge.draw_on(canvas, canvas.width - edge_right, top, row, badge, @options[:badge_color] || Badge::COLOR) if badge
         end
 
-        # Draws its plate in a look of the theme: its fill, its lit fill while lit, framed in its
-        # edge or, while focused, its focus edge; only the edge where the look has no fill.
+        # Draws its plate in a look of the theme: its fill as look_fill tells, in the frame every part
+        # has; the frame alone where the look has an edge but no fill, and a border it was given in
+        # place of the frame.
         #
         # @param canvas [Canvas] Where it draws.
         # @param look [Hash] The look, see Theme.button_look.
         def draw_look(canvas, look)
-          shown = canvas.enabled?
-          fill = shown && lit? && enabled_here? ? look[:lit] : look[:fill]
-          edge = shown && framed_as_focused? ? look[:focus] : look[:edge]
-          unless @options[:border].nil? || lit_by_edge?
+          fill = look_fill(canvas, look)
+          unless @options[:border].nil?
             canvas.fill(0, 0, canvas.width, canvas.height, fill) if fill
             return
           end
 
           if fill
-            canvas.box(0, 0, canvas.width, canvas.height, :fill => fill, :edge => edge)
-          elsif edge
-            canvas.outline(0, 0, canvas.width, canvas.height, edge)
+            canvas.box(0, 0, canvas.width, canvas.height, :fill => fill)
+          elsif look[:edge]
+            canvas.frame(0, 0, canvas.width, canvas.height)
           end
         end
 
         private
+
+        # Tells the fill of its look as it shows while it takes input: the lit fill under the pointer
+        # or a press, else the fill while it holds the keys, else its fill.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param look [Hash] The look, see Theme.button_look.
+        # @return [Symbol, Color, Lifted, nil] The fill.
+        def look_fill(canvas, look)
+          return look[:fill] unless canvas.enabled? && enabled_here?
+          return look[:lit] if hovered? || pressed?
+
+          keys_here? ? look[:focus] : look[:fill]
+        end
+
+        # Draws its plate in its look, or the plate every pressable has without one; greyed out
+        # while it takes no input.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param look [Hash, nil] The look, see Theme.button_look; nil for the plate every pressable has.
+        def draw_background(canvas, look)
+          look ? draw_look(canvas, look) : draw_plate(canvas)
+        end
+
+        # Draws it while it takes no input: the frame every part has, not greyed, where it has a plate
+        # or an edge; a border it was given greyed out, as its plate.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param look [Hash, nil] The look, see Theme.button_look; nil for the plate every pressable has.
+        def draw_disabled(canvas, look)
+          return draw_background(canvas, look) unless @options[:border].nil?
+          return if @options[:flat] || (look && !look[:fill] && !look[:edge])
+
+          canvas.live_frame(0, 0, canvas.width, canvas.height)
+        end
+
+        # Tells the color its text draws in: dim while it takes no input, else as its look or its
+        # plate gives it.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param look [Hash, nil] The look, see Theme.button_look; nil for the plate every pressable has.
+        # @return [Symbol, Integer, Color, nil] The color.
+        def drawn_text_color(canvas, look)
+          return :dim unless canvas.enabled?
+
+          look ? look_text(look) : text_color
+        end
 
         # Tells the look the theme gives its :variant in its :color.
         #
@@ -491,8 +514,8 @@ module Mod_Framework
         end
       end
 
-      # An icon alone as a button, with its tooltip. With no icon it is an empty well, a dim frame
-      # where the icon would be, so an empty socket or slot still reads as a place.
+      # An icon alone as a button, with its tooltip. With no icon it is an empty well, the frame
+      # every part has where the icon would be, so an empty socket or slot still reads as a place.
       #
       # Events: click.
       class IconButton < Component
@@ -518,7 +541,7 @@ module Mod_Framework
           draw_plate(canvas)
           x = (canvas.width - ICON_SIZE) / 2
           y = (canvas.height - ICON_SIZE) / 2
-          marked? ? draw_mark(canvas, x, y) : canvas.outline(x, y, ICON_SIZE, ICON_SIZE, :dim)
+          marked? ? draw_mark(canvas, x, y) : canvas.frame(x, y, ICON_SIZE, ICON_SIZE)
         end
 
         private

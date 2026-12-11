@@ -2,6 +2,8 @@
 //  ThemeTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Told a button's fill while it holds the keys in place of its focus edge, and the fills of colors
+//                              while they hold the keys
 //      Paulinchen  2026-12-10: Added the greys of colors and the outline of a text
 //      Paulinchen  2026-12-03: Listed each part with the one role it sets
 //                            - Worked a button's look out with the own colors the Theme window shows
@@ -18,6 +20,7 @@
 //----------------------------------------------------------------
 
 using System.Collections.Generic;
+using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Ui.Theme;
@@ -65,7 +68,8 @@ internal static class ThemeTopics
     /// <summary>
     /// The topic of a button's look: [preset, variant, color, text color] (each color a name, a
     /// color or nil), with {role => "#RRGGBB"} after them for the own colors the Theme window
-    /// shows, answers {"fill", "edge", "text", "lit", "focus"}, each a role, a color [r, g, b, a] or
+    /// shows, answers {"fill", "edge", "text", "lit", "focus"}, each a role, a color [r, g, b, a],
+    /// an animated color name lightened {"name", "lift"} or darkened {"name", "darken" => true}, or
     /// nil.
     /// </summary>
     public const string LookTopic = "ui.theme.look";
@@ -102,6 +106,13 @@ internal static class ThemeTopics
     public const string GreysTopic = "ui.theme.greys";
 
     /// <summary>
+    /// The topic of the fills of a filled part while it holds the keys, for the colors of an
+    /// animated color name frame by frame: [colors] answers each color as
+    /// <see cref="ThemeModel.Focused"/> darkens it.
+    /// </summary>
+    public const string FocusedTopic = "ui.theme.focused";
+
+    /// <summary>
     /// The topic of a text's outline: [text color, text_dark] answers whether the text takes the
     /// light outline, see <see cref="ThemeModel.LightOutline"/>.
     /// </summary>
@@ -124,6 +135,7 @@ internal static class ThemeTopics
         context.Register(PartsTopic, (_, _) => Parts());
         context.Register(EditTopic, (_, request) => Edit(theme, request.AsHash()));
         context.Register(GreysTopic, (_, request) => Greys(request.AsHash()));
+        context.Register(FocusedTopic, (_, request) => new RubyArray(request.AsArray().Select(color => (RubyValue)Write(ThemeModel.Focused(ColorNamed(color))))));
         context.Register(OutlineTopic, (_, request) => ThemeModel.LightOutline(ColorNamed(request.AsArray()[0]), ColorNamed(request.AsArray()[1])));
     }
 
@@ -468,14 +480,15 @@ internal static class ThemeTopics
     }
 
     /// <summary>
-    /// Writes a paint: its role, its color, or a lightened animated color name.
+    /// Writes a paint: its role, its color, or a lightened or darkened animated color name.
     /// </summary>
     /// <param name="paint">The paint, null for none.</param>
-    /// <returns>The role, [r, g, b, a], {"name", "lift"} or nil.</returns>
+    /// <returns>The role, [r, g, b, a], {"name", "lift"}, {"name", "darken"} or nil.</returns>
     private static RubyValue Write(Paint? paint) => paint switch
     {
         null => RubyNil.Value,
         { Role: { } name, Lift: > 0 } => new RubyHash { { "name", name }, { "lift", paint.Lift } },
+        { Role: { } name, Darkened: true } => new RubyHash { { "name", name }, { "darken", true } },
         { Role: { } role } => role,
         _ => Write(paint.Value!.Value),
     };

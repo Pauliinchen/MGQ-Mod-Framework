@@ -57,7 +57,7 @@ end
 
 With `clickable: true` the box is one key stop: the arrows stop on it, confirm or a click anywhere
 on it tells `on_click`, and the parts it holds take neither the keys nor the pointer. The focus on
-it lights the whole box. Give `clickable:` a value that turns off where the box has nothing to
+it lights the whole box, as the focus lights a button. Give `clickable:` a value that turns off where the box has nothing to
 open, such as `clickable: !$game_party.members.empty?`; then the keys pass over it.
 
 ### Pulsing as it changes

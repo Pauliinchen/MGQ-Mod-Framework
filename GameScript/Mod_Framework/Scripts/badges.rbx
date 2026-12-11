@@ -2,6 +2,8 @@
 #  badges.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew a badge through Badge.paint as every badge of the framework, in Badge::COLOR by default
+#                            - Kept the room of the whole badge for a badge that holds nothing, so it stands alone
 #      Paulinchen  2026-11-09: Kept the room for a badge's upper half as fixed room, which no padding replaces
 #      Paulinchen  2026-11-07: Wrote the text of a badge in the plain text color with its outline unless it has contrast
 #                            - Created
@@ -15,20 +17,21 @@ module Mod_Framework
       # text on a pill in its :color, or a dot with :dot, the text as Component#text_on tells it. A
       # count shows "9+" above 9 and nothing at 0, as every badge: of the framework. It keeps the room
       # of the badge's upper half above and right of what it holds, so the badge never covers its
-      # neighbours.
+      # neighbours; holding nothing, it keeps the room of its whole badge and stands alone, such as
+      # beside a tab.
       class BadgeHolder < Stack
-        # Tells the defaults of the options: a column without gaps, nothing to show, in primary.
+        # Tells the defaults of the options: a column without gaps, nothing to show, in Badge::COLOR.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:gap => 0, :content => nil, :dot => false, :color => :primary)
+          super.merge(:gap => 0, :content => nil, :dot => false, :color => Badge::COLOR)
         end
 
         # Tells which properties of C#'s tree each option sets.
         #
         # @return [Hash{Symbol => Array<String>}] The properties by option.
         def self.node_keys
-          super.merge(:dot => ["padding"])
+          super.merge(:dot => ["padding"], :content => ["padding"])
         end
 
         options :content, :dot, :color
@@ -48,8 +51,10 @@ module Mod_Framework
           wanted = parts + [@mark]
           return if children == wanted
 
+          alone = alone?
           (children - wanted).each { |child| remove(child) }
           wanted.each_with_index { |child, place| add(child, place) unless children[place].equal?(child) }
+          Tree.set(self, "padding" => padding_prop) unless alone? == alone
         end
 
         private
@@ -78,12 +83,22 @@ module Mod_Framework
           content.to_s.empty? ? nil : content.to_s
         end
 
-        # Tells the room it keeps for its badge's upper half: above and at the right of what it holds.
+        # Tells the room it keeps for its badge: its upper half above and at the right of what it
+        # holds, or the whole badge while it holds nothing.
         #
         # @return [Array<Integer>] Top, right, bottom and left.
         def fixed_room
-          half = (@options[:dot] ? BadgeMark::DOT : BadgeMark::HEIGHT) / 2
+          return [@mark.measure[1], @mark.measure[0], 0, 0] if alone?
+
+          half = (@options[:dot] ? Badge::DOT : BadgeMark::HEIGHT) / 2
           [half, half, 0, 0]
+        end
+
+        # Tells whether it holds nothing but its badge.
+        #
+        # @return [Boolean] Whether it does.
+        def alone?
+          @mark && children.size == 1 ? true : false
         end
       end
 
@@ -94,17 +109,14 @@ module Mod_Framework
         # The pill's height.
         HEIGHT = 16
 
-        # The side of a dot.
-        DOT = 8
-
         # Room between the pill's ends and its text.
         INSET = 4
 
-        # Tells the defaults of the options: a dot in primary that takes no pointer.
+        # Tells the defaults of the options: a dot in Badge::COLOR that takes no pointer.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:text => "", :color => :primary, :mouse => false)
+          super.merge(:text => "", :color => Badge::COLOR, :mouse => false)
         end
 
         # Tells which properties of C#'s tree each option sets.
@@ -130,21 +142,16 @@ module Mod_Framework
         # @return [Array<Integer>] Its width and height.
         def measure
           text = @options[:text].to_s
-          return [DOT, DOT] if text.empty?
+          return [Badge::DOT, Badge::DOT] if text.empty?
 
           [[UI.text_width(UI.font_bitmap(Style::TINY_SIZE), text) + 2 * INSET, HEIGHT].max, HEIGHT]
         end
 
-        # Draws its dot, or its pill and its text in the text on the pill.
+        # Draws its dot, or its pill and its text, as every badge, see Badge.paint.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
-          text = @options[:text].to_s
-          color = @options[:color] || :primary
-          return canvas.disc(canvas.width / 2, canvas.height / 2, DOT / 2, color) if text.empty?
-
-          canvas.pill(0, 0, canvas.width, canvas.height, :fill => color)
-          canvas.text(0, 0, canvas.width, canvas.height, text, :size => :tiny, :color => text_on(color), :align => :center)
+          Badge.paint(canvas, 0, 0, canvas.width, canvas.height, @options[:text].to_s, @options[:color] || Badge::COLOR, :tiny)
         end
       end
     end

@@ -2,6 +2,7 @@
 #  components_pictures.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew a picture's badge as every badge, a pill in the color of what it means
 #      Paulinchen  2026-11-18: Trimmed a picture to its pixels before it scales with :trim, the map figure through the same scan
 #      Paulinchen  2026-11-09: Kept each scaled picture with its part, by the picture's name
 #                            - Scaled an image to its room at any factor with :auto_scale, its pixels sharp or smooth
@@ -682,7 +683,7 @@ module Mod_Framework
         end
       end
 
-      # What a picture shows over itself: a badge on a dark plate at its top left and a label on a
+      # What a picture shows over itself: a badge at its top left, see Badge, and a label on a
       # dark band across its middle, and a dim plate in its place while it has no image; Picture and
       # the picture rows of a List draw them alike.
       module PictureLook
@@ -692,13 +693,13 @@ module Mod_Framework
         # Room between the picture's edge and its badge.
         BADGE_INSET = 4
 
-        # Room between the badge's edge and its text.
+        # Room between the badge's ends and its text.
         BADGE_PAD = 6
 
         # The label's band's height.
         BAND_HEIGHT = 22
 
-        # How opaque the plates behind a badge and a label are: black at 70 percent.
+        # How opaque the band behind a label is: black at 70 percent.
         PLATE_OPACITY = 178
 
         # Draws an image file into a rectangle, filling it and cut from its middle (:cover) or whole
@@ -781,20 +782,19 @@ module Mod_Framework
           canvas.box(x, y, width, height, :fill => :well, :edge => :edge)
         end
 
-        # Draws a badge: a small text on a dark plate as wide as it needs.
+        # Draws a badge as wide as its text needs, see Badge.paint.
         #
         # @param canvas [Canvas] Where it draws.
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
         # @param room [Integer] The widest it may be.
         # @param text [String, nil] Its text; nil or empty for none.
-        # @param color [Symbol, nil] The text's color.
+        # @param color [Symbol, nil] The color of what it means, nil for Badge::COLOR.
         def self.draw_badge(canvas, x, y, room, text, color)
           return if text.to_s.empty? || room <= 2 * BADGE_PAD
 
           width = [canvas.text_width(text.to_s, :small) + 2 * BADGE_PAD, room].min
-          canvas.fill(x, y, width, BADGE_HEIGHT, plate)
-          canvas.text(x + BADGE_PAD, y, width - 2 * BADGE_PAD, BADGE_HEIGHT, text.to_s, :size => :small, :color => color, :cut => true)
+          Badge.paint(canvas, x, y, width, BADGE_HEIGHT, text.to_s, color || Badge::COLOR)
         end
 
         # Draws a label on a dark band across a picture's middle.
@@ -814,7 +814,7 @@ module Mod_Framework
           canvas.text(x, top, width, band, text.to_s, :size => :small, :align => :center, :cut => true)
         end
 
-        # Tells the color of the plates behind a badge and a label.
+        # Tells the color of the band behind a label.
         #
         # @return [Color] Black at PLATE_OPACITY.
         def self.plate

@@ -2,6 +2,7 @@
 #  config_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Checked that a help of one line sits on the last of the four lines
 #      Paulinchen  2026-12-10: Checked that Config's help keeps the room of the game's four lines from the start
 #      Paulinchen  2026-12-02: Checked that the rows of Config's one list are as wide as its help
 #                            - Checked that Config's help runs on over the game's line breaks inside a sentence
@@ -67,6 +68,21 @@ in_game_folder do
     check("Config's four-line help shows in a pane of its four lines from the start that keeps every line a longer text wraps into and its " \
           "tallest height, so Settings keeps its size [fixed size, least size, lines kept (0 for every one), steady]",
           props.values_at("size", "min", "most_lines", "steady"), [[616, nil], [0, 96], 0, true])
+
+    # A help of one line sits on the last of the four lines C# gives its room, right above the list,
+    # three lines lower than it would at the top of its room.
+    label = window.find(:mf_window_help)
+    tree.rects[label.node] = [label.rect.x, label.rect.y, 616, 96]
+    top = lambda do |text|
+      help.set_text(text)
+      4.times { frame }
+      Graphics.update
+      label.surface.bitmap.texts.reverse.find { |_x, _y, shown| shown == text }[1]
+    end
+    low = top.call("Help.")
+    label.send(:set_option, :justify, :start)
+    high = top.call("Help!")
+    check("a help of one line on the last of its four lines [pixels below the room's top line, three lines]", low - high, 3 * label.send(:line_height))
 
     # The player steps through three rows whose game help the game broke inside a sentence, a value's
     # help under its line of keys.

@@ -2,6 +2,7 @@
 #  game_equip_info.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Named a set in the tertiary color
 #      Paulinchen  2026-12-02: Told whether the database changed since a gem was read without making an object per read
 #                            - Told the parts of an item, the stat cell each feature adds to and the cells parts likely show
 #      Paulinchen  2026-11-10: Read the size of the armors without copying them on every gem read
@@ -740,7 +741,7 @@ module Mod_Framework
 
         # Tells the effect lines as Lines takes them: each group with its heading as its label, the
         # lines shared with another item left out for one line that counts them, and with :actor a
-        # gold line per set with its bonuses as the tooltip.
+        # line per set in the tertiary color with its bonuses as the tooltip.
         #
         # @param options [Hash] :shared (lines another item has too), :actor (the character whose worn
         #   pieces count), :type_traits (false leaves out the lines of #type_traits).
@@ -761,15 +762,15 @@ module Mod_Framework
           groups + (options.key?(:actor) ? set_lines(options[:actor]) : [])
         end
 
-        # Tells a gold line per set, with how many pieces the character wears and its bonuses as the
-        # tooltip, a step a line.
+        # Tells a line per set in the tertiary color, with how many pieces the character wears and its
+        # bonuses as the tooltip, a step a line.
         #
         # @param actor [Game_Actor, nil] The character.
         # @return [Array<Hash>] The lines.
         def set_lines(actor)
           sets(actor).map do |set|
             bonuses = set[:steps].map { |step| "#{format(PIECES_TEXT, step[:pieces])}: #{step[:lines].map { |line| EquipInfo.plain(line) }.join(', ')}" }
-            { :text => "#{set[:name]}  #{set[:worn]}/#{set[:size]}", :color => :gold, :tooltip => bonuses.join("\n") }
+            { :text => "#{set[:name]}  #{set[:worn]}/#{set[:size]}", :color => :tertiary, :tooltip => bonuses.join("\n") }
           end
         end
 

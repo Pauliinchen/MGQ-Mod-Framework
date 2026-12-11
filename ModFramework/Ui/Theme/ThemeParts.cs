@@ -2,6 +2,9 @@
 //  ThemeParts.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Named in each part's help the parts it colors as MudBlazor themes use them
+//                            - Let the gold follow the tertiary color instead of being a shade of the secondary one
+//                            - Shared the HSL conversions with the theme model
 //      Paulinchen  2026-12-03: Cut the parts to the twelve the player colors, every other role worked out from them here
 //                            - Read the roles that follow another from theme_follows.json, which the scripts read too
 //      Paulinchen  2026-12-02: Wrote the help of each part as a short label in plain words
@@ -48,15 +51,15 @@ internal static class ThemeParts
     /// </summary>
     public static readonly IReadOnlyList<ThemePart> All =
     [
-        new("Accents", "Primary", "primary", "Bars, filled buttons and the window backs."),
-        new("Accents", "Secondary", "secondary", "Badges and update marks."),
-        new("Accents", "Tertiary", "tertiary", "A third accent color."),
-        new("Alerts", "Info", "info", "Messages that inform you."),
+        new("Accents", "Primary", "primary", "Filled buttons, bars, checks, sliders, the selected tab, counts and the window backs."),
+        new("Accents", "Secondary", "secondary", "Toggle groups and filters."),
+        new("Accents", "Tertiary", "tertiary", "Upvotes and set names."),
+        new("Alerts", "Info", "info", "Messages, new marks and updates."),
         new("Alerts", "Success", "success", "Messages about a success."),
         new("Alerts", "Warning", "warning", "Warning messages."),
         new("Alerts", "Error", "error", "Error messages."),
-        new("Windows", "Frame", "edge", "The window border and the tabs."),
-        new("Windows", "Outline", "rim", "The dark line around the border."),
+        new("Windows", "Frame", "edge", "Every border, and the plates of buttons."),
+        new("Windows", "Outline", "rim", "The dark line around every border."),
         new("Windows", "Highlight", "picked", "The color of the selected row."),
         new("Windows", "Title", "title", "Window titles and headings."),
         new("Windows", "Text", "text", "The text and the faint text."),
@@ -65,13 +68,12 @@ internal static class ThemeParts
     /// <summary>
     /// The roles worked out from a part's role, in the order they are worked out: the window backs,
     /// boxes, fields, gauge wells and scrollbar tracks are shades of Primary; the tabs not picked of
-    /// Frame; the headings of Title; the faint text of Text; the own name of Primary; and the gold of
-    /// badges and update marks of Secondary.
+    /// Frame; the headings of Title; the faint text of Text; and the own name of Primary.
     /// </summary>
     public static readonly IReadOnlyList<ThemeShade> Shades =
     [
         new("back", "primary"), new("plate", "primary"), new("well", "primary"), new("field", "primary"), new("track", "primary"),
-        new("tab", "edge"), new("heading", "title"), new("dim", "text"), new("own", "primary"), new("gold", "secondary"),
+        new("tab", "edge"), new("heading", "title"), new("dim", "text"), new("own", "primary"),
     ];
 
     /// <summary>
@@ -140,7 +142,7 @@ internal static class ThemeParts
     /// </summary>
     /// <param name="color">The color.</param>
     /// <returns>Its hue, saturation and lightness.</returns>
-    private static (double Hue, double Saturation, double Lightness) Hsl(Rgba color)
+    internal static (double Hue, double Saturation, double Lightness) Hsl(Rgba color)
     {
         double red = color.Red / 255.0;
         double green = color.Green / 255.0;
@@ -168,7 +170,7 @@ internal static class ThemeParts
     /// <param name="lightness">The lightness.</param>
     /// <param name="alpha">The alpha.</param>
     /// <returns>The color.</returns>
-    private static Rgba FromHsl(double hue, double saturation, double lightness, int alpha)
+    internal static Rgba FromHsl(double hue, double saturation, double lightness, int alpha)
     {
         double turned = ((hue % 360) + 360) % 360 / 60;
         double chroma = (1 - Math.Abs((2 * lightness) - 1)) * saturation;

@@ -31,8 +31,8 @@ end
 ```
 ![The window in Monarch: maroon with a gold edge and a thin shadow down and right](images/themes-monarch.png)
 
-Maroon with a gold edge in a black rim, its filled buttons a muted gold. Its windows, popovers and
-dialogs cast a shadow down and right.
+Maroon with a gold edge in a black rim, its filled buttons, bars and checks the red of its backs.
+Its windows, popovers and dialogs cast a shadow down and right.
 
 ### Legacy
 
@@ -101,18 +101,28 @@ A palette sets roles, each `"#RRGGBB"`, `[r, g, b]` or `[r, g, b, a]`:
 
 | Roles | What they color |
 |---|---|
-| `primary`, `secondary`, `tertiary` | filled parts and accents; a filled button takes `primary` |
-| `info`, `success`, `warning`, `error` | the severities of alerts and toasts |
-| `text`, `dim`, `gold`, `own`, `ally`, `system`, `default` | texts: plain, faint, gold amounts, the player's own name, allies and labels; `default` follows `text` |
+| `primary` | the main accent, as MudBlazor themes use it: filled buttons, bars, checks, switches, sliders, the selected tab, plain badge counts |
+| `secondary` | the quieter picks: toggle groups, filters and the count of the filters picked |
+| `tertiary` | marks of something special: the player's upvotes and set names |
+| `info`, `success`, `warning`, `error` | the severities of alerts and toasts, and a badge by what it means: `info` for something new, such as an update |
+| `text`, `dim`, `gold`, `own`, `ally`, `system`, `default` | texts: plain, faint, gold amounts, the player's own name, allies and labels; `gold` follows `tertiary` and `default` follows `text` |
 | `text_dark`, `text_light` | the two texts a part with `contrast: true` writes on a fill, whichever reads better there; a dark text gets `text_light` round it |
 | `back`, `plate`, `picked`, `field`, `heading`, `edge`, `track`, `rim`, `title`, `well`, `tab` | the boxes: the window's back, plates, the row picked, fields, headings, the edge, tracks, the rim, titles, wells and tabs |
 
-A preset that starts from Game's Default takes the boxes and `primary` and `tertiary` from the game's
-window unless it sets them.
+A preset that starts from Game's Default takes the boxes and `primary` from the game's window unless
+it sets them; its other accents are Monarch's.
 
 A preset that sets a part but leaves out its shades gets them worked out from it: the boxes from
-`primary`, `tab` from `edge`, `heading` from `title`, `dim` from `text`, `own` from `primary` and
-`gold` from `secondary` ([Theme window](theme_window.md#what-a-color-changes)).
+`primary`, `tab` from `edge`, `heading` from `title`, `dim` from `text` and `own` from `primary`
+([Theme window](theme_window.md#what-a-color-changes)).
+
+Every border is one look: the `rim` line outside and the `edge` line inside, on windows, buttons,
+rows, bars, fields, checks and chips alike. An accent shows as a fill, a mark or a text, never as a
+border. The one exception is the focus line: a field typing or not, a box or a row that holds the
+keys draws its `edge` line in `primary`, as MudBlazor's focused field. Buttons, toggle items, chips
+and tabs draw no focus line: a filled button or a toggle item that is on darkens, as MudBlazor's
+focused filled button, and an outlined or text button and a tab stand on the picked plate, the tab's
+plate in the one border as a lit row.
 
 ### Without the DLL
 

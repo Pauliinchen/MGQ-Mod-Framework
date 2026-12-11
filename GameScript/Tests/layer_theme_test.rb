@@ -2,6 +2,7 @@
 #  layer_theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Expected the game's own look to take Monarch's tertiary in place of the game's edge
 #      Paulinchen  2026-12-03: Dropped the checks of Interface Look, whose pick only the Theme window offers now
 #      Paulinchen  2026-12-02: Checked that the Game Screens row shows on the Display tab of Settings
 #      Paulinchen  2026-11-15: Checked a mod preset's description in the request C# gets and in Interface Look's help
@@ -77,7 +78,7 @@ RUBY
 # What C#'s theme topics answer for the framework's presets and the mod's, as ThemeModel works
 # them out.
 TABLES = {
-  "Monarch" => { "name" => "Monarch", "game" => false, "palette" => { "back" => [36, 10, 14, 235], "text" => [255, 255, 255, 255], "primary" => [200, 160, 80, 255] },
+  "Monarch" => { "name" => "Monarch", "game" => false, "palette" => { "back" => [36, 10, 14, 235], "text" => [255, 255, 255, 255], "primary" => [200, 160, 80, 255], "tertiary" => [255, 200, 64, 255] },
                  "colors" => { "quest" => [255, 192, 64, 255] }, "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] },
   "Legacy" => { "name" => "Legacy", "game" => false, "palette" => { "back" => [0, 0, 0, 170], "text" => [255, 255, 255, 255], "primary" => [160, 200, 255, 255] },
                 "colors" => { "quest" => [255, 216, 120, 255] }, "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] },
@@ -85,7 +86,7 @@ TABLES = {
                    "palette" => { "back" => [20, 16, 40, 235], "text" => [255, 255, 255, 255], "primary" => [176, 140, 255, 255], "tertiary" => [96, 208, 176, 255] },
                    "colors" => { "quest" => [255, 216, 120, 255] }, "typography" => { "body1" => 20 }, "spacing" => 5, "rows" => [26, 22],
                    "motion" => [6, 4], "elevation" => [0, 0, 1, 2] },
-  "Game's Default" => { "name" => "Game's Default", "game" => true, "palette" => { "text" => [255, 255, 255, 255] },
+  "Game's Default" => { "name" => "Game's Default", "game" => true, "palette" => { "text" => [255, 255, 255, 255], "tertiary" => [255, 200, 64, 255] },
                         "colors" => { "quest" => [255, 192, 64, 255] }, "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] }
 }
 
@@ -94,8 +95,8 @@ SETTINGS = "Patch/Mod_Framework/Mod_Framework.ini"
 
 # Adds C#'s theme topics to the DLL's side: each preset and color name sent is noted, a color name
 # sent twice refused, a preset not sent yet refused as a pick, the presets answered from TABLES,
-# the game's own look with its primary and tertiary in the game's heading and edge C# was handed
-# last, and a button's look in its own text color where it has one; the settings keep the mod's
+# the game's own look with its primary in the game's heading C# was handed last and Monarch's
+# tertiary, and a button's look in its own text color where it has one; the settings keep the mod's
 # preset as the player's pick.
 #
 # @param fake [FakeBridge] The DLL's side.
@@ -118,11 +119,11 @@ def theme_topics(fake)
     next TABLES[name] unless name == "Game's Default" && game
 
     table = TABLES[name]
-    table.merge("palette" => table["palette"].merge("primary" => game["heading"], "tertiary" => game["edge"]))
+    table.merge("palette" => table["palette"].merge("primary" => game["heading"]))
   end
   fake.answer("ui.theme.look") do |request|
     $looks << request
-    { "fill" => nil, "edge" => [176, 140, 255, 255], "text" => request[3] || [176, 140, 255, 255], "lit" => "picked", "focus" => "title" }
+    { "fill" => nil, "edge" => [176, 140, 255, 255], "text" => request[3] || [176, 140, 255, 255], "lit" => "picked" }
   end
   fake
 end
@@ -210,7 +211,7 @@ in_game_folder do
 
     # The framework's presets give C# a primary, a secondary and a tertiary color, and Monarch the
     # dark and the light text a filled part picks from. A part's :tertiary draws in the player's preset as C# works it out. The game's
-    # own look takes its primary and tertiary from the game's heading and edge: C# gets the box
+    # own look takes its primary from the game's heading and its tertiary from Monarch: C# gets the box
     # colors of the game's window before it works that look out, and anew once the window color
     # changes.
     built_ins = $sent.first(2).map { |each| (%w(primary secondary tertiary text_dark text_light) & each["palette"].keys).size }
@@ -225,9 +226,9 @@ in_game_folder do
     back = ui::Engine::Style::BACK.to_a
     $game_system.window_tone = Tone.new(40, 0, 0, 0)
     frame
-    check("the game's own look takes the game's heading and edge through C#, which gets the window's box colors anew as the window color changes",
+    check("the game's own look takes the game's heading through C# and Monarch's tertiary, and C# gets the window's box colors anew as the window color changes",
           [theme.current.roles.values_at(:primary, :tertiary), $game_colors.map { |colors| colors["back"] }.uniq.last(2)],
-          [[ui::Engine::Style::HEADING.to_a, ui::Engine::Style::EDGE.to_a], [back, ui::Engine::Style::BACK.to_a]])
+          [[ui::Engine::Style::HEADING.to_a, [255, 200, 64, 255]], [back, ui::Engine::Style::BACK.to_a]])
 
     # A button's own text color reaches C# with its color, and its text draws in the color C# answers.
     claim = $looks.find { |request| request[2] == "tertiary" }

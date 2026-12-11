@@ -2,6 +2,7 @@
 #  layer_builtins_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Filled the items of a toggle group on in the secondary color by default
 #      Paulinchen  2026-12-02: Named the Recent and Saved rows one area of the jump keybind in the keys of color_picker
 #                            - Named the hive and the spectrum in the summary, keys and mouse of color_picker
 #                            - Gave color_picker recent: and saved:, the rows of colors every picker shares
@@ -202,14 +203,14 @@ module Mod_Framework
                             :args => [:label], :content => true, :labelled => true,
                             :params => INPUT_LABEL.merge(:bind => { :kind => :bind, :doc => "a state that holds the value of the item on, both ways; with multi: true the values on, an Array" },
                                                          :multi => { :type => :bool, :default => false, :doc => "any number of items may be on; false keeps one on, and a click on it keeps it on" },
-                                                         :color => { :type => :color, :doc => "the fill of the items on; the theme's primary color by default" },
+                                                         :color => { :type => :color, :doc => "the fill of the items on; the theme's secondary color by default, as Material 3 gives segmented picks" },
                                                          :number_keys => { :type => :bool, :default => false,
                                                                            :doc => "the digits 1 to 9 press the first to the ninth item, also while a field of its window types that takes no digits" }).merge(FORM_INPUT),
                             :events => { :change => "the value of the item the player turned on; with multi: true the values on now, in the items' order" },
                             :keys => "Left and Right move among the items; confirm turns one on, or with multi: true on or off; with number_keys: the digits too",
                             :pad => "the d-pad's Left and Right move, A turns one on or off", :mouse => "a click turns an item on, or with multi: true on or off",
                             :make => lambda { |options| ToggleGroup.new(options) },
-                            :options => lambda { |params| common(params).merge(:multi => params[:multi] == true, :color => color(params[:color]), :number_keys => params[:number_keys] == true) },
+                            :options => lambda { |params| common(params).merge(:multi => params[:multi] == true, :color => color(params[:color]) || ToggleGroup::COLOR, :number_keys => params[:number_keys] == true) },
                             :wire => lambda { |part| wire_value(part) },
                             :sync => lambda { |part, _wanted| Layer.sync_held_items(part, :toggle_item, :text) },
                             :synced => lambda { |part| Layer.follow_picked(part) })

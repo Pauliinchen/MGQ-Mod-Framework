@@ -2,6 +2,9 @@
 #  value_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew a radio's ring in the frame every part has and its dot in the on color, a toggle group's items on
+#                              in the secondary color by default, and a lit rating's or swatch's plate in the frame
+#                            - Greyed a toggle group's item that takes no input out whole, so an item on still shows it is on
 #      Paulinchen  2026-12-02: Gave the Recent and Saved rows under the hive its width, a swatch taking its side from :side
 #                            - Hid the swatch of the color and its text under the hive, which frames the color
 #                            - Gave the color picker the Recent and Saved rows every picker shares, with :recent and :saved
@@ -299,7 +302,7 @@ module Mod_Framework
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
-          canvas.fill(0, 0, canvas.width, canvas.height, focused? ? :picked : :tab) if (focused? || hovered?) && enabled_here? && !@options[:read_only]
+          canvas.box(0, 0, canvas.width, canvas.height, :fill => focused? ? :picked : :tab) if (focused? || hovered?) && enabled_here? && !@options[:read_only]
           shape = Rating.star(side)
           filled = @hover || value
           top = (canvas.height - side) / 2
@@ -949,15 +952,15 @@ module Mod_Framework
           [side, side]
         end
 
-        # Draws what it holds inside the theme's field plate, a frame in the text color while picked
-        # and one in the picked color while focused or hovered.
+        # Draws what it holds inside the theme's field plate, the frame every part has while focused
+        # or hovered and a frame in the text color while picked.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           side = self.side
           canvas.fill(0, 0, side, side, :field)
           draw_inside(canvas, side)
-          canvas.outline(0, 0, side, side, :picked) if (focused? || hovered?) && enabled_here?
+          canvas.frame(0, 0, side, side) if (focused? || hovered?) && enabled_here?
           return unless @options[:picked]
 
           canvas.outline(0, 0, side, side, :text)
@@ -1104,22 +1107,21 @@ module Mod_Framework
 
         private
 
-        # Draws the round mark: a ring in the theme's edge around the field's color, and a dot in the
-        # text color while picked.
+        # Draws the round mark: the field's color in the frame every part has, and a dot in the on
+        # color while picked.
         #
         # @param canvas [Canvas] Where it draws.
         # @param x [Integer] Its left.
         # @param y [Integer] Its top.
         def draw_box(canvas, x, y)
           radius = BOX / 2
-          canvas.disc(x + radius, y + radius, radius, :edge)
-          canvas.disc(x + radius, y + radius, radius - 1, :field)
-          canvas.disc(x + radius, y + radius, radius - DOT_ROOM, :text) if checked?
+          canvas.framed_disc(x + radius, y + radius, radius, :field)
+          canvas.disc(x + radius, y + radius, radius - DOT_ROOM, Canvas::ON_COLOR) if checked?
         end
       end
 
       # Buttons joined in a row that the player turns on, as MudToggleGroup: each item an outlined
-      # button, filled in :color while on, the theme's primary color without one. Without :multi one
+      # button, filled in :color while on, COLOR by default. Without :multi one
       # is on and a click on it keeps it on; with :multi each turns on and off, and the value is an
       # Array of the values on, in the items' order. With :number_keys the digits 1 to 9, of the row
       # and of the numpad, press the first to the ninth item as their hotkeys while their root takes
@@ -1132,11 +1134,16 @@ module Mod_Framework
         # The most items :number_keys reach, the digits 1 to 9.
         NUMBER_KEYS = 9
 
-        # Tells the defaults of the options: a row of no items, one on at most, none on, no digits.
+        # The fill of the items on without a color of the group's own: the secondary color, as
+        # Material 3 gives segmented picks.
+        COLOR = :secondary
+
+        # Tells the defaults of the options: a row of no items, one on at most, none on, in COLOR, no
+        # digits.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:layout => :row, :gap => 0, :items => [], :multi => false, :color => nil, :value => nil, :number_keys => false)
+          super.merge(:layout => :row, :gap => 0, :items => [], :multi => false, :color => COLOR, :value => nil, :number_keys => false)
         end
 
         options :items, :multi, :color, :number_keys
@@ -1271,12 +1278,23 @@ module Mod_Framework
         # Draws it on or off.
         #
         # @param on [Boolean] Whether it is on.
-        # @param color [Symbol, Color, nil] The fill while on, nil for the theme's primary color.
+        # @param color [Symbol, Color, nil] The fill while on, nil for the filled button's own, the
+        #   theme's primary color.
         def show_on(on, color)
           variant = on ? :filled : :outlined
           self.variant = variant unless @options[:variant] == variant
           fill = on ? color : nil
           self.color = fill unless @options[:color] == fill
+        end
+
+        private
+
+        # Draws it greyed out whole while it takes no input, so an item on still shows it is on.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param look [Hash, nil] The look, see Theme.button_look; nil for the plate every pressable has.
+        def draw_disabled(canvas, look)
+          draw_background(canvas, look)
         end
       end
     end

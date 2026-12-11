@@ -2,6 +2,7 @@
 #  components_text.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Let a text's lines sit at the bottom of a room taller than they need with :justify => :end
 #      Paulinchen  2026-11-09: Drew a label's line whole with :whole, which the game's draw_text squeezes into its width
 #                            - Put a part right after a header's title and its marks
 #                            - Measured a field's caption by the helper the list's columns share
@@ -39,7 +40,9 @@ module Mod_Framework
       # :shorter (ever shorter texts) stands in for a text that does not fit: the first of them that
       # fits shows, else the last, and the whole text becomes its tooltip. :highlight draws the places
       # of its text that hold that text, ignoring case, on the theme's primary color, the letters in
-      # their own color and outline.
+      # their own color and outline. With :justify => :end its lines sit at the bottom of a room
+      # taller than they need, such as a help that keeps the room of its longest text right above
+      # the tabs under it.
       #
       # Events: click.
       class Label < Component
@@ -62,7 +65,7 @@ module Mod_Framework
         def self.defaults
           super.merge(:text => "", :wrap => false, :escapes => false, :icon => nil, :icon_file => nil, :color => nil, :font_size => :normal,
                       :item => nil, :bag => false, :squeeze => false, :row_height => nil, :faint => false, :most_lines => nil, :plate => false,
-                      :min_font_size => nil, :hide_cut => false, :body => false, :shorter => nil, :highlight => nil, :whole => false)
+                      :min_font_size => nil, :hide_cut => false, :body => false, :shorter => nil, :highlight => nil, :whole => false, :justify => :start)
         end
 
         # Tells which properties of C#'s tree each option sets, the text's for its own.
@@ -98,7 +101,7 @@ module Mod_Framework
         CUT_LINE = { :cut => true }.freeze
 
         options :text, :wrap, :escapes, :icon, :icon_file, :color, :font_size, :item, :bag, :squeeze, :row_height, :faint, :most_lines, :plate, :min_font_size,
-                :hide_cut, :body, :shorter, :highlight, :whole
+                :hide_cut, :body, :shorter, :highlight, :whole, :justify
 
         # Tells the properties C#'s tree lays it out by: the lines it keeps added.
         #
@@ -150,14 +153,15 @@ module Mod_Framework
           @shown_text = @options[:shorter] && !escapes? && !wraps? ? fitted_text(canvas, width, look[:size]) : nil
           draw_plate(canvas, left, width, look[:size]) if @options[:plate]
           draw_mark(canvas, left - ICON_STEP, top) if marked?
+          room = canvas.height - top - bottom
           if escapes?
-            draw_runs(canvas, left, top, width)
+            draw_runs(canvas, left, top, width, room)
           elsif wraps?
-            draw_wrapped(canvas, left, top, width, canvas.height - top - bottom)
+            draw_wrapped(canvas, left, top, width, room)
           else
             return note_cut(label_text) if @options[:hide_cut] && !fits?(canvas, width, look[:size])
 
-            cut = canvas.text(left, top, width, line_height, label_text, look.merge(fit_look))
+            cut = canvas.text(left, ended(top, 1, room), width, line_height, label_text, look.merge(fit_look))
             note_cut(shorter_shown? || (cut && (@options[:squeeze] || @options[:min_font_size])) ? whole_text : nil)
           end
         end
@@ -172,6 +176,17 @@ module Mod_Framework
           return WHOLE_LINE if @options[:whole]
 
           @options[:squeeze] ? SQUEEZED_LINE : CUT_LINE
+        end
+
+        # Tells where the first of its lines draws: at the top of its room, or with :justify => :end as
+        # far down as the room leaves below the lines.
+        #
+        # @param top [Integer] The room's top.
+        # @param count [Integer] The lines it draws.
+        # @param room [Integer] The room's height.
+        # @return [Integer] The first line's top.
+        def ended(top, count, room)
+          @options[:justify] == :end ? top + [room - count * line_height, 0].max : top
         end
 
         # Tells where a text of one line starts: at the top of its room.
@@ -253,6 +268,7 @@ module Mod_Framework
           end
           cut = lines.size > kept
           lines = UI.keep_lines(bitmap, lines, kept, width)
+          top = ended(top, lines.size, room)
           lines.each_with_index { |line, row| canvas.text(left, top + row * line_height, width, line_height, line, text_look) }
           note_cut(cut ? label_text : nil)
         end
@@ -468,13 +484,15 @@ module Mod_Framework
         # @param left [Integer] The text's left.
         # @param top [Integer] Its top.
         # @param width [Integer] Its width.
-        def draw_runs(canvas, left, top, width)
+        # @param room [Integer] The height its lines may take.
+        def draw_runs(canvas, left, top, width, room)
           lines = Escapes.runs(UI.font_bitmap(text_px), label_text, wraps? ? width : nil)
           unless lines.is_a?(Array)
             plain = Escapes.convert(label_text).gsub(Escapes::CODE, "")
-            cut = canvas.text(left, top, width, line_height, plain, text_look.merge(@options[:squeeze] ? { :squeeze => true } : { :cut => true }))
+            cut = canvas.text(left, ended(top, 1, room), width, line_height, plain, text_look.merge(@options[:squeeze] ? { :squeeze => true } : { :cut => true }))
             return note_cut(cut && @options[:squeeze] ? plain : nil)
           end
+          top = ended(top, lines.size, room)
           return draw_squeezed(canvas, lines[0], left, top, width) if @options[:squeeze] && !wraps? && lines.size == 1
 
           lines.each_with_index do |line, row|

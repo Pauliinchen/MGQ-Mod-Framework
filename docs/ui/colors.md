@@ -121,8 +121,9 @@ Built in are `:rainbow`, a slide through `UI::RAINBOW`, and the basic colors `:r
   moving across it from left to right. A pulse colors the whole part alike.
 - A part in a moving color draws anew every 3 frames, and only while it shows.
 - On a filled part with `contrast: true`, the text takes the dark or the light text color,
-  whichever stays readable on every color the plate moves through. While the pointer, a press or the focus lights it, each
-  band lightens 5 % toward white, as any filled part does.
+  whichever stays readable on every color the plate moves through. While the pointer or a press is
+  on it, each band lightens 5 % toward white, and while it holds the keys each band darkens, as any
+  filled part does.
 
 ## Text codes
 

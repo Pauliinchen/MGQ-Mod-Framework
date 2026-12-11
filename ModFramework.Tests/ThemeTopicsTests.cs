@@ -2,6 +2,8 @@
 //  ThemeTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Checked that an outlined button keeps the one border and the game's own look takes Monarch's tertiary
+//                            - Checked that a filled button darkens while it holds the keys, in an animated color frame by frame
 //      Paulinchen  2026-11-15: Checked a mod preset's description and sizes, and that a preset that starts from it takes no description
 //                            - Checked whether a preset sets its motion itself
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -104,8 +106,10 @@ public sealed class ThemeTopicsTests
         Assert.Equal(new RubyArray { 176, 140, 255, 255 }, filled["fill"]);
         Assert.Equal(new RubyArray { 0, 0, 0, 255 }, filled["text"]);
         Assert.Equal(new RubyArray { 180, 146, 255, 255 }, filled["lit"]);
+        Assert.Equal(new RubyArray { 150, 102, 255, 255 }, filled["focus"]);
         RubyHash outlined = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Moonlight", "outlined", RubyNil.Value }).AsHash();
-        Assert.Equal(new RubyArray { RubyNil.Value, "edge", "text", "picked", "title" }, new RubyArray { outlined["fill"], outlined["edge"], outlined["text"], outlined["lit"], outlined["focus"] });
+        Assert.Equal(new RubyArray { RubyNil.Value, "edge", "text", "picked", "picked" },
+                     new RubyArray { outlined["fill"], outlined["edge"], outlined["text"], outlined["lit"], outlined["focus"] });
         RubyHash quest = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Legacy", "text", "quest" }).AsHash();
         Assert.Equal(Rgb(255, 216, 120), quest["text"]);
     }
@@ -114,8 +118,8 @@ public sealed class ThemeTopicsTests
     /// Asserts that a filled button without a color fills in the primary color; that a part filled
     /// in a role or a color of its own writes text_dark or text_light, whichever contrasts more with
     /// the fill, and a mod's preset its own text_dark; and that the game's own look takes its
-    /// primary and tertiary from the game's heading and edge as handed over, leaving the surfaces to
-    /// the game.
+    /// primary from the game's heading as handed over and its tertiary from Monarch, leaving the
+    /// surfaces to the game.
     /// </summary>
     [Fact]
     public void FilledParts_WriteTheTextThatContrastsMore()
@@ -141,15 +145,16 @@ public sealed class ThemeTopicsTests
         var window = new RubyHash { { "heading", Rgb(132, 170, 255) }, { "edge", Rgb(90, 60, 140) }, { "back", new RubyArray { 60, 60, 60, 192 } } };
         Assert.True(ui.Value(ThemeTopics.GameTopic, window).IsNil);
         RubyHash gameHeld = ui.Value(ThemeTopics.ResolveTopic, "Game's Default").AsHash()["palette"].AsHash();
-        Assert.Equal(new RubyArray { Rgb(132, 170, 255), Rgb(90, 60, 140) }, new RubyArray { gameHeld["primary"], gameHeld["tertiary"] });
+        Assert.Equal(new RubyArray { Rgb(132, 170, 255), Rgb(214, 112, 128) }, new RubyArray { gameHeld["primary"], gameHeld["tertiary"] });
         Assert.False(gameHeld.ContainsKey("heading"));
         RubyHash gameFilled = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Game's Default", "filled", "tertiary" }).AsHash();
-        Assert.Equal(new RubyArray { Rgb(90, 60, 140), Rgb(255, 255, 255) }, new RubyArray { gameFilled["fill"], gameFilled["text"] });
+        Assert.Equal(new RubyArray { Rgb(214, 112, 128), Rgb(0, 0, 0) }, new RubyArray { gameFilled["fill"], gameFilled["text"] });
     }
 
     /// <summary>
     /// Asserts that a button's own text color wins over the text its preset writes on its color in
-    /// every variant: a color, a mod's color name, text_light, and a surface, which stays its role.
+    /// every variant: a color, a mod's color name, text_light, and a surface, which stays its role;
+    /// an outlined button keeps the one border every part has.
     /// </summary>
     [Fact]
     public void Button_TextColorOfItsOwnWins()
@@ -165,15 +170,16 @@ public sealed class ThemeTopicsTests
         RubyHash light = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Monarch", "filled", "primary", "text_light" }).AsHash();
         Assert.Equal(Rgb(255, 255, 255), light["text"]);
         RubyHash outlined = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Monarch", "outlined", "primary", new RubyArray { 16, 32, 48 } }).AsHash();
-        Assert.Equal(new RubyArray { Rgb(240, 204, 130), Rgb(16, 32, 48) }, new RubyArray { outlined["edge"], outlined["text"] });
+        Assert.Equal(new RubyArray { "edge", Rgb(16, 32, 48) }, new RubyArray { outlined["edge"], outlined["text"] });
         RubyHash plain = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Monarch", "text", RubyNil.Value, "heading" }).AsHash();
         Assert.Equal("heading", plain["text"].AsText());
     }
 
     /// <summary>
     /// Asserts that a filled button in an animated color keeps the name for its fill, lights 5 %
-    /// toward white and writes the text that stays readable on all its colors, a lambda's samples
-    /// over its cycle included.
+    /// toward white, darkens each color of a frame as a plain fill darkens while it holds the keys,
+    /// and writes the text that stays readable on all its colors, a lambda's samples over its cycle
+    /// included.
     /// </summary>
     [Fact]
     public void AnimatedColors_FilledButtonKeepsItsTextReadable()
@@ -184,8 +190,10 @@ public sealed class ThemeTopicsTests
         Assert.True(ui.Value(ThemeTopics.ColorTopic, new RubyHash { { "name", "fire" }, { "moves", new RubyArray { "red", "yellow" } }, { "mod", "Fire Mod" } }).IsNil);
         RubyHash filled = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Monarch", "filled", "fire" }).AsHash();
         Assert.Equal(
-            new RubyArray { "fire", new RubyHash { { "name", "fire" }, { "lift", 5 } }, Rgb(0, 0, 0) },
-            new RubyArray { filled["fill"], filled["lit"], filled["text"] });
+            new RubyArray { "fire", new RubyHash { { "name", "fire" }, { "lift", 5 } }, new RubyHash { { "name", "fire" }, { "darken", true } }, Rgb(0, 0, 0) },
+            new RubyArray { filled["fill"], filled["lit"], filled["focus"], filled["text"] });
+        RubyHash red = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Monarch", "filled", Rgb(255, 0, 0) }).AsHash();
+        Assert.Equal(new RubyArray { red["focus"] }, ui.Value(ThemeTopics.FocusedTopic, new RubyArray { Rgb(255, 0, 0) }));
 
         Assert.True(ui.Value(ThemeTopics.ColorTopic, new RubyHash { { "name", "blink" }, { "moves", new RubyArray { Rgb(0, 0, 0), Rgb(255, 255, 255) } }, { "mod", "Fire Mod" } }).IsNil);
         RubyHash blink = ui.Value(ThemeTopics.LookTopic, new RubyArray { "Monarch", "filled", "blink" }).AsHash();

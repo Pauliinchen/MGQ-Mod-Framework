@@ -2,6 +2,7 @@
 #  color_spectrum.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Framed the color shown and the brightness bar in the frame every part has
 #      Paulinchen  2026-12-10: Made the column of the hex field, the mode select and the number fields an area of its own
 #      Paulinchen  2026-12-02: Painted the color field at full value always, the brightness bar alone darkening the color
 #                            - Drew the names of the number fields at their own size, the room for them left to the layout
@@ -321,7 +322,7 @@ module Mod_Framework
         def draw(canvas)
           canvas.fill(0, 0, canvas.width, canvas.height, :field)
           canvas.fill(1, 1, canvas.width - 2, canvas.height - 2, @options[:color]) if @options[:color]
-          canvas.outline(0, 0, canvas.width, canvas.height, :edge)
+          canvas.frame(0, 0, canvas.width, canvas.height)
         end
       end
 
@@ -364,7 +365,7 @@ module Mod_Framework
         def draw(canvas)
           width = canvas.width - 2 * KNOB
           canvas.gradient_box(KNOB, 0, width, canvas.height, @options[:top], Color.new(0, 0, 0), true)
-          canvas.outline(KNOB, 0, width, canvas.height, :edge)
+          canvas.frame(KNOB, 0, width, canvas.height)
           return if spot < 0
 
           y = KNOB + (spot * (canvas.height - 2 * KNOB) / (Spectrum::STEPS - 1).to_f).round

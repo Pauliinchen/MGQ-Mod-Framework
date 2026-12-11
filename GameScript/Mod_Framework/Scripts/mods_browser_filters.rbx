@@ -2,6 +2,7 @@
 #  mods_browser_filters.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Marked the filters picked in the filters' color, the secondary color
 #      Paulinchen  2026-11-07: Created
 #
 #----------------------------------------------------------------
@@ -69,7 +70,7 @@ module Mod_Framework
       # Describes the rows in a box the keys enter.
       def render
         paper enter: enter, height: :fill do
-          list items, bind_index: :row, id: :mf_browser_filter_list, height: :fill, rows_shown: :fill, row: ->(item) { row_of(item) },
+          list items, bind_index: :row, id: :mf_browser_filter_list, height: :fill, rows_shown: :fill, row: ->(item) { row_of(item) }, check_color: ModBrowser::FILTERS_COLOR,
                       on_submit: ->(item) { picked(item) }, on_side: ->(item, step) { stepped(item, step) }
         end
       end

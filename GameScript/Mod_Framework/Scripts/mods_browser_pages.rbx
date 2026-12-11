@@ -2,6 +2,7 @@
 #  mods_browser_pages.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Marked an update in its status's color, the info color, and the player's upvote in the tertiary color
 #      Paulinchen  2026-11-15: Headed the hotkeys of a mod's page Keybinds
 #      Paulinchen  2026-11-11: Told the page link picked to on_submit in place of on_pick
 #      Paulinchen  2026-11-08: Showed a mod installed by hand without Install or Update, and left it out of a collection's install
@@ -169,7 +170,7 @@ module Mod_Framework
 
         count = mod["upvotes"].to_i
         voted = mod["vote"] == ModBrowser::UP
-        rows + [[TEXTS[:upvotes], count <= 0 ? TEXTS[:none_yet] : voted ? format(TEXTS[:yours_among], count) : count.to_s, voted ? :gold : nil]]
+        rows + [[TEXTS[:upvotes], count <= 0 ? TEXTS[:none_yet] : voted ? format(TEXTS[:yours_among], count) : count.to_s, voted ? :tertiary : nil]]
       end
 
       # Tells the copy of the mod the player has.
@@ -369,7 +370,7 @@ module Mod_Framework
           end
           list << [TEXTS[:remove], browser.removable?(mod), :mf_browser_remove, -> { browser.remove_mod(current.call) }]
           voted = mod["vote"] == ModBrowser::UP
-          list << [voted ? TEXTS[:upvoted] : TEXTS[:upvote], true, :mf_browser_upvote, -> { browser.upvote(current.call) }, voted ? :gold : nil] if mod["source"] == "site"
+          list << [voted ? TEXTS[:upvoted] : TEXTS[:upvote], true, :mf_browser_upvote, -> { browser.upvote(current.call) }, voted ? :tertiary : nil] if mod["source"] == "site"
         end
         links = Array((mod["details"] || {})["links"])
         list << [TEXTS[:page], mod["page"] || !links.empty? ? true : false, :mf_browser_open_page, -> { browser.open_pages(current.call) }]
@@ -523,7 +524,7 @@ module Mod_Framework
 
         text, color = if !entry["available"] then [TEXTS[:entry_unavailable], :dim]
                       elsif entry["status"] == ModBrowser::AVAILABLE then [format(TEXTS[:entry_install], entry["version"]), :warning]
-                      elsif entry["status"] == ModBrowser::UPDATE then [format(TEXTS[:entry_update], entry["version"]), :gold]
+                      elsif entry["status"] == ModBrowser::UPDATE then [format(TEXTS[:entry_update], entry["version"]), ModBrowser::STATUS_COLORS[ModBrowser::UPDATE]]
                       elsif !entry["on"] then [TEXTS[:entry_turn_on], :warning]
                       else [TEXTS[:entry_installed], :dim]
                       end

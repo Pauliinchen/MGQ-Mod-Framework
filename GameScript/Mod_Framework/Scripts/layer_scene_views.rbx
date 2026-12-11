@@ -13,6 +13,8 @@
 #                            - Greyed a command the game takes as disabled, its enabled nil, in the screen frame as the game does
 #                            - Gave the screen frame back the height it had while the same windows showed before, as after Equip Info
 #      Paulinchen  2026-12-11: Kept a box that follows a character on the map behind a redrawn scene its shown_in: names
+#                            - Put the lines of a help that full_help: names at the bottom of its room, right above the parts under it
+#                            - Told tabs that follow a game window to light their picked tab while the window is active
 #      Paulinchen  2026-12-10: Gave a help that full_help: names the room of every line its game window holds from the start
 #      Paulinchen  2026-12-09: Watched the game's windows by their ids, so a window the game drops without freeing it is still collected
 #      Paulinchen  2026-12-03: Told in the Game Screens help that New Look wears the theme and Old Look the game's own windows
@@ -997,6 +999,19 @@ module Mod_Framework
         end
         private_class_method :named_tabs
 
+        # Adds what tabs that follow a game window take from it: what every part that follows one
+        # takes, and their picked tab lit while the window is active.
+        #
+        # @param options [Hash] The tabs' engine options.
+        # @param params [Hash] Their params.
+        # @return [Hash] The options.
+        def self.tabs_options(options, params)
+          window = params[:game_window]
+          options = pane_options(options, params)
+          options[:lit] = window.is_a?(::Window_Base) && !window.disposed? && window.active ? true : false
+          options
+        end
+
         # Picks the tab of the command a followed game window's cursor is on.
         #
         # @param part [Layer::Part] The tabs' part.
@@ -1642,8 +1657,10 @@ module Mod_Framework
 
           width = (tune[:width] || {})[pane.name] || WindowView.inside_width(window)
           case ScreenFrame.part(window)
-          when :text then text params.merge(GamePanes.help_size(window, Array(tune[:full_help]).include?(pane.name))).merge(:game_window => window, :width => width,
-                                                                                                                       :sentences => Array(tune[:sentences]).include?(pane.name))
+          when :text
+            full = Array(tune[:full_help]).include?(pane.name)
+            text params.merge(GamePanes.help_size(window, full)).merge(:game_window => window, :width => width, :sentences => Array(tune[:sentences]).include?(pane.name),
+                                                                       :justify => full ? :end : :start)
           when :tabs then tabs params.merge(:game_window => window, :pages => false, :width => width)
           when :list then list params.merge(:game_window => window, :rows_shown => rows || window.page_row_max, :width => width)
           else contents params.merge(contents_params(pane, tune, width, rows))
@@ -1716,7 +1733,7 @@ module Mod_Framework
     #   :room (windows that keep their room while the game shows them, also while they draw nothing,
     #   such as a list a page of the UI layer covers), :sentences (windows whose text runs on over the
     #   line breaks the game put inside a sentence, such as Config's help), :full_help (help windows whose pane keeps the room of every line its game
-    #   window holds from the start, so the frame keeps its size as the help changes) and :over (a game window's class name the frame lies over), each window by the name of the
+    #   window holds from the start, so the frame keeps its size as the help changes, its lines at the bottom of that room) and :over (a game window's class name the frame lies over), each window by the name of the
     #   scene's variable that keeps it; each of :alone, :instead, :trim, :width, :height, :rows,
     #   :room, :sentences and :full_help may be a lambda that answers it as the scene starts.
     # @param options [Hash] With a component: :if (a lambda: the component draws while it answers

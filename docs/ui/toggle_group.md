@@ -6,7 +6,8 @@
 
 `toggle_group` is a row of joined buttons that the player turns on, as MudBlazor's toggle group,
 such as one of the game's settings with two or three ways. Each `toggle_item` is outlined while off
-and filled in the group's `color:` while on. Bind the group to a state and the state keeps the
+and filled in the group's `color:` while on, the secondary color by default, as Material 3 colors
+segmented picks. Bind the group to a state and the state keeps the
 value on.
 
 - Without `multi:` one item is on: a click or confirm turns another on, and one already on stays on.
@@ -47,13 +48,13 @@ end
 
 <!-- example: toggle_group-color -->
 ```ruby
-toggle_group "Battle Wait", bind: :wait, color: :secondary do
+toggle_group "Battle Wait", bind: :wait, color: :primary do
   toggle_item "Normal", value: 100
   toggle_item "Fast", value: 50
   toggle_item "Fastest", value: 25
 end
 ```
-![Three joined buttons, Normal filled in the secondary color](images/toggle_group-color.png)
+![Three joined buttons, Normal filled in the primary color](images/toggle_group-color.png)
 
 `color:` fills the items on; their text stays the plain text color, or with `contrast: true` takes
 the dark or the light text, whichever reads better on the fill.
@@ -101,7 +102,7 @@ Written `toggle_group label, ...` with a `do ... end` block of markup.
 | `label:` | a text |  | yes | a caption above it, as MudBlazor draws an input's label |
 | `bind:` | the name of a state |  |  | a state that holds the value of the item on, both ways; with multi: true the values on, an Array |
 | `multi:` | true, false | `false` |  | any number of items may be on; false keeps one on, and a click on it keeps it on |
-| `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the fill of the items on; the theme's primary color by default |
+| `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | the fill of the items on; the theme's secondary color by default, as Material 3 gives segmented picks |
 | `number_keys:` | true, false | `false` |  | the digits 1 to 9 press the first to the ninth item, also while a field of its window types that takes no digits |
 | `required:` | any value |  |  | true, or the error to show, such as "Name the formation": an empty value is an error, "Required" by default |
 | `validate:` | a lambda of one item, or its method name |  |  | a lambda of its value answering the error to show, or nil while the value is fine, such as ->(name) { "Too short" if name.size < 3 }; a method name calls that method of the component |

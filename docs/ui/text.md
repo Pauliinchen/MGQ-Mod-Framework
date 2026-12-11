@@ -159,6 +159,7 @@ Written `text text, ...`.
 | `min_font_size:` | a whole number |  |  | it gets this small before it cuts; texts in one row share the smallest size |
 | `fit:` | `:cut`, `:squeeze`, `:narrow` | `:cut` |  | what a line too wide for its room does: :cut ends it in ...; :squeeze hands it whole to the game's draw_text, which draws it narrower into its width as the game's own windows draw a line too wide; not with escapes:; :narrow gives up its room in a row first, then draws narrower, down to 85% of its width, and past that ends in ... with the whole text as its tooltip |
 | `line_height:` | a whole number |  |  | the height of each of its lines in pixels, its text in their middle, never below an icon it draws; its typo:'s own by default |
+| `justify:` | `:start`, `:end` | `:start` |  | where its lines sit in a room taller than they need: :end at its bottom, such as a help that keeps the room of its longest text right above the tabs under it |
 | `plate:` | true, false | `false` |  | draws it on a dark plate as wide as its text, so it reads over a busy map |
 | `escapes:` | true, false | `false` |  | draws the game's text codes, such as \C[2] for a color and \I[64] for an icon |
 | `sentences:` | true, false | `false` |  | with game_window:, a line break the game put inside a sentence becomes a space, so the wrap breaks the line where it fits; a break after . ! ? or :, before or after a line of keys such as ←/→ Select, and around an empty line stays |

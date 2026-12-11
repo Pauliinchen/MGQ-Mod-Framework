@@ -2,6 +2,9 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Drew every badge on a pill in the color of what it means, the primary color unless told, and gave a
+#                              tab badge_color: and a list check_color:
+#                            - Lit the picked tab of tabs that follow a game window while the window is active
 #      Paulinchen  2026-12-10: Showed a hud on the title or the game over once its shown_in: names them
 #                            - Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
 #                            - Gave window and dialog cancel_home:, cancel moving the focus back to the part they opened on first
@@ -1341,7 +1344,7 @@ module Mod_Framework
                             :options => lambda do |params|
                               options = common(params).merge(:pages => params[:pages] != false, :enter => params[:enter] == true, :arrows => params[:arrows] == true,
                                                              :wrap => params[:wrap] == true, :gap => spacing(params[:spacing] || 1))
-                              params.key?(:game_window) ? GamePanes.pane_options(options, params) : options
+                              params.key?(:game_window) ? GamePanes.tabs_options(options, params) : options
                             end,
                             :filled => lambda { |params| GamePanes.tabs_of(params) },
                             :reads => GAME_PANE_READS, :follow => GAME_PANE_FOLLOW,
@@ -1352,14 +1355,15 @@ module Mod_Framework
         Declarations.define(:tab,
                             :summary => "One tab of tabs and its page, a column of parts.", :args => [:title], :content => true, :inside => [:tabs],
                             :params => { :title => { :kind => :live, :type => :text, :required => true, :doc => "the tab's text" },
-                                         :badge => { :kind => :live, :doc => "a count above 0 on a plate at the tab's end, \"9+\" above 9; true shows a dot" },
-                                         :color => { :type => :color, :doc => "the tab's own color: its text, and its plate while it is picked" },
+                                         :badge => { :kind => :live, :doc => "a count above 0 on a pill at the tab's end, \"9+\" above 9; true shows a dot" },
+                                         :badge_color => { :type => :color, :doc => "the color of what its badge means, such as :info for unread lines; the primary color by default; see badge" },
+                                         :color => { :type => :color, :doc => "the tab's own color: its text and the bar under it while it is picked" },
                                          :icon => { :type => :icon, :doc => "an icon drawn before its text" },
                                          :spacing => { :values => (0..6).to_a, :default => 1, :doc => "room between the parts of its page, 4 px a unit" } },
                             :make => lambda { |options| LayerTabPage.new(options) },
                             :options => lambda do |params|
                               options = common(params).merge(:layout => :column, :gap => spacing(params[:spacing] || 1))
-                              options[:tab_look] = { :text => params[:title].to_s, :badge => params[:badge], :color => color(params[:color]), :icon => params[:icon],
+                              options[:tab_look] = { :text => params[:title].to_s, :badge => params[:badge], :badge_color => color(params[:badge_color]), :color => color(params[:color]), :icon => params[:icon],
                                                      :tooltip => options.delete(:tooltip), :visible => options.delete(:visible), :enabled => options.delete(:enabled) }
                               options
                             end)
@@ -1397,6 +1401,8 @@ module Mod_Framework
                                                            ":squeeze hands it whole to the game's draw_text, which draws it narrower into its width as the game's own windows draw a line too wide; not with escapes:; " \
                                                            ":narrow gives up its room in a row first, then draws narrower, down to 85% of its width, and past that ends in ... with the whole text as its tooltip" },
                                          :line_height => { :type => :int, :doc => "the height of each of its lines in pixels, its text in their middle, never below an icon it draws; its typo:'s own by default" },
+                                         :justify => { :values => [:start, :end], :default => :start,
+                                                       :doc => "where its lines sit in a room taller than they need: :end at its bottom, such as a help that keeps the room of its longest text right above the tabs under it" },
                                          :plate => { :type => :bool, :default => false, :doc => "draws it on a dark plate as wide as its text, so it reads over a busy map" },
                                          :escapes => { :type => :bool, :default => false, :doc => "draws the game's text codes, such as \\C[2] for a color and \\I[64] for an icon" },
                                          :sentences => { :type => :bool, :default => false,
@@ -1420,6 +1426,7 @@ module Mod_Framework
                               options[:most_lines] = params[:most_lines] if params[:most_lines]
                               options[:min_font_size] = params[:min_font_size] if params[:min_font_size]
                               options[:row_height] = params[:line_height] if params[:line_height]
+                              options[:justify] = params[:justify] if params[:justify]
                               options[:whole] = true if params[:fit] == :squeeze
                               options[:squeeze] = options[:shrink] = true if params[:fit] == :narrow
                               options[:highlight] = params[:highlight].to_s if params[:highlight]
@@ -1518,15 +1525,15 @@ module Mod_Framework
                             :summary => "A button the player presses.", :args => [:text],
                             :params => { :text => { :kind => :live, :type => :text, :doc => "what it says" },
                                          :variant => { :values => [:filled, :outlined, :text], :default => :text,
-                                                       :doc => "its look, which the theme draws in its color: :filled a plate in it, :outlined its edge in it, :text its text in it; each lights while the pointer, a press or the focus is on it" },
+                                                       :doc => "its look, which the theme draws in its color: :filled a plate in it, :outlined its text in it inside the frame every part has, :text its text in it; each lights while the pointer, a press or the focus is on it, a filled one lightening under the pointer or a press and darkening while it holds the keys" },
                                          :color => { :type => :color, :doc => "its color, a color name of its theme's palette or one a mod added" },
                                          :text_color => { :type => :color, :doc => "its text's color, which wins over the theme's, such as the text on a :filled plate" },
                                          :hotkey => { :type => :hotkey, :doc => "a keybind of Mod_Framework::Hotkeys that presses it; quiet while anything types, while a window above holds the game's buttons, while it is hidden, off the keybind's scenes, and where a screen uses the game's button its key is bound to" },
                                          :show_key => { :type => :bool, :default => false, :doc => "draws its keybind's key before its text, \"Y: Accept\", anew after the player binds another" },
                                          :icon => { :kind => :live, :type => :icon, :doc => "an icon drawn before its text" },
                                          :badge => { :type => :count, :values => [true, false],
-                                                     :doc => "a count at its end on a dark plate, such as the filters picked: \"9+\" above 9 and nothing at 0, or a dot for true; it keeps its room at 0, so the button never changes its width" },
-                                         :badge_color => { :type => :color, :default => :gold, :doc => "the color of its badge's count or dot" },
+                                                     :doc => "a count at its end on a pill, such as the filters picked: \"9+\" above 9 and nothing at 0, or a dot for true; it keeps its room at 0, so the button never changes its width" },
+                                         :badge_color => { :type => :color, :doc => "the color of what its badge means, such as :secondary for the player's own picks; the primary color by default; see badge" },
                                          :size => { :values => [:small, :medium, :large], :default => :medium,
                                                     :doc => "its size, as MudBlazor's: :small in the small font with less room around it, such as beside a list's row; :large in the large font with more room" } },
                             :events => { :click => "nothing; it was pressed. on_click: :close closes the root with the reason :button, on_click: :submit sends the form it lies in" },
@@ -1538,7 +1545,7 @@ module Mod_Framework
                                                    :variant => params[:variant] || :text, :acts => !params[:on_click].nil?,
                                                    :repeats => REPEATED_KEYS.include?(params[:on_click]), :closes => params[:on_click] == :close, :quiet => params[:on_click] == :submit, :declared_hotkey => params[:hotkey] || false,
                                                    :show_key => params[:show_key] == true, :icon => params[:icon], :badge => params[:badge] == false ? nil : params[:badge],
-                                                   :badge_color => color(params[:badge_color]) || :gold, :button_size => params[:size])
+                                                   :badge_color => color(params[:badge_color]) || Badge::COLOR, :button_size => params[:size])
                             end,
                             :wire => lambda { |part| part.engine.on(:click) { Layer.dispatch(part, :on_click, []) } })
 
@@ -1547,10 +1554,11 @@ module Mod_Framework
                             :content => true,
                             :params => { :content => { :kind => :live, :doc => "a count, \"9+\" above 9 and nothing at 0, or a short text such as \"New\"; nil shows nothing" },
                                          :dot => { :type => :bool, :default => false, :doc => "a dot instead of the content, such as for something new without a count" },
-                                         :color => { :type => :color, :doc => "the badge's color; the theme's primary color by default" } },
+                                         :color => { :type => :color,
+                                                     :doc => "the color of what it means, the primary color by default: :primary a plain count, :secondary a count of the player's own picks, :info something new, :success done, :warning something to look at, :error broken" } },
                             :keys => "none: the keys reach the parts it holds", :mouse => "the pointer passes through the badge to the parts it holds",
                             :make => lambda { |options| BadgeHolder.new(options) },
-                            :options => lambda { |params| common(params).merge(:content => params[:content], :dot => params[:dot] == true, :color => color(params[:color]) || :primary) },
+                            :options => lambda { |params| common(params).merge(:content => params[:content], :dot => params[:dot] == true, :color => color(params[:color]) || Badge::COLOR) },
                             :sync => lambda { |part, wanted| part.engine.hold(wanted) })
 
         # What a param of a part that only gives a value to its parent hands its engine part: nothing.
@@ -1831,7 +1839,7 @@ module Mod_Framework
                                                            ":label (a caption in the system color in a column before its text, see label_width:), " \
                                                            ":check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), " \
                                                            ":note and :note_color (a small text after its text, from the column note_at:, dim unless told), " \
-                                                           ":badge and :badge_color (a count above 0 on a plate at its end, \"9+\" above 9, true a dot, gold unless told; its room kept while it shows nothing), " \
+                                                           ":badge and :badge_color (a count above 0 on a pill at its end, \"9+\" above 9, true a dot, in the color of what it means, see badge, the primary color unless told; its room kept while it shows nothing), " \
                                                            "and :value with :less and :more (a value at its right end that Left and Right step, see on_side; less: false or more: false dims that arrow " \
                                                            "and buzzes a step that way, see on_refuse), :cells (its texts in the list's columns, see cells:); a row { heading: \"Online (2)\" } heads the rows under it " \
                                                            "across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row" },
@@ -1878,8 +1886,10 @@ module Mod_Framework
                                          :columns => { :type => :int, :doc => "how many rows or cards stand side by side; 3 for cards, else 1; it may change while the list shows, such as 2 cards across beside an open drawer, and the cursor stays on its item, scrolled into sight" },
                                          :spacing => { :values => (0..6).to_a, :doc => "room between two columns of rows or cards, 4 px a unit; 2 for rows, else the cards' own" },
                                          :picture => { :kind => :item, :doc => "an item's picture: { file:, blur:, label:, badge: { text:, color: } }, blur: for a picture that spoils the story, marked Spoiler unless label: says otherwise, " \
-                                                                                     "badge: a small text on a dark plate at its top left, such as Installed; a card shows it across its top, a row at its left; a row Hash takes picture: too" },
+                                                                                     "badge: a small text on a pill in its color at its top left, such as Installed in :success; a card shows it across its top, a row at its left; a row Hash takes picture: too" },
                                          :picture_width => { :type => :int, :default => 96, :doc => "the width of a picture at a row's left, its height 16:9 of it; a row Hash takes picture_width: too" },
+                                         :check_color => { :type => :color,
+                                                           :doc => "the color of the mark in a row's check: box while it is on, the primary color by default, such as :secondary for filters, as Material 3 colors filters" },
                                          :lines => { :kind => :item, :doc => "an item's lines under its text on a card or a row, such as [\"by Ana\", summary], on a card the last wrapped to two lines; a line is a text or { text:, color:, right: }, its right a text or parts [{ text:, icon:, color: }] at the line's end; a row Hash takes lines: too" } }.merge(BUTTONS).merge(HIGHLIGHT).merge(GAME_PANE),
                             :events => { :change => "the item the cursor moved to", :submit => "the item picked; without on_submit: the pick goes to the nearest on_submit: around the list",
                                          :toggle => "the item and the place of its toggle the player pressed, from 0; the toggle shows its new state once the items say so",
@@ -1929,6 +1939,7 @@ module Mod_Framework
                               options[:leave_ends] = true if params[:leave_ends]
                               options[:up_cancels] = true if params[:up_cancels]
                               options[:follow_pointer] = true if params[:follow_pointer]
+                              options[:check_color] = color(params[:check_color]) if params[:check_color]
                               options.update(:hover_lit => true, :pointer_only => true, :click_picks => true, :index => -1) if params[:hover_lit]
                               options[:sides] = true if rows.any? { |row| row.is_a?(Hash) && !row[:value].nil? }
                               params.key?(:game_window) ? GamePanes.pane_options(options, params) : options
@@ -1986,8 +1997,8 @@ module Mod_Framework
                                          :disabled => { :kind => :live, :type => :bool, :default => false, :doc => "true greys it out and a pick buzzes" },
                                          :visible => { :kind => :live, :type => :bool, :default => true, :doc => "false takes it off the list" },
                                          :icon => { :type => :int, :doc => "an IconSet index drawn before its text" },
-                                         :badge => { :kind => :live, :doc => "a count above 0 on a plate at the end of its row, \"9+\" above 9; true shows a dot" },
-                                         :badge_color => { :type => :color, :doc => "the badge's color, :gold by default" } },
+                                         :badge => { :kind => :live, :doc => "a count above 0 on a pill at the end of its row, \"9+\" above 9; true shows a dot" },
+                                         :badge_color => { :type => :color, :doc => "the color of what its badge means, such as :info for new medals; the primary color by default; see badge" } },
                             :events => { :click => "nothing; the player picked it. The window takes the keys again once the windows its handler opened closed" },
                             :keys => "as the game's own commands: confirm picks it", :pad => "as the keys", :mouse => "a click picks it",
                             :make => lambda { |_options| raise MarkupError, "command goes only into a game command window, through a UI.patch of it such as UI.patch \"Window_MenuCommand\"" })

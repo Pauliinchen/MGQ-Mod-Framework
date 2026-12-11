@@ -2,6 +2,9 @@
 //  ThemeModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-11: Framed every outlined button in the edge, its color on its text alone, and dropped the focus edge
+//                            - Darkened a filled button that holds the keys as MudBlazor darkens a focused one
+//                            - Took the tertiary color of the game's own look from Monarch instead of the game's edge
 //      Paulinchen  2026-12-10: Told whether a text takes the light outline
 //      Paulinchen  2026-12-03: Worked the shades of the parts out along a preset's chain and from the player's own colors
 //                            - Worked a button's look out with the own colors the Theme window shows
@@ -53,10 +56,9 @@ internal sealed class ThemeModel
 
     /// <summary>
     /// The roles the game's own look takes from the game's window unless it or a preset nearer sets
-    /// them: the surfaces, and the primary and tertiary colors, which follow the heading and the
-    /// edge there.
+    /// them: the surfaces, and the primary color, which follows the heading there.
     /// </summary>
-    public static readonly string[] GameGiven = [.. Surfaces, "primary", "tertiary"];
+    public static readonly string[] GameGiven = [.. Surfaces, "primary"];
 
     /// <summary>
     /// The typography names a text takes as its size.
@@ -74,6 +76,12 @@ internal sealed class ThemeModel
     private const int LitLift = 5;
 
     /// <summary>
+    /// How far a filled button darkens while it holds the keys, in HSL lightness from 0 to 1.
+    /// </summary>
+    /// <remarks>MudBlazor's focused filled button takes MudColor.ColorRgbDarken, 0.075.</remarks>
+    private const double FocusDarken = 0.075;
+
+    /// <summary>
     /// The least contrast of a text with text_dark, as WCAG measures it, for the dark outline; a
     /// grey text with the light outline blurs.
     /// </summary>
@@ -88,6 +96,11 @@ internal sealed class ThemeModel
     /// The dark text on a fill where no preset of the chain sets text_dark.
     /// </summary>
     private static readonly Rgba Black = new(0, 0, 0, 255);
+
+    /// <summary>
+    /// The paint of an outlined or a text button while lit or holding the keys.
+    /// </summary>
+    private static readonly Paint Picked = Paint.Of("picked");
 
     /// <summary>
     /// The most edits between a wrong name and the name it is taken for.
@@ -593,11 +606,11 @@ internal sealed class ThemeModel
     }
 
     /// <summary>
-    /// Tells the look of a button's variant in a color in a preset: its fill, its edge, its text,
-    /// its fill while the pointer, a press or the focus lights it, and its edge while focused. Each
-    /// is a role, which the preset's palette holds and the game's own look takes from the game's
-    /// window, or a color worked out here; null for none. A text color of the button's own wins
-    /// over the preset's.
+    /// Tells the look of a button's variant in a color in a preset: its fill, its edge, its text, its
+    /// fill while the pointer or a press lights it and its fill while it holds the keys. Each is a
+    /// role, which the preset's palette holds and the game's own look takes from the game's window,
+    /// or a color worked out here; null for none. A text color of the button's own wins over the
+    /// preset's.
     /// </summary>
     /// <param name="preset">The preset's name.</param>
     /// <param name="variant">One of <see cref="Variants"/>.</param>
@@ -619,8 +632,13 @@ internal sealed class ThemeModel
 
     /// <summary>
     /// Tells the look of a button's variant in a color in the preset's own text colors. A filled
-    /// button without a color fills in the primary color.
+    /// button without a color fills in the primary color, lightens under the pointer or a press and
+    /// darkens while it holds the keys; an outlined button's edge is the edge whatever its color,
+    /// which colors its text alone; an outlined or a text button is picked while lit or holding the
+    /// keys.
     /// </summary>
+    /// <remarks>Every border of the interface is one look, as MudBlazor's outlined button keeps the
+    /// neutral line color.</remarks>
     /// <param name="resolved">The preset.</param>
     /// <param name="variant">One of <see cref="Variants"/>.</param>
     /// <param name="color">The button's color, null for none.</param>
@@ -633,9 +651,9 @@ internal sealed class ThemeModel
             Paint moving = Paint.Of(animated);
             return variant switch
             {
-                "filled" => new ButtonLook(moving, null, Paint.Of(TextOnAll(resolved, Stops(resolved, effect.Stops))), Paint.Lifted(animated, LitLift), Paint.Of("title")),
-                "outlined" => new ButtonLook(null, moving, moving, Paint.Of("picked"), Paint.Of("title")),
-                _ => new ButtonLook(null, null, moving, Paint.Of("picked"), Paint.Of("title")),
+                "filled" => new ButtonLook(moving, null, Paint.Of(TextOnAll(resolved, Stops(resolved, effect.Stops))), Paint.Lifted(animated, LitLift), Paint.Focused(animated)),
+                "outlined" => new ButtonLook(null, Paint.Of("edge"), moving, Picked, Picked),
+                _ => new ButtonLook(null, null, moving, Picked, Picked),
             };
         }
 
@@ -643,19 +661,31 @@ internal sealed class ThemeModel
         {
             return variant switch
             {
-                "outlined" => new ButtonLook(null, Paint.Of("edge"), Paint.Of("text"), Paint.Of("picked"), Paint.Of("title")),
-                _ => new ButtonLook(null, null, Paint.Of("text"), Paint.Of("picked"), Paint.Of("title")),
+                "outlined" => new ButtonLook(null, Paint.Of("edge"), Paint.Of("text"), Picked, Picked),
+                _ => new ButtonLook(null, null, Paint.Of("text"), Picked, Picked),
             };
         }
 
         Rgba? value = color.Value ?? Named(resolved, color.Name!);
         return variant switch
         {
-            "filled" when value is { } fill => new ButtonLook(own, null, Paint.Of(TextOn(resolved, fill)), Paint.Of(fill.Toward(White, LitLift / 100.0)), Paint.Of("title")),
-            "filled" => new ButtonLook(own, null, Paint.Of("text"), Paint.Of("picked"), Paint.Of("title")),
-            "outlined" => new ButtonLook(null, own, own, Paint.Of("picked"), Paint.Of("title")),
-            _ => new ButtonLook(null, null, own, Paint.Of("picked"), Paint.Of("title")),
+            "filled" when value is { } fill => new ButtonLook(own, null, Paint.Of(TextOn(resolved, fill)), Paint.Of(fill.Toward(White, LitLift / 100.0)), Paint.Of(Focused(fill))),
+            "filled" => new ButtonLook(own, null, Paint.Of("text"), Picked, Picked),
+            "outlined" => new ButtonLook(null, Paint.Of("edge"), own, Picked, Picked),
+            _ => new ButtonLook(null, null, own, Picked, Picked),
         };
+    }
+
+    /// <summary>
+    /// Tells the fill of a part filled in a color while it holds the keys: the color darkened by
+    /// <see cref="FocusDarken"/>.
+    /// </summary>
+    /// <param name="fill">The color.</param>
+    /// <returns>The fill.</returns>
+    public static Rgba Focused(Rgba fill)
+    {
+        (double hue, double saturation, double lightness) = ThemeParts.Hsl(fill);
+        return ThemeParts.FromHsl(hue, saturation, Math.Max(0, lightness - FocusDarken), fill.Alpha);
     }
 
     /// <summary>
@@ -1076,7 +1106,9 @@ internal sealed record LookColor(string? Name, Rgba? Value);
 /// <param name="Value">The color, null for a role.</param>
 /// <param name="Lift">How far the scripts lighten each color of an animated role toward white as
 /// they draw it, in percent; 0 for not at all.</param>
-internal sealed record Paint(string? Role, Rgba? Value, int Lift = 0)
+/// <param name="Darkened">Whether the scripts darken each color of an animated role as they draw
+/// it, as <see cref="ThemeModel.Focused"/> darkens a color.</param>
+internal sealed record Paint(string? Role, Rgba? Value, int Lift = 0, bool Darkened = false)
 {
     /// <summary>
     /// Makes the paint of a role.
@@ -1100,15 +1132,23 @@ internal sealed record Paint(string? Role, Rgba? Value, int Lift = 0)
     /// <param name="percent">How far, in percent.</param>
     /// <returns>The paint.</returns>
     public static Paint Lifted(string name, int percent) => new(name, null, percent);
+
+    /// <summary>
+    /// Makes the paint of an animated color name darkened as a filled part that holds the keys
+    /// draws, since its colors are only known frame by frame in the scripts.
+    /// </summary>
+    /// <param name="name">The animated color name.</param>
+    /// <returns>The paint.</returns>
+    public static Paint Focused(string name) => new(name, null, Darkened: true);
 }
 
 /// <summary>
-/// The look of a button: its fill, its edge and its text, its fill while lit and its edge while
-/// focused; null for none.
+/// The look of a button: its fill, its edge, its text, its fill while lit and its fill while it
+/// holds the keys; null for none.
 /// </summary>
 /// <param name="Fill">Its fill.</param>
-/// <param name="Edge">Its edge.</param>
+/// <param name="Edge">Its edge, where it has one without a fill.</param>
 /// <param name="Text">Its text.</param>
-/// <param name="Lit">Its fill while the pointer, a press or the focus lights it.</param>
-/// <param name="Focus">Its edge while it has the focus.</param>
+/// <param name="Lit">Its fill while the pointer or a press lights it.</param>
+/// <param name="Focus">Its fill while it holds the keys.</param>
 internal sealed record ButtonLook(Paint? Fill, Paint? Edge, Paint Text, Paint Lit, Paint Focus);

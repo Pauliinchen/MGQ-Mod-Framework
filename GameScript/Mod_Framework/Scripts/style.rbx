@@ -2,6 +2,7 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Found an animated color darkened as a filled part that holds the keys
 #      Paulinchen  2026-12-10: Greyed colors and copies of pictures in C# and asked C# for the outline of a text
 #      Paulinchen  2026-11-18: Kept greyed copies per scale of the screen's spaces
 #                            - Added the band of the window of a redrawn game scene, under the game's windows
@@ -505,9 +506,10 @@ module Mod_Framework
         #
         # @param name [Symbol] The name.
         # @param lift [Integer] How far an area in it lightens toward white, in percent.
+        # @param darkened [Boolean] Whether an area in it darkens as a filled part that holds the keys.
         # @return [Animated, nil] The color, nil for a name that does not move.
-        def animated(name, lift = 0)
-          Colors.find(name, @preset || Theme.current, lift)
+        def animated(name, lift = 0, darkened = false)
+          Colors.find(name, @preset || Theme.current, lift, darkened)
         end
 
         # Finds the color a name has now: as named finds it, and of an animated name its first

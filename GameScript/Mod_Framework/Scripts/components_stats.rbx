@@ -2,6 +2,7 @@
 #  components_stats.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Measured a bar's fill inside its border as deep as the border draws, the theme's rim included
 #      Paulinchen  2026-11-09: Let a bar draw its border in a color of its own, or in a shade of its fill
 #                            - Drew a bar's border and well by its border and background, and dropped :framed for a border two pixels wide
 #                            - Let a divider's padding replace the room at either side of its line
@@ -160,7 +161,7 @@ module Mod_Framework
           inset = Style::PAD
           label = @options[:label].to_s
           value = @options[:value].to_s
-          edge = fill_edge(left, width, rate)
+          edge = fill_edge(canvas, left, width, height, rate)
           unless label.empty?
             spot = (inset + canvas.text_width(label, size) / 2).to_f / width
             bar_text(canvas, [left + inset, top, width - 2 * inset, height], label, { :size => size }, rate, spot, edge)
@@ -179,12 +180,14 @@ module Mod_Framework
 
         # Tells where the fill ends, as Canvas#gauge fills it inside its frame.
         #
+        # @param canvas [Canvas] Where it draws.
         # @param left [Integer] The bar's left in the component.
         # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
         # @param rate [Float] How full it is drawn, from 0 to 1.
         # @return [Integer] The column of the component the fill ends at.
-        def fill_edge(left, width, rate)
-          rim = border_px
+        def fill_edge(canvas, left, width, height, rate)
+          rim = canvas.border_depth(border_look, border_px, [width, height].min)
           left + rim + (UI.within(rate.to_f, 0.0, 1.0) * (width - 2 * rim)).round
         end
 
@@ -229,7 +232,7 @@ module Mod_Framework
         def draw_stripe(canvas, left, top, width, height)
           moving = Animations.on?
           Tree.ticking(self, true) if moving
-          rim = border_px
+          rim = canvas.border_depth(border_look, border_px, [width, height].min)
           room = width - 2 * rim
           start = moving ? (Key.frame % SWEEP).to_f / SWEEP * (1 + STRIPE) - STRIPE : STRIPE_AT_REST
           from = (UI.within(start, 0.0, 1.0) * room).round

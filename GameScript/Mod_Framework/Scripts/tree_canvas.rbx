@@ -3,6 +3,14 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Read a text color of the window skin where the theme says the skin keeps it
+#      Paulinchen  2026-12-11: Drew a pill, a round spot and a border of the theme in the one border every part has, the rim
+#                              showing at one pixel too
+#                            - Drew the box of a check box and of a list row's check in one place, its mark in the on color
+#                            - Left out the rim of a border of the theme on a part too thin to keep room inside it
+#                            - Drew a hexagon in the one border every part has, beside the pill and the round spot
+#                            - Drew a box's frame in the component's own colors while it is greyed out
+#                            - Drew the focus line, the mark of a field, a box or a row that holds the keys
+#                            - Darkened an animated fill as a filled part that holds the keys
 #      Paulinchen  2026-12-03: Took every color name from the theme's palette, which holds the roles that follow another
 #      Paulinchen  2026-12-02: Ringed a pill in a darker shade of its fill with :edge => :shade, as a border draws it
 #                            - Let go of the width asked for least recently past the most widths kept instead of every width
@@ -341,6 +349,22 @@ module Mod_Framework
         # narrower than that it draws the text in a smaller font, a step at a time.
         OUTLINE_ROOM = 4
 
+        # The color of a part's on state without a color of its own: a check's mark, a radio's dot, a
+        # switch's track, an on toggle of a list row and the selected tab's text and bar, as
+        # Material 3 gives on states.
+        ON_COLOR = :primary
+
+        # The color of the line that marks a field, a box or a row holding the keys, as MudBlazor
+        # marks a focused field in the primary color.
+        FOCUS_COLOR = :primary
+
+        # How many parts of a check box's side lie between its edge and its mark.
+        CHECK_INSET_SHARE = 4
+
+        # The fewest pixels a border of the theme leaves inside a part; a part too thin for that with
+        # the rim, such as a bar 4 pixels high, draws its border without the rim.
+        INSIDE_LEAST = 2
+
         # @return [Bitmap] The picture drawn on.
         attr_reader :bitmap
 
@@ -568,6 +592,28 @@ module Mod_Framework
           moving_outline(x + inset, y + inset, width - 2 * inset, height - 2 * inset, moving) if moving
         end
 
+        # Draws a box's frame in the component's own colors, not greyed while it takes no input, as a
+        # button that takes no input keeps the one border.
+        #
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        def live_frame(x, y, width, height)
+          Style.draw_frame(@bitmap, @left + x, @top + y, width, height, nil, @colors)
+        end
+
+        # Draws the mark of a field, a box or a row that holds the keys: the inner line of its frame
+        # in FOCUS_COLOR.
+        #
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        def focus_line(x, y, width, height)
+          frame(x, y, width, height, FOCUS_COLOR)
+        end
+
         # Fills a background: a color, :theme for the look's own back, or a Hash with its :color and a
         # :fade, [side, pixels], over whose last pixels toward that side it thins from its alpha to
         # nothing, drawn as Bitmap#gradient_fill_rect draws it.
@@ -594,8 +640,8 @@ module Mod_Framework
 
         # Draws a border along the inside of a rectangle, or of a pill with :shape => :pill: thick rings
         # of a color; with :theme the theme's frame, its rim the outer pixel where the rim shows and
-        # its edge the rest, a border of one pixel its edge alone; with :shade a darker shade of the
-        # color :of names.
+        # its edge the rest, at least one pixel of each; with :shade a darker shade of the color :of
+        # names.
         #
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
@@ -609,7 +655,7 @@ module Mod_Framework
           return if look.nil? || look == false || thick <= 0 || width <= 0 || height <= 0
 
           look = darker(color(options[:of] || :primary)) if look == :shade
-          return pill(x, y, width, height, :edge => look == :theme ? :edge : look, :thick => thick) if options[:shape] == :pill
+          return pill(x, y, width, height, :edge => look, :thick => thick) if options[:shape] == :pill
           return theme_border(x, y, width, height, thick, options[:opacity]) if look == :theme
 
           thick.times do |ring|
@@ -660,8 +706,11 @@ module Mod_Framework
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param options [Hash] :fill (a color, see color), :edge (a color for the ring, :shade a darker
-        #   shade of the fill as border draws it), :thick (the ring's pixels, 1 by default).
+        #   shade of the fill as border draws it, :theme the frame every part has, see themed_pill),
+        #   :thick (the ring's pixels, 1 by default).
         def pill(x, y, width, height, options = {})
+          return themed_pill(x, y, width, height, options[:fill]) if options[:edge] == :theme
+
           edge = options[:edge] == :shade ? darker(color(options[:fill])) : options[:edge]
           ring = edge ? options[:thick] || 1 : 0
           pill_rows(x + ring, y + ring, width - 2 * ring, height - 2 * ring, options[:fill], 0) if options[:fill]
@@ -695,6 +744,68 @@ module Mod_Framework
         # @param vertical [Boolean] Whether it runs down instead of right.
         def gradient_box(x, y, width, height, from, to, vertical = false)
           fill_gauge(x, y, width, height, [color(from), color(to)], vertical)
+        end
+
+        # Draws a pill in the frame every part has, as Style.draw_frame draws a box's: the rim its outer
+        # pixel where the rim shows and the edge within it, filled inside both where told.
+        #
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param fill [Color, Symbol, Integer, nil] The fill, see color; nil for none.
+        def themed_pill(x, y, width, height, fill)
+          deep = Style.frame_width(@palette)
+          pill_rows(x + deep, y + deep, width - 2 * deep, height - 2 * deep, fill, 0) if fill
+          pill_rows(x, y, width, height, :rim, 1) if deep > 1
+          pill_rows(x + deep - 1, y + deep - 1, width - 2 * (deep - 1), height - 2 * (deep - 1), :edge, 1)
+        end
+
+        # Draws a round spot in the frame every part has, as Style.draw_frame draws a box's: the rim its
+        # outer pixel where the rim shows and the edge within it, filled inside both.
+        #
+        # @param x [Integer] Its middle's left in the component.
+        # @param y [Integer] Its middle's top.
+        # @param radius [Integer] Its radius.
+        # @param fill [Color, Symbol, Integer] The fill, see color.
+        def framed_disc(x, y, radius, fill)
+          deep = Style.frame_width(@palette)
+          disc(x, y, radius, :rim) if deep > 1
+          disc(x, y, radius - deep + 1, :edge)
+          disc(x, y, radius - deep, fill)
+        end
+
+        # Draws a hexagon with flat sides at its top and bottom in the frame every part has, as
+        # Style.draw_frame draws a box's: the rim its outer pixel where the rim shows and the edge
+        # within it, filled inside both.
+        #
+        # @param x [Float] Its middle's left in the component.
+        # @param y [Float] Its middle's top.
+        # @param side [Float] Its middle to a corner.
+        # @param fill [Color, Symbol, Integer] The fill, see color.
+        def framed_hexagon(x, y, side, fill)
+          deep = Style.frame_width(@palette)
+          polygon(Canvas.round_corners(x, y, side, 6), :rim) if deep > 1
+          polygon(Canvas.round_corners(x, y, side - Canvas.hexagon_inset(deep - 1), 6), :edge)
+          polygon(Canvas.round_corners(x, y, side - Canvas.hexagon_inset(deep), 6), fill)
+        end
+
+        # Draws a check box: a square in the field's color in the frame every part has, its middle
+        # filled in the mark's color while on and a bar across it while neither.
+        #
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param side [Integer] Its side.
+        # @param state [Boolean, nil] true while on, false while off, nil for neither.
+        # @param mark [Symbol, Color, nil] The mark's color, nil for ON_COLOR.
+        def check(x, y, side, state, mark = nil)
+          box(x, y, side, side, :fill => :field)
+          return if state == false
+
+          inset = side / CHECK_INSET_SHARE
+          return fill(x + inset, y + inset, side - 2 * inset, side - 2 * inset, mark || ON_COLOR) if state
+
+          fill(x + inset, y + side / 2 - 1, side - 2 * inset, 2, mark || ON_COLOR)
         end
 
         # Fills a round spot, such as the knob of a slider, row by row of the screen's real pixels.
@@ -796,6 +907,32 @@ module Mod_Framework
           (0...count).map { |corner| [x + radius * Math.cos(corner * 2 * Math::PI / count), y + radius * Math.sin(corner * 2 * Math::PI / count)] }
         end
 
+        # Tells how much a hexagon's middle to a corner shrinks for its sides to move in by some
+        # pixels.
+        #
+        # @param pixels [Numeric] The pixels.
+        # @return [Float] The middle to a corner's pixels.
+        def self.hexagon_inset(pixels)
+          pixels * 2 / Math.sqrt(3)
+        end
+
+        # Tells how far each row of a pill starts in from its sides: its ends are half circles as
+        # high as it, or as wide where it is narrower than high.
+        #
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @return [Array<Integer>] The pixels by row from its top; none for a pill of no size.
+        def self.pill_insets(width, height)
+          return [] if width <= 0 || height <= 0
+
+          radius = [width, height].min / 2.0
+          straight = height / 2.0 - radius
+          Array.new(height) do |row|
+            rise = [(row + 0.5 - height / 2.0).abs - straight, 0].max
+            (radius - Math.sqrt([radius * radius - rise * rise, 0].max)).round
+          end
+        end
+
         # Tells the screen's real pixels in one pixel of the component, more than 1 above 640x480.
         #
         # @return [Numeric] The pixels.
@@ -835,14 +972,69 @@ module Mod_Framework
           moving = given.size == 1 ? animated(given[0], x, y, width, height) : nil
           colors = given.map { |each| color(each) }
           look = options.key?(:border) ? options[:border] : :theme
-          rim = look.nil? || look == false ? 0 : (options[:border_width] || 1)
+          thick = look.nil? || look == false ? 0 : (options[:border_width] || 1)
+          rim = border_depth(look, thick, [width, height].min)
           room = width - 2 * rim
           filled = (UI.within(rate.to_f, 0.0, 1.0) * room).round
           options[:well].nil? ? @bitmap.fill_rect(@left + x, @top + y, width, height, @palette.well) : background(x, y, width, height, options[:well])
           trail = options[:trail] ? (UI.within(options[:trail].to_f, 0.0, 1.0) * room).round : 0
           @bitmap.fill_rect(@left + x + rim + filled, @top + y + rim, trail - filled, height - 2 * rim, darker(colors.last)) if trail > filled
           moving ? paint(x + rim, y + rim, filled, height - 2 * rim, moving) : fill_gauge(x + rim, y + rim, filled, height - 2 * rim, colors, options[:vertical])
-          border(x, y, width, height, look, rim, :of => given.first)
+          border(x, y, width, height, look, thick, :of => given.first)
+        end
+
+        # Tells how many pixels deep a border draws: thick, a border of the theme as deep as
+        # theme_border draws it.
+        #
+        # @param look [Object] The border, see border.
+        # @param thick [Integer] Its pixels.
+        # @param side [Integer, nil] The part's shorter side, nil for one of any size.
+        # @return [Integer] The pixels.
+        def border_depth(look, thick, side = nil)
+          look == :theme && thick > 0 ? theme_px(thick, side) : thick
+        end
+
+        # Tells how many pixels deep a border of the theme thick pixels wide draws: the rim takes one
+        # of them where it is drawn, and it is never thinner than Style.draw_frame's frame.
+        #
+        # @param thick [Integer] Its pixels.
+        # @param side [Integer, nil] The part's shorter side, nil for one of any size.
+        # @return [Integer] The pixels.
+        def theme_px(thick, side = nil)
+          Canvas.theme_depth(thick, @palette, side)
+        end
+
+        # Tells whether a border of the theme draws the rim, see Canvas.rim_drawn?.
+        #
+        # @param thick [Integer] Its pixels.
+        # @param side [Integer, nil] The part's shorter side, nil for one of any size.
+        # @return [Boolean] Whether it does.
+        def rim_drawn?(thick, side)
+          Canvas.rim_drawn?(thick, @palette, side)
+        end
+
+        # Tells how many pixels deep a border of the theme thick pixels wide draws in a palette's
+        # colors, also the room a component keeps for it: the rim takes one of them where it is
+        # drawn, and it is never thinner than Style.draw_frame's frame.
+        #
+        # @param thick [Integer] Its pixels.
+        # @param palette [Palette, nil] The colors, nil for the player's preset.
+        # @param side [Integer, nil] The part's shorter side, nil for one of any size.
+        # @return [Integer] The pixels.
+        def self.theme_depth(thick, palette, side = nil)
+          frame = rim_drawn?(thick, palette, side) ? 2 : 1
+          [thick + frame - 2, frame].max
+        end
+
+        # Tells whether a border of the theme draws the rim: where the palette's rim shows and the
+        # part keeps INSIDE_LEAST pixels inside it.
+        #
+        # @param thick [Integer] Its pixels.
+        # @param palette [Palette, nil] The colors, nil for the player's preset.
+        # @param side [Integer, nil] The part's shorter side, nil for one of any size.
+        # @return [Boolean] Whether it does.
+        def self.rim_drawn?(thick, palette, side)
+          Style.frame_width(palette) > 1 && (side.nil? || side - 2 * [thick, 2].max >= INSIDE_LEAST)
         end
 
         # Copies a picture into the component, greyed out while disabled.
@@ -999,10 +1191,11 @@ module Mod_Framework
         # @return [Animated, nil] The animated color, nil for any other color.
         def animated(value, x, y, width, height)
           lift = value.is_a?(Lifted) ? value.lift : 0
+          darkened = value.is_a?(Lifted) && value.darkened ? true : false
           value = value.name if value.is_a?(Lifted)
           return nil unless value.is_a?(Symbol) || value.is_a?(String)
 
-          moving = @colors.animated(value.is_a?(Symbol) ? value : value.to_sym, lift)
+          moving = @colors.animated(value.is_a?(Symbol) ? value : value.to_sym, lift, darkened)
           return nil unless moving
 
           @animated = true
@@ -1053,7 +1246,8 @@ module Mod_Framework
 
         # Fills an area in an animated color, in bands Colors::BAND pixels wide counted from the
         # component's left, each running from its color to the next band's; in one fill where every
-        # band has the same color, as in a pulse. Each band lightens toward white by the color's lift.
+        # band has the same color, as in a pulse. Each band lightens toward white by the color's lift,
+        # or darkens as a filled part that holds the keys (Theme.focused).
         #
         # @param x [Integer] The area's left in the component.
         # @param y [Integer] Its top.
@@ -1066,7 +1260,9 @@ module Mod_Framework
 
           first = [x, 0].max / Colors::BAND
           last = [x + width - 1, 0].max / Colors::BAND
-          colors = moving.colors(last + 2).map { |each| fill_color(moving.lift > 0 ? mixed(each, WHITE, moving.lift / 100.0) : each, options) }
+          colors = moving.colors(last + 2)
+          colors = Theme.focused(colors) if moving.darkened
+          colors = colors.map { |each| fill_color(moving.lift > 0 ? mixed(each, WHITE, moving.lift / 100.0) : each, options) }
           values = colors[first..last + 1].map { |each| [each.red.to_i, each.green.to_i, each.blue.to_i, each.alpha.to_i] }
           return @bitmap.fill_rect(@left + x, @top + y, width, height, colors[first]) if values.uniq.size == 1
 
@@ -1111,8 +1307,8 @@ module Mod_Framework
 
           moving = animated(look, x, y, width, height)
           plain = moving ? nil : color(look)
-          outer = pill_insets(width, height)
-          inner = ring > 0 ? pill_insets(width - 2 * ring, height - 2 * ring) : []
+          outer = Canvas.pill_insets(width, height)
+          inner = ring > 0 ? Canvas.pill_insets(width - 2 * ring, height - 2 * ring) : []
           height.times do |row|
             inset = outer[row]
             hole = row >= ring ? inner[row - ring] : nil
@@ -1137,23 +1333,6 @@ module Mod_Framework
           return if width <= 0
 
           moving ? paint(x, y, width, 1, moving) : @bitmap.fill_rect(@left + x, @top + y, width, 1, plain)
-        end
-
-        # Tells how far each row of a pill starts in from its sides: its ends are half circles as
-        # high as it, or as wide where it is narrower than high.
-        #
-        # @param width [Integer] Its width.
-        # @param height [Integer] Its height.
-        # @return [Array<Integer>] The pixels by row from its top; none for a pill of no size.
-        def pill_insets(width, height)
-          return [] if width <= 0 || height <= 0
-
-          radius = [width, height].min / 2.0
-          straight = height / 2.0 - radius
-          Array.new(height) do |row|
-            rise = [(row + 0.5 - height / 2.0).abs - straight, 0].max
-            (radius - Math.sqrt([radius * radius - rise * rise, 0].max)).round
-          end
         end
 
         # Tells the color a share of the way from one color to another.
@@ -1211,9 +1390,9 @@ module Mod_Framework
           end
         end
 
-        # Draws the theme's frame thick pixels deep along the inside of a rectangle: its rim the outer
-        # pixel where the rim shows and its edge the rest, a frame of one pixel its edge alone, as
-        # Style.draw_frame draws a box's frame two pixels deep.
+        # Draws the theme's frame along the inside of a rectangle, as Style.draw_frame draws a box's,
+        # and the edge deeper in for a frame thicker than that: the rim takes the outer of thick
+        # pixels where rim_drawn? says so, the edge the rest, at least one pixel each.
         #
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
@@ -1222,15 +1401,14 @@ module Mod_Framework
         # @param thick [Integer] Its pixels.
         # @param opacity [Integer, nil] How opaque it draws, nil for whole.
         def theme_border(x, y, width, height, thick, opacity)
-          look = Style.colors(@palette)
-          inset = 0
-          if thick > 1 && look.rim.alpha.to_i > 0
-            Style.draw_line_box(@bitmap, @left + x, @top + y, width, height, Style.see_through(look.rim, opacity))
-            inset = 1
+          side = [width, height].min
+          start = 0
+          if rim_drawn?(thick, side)
+            Style.draw_frame(@bitmap, @left + x, @top + y, width, height, nil, @palette, opacity)
+            start = Style.frame_width(@palette)
           end
-          edge = Style.see_through(look.edge, opacity)
-          [thick - 1, 1].max.times do |ring|
-            deep = inset + ring
+          edge = Style.see_through(Style.colors(@palette).edge, opacity)
+          (start...theme_px(thick, side)).each do |deep|
             Style.draw_line_box(@bitmap, @left + x + deep, @top + y + deep, width - 2 * deep, height - 2 * deep, edge)
           end
         end

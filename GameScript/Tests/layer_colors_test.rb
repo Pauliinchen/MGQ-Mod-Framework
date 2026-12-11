@@ -2,6 +2,10 @@
 #  layer_colors_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-11: Checked the selected tab's title in the primary color, a chip in the frame every part has and a command badge as a pill
+#                            - Checked that a button that takes no input drops its plate and keeps the frame every part has with dim
+#                              text, and that a focused filled button darkens, in the rainbow band by band, and an outlined one
+#                              stands on the picked plate
 #      Paulinchen  2026-12-02: Checked that a chip is ringed in a darker shade of its own color
 #      Paulinchen  2026-11-07: Checked a pulse through the rainbow's colors past its first two
 #                            - Checked that every text on a fill is white with the black outline unless its part has contrast
@@ -25,13 +29,15 @@
 # against FakeTree and C#'s theme topics as a stand-in answers them, through a mod's loot window: a
 # plain color, a slide, a pulse through UI::RAINBOW and two lambdas named once as the mod loads, the plain color and
 # the slide used as a text's color: and as text codes, the pulse as a text's color, a misspelt name in a code, a game color number past
-# the window skin's, a lambda that fails, the built-in rainbow filling a button that lights, a
-# chip filled in the plain color and ringed in a darker shade of it, the animated parts drawn anew every few frames while they show and no longer once the window closed,
-# the plain text with the black outline on every fill (a filled button, a chip, tabs, a bar's texts),
+# the window skin's, a lambda that fails, the built-in rainbow filling a button that lights and darkens with the keys, a
+# chip filled in the plain color inside the frame every part has, the animated parts drawn anew every few frames while they show and no longer once the window closed,
+# the plain text with the black outline on every fill (a filled button, a chip, a bar's texts) and
+# the selected tab's title in the primary color,
 # a mod whose UI.defaults give its buttons contrast: true, a button's own text color, an outline color
-# set by hand;
+# set by hand; buttons that take no input without plates in the frame every part has, their texts dim,
+# and a focused filled button on the darker fill of its look and an outlined one on the picked plate;
 # and the game's own windows: color names in their text codes, a dark text's own outline and a command's
-# badge in the rainbow; UI.color_now for a mod that draws on a bitmap itself; last, a mod that names a color
+# badge pill in the rainbow; UI.color_now for a mod that draws on a bitmap itself; last, a mod that names a color
 # before the DLL started.
 
 require_relative "layer_support"
@@ -89,6 +95,35 @@ SHOP = <<-'RUBY'
     end
   end
 RUBY
+
+DESK = <<-'RUBY'
+  module Desk_Colors
+    UI = Mod_Framework::UI
+
+    class Desk < UI::Component
+      def render
+        window "Desk", id: :desk do
+          stack row: true do
+            button "Sell", variant: :filled, color: :legendary, disabled: true, on_click: -> { }
+            button "Lend", variant: :outlined, color: :legendary, disabled: true, on_click: -> { }
+            button "Swap", variant: :filled, color: :legendary, on_click: -> { }
+            button "Peek", variant: :outlined, on_click: -> { }
+          end
+        end
+      end
+    end
+  end
+RUBY
+
+# The fill a filled button's look takes in the fake while the button holds the keys.
+FOCUS_FILL = [120, 100, 20, 255]
+
+# The color C# darkens a band of an animated fill to in the fake while its part holds the keys.
+DARKENED = lambda { |rgba| rgba[0, 3].map { |value| value.to_i / 2 } + [rgba[3].to_i] }
+
+# The grey C# gives a color on a window's back in the fake, and the grey of a text in it.
+GREY = lambda { |rgb| (rgb[0] + rgb[1] + rgb[2]) / 6 }
+GREY_TEXT = lambda { |rgb| GREY.call(rgb) + 20 }
 
 # Gives the game's lists, and the game's window what the game's text codes need: \C with a number
 # as the game reads it, and the color it sets.
@@ -171,9 +206,14 @@ def color_topics(fake)
   fake.answer("ui.theme.resolve") { |_name| monarch }
   fake.answer("ui.theme.look") do |request|
     text = request[3] || (%w(tab well).include?(request[2]) ? [255, 255, 255, 255] : [0, 0, 0, 255])
-    { "fill" => request[2], "edge" => nil, "text" => text, "lit" => { "name" => request[2], "lift" => 5 }, "focus" => "title" }
+    next { "fill" => nil, "edge" => "edge", "text" => request[2] || "text", "lit" => "picked", "focus" => "picked" } if request[1] == "outlined"
+
+    focus = request[2] == "rainbow" ? { "name" => request[2], "darken" => true } : FOCUS_FILL
+    { "fill" => request[2], "edge" => nil, "text" => text, "lit" => { "name" => request[2], "lift" => 5 }, "focus" => focus }
   end
   fake.answer("ui.glyphs") { |_request| nil }
+  fake.answer("ui.theme.focused") { |colors| colors.map { |rgba| DARKENED.call(rgba) } }
+  fake.answer("ui.theme.greys") { |request| request["colors"].map { |rgb| [GREY.call(rgb), GREY_TEXT.call(rgb)] } }
   fake.answer("ui.text.runs") do |request|
     runs = []
     x = 0
@@ -263,6 +303,43 @@ in_game_folder do
     engine::Layer.tops.last.mount.component.close(:done)
     frame
 
+    # Buttons that take no input drop their plates and keep the frame every part has, not greyed,
+    # their texts in the grey of the dim text, the outlined button's legendary text too; with the
+    # keys, the filled button takes the fill its look gives while it holds them and the outlined one
+    # the picked plate, both in the frame every part has without a focus line.
+    load_mod("Patch/Desk_Colors.rb", DESK)
+    ui.open(Desk_Colors::Desk)
+    frame
+    desk = every_part(engine::Layer.tops.last.root.engine).select { |part| part.is_a?(engine::Button) }
+    sell, lend, swap, peek = %w(Sell Lend Swap Peek).map { |shown| desk.find { |part| part.instance_variable_get(:@options)[:text] == shown } }
+    fills_of = lambda do |part|
+      rect = part.rect
+      left = rect.x - part.surface.x
+      top = rect.y - part.surface.y
+      inside = part.surface.bitmap.fills.select { |x, y| x >= left && x < left + rect.width && y >= top && y < top + rect.height }
+      plate = inside.reverse.find { |_x, _y, width, height| width >= rect.width - 4 && height >= rect.height - 4 }
+      line = inside.select { |_x, _y, width, height| height == 1 && width > 2 }.last
+      [plate && plate[4][0, 3].map { |value| value.to_i }, line && line[4][0, 3].map { |value| value.to_i }]
+    end
+    edge = sell.palette.now(:edge).to_a[0, 3].map { |value| value.to_i }
+    dim = [GREY_TEXT.call(sell.palette.now(:dim).to_a)] * 3 + [255]
+    check("buttons that take no input drop their plates and keep the frame every part has with dim texts [filled plate, filled lines, filled text, outlined plate, outlined lines, outlined text]",
+          fills_of.call(sell) + [$drawn.assoc("Sell")[1]] + fills_of.call(lend) + [$drawn.assoc("Lend")[1]],
+          [nil, edge, dim, nil, edge, dim])
+    picked = sell.palette.now(:picked).to_a[0, 3].map { |value| value.to_i }
+    focus = lambda do |part|
+      tree.post("states", swap.node => part.equal?(swap) ? engine::Tree::FOCUSED : 0, peek.node => part.equal?(peek) ? engine::Tree::FOCUSED : 0)
+      frame
+      Graphics.update
+      [fills_of.call(swap), fills_of.call(peek)]
+    end
+    check("the focused filled button takes the fill its look gives while it holds the keys, the outlined one beside it no plate",
+          focus.call(swap), [[FOCUS_FILL[0, 3], edge], [nil, edge]])
+    check("the focused outlined button stands on the picked plate, the filled one beside it on its own fill",
+          focus.call(peek), [[[181, 162, 21], edge], [picked, edge]])
+    engine::Layer.tops.last.mount.component.close(:done)
+    frame
+
     # The window opens: the plain color draws as a color: and as a code, the slide letter by letter
     # in its colors of the frame, as a color: and as a code.
     ui.open(Loot_Colors::Loot)
@@ -294,14 +371,16 @@ in_game_folder do
     check("a filled button in the rainbow is a plate of bands ten pixels wide, each in its band's color",
           [bands.size, bands.map { |fill| fill[4].map { |value| value.to_i } }], [(rect.width + 9) / 10, slide_colors(RAINBOW, rainbow[1], bands.size)])
     white = [[255, 255, 255, 255], [0, 0, 0, 255]]
-    on_fills = %w(Claim Rare Items Spells HP).map { |shown| $drawn.assoc(shown).drop(1) }
+    on_fills = %w(Claim Rare HP).map { |shown| $drawn.assoc(shown).drop(1) }
     halves = $drawn.select { |drawn| drawn[0] == "Half" }.map { |drawn| drawn.drop(1) }.uniq
-    check("every text on a fill is white with the black outline: a filled button, a chip, both tabs, a bar's label and a bar's text",
+    check("every text on a fill is white with the black outline: a filled button, a chip, a bar's label and a bar's text",
           [on_fills.uniq, halves], [[white], [white]])
+    check("the selected tab writes its title in the primary color and the other tab in the text color, as tabs draw on no plate",
+          %w(Items Spells).map { |shown| $drawn.assoc(shown)[1] }, [[200, 160, 80, 255], [255, 255, 255, 255]])
     check("an outline color set by hand draws", $drawn.assoc("Ink").drop(1), [[0, 0, 0, 255], [200, 40, 40, 255]])
 
-    # A chip's color fills it row by row with round ends inside a ring of a darker shade of it, as a
-    # bar's :shade border, and C# lays it out lower than a button's line and padding.
+    # A chip's color fills it row by row with round ends inside the frame every part has, and C# lays
+    # it out lower than a button's line and padding.
     rare = every_part(engine::Layer.tops.last.root.engine).find { |part| part.is_a?(engine::Chip) }
     place = rare.rect
     chip_left = place.x - rare.surface.x
@@ -314,8 +393,8 @@ in_game_folder do
       end
     end
     rows = rows_in.call([181, 162, 21, 255])
-    ring = rows_in.call([90, 81, 10, 255])
-    check("a chip's color fills it with round ends inside a ring of a darker shade of it, and it is lower than a button [rows filled, round ends, rows ringed, lower]",
+    ring = rows_in.call(rare.palette.now(:edge).to_a.map { |value| value.to_i })
+    check("a chip's color fills it with round ends inside the frame every part has, and it is lower than a button [rows filled, round ends, rows framed, lower]",
           [rows.map { |fill| fill[1] }.uniq.size, rows.first[0] > chip_left, ring.map { |fill| fill[1] }.uniq.size, tree.nodes[rare.node][:props]["size"][1] < button_height],
           [place.height - 2, true, place.height, true])
 
@@ -327,6 +406,15 @@ in_game_folder do
     rainbow = $frames.select { |name, _frame, _count| name == "rainbow" }.last
     check("a lit filled button in the rainbow lightens each band 5 % toward white",
           lit.map { |fill| fill[4].map { |value| value.to_i } }, slide_colors(RAINBOW, rainbow[1], bands.size).map { |rgba| rgba.map { |value| (value + (255 - value) * 0.05).to_i } })
+
+    # Holding the keys, each band takes the color C# darkens it to.
+    tree.post("states", claim.node => engine::Tree::FOCUSED)
+    frame
+    Graphics.update
+    held = claim.surface.bitmap.fills.select { |x, y, width, height| y == top && height == rect.height && width <= engine::Colors::BAND && x >= left && x < left + rect.width }.last(bands.size)
+    rainbow = $frames.select { |name, _frame, _count| name == "rainbow" }.last
+    check("a filled button in the rainbow holding the keys darkens each band as C# answers",
+          held.map { |fill| fill[4].map { |value| value.to_i } }, slide_colors(RAINBOW, rainbow[1], bands.size).map { |rgba| DARKENED.call(rgba) })
 
     # The animated parts draw anew every few frames while they show, and no more once the window
     # closed.
@@ -377,7 +465,7 @@ in_game_folder do
           [plain, rainbow, wrong[/did you mean :\w+/]],
           [[[181, 162, 21, 255], [200, 160, 80, 255], [16, 32, 48, 255]], slide_colors(RAINBOW, now[1], 1)[0], "did you mean :legendary"])
 
-    # A command's badge takes a color name of its window's look; one in the rainbow takes its color
+    # A command's badge is a pill in a color name of its window's look; one in the rainbow takes its color
     # now and its row draws anew every few frames while the window shows, no longer once it is gone.
     Mod_Framework::Mods.title_command("Mail", :symbol => :mail, :badge => lambda { 2 }, :badge_color => :legendary)
     Mod_Framework::Mods.title_command("Gift", :symbol => :gift, :badge => lambda { 3 }, :badge_color => :rainbow)
@@ -385,8 +473,9 @@ in_game_folder do
     menu.update
     menu.refresh
     gift = $frames.select { |name, _frame, count| name == "rainbow" && count == 1 }.last
-    check("a command badge draws in a color name of its window's look, and in the rainbow as it is now",
-          [$drawn.reverse.assoc("2")[1], $drawn.reverse.assoc("3")[1]], [[181, 162, 21, 255], slide_colors(RAINBOW, gift[1], 1)[0]])
+    pills = menu.contents.fills.select { |_x, _y, width, height| height == 1 && width <= engine::Badge::WIDTH }.map { |fill| fill[4].map { |value| value.to_i } }.uniq
+    check("a command badge is a pill in a color name of its window's look, and in the rainbow as it is now",
+          pills, [[181, 162, 21, 255], slide_colors(RAINBOW, gift[1], 1)[0]])
     drawn = lambda { $drawn.count { |shown, _color| shown == "3" } }
     before = drawn.call
     3.times { frame }
