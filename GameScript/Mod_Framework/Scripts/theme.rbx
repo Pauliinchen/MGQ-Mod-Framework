@@ -2,6 +2,7 @@
 #  theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Painted window skins per scale of the screen's spaces
 #      Paulinchen  2026-11-16: Gave the look without the DLL the roles Monarch leaves to C#, such as ally
 #      Paulinchen  2026-11-15: Told the depth of a part's shadow by the look it draws in
 #                            - Moved the built-in looks into theme_presets.rbx
@@ -223,8 +224,9 @@ module Mod_Framework
         # Whether the game's windows wear the look; nil until read from the settings.
         @game_windows = nil
 
-        # The window skin painted for each preset with colors, by the preset itself, not its values.
-        @skins = {}.compare_by_identity
+        # The window skins painted for each preset with colors, by the scale of the screen's space they
+        # were painted for, then by the preset itself, not its values.
+        @skins = {}
 
         # The palette of each preset with colors besides the player's, by the preset itself.
         @palettes = {}.compare_by_identity
@@ -961,8 +963,9 @@ module Mod_Framework
           @game_palette[2]
         end
 
-        # Hands out the window skin of a palette's preset, painted once per preset; the game's own skin
-        # for the game's look.
+        # Hands out the window skin of a palette's preset, painted once per preset and scale of the
+        # screen's space that asks, so a game window and a framework window each wear one painted at
+        # their own scale; the game's own skin for the game's look.
         #
         # @param palette [Palette] The palette.
         # @return [Bitmap] The skin.
@@ -970,9 +973,16 @@ module Mod_Framework
           preset = palette.preset || current
           return Cache.system(GAME_SKIN) if plain_game?(preset)
 
-          skin = @skins[preset]
-          @skins[preset] = skin = paint_skin(palette) if skin.nil? || skin.disposed?
+          skins = @skins[Screen::Layer.current_factor] ||= {}.compare_by_identity
+          skin = skins[preset]
+          skins[preset] = skin = paint_skin(palette) if skin.nil? || skin.disposed?
           skin
+        end
+
+        # Forgets the window skins painted, so each space paints its own anew at its scale; a window
+        # that wears a skin keeps it until it is dressed anew.
+        def self.forget_skins
+          @skins = {}
         end
 
         # Hands out the window skin of the player's preset.

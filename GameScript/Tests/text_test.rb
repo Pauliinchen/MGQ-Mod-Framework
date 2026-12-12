@@ -2,6 +2,7 @@
 #  text_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Loaded the screen's spaces, which the input sends its frame from
 #      Paulinchen  2026-11-14: Loaded the layout of the keyboard, which the input reads through
 #      Paulinchen  2026-11-07: Checked the text rules on the cases C# checks, written here instead of read from a fixture
 #                            - Read the typing from UI.typing?
@@ -71,7 +72,7 @@ module Graphics
 end
 
 $held = []
-load_scripts "logging", "hooks", "run", "bridge", "settings", "engine", "input", "controls", "collector", "text"
+load_scripts "logging", "hooks", "run", "bridge", "settings", "screen", "screen_layer", "engine", "input", "controls", "collector", "text"
 ui = Mod_Framework::UI
 glyphs = ui::Engine::Glyphs
 log = []

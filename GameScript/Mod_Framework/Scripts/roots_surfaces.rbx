@@ -2,6 +2,8 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Placed a sprite over a scrolled viewport in its own pixels
+#      Paulinchen  2026-11-18: Freed a viewport's sprites in the UI's space
 #      Paulinchen  2026-11-15: Drew a box's shadow on strips of its own beside it, down and right by its depth
 #                            - Told the viewport a surface lies on
 #                            - Made a shadow's strips anew where the game freed them, as an F12 reset does
@@ -194,10 +196,31 @@ module Mod_Framework
           @held.delete(viewport) if held.empty?
         end
 
+        # Puts a sprite's top left corner at a place on the screen through the viewport it lies on.
+        #
+        # @remarks A viewport's place and scroll are in its own pixels, which a UI sprite's differ from
+        #   at every UI size but the game's, and a world viewport's at every map zoom.
+        # @param sprite [Sprite] The sprite.
+        # @param left [Integer] Where its left lies on the screen, in its own pixels.
+        # @param top [Integer] Where its top lies on the screen, in its own pixels.
+        def self.place(sprite, left, top)
+          viewport = sprite.viewport
+          if viewport
+            from = Screen::Layer.object_factor(viewport)
+            to = Screen::Layer.object_factor(sprite)
+            left += Screen::Layer.between(viewport.ox - viewport.rect.x, from, to)
+            top += Screen::Layer.between(viewport.oy - viewport.rect.y, from, to)
+          end
+          sprite.x = left
+          sprite.y = top
+        end
+
         # Has everything on a viewport leave it, as the game is about to free it.
         #
         # @param viewport [Viewport] The viewport.
         def self.freeing(viewport)
+          return Screen::Layer.in_ui { freeing(viewport) } unless Screen::Layer.framework?
+
           held = @held.delete(viewport)
           held.each { |holder| holder.leave_viewport } if held
           shelter_left(viewport)
@@ -417,9 +440,7 @@ module Mod_Framework
           unless source.x == shown_left - left && source.y == shown_top - top && source.width == shown_width && source.height == shown_height
             source.set(shown_left - left, shown_top - top, shown_width, shown_height)
           end
-          viewport = @sprite.viewport
-          @sprite.x = viewport ? shown_left - viewport.rect.x + viewport.ox : shown_left
-          @sprite.y = viewport ? shown_top - viewport.rect.y + viewport.oy : shown_top
+          ViewportSprites.place(@sprite, shown_left, shown_top)
         end
         private :show_part
 

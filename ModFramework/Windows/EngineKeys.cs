@@ -2,6 +2,8 @@
 //  EngineKeys.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-02: Sent the engine's fullscreen command and its moved key to the framework's fullscreen
+//      Paulinchen  2026-11-18: Told the key the engine's fullscreen is moved to
 //      Paulinchen  2026-11-15: Handed a moved F1 to the engine's message loop, which reads it from the game's queue
 //                            - Sent the engine its own command for a moved F1, F2 and Alt+Enter and held a tapped F12 until the engine read it
 //                            - Held back and added the moved keys' messages in the game's queue, where the engine reads F2
@@ -26,6 +28,8 @@ namespace MGQParadox.ModFramework.Windows;
 /// game's window, so the window procedure holds back the old keys' commands and hands the engine the
 /// command of a new key as it goes down; the engine reads F12 by GetKeyState once a frame, so its key
 /// checks read the old F12 up and F12 held while its new key is held or was tapped since the last check.
+/// The engine's fullscreen command, by Alt+Enter or the key it is moved to, goes to the framework's
+/// fullscreen where the framework took it (<see cref="Screen.ScreenWindow.SwitchForEngine"/>).
 /// </summary>
 /// <remarks>
 /// The accelerator table matches a key only while the thread's real Shift, Ctrl and Alt are as it
@@ -151,6 +155,13 @@ internal static unsafe class EngineKeys
 
         /// <summary>The engine gets the message, then F1 going down added to the game's queue.</summary>
         AddF1,
+
+        /// <summary>
+        /// The engine's fullscreen command, or the key going down it is moved to: the framework's
+        /// fullscreen switches in its place where it took the switch, else it goes as
+        /// <see cref="Pass"/> for the command and as <see cref="Command"/> for the key.
+        /// </summary>
+        Fullscreen,
     }
 
     /// <summary>
@@ -190,8 +201,9 @@ internal static unsafe class EngineKeys
 
     /// <summary>
     /// Decides where a message of the game's window goes: the engine's command of a moved F2's or
-    /// Alt+Enter's old key is held back; their new keys going down, unless quiet, go on after the old
-    /// key's command, and F12's new key going down is noted as a tap.
+    /// Alt+Enter's old key is held back; F2's new key going down, unless quiet, goes on after the old
+    /// key's command, and F12's new key going down is noted as a tap; the engine's fullscreen
+    /// command and Alt+Enter's new key going down, unless quiet, go to <see cref="Route.Fullscreen"/>.
     /// </summary>
     /// <param name="message">The message.</param>
     /// <param name="wParam">Its first value, the key's code or the command.</param>
@@ -203,18 +215,18 @@ internal static unsafe class EngineKeys
     {
         command = 0;
         Moves moves = Volatile.Read(ref current);
-        if (!moves.AnyMoved)
-        {
-            return Route.Pass;
-        }
-
         if (message == WindowCommand)
         {
-            bool accelerator = lParam == 0 && (int)((uint)wParam >> 16) == FromAccelerator;
-            return accelerator && OldKeyMoved(moves, (int)(wParam & 0xFFFF)) ? Route.HoldBack : Route.Pass;
+            int which = (int)(wParam & 0xFFFF);
+            if (lParam != 0 || (int)((uint)wParam >> 16) != FromAccelerator)
+            {
+                return Route.Pass;
+            }
+
+            return OldKeyMoved(moves, which) ? Route.HoldBack : which == AltEnterCommand ? Route.Fullscreen : Route.Pass;
         }
 
-        if (message is not (KeyDown or SystemKeyDown) || moves.Quiet || typing)
+        if (!moves.AnyMoved || message is not (KeyDown or SystemKeyDown) || moves.Quiet || typing)
         {
             return Route.Pass;
         }
@@ -228,7 +240,12 @@ internal static unsafe class EngineKeys
 
         int stands = key == moves.F2 ? F2Command : key == moves.AltEnter ? AltEnterCommand : 0;
         command = (FromAccelerator << 16) | stands;
-        return stands == 0 ? Route.Pass : Route.Command;
+        return stands switch
+        {
+            0 => Route.Pass,
+            AltEnterCommand => Route.Fullscreen,
+            _ => Route.Command,
+        };
     }
 
     /// <summary>

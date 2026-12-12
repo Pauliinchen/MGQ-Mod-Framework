@@ -32,8 +32,10 @@ end
   in every save, such as in [Settings](settings.md): `values` lists the texts the row shows (or a
   lambda answers them), `read` answers the current one, and `write` takes the one picked. The rows
   ask `read` again every few frames while they show, so a value your mod changes elsewhere shows.
-- Both take `disabled: -> { ... }` (greyed out while true) and `if: -> { ... }` (shown only while
-  true).
+- Both take `disabled: -> { ... }` (greyed out while true), `if: -> { ... }` (shown only while
+  true) and `list: true` (the row changes only through the list of its values that confirm opens
+  beside it, the one in use greyed out; Left and Right leave it, and its value shows without
+  arrows, as on the framework's *Resolution*).
 - `Options.mods` lists the mods that have rows that show now, and `Options.rows_of("Camp Notes")`
   the rows of one.
 - An [options list](options_list.md) shows the rows in a window of your own.

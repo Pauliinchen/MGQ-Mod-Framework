@@ -2,6 +2,7 @@
 #  map_hover.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Followed the pointer on the map in the game's space and at the map's zoom
 #      Paulinchen  2026-11-15: Created
 #
 #----------------------------------------------------------------
@@ -57,6 +58,8 @@ module Mod_Framework
         # Follows the pointer for the frame and tells the blocks of the character left and the one
         # come onto. Called before every frame is drawn.
         def self.frame
+          return Screen::Layer.in_space(false) { frame } if Screen::Layer.ui?
+
           registrations = MapClicks.hovering
           return if registrations.empty? && @hovered.nil?
 
@@ -97,8 +100,11 @@ module Mod_Framework
         #
         # @return [Array<Integer>, nil] The tile's [x, y], nil while no click would reach it.
         def self.pointer_tile
+          return Screen::Layer.in_space(false) { pointer_tile } if Screen::Layer.ui?
+
           position = free_position
           return nil unless position
+          return MapZoom.tile_at(position) if MapZoom.zoomed?
 
           tile = MapClicks::TILE.to_f
           [$game_map.round_x(($game_map.display_x + position[0] / tile).floor), $game_map.round_y(($game_map.display_y + position[1] / tile).floor)]

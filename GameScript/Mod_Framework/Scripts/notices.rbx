@@ -2,6 +2,7 @@
 #  notices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Placed the notices in the UI's space
 #      Paulinchen  2026-11-15: Faded an answered offer's row over the look's fade frames as it starts
 #      Paulinchen  2026-11-09: Kept C# ticking for a toast queued in the frame in which the last toast went
 #                            - Placed each toast by its bottom edge in a stack that grows up and by its top edge in one that grows
@@ -431,6 +432,8 @@ module Mod_Framework
         # and goes once it has none; while the stack hides, it keeps what it showed and answers
         # nothing. Called before every frame shows.
         def self.frame
+          return Screen::Layer.in_ui { frame } unless Screen::Layer.framework?
+
           return unless Mod_Framework.available? && Game.current_scene
 
           showing = shown?
@@ -884,6 +887,8 @@ module Mod_Framework
         #
         # @param value [Symbol, nil] The corner, nil for the top left.
         def self.corner=(value)
+          return Screen::Layer.in_ui { self.corner = value } unless Screen::Layer.framework?
+
           value = CORNERS.values.include?(value) ? value : :top_left
           Settings.store(CORNER_SETTING, value.to_s)
           @corner = value

@@ -182,7 +182,9 @@ The screens' own rows take `:game_` and their job's name the same way, such as `
   does nothing and the new key does what the old one did. The DLL takes over the engine's checks of
   the keyboard only then, and the log says how. A moved engine key stays quiet while a field types
   or a key row waits, and the game's buttons stay idle while it is held. Engine Fullscreen goes back
-  on its row by Alt+Enter, the one chord a key row takes.
+  on its row by Alt+Enter, the one chord a key row takes. Wherever the framework sizes the game,
+  Engine Fullscreen, moved or not, switches the framework's fullscreen in place of the engine's (see
+  [Screen](screen.md)).
 
 ## The game's extra buttons
 

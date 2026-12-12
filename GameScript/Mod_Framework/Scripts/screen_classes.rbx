@@ -1,0 +1,1176 @@
+#----------------------------------------------------------------
+#  screen_classes.rbx
+#
+#  Changelog:
+#      Paulinchen  2026-12-02: Sent Fullscreen++'s fullscreen to the framework's at 640x480 too
+#      Paulinchen  2026-11-18: Created
+#
+#----------------------------------------------------------------
+
+# The engine's drawing classes keep the game's 640x480 sizes and draw at the canvas' size, see
+# Mod_Framework::Screen::Layer; loaded by Screen.install_classes only where the screen's sizes work.
+module Mod_Framework
+  module Screen
+    # A Rect that tells its owner of every change, such as a Sprite's src_rect, which callers change
+    # in place.
+    class LinkedRect < ::Rect
+      # The object told of each change, which answers mf_rect_changed.
+      attr_accessor :owner
+
+      # Each change of a Rect, which also tells the owner and answers self.
+      %w[set empty x= y= width= height=].each do |name|
+        class_eval("def #{name}(*args); super; @owner.mf_rect_changed(self) if @owner; self; end")
+      end
+    end
+
+    # The space and the game's values of a drawing object, mixed into Sprite, Viewport, Plane and
+    # Window.
+    module Scaled
+      # Defines a reader and a writer of a class' values in the game's pixels once the scale layer
+      # took an object over, the engine's own kept as mf_native_.
+      #
+      # @param klass [Class] The class.
+      # @param scale [String, Symbol] The variable of the scale the engine's value is the game's
+      #   times, such as "@mf_factor", or :zoom for a zoom, see Layer.zoomed.
+      # @param names [Array<Symbol>] The values.
+      def self.values(klass, scale, *names)
+        names.each do |name|
+          native = "mf_native_#{name}"
+          klass.send(:alias_method, native, name) unless klass.method_defined?(native)
+          klass.send(:alias_method, "#{native}=", "#{name}=") unless klass.method_defined?("#{native}=")
+          kept = scale == :zoom ? 'value' : 'value.to_i'
+          engine = scale == :zoom ? "zoomed(value, @mf_factor, @bitmap_scale)" : "real(@logical_#{name}, #{scale})"
+          klass.class_eval(<<-CODE)
+            def #{name}
+              @logical ? @logical_#{name} : #{native}
+            end
+
+            def #{name}=(value)
+              return self.#{native} = value unless @logical
+
+              @logical_#{name} = #{kept}
+              self.#{native} = Mod_Framework::Screen::Layer.#{engine}
+            end
+          CODE
+        end
+      end
+
+      # Tells whether the object is the UI's.
+      #
+      # @return [Boolean] Whether it is.
+      def mf_ui?
+        @mf_ui ? true : false
+      end
+
+      # Tells the share a game screen's object keeps.
+      #
+      # @return [Numeric, nil] The share, nil for an object of the game's or the framework's.
+      def mf_share
+        @mf_share
+      end
+
+      # Tells whether the object is the world's.
+      #
+      # @return [Boolean] Whether it is.
+      def mf_world?
+        @mf_world ? true : false
+      end
+
+      # Takes values from the engine as the game's, the first time the layer sets the object; the
+      # engine drew them at 640x480.
+      #
+      # @param names [Array<Symbol>] The values.
+      def mf_take(*names)
+        names.each { |name| instance_variable_set("@logical_#{name}", send("mf_native_#{name}")) }
+        @logical = true
+      end
+
+      # Sets values on the canvas from the game's at a scale.
+      #
+      # @param scale [Numeric] The scale.
+      # @param names [Array<Symbol>] The values.
+      def mf_set(scale, *names)
+        names.each { |name| send("mf_native_#{name}=", Layer.real(instance_variable_get("@logical_#{name}"), scale)) }
+      end
+
+      # Sets the zoom on the canvas for the factor and the bitmap's scale.
+      def mf_set_zoom
+        self.mf_native_zoom_x = Layer.zoomed(@logical_zoom_x, @mf_factor, @bitmap_scale)
+        self.mf_native_zoom_y = Layer.zoomed(@logical_zoom_y, @mf_factor, @bitmap_scale)
+      end
+    end
+
+    # The screen's brightness above 640x480, which the framework draws as a black sprite over the
+    # whole canvas, since the engine darkens only 640x480 of its pixels. The engine's own stays at
+    # 255 meanwhile; at 640x480 the engine keeps it as always.
+    module Brightness
+      # The z of the black sprite, above everything the game and the mods draw.
+      TOP = 0x7FFFFFFF
+
+      # The brightness while the framework draws it, nil while the engine keeps it.
+      @value ||= nil
+
+      # Tells whether the framework draws the brightness: above 640x480.
+      #
+      # @return [Boolean] Whether it does.
+      def self.own?
+        Layer.factor != 1
+      end
+
+      # Tells the brightness.
+      #
+      # @return [Integer] 0 for black to 255.
+      def self.value
+        own? && @value ? @value : ::Graphics.mf_native_brightness
+      end
+
+      # Sets the brightness: the black sprite's opacity above 640x480, the engine's else.
+      #
+      # @param value [Integer] 0 for black to 255.
+      def self.value=(value)
+        value = [[value.to_i, 0].max, 255].min
+        return ::Graphics.mf_native_brightness = value unless own?
+
+        @value = value
+        show
+      end
+
+      # Hands the brightness over after a change of the factor: to the black sprite above 640x480,
+      # back to the engine at 640x480.
+      def self.follow_factor
+        if own?
+          if @value.nil?
+            @value = ::Graphics.mf_native_brightness
+            ::Graphics.mf_native_brightness = 255
+            Screen.log("drew the screen's brightness #{@value} as a black sprite over the canvas") if @value < 255
+          end
+        elsif @value
+          ::Graphics.mf_native_brightness = @value
+          @value = nil
+        end
+        show
+      end
+
+      # Puts the brightness back to 255 before a transition, as the engine does with its own, so the
+      # next scene shows after a fade-out.
+      def self.before_transition
+        return unless own? && @value && @value < 255
+
+        Screen.log("a transition put the screen's brightness #{@value} back to 255")
+        self.value = 255
+      end
+
+      # Fades the brightness to a value over frames, a frame drawn at each step.
+      #
+      # @param target [Integer] 0 or 255.
+      # @param duration [Integer] The frames.
+      def self.fade(target, duration)
+        start = value
+        frames = [duration.to_i, 1].max
+        1.upto(frames) do |frame|
+          self.value = start + (target - start) * frame / frames
+          ::Graphics.update
+        end
+      end
+
+      # Runs a block with the black sprite hidden, such as a picture of the screen, which the
+      # engine's own brightness never darkens.
+      #
+      # @return [Object] What the block answers.
+      def self.hidden
+        shown = @sprite && !@sprite.disposed? && @sprite.visible
+        @sprite.visible = false if shown
+        yield
+      ensure
+        @sprite.visible = true if shown && !@sprite.disposed?
+      end
+
+      # Shows the black sprite at the brightness over the whole canvas, made at first need and anew
+      # after F12 freed it.
+      def self.show
+        dark = own? && @value && @value < 255
+        return @sprite.visible = false if !dark && @sprite && !@sprite.disposed?
+        return unless dark
+
+        unless @sprite && !@sprite.disposed?
+          @sprite = CanvasSprite.new
+          @sprite.bitmap = Layer.plain { ::Bitmap.new(1, 1) }
+          @sprite.bitmap.mf_native_fill_rect(0, 0, 1, 1, ::Color.new(0, 0, 0))
+          @sprite.z = TOP
+        end
+        @sprite.zoom_x = Layer.canvas[0]
+        @sprite.zoom_y = Layer.canvas[1]
+        @sprite.opacity = 255 - @value
+        @sprite.visible = true
+      end
+    end
+
+    # A sprite in the canvas' own pixels, which the scale layer leaves as it is, for the pictures
+    # the framework draws at the canvas' size itself.
+    class CanvasSprite < ::Sprite
+      # Keeps the values as they are when the factor changes; their owner sets them anew.
+      def mf_scaled
+      end
+    end
+  end
+end
+
+class Bitmap
+  unless private_method_defined?(:mf_native_initialize)
+    alias_method :mf_native_initialize, :initialize
+    alias_method :mf_native_width, :width
+    alias_method :mf_native_height, :height
+    alias_method :mf_native_rect, :rect
+    alias_method :mf_native_blt, :blt
+    alias_method :mf_native_stretch_blt, :stretch_blt
+    alias_method :mf_native_fill_rect, :fill_rect
+    alias_method :mf_native_gradient_fill_rect, :gradient_fill_rect
+    alias_method :mf_native_clear_rect, :clear_rect
+    alias_method :mf_native_get_pixel, :get_pixel
+    alias_method :mf_native_set_pixel, :set_pixel
+    alias_method :mf_native_draw_text, :draw_text
+  end
+
+  # The biggest font size the engine draws.
+  MF_LARGEST_FONT = 96
+
+  # The text a font's letters are measured by, see mf_fitting_size.
+  MF_SAMPLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+  # The font sizes texts take at a scale, by the font's name, size, weight, slant and the scale.
+  MF_FITTING = {}
+
+  # The pixels draw_text needs past a text's width as text_size tells it, or it squeezes the text.
+  MF_TEXT_ROOM = 2
+
+  # The fonts whose texts drew smaller to fit their box, by the font's name, size and the scale.
+  MF_FITTED_TEXTS = {}
+
+  # Makes a bitmap: one made by size holds the factor's pixels for each pixel asked for, fewer when
+  # the engine has no room for them; one loaded from a file holds the file's.
+  #
+  # @param args [Array] A path, or a width and a height.
+  def initialize(*args)
+    @mf_by_size = args.size == 2
+    @mf_world_screen = @mf_by_size && Mod_Framework::Screen::Layer.world_screen_sized?(args[0], args[1])
+    scale = @mf_by_size ? Mod_Framework::Screen::Layer.bitmap_scale(args[0], args[1]) : 1
+    width = args[0].to_i
+    height = args[1].to_i
+    begin
+      return mf_native_initialize(*args) if scale == 1
+
+      mf_native_initialize([(width * scale).round, 1].max, [(height * scale).round, 1].max)
+    rescue RGSSError => error
+      smaller = Mod_Framework::Screen::Layer.smaller_scale(scale)
+      raise if smaller >= scale
+
+      Mod_Framework::Screen.log(format("could not make a bitmap of %dx%d at scale %.3f (%s), so it takes scale %.3f",
+                                       width, height, scale, error.message, smaller))
+      scale = smaller
+      retry
+    end
+    @scale = scale
+    @logical_width = width
+    @logical_height = height
+  end
+
+  # Tells the bitmap's scale, the canvas' pixels per pixel of the game's.
+  #
+  # @return [Numeric] The scale.
+  def mf_scale_value
+    @scale || 1
+  end
+
+  # Tells whether the bitmap was made by size, so no one else, such as the game's Cache, shares it.
+  #
+  # @return [Boolean] Whether it was.
+  def mf_by_size?
+    @mf_by_size ? true : false
+  end
+
+  # Tells whether the bitmap is a picture of the world's screen, see Layer.world_screen_sized?.
+  #
+  # @return [Boolean] Whether it is.
+  def mf_world_screen?
+    @mf_world_screen ? true : false
+  end
+
+  # Marks a bitmap the engine made at the canvas' pixels, such as a snapshot, as one at a scale.
+  #
+  # @param scale [Numeric] The scale.
+  # @return [Bitmap] self
+  def mf_mark(scale)
+    return self if scale == 1
+
+    @scale = scale
+    @logical_width = (mf_native_width / scale).round
+    @logical_height = (mf_native_height / scale).round
+    self
+  end
+
+  # Tells the width in the game's pixels.
+  #
+  # @return [Integer] The width.
+  def width
+    @logical_width || mf_native_width
+  end
+
+  # Tells the height in the game's pixels.
+  #
+  # @return [Integer] The height.
+  def height
+    @logical_height || mf_native_height
+  end
+
+  # Tells the whole bitmap's box in the game's pixels.
+  #
+  # @return [Rect] The box.
+  def rect
+    @scale ? Rect.new(0, 0, @logical_width, @logical_height) : mf_native_rect
+  end
+
+  # Copies part of another bitmap, stretched where the two scales differ.
+  #
+  # @param x [Integer] Where it goes.
+  # @param y [Integer] Where it goes.
+  # @param source [Bitmap] The bitmap copied from.
+  # @param source_rect [Rect] The part copied.
+  # @param opacity [Integer] The opacity, 0 to 255.
+  def blt(x, y, source, source_rect, opacity = 255)
+    to = @scale || 1
+    from = source.mf_scale_value
+    return mf_native_blt(x, y, source, source_rect, opacity) if to == 1 && from == 1
+
+    from_box = Mod_Framework::Screen::Layer.box(source_rect.x, source_rect.y, source_rect.width, source_rect.height, from)
+    if to == from
+      mf_native_blt(Mod_Framework::Screen::Layer.real(x, to), Mod_Framework::Screen::Layer.real(y, to), source, Rect.new(*from_box), opacity)
+    else
+      to_box = Mod_Framework::Screen::Layer.box(x, y, source_rect.width, source_rect.height, to)
+      mf_native_stretch_blt(Rect.new(*to_box), source, Rect.new(*from_box), opacity)
+    end
+  end
+
+  # Copies part of another bitmap into a box, stretched to fit.
+  #
+  # @param dest_rect [Rect] The box it goes into.
+  # @param source [Bitmap] The bitmap copied from.
+  # @param source_rect [Rect] The part copied.
+  # @param opacity [Integer] The opacity, 0 to 255.
+  def stretch_blt(dest_rect, source, source_rect, opacity = 255)
+    mf_native_stretch_blt(Mod_Framework::Screen::Layer.rect(dest_rect, @scale || 1), source,
+                          Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity)
+  end
+
+  # Fills a box with a color.
+  #
+  # @param args [Array] x, y, width, height and the color, or a Rect and the color.
+  def fill_rect(*args)
+    @scale ? mf_native_fill_rect(*mf_scaled_box(args)) : mf_native_fill_rect(*args)
+  end
+
+  # Fills a box with a gradient.
+  #
+  # @param args [Array] x, y, width, height, two colors and whether it runs downward, or a Rect in
+  #   place of the first four.
+  def gradient_fill_rect(*args)
+    @scale ? mf_native_gradient_fill_rect(*mf_scaled_box(args)) : mf_native_gradient_fill_rect(*args)
+  end
+
+  # Clears a box.
+  #
+  # @param args [Array] x, y, width and height, or a Rect.
+  def clear_rect(*args)
+    @scale ? mf_native_clear_rect(*mf_scaled_box(args)) : mf_native_clear_rect(*args)
+  end
+
+  # Reads a pixel's color from a pixel of the canvas that holds it, whether the picture was filled
+  # in boxes or stretched onto the canvas.
+  #
+  # @remarks The engine stretches a pixel x onto the canvas' pixels past x times the scale up to and
+  #   with (x + 1) times the scale, so the middle of its box can hold the pixel before it, such as
+  #   the dark corner beside a painted windowskin's first text color at scale 1.5.
+  # @param x [Integer] Its x.
+  # @param y [Integer] Its y.
+  # @return [Color] The color.
+  def get_pixel(x, y)
+    return mf_native_get_pixel(x, y) unless @scale
+
+    mf_native_get_pixel(mf_holding(x, mf_native_width), mf_holding(y, mf_native_height))
+  end
+
+  # Sets a pixel's color, every pixel of it on the canvas.
+  #
+  # @param x [Integer] Its x.
+  # @param y [Integer] Its y.
+  # @param color [Color] The color.
+  def set_pixel(x, y, color)
+    return mf_native_set_pixel(x, y, color) unless @scale
+
+    mf_native_fill_rect(*(Mod_Framework::Screen::Layer.box(x, y, 1, 1, @scale) + [color]))
+  end
+
+  # Draws a text in the font times the scale, so it stays sharp.
+  #
+  # @remarks text_size stays the engine's, at the game's font size, so every layout stays as at
+  #   640x480; the box gets a pixel more per scale and MF_TEXT_ROOM toward where the text runs out,
+  #   since the font's letters round to whole pixels at each size and draw_text squeezes a text
+  #   wider than its box.
+  # @param args [Array] x, y, width, height, the text and its alignment, or a Rect in place of the
+  #   first four.
+  def draw_text(*args)
+    return mf_native_draw_text(*args) unless @scale
+
+    x, y, width, height, text, align = mf_unpacked(args)
+    align ||= 0
+    left, top, real_width, real_height = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
+    room = @scale.ceil + MF_TEXT_ROOM
+    left -= align == 2 ? room : (align == 1 ? room / 2 : 0)
+    real_width += room
+    mf_in_font do |shrink, least|
+      if shrink
+        mf_draw_large_text(left, top, real_width, real_height, text, align, shrink)
+      else
+        mf_fit_text(text.to_s, real_width, least)
+        mf_native_draw_text(left, top, real_width, real_height, text, align)
+      end
+    end
+  end
+
+  private
+
+  # Spreads a Rect that leads the arguments into x, y, width and height.
+  #
+  # @param args [Array] The arguments.
+  # @return [Array] The arguments with the box spread.
+  def mf_unpacked(args)
+    args[0].is_a?(Rect) ? [args[0].x, args[0].y, args[0].width, args[0].height] + args[1..-1] : args
+  end
+
+  # Turns the box that leads the arguments into the canvas' pixels.
+  #
+  # @param args [Array] A box, as x, y, width and height or a Rect, and what follows it.
+  # @return [Array] The box on the canvas and what follows it.
+  def mf_scaled_box(args)
+    x, y, width, height, *rest = mf_unpacked(args)
+    Mod_Framework::Screen::Layer.box(x, y, width, height, @scale) + rest
+  end
+
+  # Tells the canvas' pixel that holds a pixel both where a box put it and where the engine
+  # stretched it, when one does; else the stretched one.
+  #
+  # @param value [Integer] The pixel's x or y.
+  # @param size [Integer] The canvas' width or height.
+  # @return [Integer] The canvas' x or y.
+  def mf_holding(value, size)
+    [[(value * @scale).round, (value * @scale).floor + 1].max, size - 1].min
+  end
+
+  # Runs a block with the font at the size whose letters fit its size times the scale, the size put
+  # back after; above the engine's largest font, at the largest.
+  #
+  # @yieldparam shrink [Float, nil] How much smaller than asked the font is, nil when it is not.
+  # @yieldparam least [Integer] The smallest size the font may take.
+  # @return [Object] What the block answers.
+  def mf_in_font
+    font = self.font
+    size = font.size
+    wanted = mf_fitting_size(font, size)
+    if wanted > MF_LARGEST_FONT
+      font.size = MF_LARGEST_FONT
+      shrink = MF_LARGEST_FONT.to_f / wanted
+    else
+      font.size = wanted
+      shrink = nil
+    end
+    yield shrink, mf_least_size(size)
+  ensure
+    font.size = size if font
+  end
+
+  # Tells the smallest font size a size takes at the scale: a pixel under the size times the scale.
+  #
+  # @param size [Integer] The size in the game's pixels.
+  # @return [Integer] The size on the canvas.
+  def mf_least_size(size)
+    [(size * @scale).floor - 1, 1].max
+  end
+
+  # Makes the font smaller, down to the least size, while a text runs wider than its box on the
+  # canvas, which the fitting size, measured on the letters on average, cannot promise.
+  #
+  # @param text [String] The text.
+  # @param width [Integer] The box's width on the canvas.
+  # @param least [Integer] The smallest size the font may take.
+  def mf_fit_text(text, width, least)
+    font = self.font
+    fitting = font.size
+    font.size -= 1 while font.size > least && text_size(text).width + MF_TEXT_ROOM > width
+    return if font.size == fitting
+
+    key = [font.name.to_s, fitting, @scale]
+    return if MF_FITTED_TEXTS[key]
+
+    MF_FITTED_TEXTS[key] = true
+    Mod_Framework::Screen.log("a text in #{key[0]} at font size #{fitting}, scale #{@scale.round(4)}, drew at #{font.size} to fit its box")
+  end
+
+  # Tells the font size a text takes at a scale: the size times the scale, rounded, or as much
+  # smaller, down to the least size, as keeps the font's letters no wider than the game's times the
+  # scale; above the engine's largest font, the size times the scale.
+  #
+  # @remarks The font's letters do not widen in proportion to its size, and draw_text squeezes a
+  #   text wider than its box by dropping whole columns of pixels, such as the left stems of M, W
+  #   and E.
+  # @param font [Font] The font.
+  # @param size [Integer] Its size in the game's pixels.
+  # @return [Integer] The size on the canvas.
+  def mf_fitting_size(font, size)
+    key = [font.name.to_s, size, font.bold ? true : false, font.italic ? true : false, @scale]
+    found = MF_FITTING[key]
+    return found if found
+
+    exact = size * @scale
+    return exact.round if exact.round > MF_LARGEST_FONT
+
+    measure = Bitmap.mf_measure
+    measure.font.name = font.name
+    measure.font.bold = font.bold
+    measure.font.italic = font.italic
+    measure.font.size = size
+    room = measure.text_size(MF_SAMPLE).width * @scale
+    least = mf_least_size(size)
+    fitting = exact.round.downto(least).find do |each|
+      measure.font.size = each
+      measure.text_size(MF_SAMPLE).width <= room
+    end
+    Mod_Framework::Screen.log("texts in #{key[0]} #{size} draw at font size #{fitting || least} at scale #{@scale.round(4)}" \
+                              "#{fitting ? '' : ', the smallest tried, whose letters still run wider than the game\'s'}")
+    MF_FITTING[key] = fitting || least
+  end
+
+  # Hands out the bitmap of scale 1 that the fitting font sizes are measured on.
+  #
+  # @return [Bitmap] The bitmap.
+  def self.mf_measure
+    @mf_measure = nil if @mf_measure && @mf_measure.disposed?
+    @mf_measure ||= Mod_Framework::Screen::Layer.plain { new(1, 1) }
+  end
+
+  # Draws a text whose font is bigger than the engine draws: at the largest font on a scratch
+  # bitmap, then stretched into the box.
+  #
+  # @remarks The scratch takes a copy of the font: a font given to another bitmap belongs to that
+  #   one, so the scratch's dispose left this bitmap's font raising "disposed bitmap".
+  # @param x [Integer] The box's left on the canvas.
+  # @param y [Integer] Its top.
+  # @param width [Integer] Its width.
+  # @param height [Integer] Its height.
+  # @param text [Object] The text.
+  # @param align [Integer] Its alignment.
+  # @param shrink [Float] How much smaller the font is than wanted.
+  def mf_draw_large_text(x, y, width, height, text, align, shrink)
+    small_width = [(width * shrink).ceil, 1].max
+    small_height = [(height * shrink).ceil, 1].max
+    scratch = Mod_Framework::Screen::Layer.plain { Bitmap.new(small_width, small_height) }
+    own = scratch.font
+    [:name, :size, :bold, :italic, :outline, :shadow, :color, :out_color].each { |name| own.send("#{name}=", font.send(name)) }
+    scratch.mf_native_draw_text(0, 0, small_width, small_height, text, align)
+    mf_native_stretch_blt(Rect.new(x, y, width, height), scratch, Rect.new(0, 0, small_width, small_height))
+    scratch.dispose
+  end
+end
+
+class Sprite
+  unless private_method_defined?(:mf_native_initialize)
+    alias_method :mf_native_initialize, :initialize
+    alias_method :mf_native_src_rect, :src_rect
+    alias_method :mf_native_src_rect=, :src_rect=
+    alias_method :mf_native_bitmap=, :bitmap=
+    alias_method :mf_native_width, :width
+    alias_method :mf_native_height, :height
+  end
+
+  include Mod_Framework::Screen::Scaled
+  Mod_Framework::Screen::Scaled.values(self, "@mf_factor", :x, :y, :bush_depth, :wave_amp, :wave_length)
+  Mod_Framework::Screen::Scaled.values(self, "@bitmap_scale", :ox, :oy)
+  Mod_Framework::Screen::Scaled.values(self, :zoom, :zoom_x, :zoom_y)
+
+  # Makes a sprite, which keeps the game's sizes once the scale layer runs, in the space it is
+  # made in, see Layer.space_for.
+  #
+  # @param args [Array] The viewport, if any.
+  def initialize(*args)
+    @mf_ui, @mf_share, @mf_world = Mod_Framework::Screen::Layer.space_for(self, args[0])
+    mf_native_initialize(*args)
+    Mod_Framework::Screen::Layer.adopt(self) if @mf_world
+    mf_scaled if Mod_Framework::Screen::Layer.on?
+  end
+
+  # Sets every value on the canvas anew from the game's, at the factor now.
+  def mf_scaled
+    unless @logical
+      source = mf_native_src_rect
+      @logical_src_rect = Mod_Framework::Screen::LinkedRect.new(source.x, source.y, source.width, source.height)
+      @logical_src_rect.owner = self
+      mf_take(:x, :y, :ox, :oy, :zoom_x, :zoom_y, :bush_depth, :wave_amp, :wave_length)
+    end
+    @bitmap_scale = bitmap ? bitmap.mf_scale_value : 1
+    @mf_factor = Mod_Framework::Screen::Layer.factor_of(@mf_ui, @mf_world, @mf_share)
+    mf_set(@mf_factor, :x, :y, :bush_depth, :wave_amp, :wave_length)
+    mf_scale_source
+  end
+
+  # Sets the source box, the origin and the zoom on the canvas for the bitmap's scale.
+  def mf_scale_source
+    self.mf_native_ox = Mod_Framework::Screen::Layer.real(@logical_ox, @bitmap_scale)
+    self.mf_native_oy = Mod_Framework::Screen::Layer.real(@logical_oy, @bitmap_scale)
+    mf_set_zoom
+    mf_rect_changed(@logical_src_rect)
+  end
+
+  # Sets the source box on the canvas once the game's changed.
+  #
+  # @remarks The engine's own source box calls src_rect= back as it is set, so a new Rect goes to
+  #   the engine's setter instead.
+  # @param rect [Rect] The source box in the game's pixels.
+  def mf_rect_changed(rect)
+    self.mf_native_src_rect = Rect.new(*Mod_Framework::Screen::Layer.box(rect.x, rect.y, rect.width, rect.height, @bitmap_scale))
+  end
+
+  # Sets the origin's y without cutting it to the game's whole pixels, for the parts of a drawn
+  # window.
+  #
+  # @param value [Numeric] The origin's y, in the bitmap's pixels.
+  def mf_exact_oy=(value)
+    @logical_oy = value
+    self.mf_native_oy = Mod_Framework::Screen::Layer.real(value, @bitmap_scale)
+  end
+
+  # Tells the source box, which callers change in place.
+  #
+  # @return [Rect] The box, in the bitmap's pixels.
+  def src_rect
+    @logical ? @logical_src_rect : mf_native_src_rect
+  end
+
+  # Sets the source box.
+  #
+  # @param rect [Rect] The box, in the bitmap's pixels.
+  def src_rect=(rect)
+    return self.mf_native_src_rect = rect unless @logical
+
+    @logical_src_rect.set(rect.x, rect.y, rect.width, rect.height)
+  end
+
+  # Shows a bitmap, its whole box as the source, as Sprite#bitmap= does.
+  #
+  # @param value [Bitmap, nil] The bitmap.
+  def bitmap=(value)
+    self.mf_native_bitmap = value
+    return unless @logical
+
+    @bitmap_scale = value ? value.mf_scale_value : 1
+    if value
+      @logical_src_rect.owner = nil
+      @logical_src_rect.set(0, 0, value.width, value.height)
+      @logical_src_rect.owner = self
+    end
+    mf_scale_source
+  end
+
+  # Makes the sprite's picture of the world's screen anew at the world's screen now, once a zoom
+  # changed its size, the drawn pixels kept in place, and frees the old one.
+  #
+  # @return [Boolean] Whether it made it anew.
+  def mf_fit_screen
+    old = bitmap
+    return false unless old && !old.disposed? && old.mf_world_screen?
+
+    size = Mod_Framework::Screen::Layer.world_screen
+    return false if old.width == size[0] && old.height == size[1]
+
+    fresh = Mod_Framework::Screen::Layer.in_world { ::Bitmap.new(size[0], size[1]) }
+    fresh.blt(0, 0, old, old.rect)
+    self.bitmap = fresh
+    old.dispose
+    mf_screen_remade
+    true
+  end
+
+  # Called once the sprite's picture of the world's screen was made anew for a zoom; a sprite that
+  # draws its picture only when what it shows changes draws it anew here.
+  def mf_screen_remade
+  end
+
+  # Tells the source box's width.
+  #
+  # @return [Integer] The width.
+  def width
+    @logical ? @logical_src_rect.width : mf_native_width
+  end
+
+  # Tells the source box's height.
+  #
+  # @return [Integer] The height.
+  def height
+    @logical ? @logical_src_rect.height : mf_native_height
+  end
+end
+
+class Viewport
+  unless private_method_defined?(:mf_native_initialize)
+    alias_method :mf_native_initialize, :initialize
+    alias_method :mf_native_rect, :rect
+    alias_method :mf_native_rect=, :rect=
+  end
+
+  include Mod_Framework::Screen::Scaled
+  Mod_Framework::Screen::Scaled.values(self, "@mf_factor", :ox, :oy)
+
+  # Makes a viewport, the whole screen of its space when no box is given, which keeps the game's
+  # sizes once the scale layer runs, in the space it is made in.
+  #
+  # @param args [Array] x, y, width and height, a Rect, or nothing.
+  def initialize(*args)
+    layer = Mod_Framework::Screen::Layer
+    @mf_ui = layer.ui?
+    @mf_share = layer.scene_share
+    @mf_world = layer.world?
+    @mf_world_full = @mf_world && args.empty?
+    if layer.on?
+      whole = [0, 0] + (@mf_world ? layer.world_screen : layer.screen(@mf_ui, @mf_share || layer.share))
+      box = args.empty? ? whole : (args.size == 1 ? [args[0].x, args[0].y, args[0].width, args[0].height] : args)
+      @mf_screen = box if args.empty? && !@mf_world
+      @logical_rect = Mod_Framework::Screen::LinkedRect.new(*box)
+      @mf_factor = layer.factor_of(@mf_ui, @mf_world, @mf_share)
+      mf_native_initialize(*layer.box(@logical_rect.x, @logical_rect.y, @logical_rect.width, @logical_rect.height, @mf_factor))
+      @logical_rect.owner = self
+      @logical_ox = 0
+      @logical_oy = 0
+      @logical = true
+    else
+      mf_native_initialize(*args)
+    end
+    layer.adopt(self) if @mf_world
+    Mod_Framework::Screen::Layouts.made(self)
+  end
+
+  # Tells whether the viewport is the world's and covers its whole screen, which grows and shrinks
+  # with the zoom.
+  #
+  # @return [Boolean] Whether it does.
+  def mf_world_full?
+    @mf_world_full ? true : false
+  end
+
+  # Makes the viewport the world's, such as the map's of the characters, and the world's whole
+  # screen when it covers the game's.
+  def mf_world!
+    return if @mf_world
+
+    @mf_world = true
+    box = rect
+    @mf_world_full = box.x == 0 && box.y == 0 && [box.width, box.height] == Mod_Framework::Screen::Layer.screen(false)
+    @mf_screen = nil
+    Mod_Framework::Screen::Layer.adopt(self)
+    mf_scaled if @logical
+  end
+
+  # Sets the box and the offset on the canvas anew, at the factor now. One made as the whole screen
+  # and still covering it takes the screen of its space now, one of the world's whole screen that
+  # of the zoom now.
+  def mf_scaled
+    unless @logical
+      box = mf_native_rect
+      @logical_rect = Mod_Framework::Screen::LinkedRect.new(box.x, box.y, box.width, box.height)
+      @logical_rect.owner = self
+      mf_take(:ox, :oy)
+    end
+    @mf_factor = Mod_Framework::Screen::Layer.factor_of(@mf_ui, @mf_world, @mf_share)
+    if @mf_world_full
+      mf_quietly_set(0, 0, *Mod_Framework::Screen::Layer.world_screen)
+    elsif @mf_screen
+      mf_follow_screen
+    end
+    mf_rect_changed(@logical_rect)
+    mf_set(@mf_factor, :ox, :oy)
+  end
+
+  # Sets the box on the canvas once the game's changed.
+  #
+  # @remarks The engine's own box calls rect= back as it is set, so a new Rect goes to the
+  #   engine's setter instead.
+  # @param rect [Rect] The box in the game's pixels.
+  def mf_rect_changed(rect)
+    self.mf_native_rect = Rect.new(*Mod_Framework::Screen::Layer.box(rect.x, rect.y, rect.width, rect.height, @mf_factor))
+  end
+
+  # Sets the box to its space's screen now while it still covers the screen it was made as; one
+  # given another box since keeps it.
+  def mf_follow_screen
+    unless [@logical_rect.x, @logical_rect.y, @logical_rect.width, @logical_rect.height] == @mf_screen
+      @mf_screen = nil
+      return
+    end
+
+    @mf_screen = [0, 0] + Mod_Framework::Screen::Layer.screen(@mf_ui, @mf_share || Mod_Framework::Screen::Layer.share)
+    mf_quietly_set(*@mf_screen)
+  end
+
+  # Sets the game's box without telling the engine, which mf_scaled tells after.
+  #
+  # @param box [Array<Integer>] x, y, width and height.
+  def mf_quietly_set(*box)
+    @logical_rect.owner = nil
+    @logical_rect.set(*box)
+    @logical_rect.owner = self
+  end
+
+  # Tells the box, which callers change in place.
+  #
+  # @return [Rect] The box.
+  def rect
+    @logical ? @logical_rect : mf_native_rect
+  end
+
+  # Sets the box.
+  #
+  # @param value [Rect] The box.
+  def rect=(value)
+    return self.mf_native_rect = value unless @logical
+
+    @logical_rect.set(value.x, value.y, value.width, value.height)
+  end
+end
+
+class Plane
+  unless private_method_defined?(:mf_native_initialize)
+    alias_method :mf_native_initialize, :initialize
+    alias_method :mf_native_bitmap=, :bitmap=
+  end
+
+  include Mod_Framework::Screen::Scaled
+  Mod_Framework::Screen::Scaled.values(self, "@mf_factor", :ox, :oy)
+  Mod_Framework::Screen::Scaled.values(self, :zoom, :zoom_x, :zoom_y)
+
+  # Makes a plane, which keeps the game's sizes once the scale layer runs, in the space it is made
+  # in, see Layer.space_for.
+  #
+  # @param args [Array] The viewport, if any.
+  def initialize(*args)
+    @mf_ui, @mf_share, @mf_world = Mod_Framework::Screen::Layer.space_for(self, args[0])
+    mf_native_initialize(*args)
+    Mod_Framework::Screen::Layer.adopt(self) if @mf_world
+    mf_scaled if Mod_Framework::Screen::Layer.on?
+  end
+
+  # Sets the offset and the zoom on the canvas anew, at the factor now.
+  def mf_scaled
+    mf_take(:ox, :oy, :zoom_x, :zoom_y) unless @logical
+    @bitmap_scale = bitmap ? bitmap.mf_scale_value : 1
+    @mf_factor = Mod_Framework::Screen::Layer.factor_of(@mf_ui, @mf_world, @mf_share)
+    mf_set(@mf_factor, :ox, :oy)
+    mf_set_zoom
+  end
+
+  # Shows a bitmap, tiled at its scale.
+  #
+  # @param value [Bitmap, nil] The bitmap.
+  def bitmap=(value)
+    self.mf_native_bitmap = value
+    mf_scaled if @logical
+  end
+end
+
+class Window
+  # The values a drawn window keeps itself, each read and set through its accessors.
+  MF_VALUES = [:x, :y, :width, :height, :z, :ox, :oy, :padding, :padding_bottom, :opacity, :back_opacity,
+               :contents_opacity, :openness, :active, :visible, :arrows_visible, :pause, :windowskin,
+               :contents, :viewport, :cursor_rect, :tone]
+
+  unless private_method_defined?(:mf_native_initialize)
+    alias_method :mf_native_initialize, :initialize
+    alias_method :mf_native_dispose, :dispose
+    alias_method :mf_native_update, :update
+    alias_method :mf_native_move, :move
+    alias_method :mf_native_open?, :open?
+    alias_method :mf_native_close?, :close?
+    MF_VALUES.each do |name|
+      alias_method "mf_native_#{name}", name
+      alias_method "mf_native_#{name}=", "#{name}="
+    end
+  end
+
+  include Mod_Framework::Screen::Scaled
+
+  # The height a layout fix has the window tell the game's code, see
+  # Mod_Framework::Screen::Layouts.rows; nil while it tells its own.
+  attr_accessor :mf_told_height
+
+  # Defines each value's reader and writer: a drawn window's, else the engine's.
+  MF_VALUES.each do |name|
+    native = "mf_native_#{name}".to_sym
+    native_set = "mf_native_#{name}=".to_sym
+    set = "#{name}=".to_sym
+    define_method(name) { @mf_drawn ? @mf_drawn.send(name) : send(native) }
+    define_method(set) { |value| @mf_drawn ? @mf_drawn.send(set, value) : send(native_set, value) }
+  end
+
+  # Makes a window, in the space it is made in; while the factor is not 1 it is drawn with sprites,
+  # else, should they fail, by the engine.
+  #
+  # @param args [Array] x, y, width and height, or nothing.
+  def initialize(*args)
+    @mf_ui = Mod_Framework::Screen::Layer.ui?
+    @mf_share = Mod_Framework::Screen::Layer.scene_share
+    mf_native_initialize(*args)
+    begin
+      mf_scaled if Mod_Framework::Screen::Layer.factor != 1
+    rescue StandardError => error
+      Mod_Framework::Screen.log("left a #{self.class.name} to the engine: #{Mod_Framework::Screen.failure(error)}")
+    end
+    Mod_Framework::Screen::Layouts.made(self)
+  end
+
+  # Tells the height: the one a layout fix has the window tell the game's code, else its own.
+  #
+  # @return [Integer] The height.
+  def height
+    return @mf_told_height if @mf_told_height
+
+    @mf_drawn ? @mf_drawn.height : mf_native_height
+  end
+
+  # Draws the window at the factor now: a window the engine draws is drawn with sprites from now
+  # on, one drawn so already draws its parts anew.
+  def mf_scaled
+    if @mf_drawn
+      @mf_drawn.redraw
+    elsif Mod_Framework::Screen::Layer.factor != 1
+      @mf_drawn = Mod_Framework::Screen::DrawnWindow.new(self)
+    end
+  end
+
+  # Frees the window.
+  def dispose
+    @mf_drawn.dispose if @mf_drawn
+    mf_native_dispose
+  end
+
+  # Moves the cursor's blink and the pause sign on by a frame.
+  def update
+    @mf_drawn ? @mf_drawn.update : mf_native_update
+  end
+
+  # Moves and sizes the window at once.
+  #
+  # @param x [Integer] Its left.
+  # @param y [Integer] Its top.
+  # @param width [Integer] Its width.
+  # @param height [Integer] Its height.
+  def move(x, y, width, height)
+    @mf_drawn ? @mf_drawn.move(x, y, width, height) : mf_native_move(x, y, width, height)
+  end
+
+  # Tells whether the window is open whole.
+  #
+  # @return [Boolean] Whether it is.
+  def open?
+    @mf_drawn ? @mf_drawn.openness == 255 : mf_native_open?
+  end
+
+  # Tells whether the window is closed whole.
+  #
+  # @return [Boolean] Whether it is.
+  def close?
+    @mf_drawn ? @mf_drawn.openness == 0 : mf_native_close?
+  end
+end
+
+class << Graphics
+  unless method_defined?(:mf_native_resize_screen)
+    alias_method :mf_native_width, :width
+    alias_method :mf_native_height, :height
+    alias_method :mf_native_resize_screen, :resize_screen
+    alias_method :mf_native_snap_to_bitmap, :snap_to_bitmap
+  end
+
+  # Tells the screen's width: the game's, the UI's to the UI's code, the world's to the world's,
+  # the canvas' only to Fullscreen++.
+  #
+  # @return [Integer] The width.
+  def width
+    Mod_Framework::Screen::Layer.graphics_side(0) || mf_native_width
+  end
+
+  # Tells the screen's height, as width tells the width.
+  #
+  # @return [Integer] The height.
+  def height
+    Mod_Framework::Screen::Layer.graphics_side(1) || mf_native_height
+  end
+
+  # Resizes the screen in the game's pixels; the canvas becomes the size times the factor.
+  #
+  # @param width [Integer] The width.
+  # @param height [Integer] The height.
+  def resize_screen(width, height)
+    layer = Mod_Framework::Screen::Layer
+    return mf_native_resize_screen(width, height) unless layer.on?
+
+    layer.logical.replace([width, height])
+    layer.real_sizes { mf_native_resize_screen(layer.real(width), layer.real(height)) }
+  end
+
+  # Takes a picture of the screen, a bitmap at the scale of the space that asks, without the
+  # screen's brightness, as the engine takes it.
+  #
+  # @return [Bitmap] The picture.
+  def snap_to_bitmap
+    snap = Mod_Framework::Screen::Brightness.hidden { mf_native_snap_to_bitmap }
+    Mod_Framework::Screen::Layer.on? ? snap.mf_mark(Mod_Framework::Screen::Layer.current_factor) : snap
+  end
+
+  unless method_defined?(:mf_native_brightness)
+    alias_method :mf_native_brightness, :brightness
+    alias_method :mf_native_brightness=, :brightness=
+    alias_method :mf_native_fadeout, :fadeout
+    alias_method :mf_native_fadein, :fadein
+  end
+  alias_method :mf_native_transition, :transition unless method_defined?(:mf_native_transition)
+
+  # Tells the screen's brightness, see Mod_Framework::Screen::Brightness.
+  #
+  # @return [Integer] 0 for black to 255.
+  def brightness
+    Mod_Framework::Screen::Brightness.value
+  end
+
+  # Sets the screen's brightness, drawn by the framework over the whole canvas above 640x480.
+  #
+  # @param value [Integer] 0 for black to 255.
+  def brightness=(value)
+    Mod_Framework::Screen::Brightness.value = value
+  end
+
+  # Fades the screen out over frames: the engine's at 640x480, the framework's black sprite above.
+  #
+  # @param duration [Integer] The frames.
+  def fadeout(duration)
+    Mod_Framework::Screen::Brightness.own? ? Mod_Framework::Screen::Brightness.fade(0, duration) : mf_native_fadeout(duration)
+  end
+
+  # Fades the screen in over frames: the engine's at 640x480, the framework's black sprite above.
+  #
+  # @param duration [Integer] The frames.
+  def fadein(duration)
+    Mod_Framework::Screen::Brightness.own? ? Mod_Framework::Screen::Brightness.fade(255, duration) : mf_native_fadein(duration)
+  end
+
+  # Shows the screen from the frozen one, the brightness back at 255 first, as the engine's own.
+  #
+  # @param args [Array] The frames, the picture that shapes it and its softness.
+  def transition(*args)
+    Mod_Framework::Screen::Brightness.before_transition
+    mf_native_transition(*args)
+  end
+
+  if method_defined?(:ratio=) && method_defined?(:toggle_fullscreen) && method_defined?(:toggle_ratio)
+    unless method_defined?(:mf_native_windowed_mode)
+      alias_method :mf_native_ratio=, :ratio= unless method_defined?(:mf_native_ratio=)
+      alias_method :mf_native_toggle_ratio, :toggle_ratio
+      alias_method :mf_native_windowed_mode, :windowed_mode
+    end
+
+    # Sizes the game's window as Fullscreen++ does in its window at 640x480, from the canvas' real
+    # size, measured on the window's monitor; while the framework sizes the window, above 640x480
+    # and in fullscreen, does nothing, so the ratios in Game.ini stay as they are.
+    #
+    # @param value [Integer] The ratio.
+    def ratio=(value)
+      if Mod_Framework::Screen.own_window? || Mod_Framework::Screen.sizing?
+        return Mod_Framework::Screen.log("left Fullscreen++'s sizing to ratio #{value} out: the framework sizes the window")
+      end
+
+      Mod_Framework::Screen.measure_for_fullscreen_plus
+      Mod_Framework::Screen::Layer.real_sizes { self.mf_native_ratio = value }
+    end
+
+    # Turns the framework's fullscreen on or off, at every size.
+    def toggle_fullscreen
+      Mod_Framework::Screen.toggle("the fullscreen key")
+    end
+
+    # Shows the game in the framework's fullscreen, at every size.
+    def fullscreen_mode
+      Mod_Framework::Screen.fullscreen(true)
+    end
+
+    # Shows the game in a window, at the size picked.
+    def windowed_mode
+      Mod_Framework::Screen.fullscreen(false)
+    end
+
+    # Steps Fullscreen++'s ratio of its window at 640x480; while the framework sizes the window,
+    # the window keeps its size.
+    def toggle_ratio
+      return mf_native_toggle_ratio unless Mod_Framework::Screen.own_window?
+
+      Mod_Framework::Screen.log("refused the ratio key: fullscreen and the sizes above 640x480 keep their size")
+    end
+
+    # Tells whether the game shows in the framework's fullscreen.
+    #
+    # @return [Boolean] Whether it does.
+    def fullscreen?
+      Mod_Framework::Screen.full?
+    end
+  end
+
+  if private_method_defined?(:resize_window) && const_defined?(:BackHWND)
+    alias_method :mf_native_resize_window, :resize_window unless private_method_defined?(:mf_native_resize_window)
+
+    private
+
+    # Sizes the game's window as Fullscreen++ asks, see Screen.size_for_fullscreen_plus; where the
+    # DLL does not place it, Fullscreen++ sizes it itself.
+    #
+    # @param width [Integer] The screen's width.
+    # @param height [Integer] Its height.
+    def resize_window(width, height)
+      return if Mod_Framework::Screen.size_for_fullscreen_plus(width, height, @borders_size)
+
+      Mod_Framework::Screen.log("Fullscreen++ sized the window to #{width}x#{height} itself: the DLL did not place it")
+      mf_native_resize_window(width, height)
+    end
+
+    public
+  end
+end
+
+class Table
+  alias_method :mf_native_set, :[]= unless method_defined?(:mf_native_set)
+
+  # Sets a value and tells the tilemap that draws from the table, which draws its tiles anew.
+  #
+  # @param args [Array] The place and the value.
+  def []=(*args)
+    mf_native_set(*args)
+    watchers = Mod_Framework::Screen::Tilemap.watchers
+    tilemap = watchers.empty? ? nil : watchers[self]
+    tilemap.mf_table_written(self, args) if tilemap
+  end
+end
+
+class << Tilemap
+  alias_method :mf_native_new, :new unless method_defined?(:mf_native_new)
+
+  # Makes the engine's tilemap at 640x480 and 100% and the framework's else, which draws the tiles
+  # at the factor and the zoom.
+  #
+  # @param args [Array] The viewport, if any.
+  # @return [Tilemap, Mod_Framework::Screen::Tilemap] The tilemap.
+  def new(*args)
+    Mod_Framework::Screen::Layer.own_tilemap? ? Mod_Framework::Screen::Tilemap.new(*args) : mf_native_new(*args)
+  end
+end

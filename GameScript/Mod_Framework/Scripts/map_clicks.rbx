@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Walked the leader on a left click on the free map that no mod took
+#      Paulinchen  2026-11-18: Took clicks on map characters at the map's zoom and game windows in their screen's pixels
 #      Paulinchen  2026-11-16: Ended a walk of walk_to on a click on the map
 #                            - Left a left click on the map, free or busy, without a confirm
 #                            - Left a click that closes a root of the framework outside it to that root
@@ -158,6 +159,8 @@ module Mod_Framework
         # @param listed [Array<Array>] Each [registration, character].
         # @return [Array, nil] The [registration, character] picked, nil for none.
         def self.pick(position, listed)
+          return MapZoom.in_world_at(position) { |world| pick(world, listed) } if MapZoom.zoomed? && !Screen::Layer.world?
+
           x, y = position
           under = []
           frames = []
@@ -177,6 +180,7 @@ module Mod_Framework
         # Follows the frame's clicks once, right after the tick read the mouse. Called after every
         # Input.update.
         def self.follow
+          return Screen::Layer.in_space(false) { follow } if Screen::Layer.ui?
           return if @followed == Key.frame
 
           @followed = Key.frame
@@ -473,6 +477,12 @@ module Mod_Framework
         # @param position [Array<Integer>] The point.
         # @return [Boolean] Whether one does.
         def self.game_window_at?(position)
+          share = Screen::Layer.screen_share
+          if Screen::Layer.space_share != share || Screen::Layer.world?
+            point = Screen::Layer.shared(position, Screen::Layer.space_share, share)
+            return Screen::Layer.in_scene(share) { game_window_at?(point) }
+          end
+
           scene = Game.current_scene
           return false unless scene
 

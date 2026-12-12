@@ -2,6 +2,7 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Kept greyed copies per scale of the screen's spaces
 #      Paulinchen  2026-11-15: Left the roles that follow another role to C#
 #                            - Left the frames of a fade and a slide to the look and dropped the motion of a sprite, which nothing made
 #      Paulinchen  2026-11-09: Calmed the green of good values to match the theme's success green
@@ -692,13 +693,15 @@ module Mod_Framework
           @texts[grey] ||= readable(grey)
         end
 
-        # Tells where an icon of the game's iconset is drawn from: its greyed copy.
+        # Tells where an icon of the game's iconset is drawn from: its greyed copy, one per scale of
+        # the screen's spaces, see Screen::Layer.
         #
         # @param icon [Integer] The icon's index.
         # @return [Array(Bitmap, Rect)] The copy and its whole rectangle.
         def icon_source(icon)
-          copy = @icons[icon]
-          copy = @icons[icon] = greyed_copy(Cache.system("Iconset"), UI.icon_rect(icon)) if copy.nil? || copy.disposed?
+          key = [icon, Screen::Layer.current_factor]
+          copy = @icons[key]
+          copy = @icons[key] = greyed_copy(Cache.system("Iconset"), UI.icon_rect(icon)) if copy.nil? || copy.disposed?
           [copy, copy.rect]
         end
 
@@ -708,7 +711,7 @@ module Mod_Framework
         # @param part [Rect] The part.
         # @return [Array(Bitmap, Rect)] The copy and its whole rectangle.
         def picture_source(picture, part)
-          key = [picture.object_id, part.x, part.y, part.width, part.height]
+          key = [picture.object_id, part.x, part.y, part.width, part.height, Screen::Layer.current_factor]
           kept = @pictures[key]
           return [kept[1], kept[1].rect] if kept && kept[0].equal?(picture) && !kept[1].disposed?
 
@@ -727,7 +730,7 @@ module Mod_Framework
         # @param part [Rect] The face in the sheet.
         # @return [Array(Bitmap, Rect)] The copy and its whole rectangle.
         def face_source(name, part)
-          key = [name, part.x, part.y]
+          key = [name, part.x, part.y, Screen::Layer.current_factor]
           copy = @faces[key]
           copy = @faces[key] = greyed_copy(Cache.face(name), part) if copy.nil? || copy.disposed?
           [copy, copy.rect]

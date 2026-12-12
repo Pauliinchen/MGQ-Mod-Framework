@@ -2,6 +2,7 @@
 #  adopt.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Followed adopted game windows of another UI Size in the UI's pixels
 #      Paulinchen  2026-11-16: Drew the rows of an adopted command window as the game does, which only a patch that changes
 #                              its commands greys
 #      Paulinchen  2026-11-09: Sent the game window's padding as C#'s tree takes it, whatever of it gave way
@@ -56,10 +57,12 @@ module Mod_Framework
     # @param window [Window_Base] The game window.
     # @return [Array<Integer>] Its left and top.
     def self.window_origin(window)
-      viewport = window.viewport
-      return [window.x, window.y] if viewport.nil? || UI.freed?(viewport)
+      Screen::Layer.placed(window) do
+        viewport = window.viewport
+        next [window.x, window.y] if viewport.nil? || UI.freed?(viewport)
 
-      [window.x + viewport.rect.x - viewport.ox, window.y + viewport.rect.y - viewport.oy]
+        [window.x + viewport.rect.x - viewport.ox, window.y + viewport.rect.y - viewport.oy]
+      end
     end
 
     module Engine
@@ -109,8 +112,10 @@ module Mod_Framework
         def follow_window
           return if @window.disposed?
 
-          @sprite.x = @window.x
-          @sprite.y = @window.y
+          from = Screen::Layer.share_of(@window)
+          to = Screen::Layer.share_of(@sprite)
+          @sprite.x = Screen::Layer.between(@window.x, from, to)
+          @sprite.y = Screen::Layer.between(@window.y, from, to)
           @sprite.opacity = @window.contents_opacity if @window.respond_to?(:contents_opacity)
           @sprite.visible = @on && @window.visible && @window.openness >= 255
         end
@@ -299,8 +304,9 @@ module Mod_Framework
           return unless home && size && size[0] && size[1]
 
           left, top = UI.window_origin(window)
-          near = home[0] < left + window.width + SIDE_ROOM && left < home[0] + size[0] + SIDE_ROOM &&
-                 home[1] < top + window.height + SIDE_ROOM && top < home[1] + size[1] + SIDE_ROOM
+          width, height = Screen::Layer.placed(window) { [window.width, window.height] }
+          near = home[0] < left + width + SIDE_ROOM && left < home[0] + size[0] + SIDE_ROOM &&
+                 home[1] < top + height + SIDE_ROOM && top < home[1] + size[1] + SIDE_ROOM
           at = near ? [home[0], [top - SIDE_ROOM - size[1], SIDE_ROOM].max] : home
           root.at = at unless UI.point(root.at) == at
         end
@@ -468,7 +474,10 @@ module Mod_Framework
           return unbind unless bound?
 
           follow_arranged
-          now = [screen_x, screen_y, @window.width, @window.height, window_shown?, @window.z, padding_prop]
+          from = Screen::Layer.share_of(@window)
+          to = Screen::Layer.space_share
+          now = [screen_x, screen_y, Screen::Layer.between(@window.width, from, to), Screen::Layer.between(@window.height, from, to),
+                 window_shown?, @window.z, padding_prop]
           return if now == @followed
 
           @followed = now
@@ -558,9 +567,12 @@ module Mod_Framework
           return unless @registered && bound? && @rect
 
           if Layout.moved?(place_id) || Layout.arranging?
-            @window.x += @rect.x - screen_x
-            @window.y += @rect.y - screen_y
-            resize_window(@rect.width, @rect.height) if resize_option != false
+            x, y, width, height = Screen::Layer.shared([@rect.x, @rect.y, @rect.width, @rect.height], Screen::Layer.space_share,
+                                                       Screen::Layer.share_of(@window))
+            left, top = Screen::Layer.in_space_of(@window) { UI.window_origin(@window) }
+            @window.x += x - left
+            @window.y += y - top
+            resize_window(width, height) if resize_option != false
             @arranged = true
           elsif @arranged
             @window.x, @window.y = @home[0, 2]
@@ -614,14 +626,14 @@ module Mod_Framework
 
           padding = @window.padding
           bottom = @window.respond_to?(:padding_bottom) ? @window.padding_bottom : padding
-          [padding, padding, bottom, padding]
+          Screen::Layer.placed(@window) { [padding, padding, bottom, padding] }
         end
 
         # Tells its fixed size: the game window's.
         #
         # @return [Array<Integer>, nil] Its width and height, nil before it lies on a window.
         def fixed_size
-          bound? ? [@window.width, @window.height] : nil
+          bound? ? Screen::Layer.placed(@window) { [@window.width, @window.height] } : nil
         end
 
         # Tells the depth its pictures start from: one above its game window.
@@ -911,7 +923,7 @@ module Mod_Framework
           greyed = window.instance_variable_get(:@mf_greyed)
           return original.call if greyed.nil? || args.size < 4 || args[3]
 
-          source, part = greyed.icon_source(args[0])
+          source, part = Screen::Layer.in_space_of(window) { greyed.icon_source(args[0]) }
           window.contents.blt(args[1], args[2], source, part)
         end
 

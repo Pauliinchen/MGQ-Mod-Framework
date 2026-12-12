@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Opened roots in the UI's space and placed them by game windows in its pixels
 #      Paulinchen  2026-11-16: Noted a root a click outside closed, so the click goes no further
 #                            - Handed the layout the sizes a root snaps to while the player resizes it, again once they change
 #                            - Told resize with a root's width and height as it takes its first place and each time its size changes
@@ -320,6 +321,8 @@ module Mod_Framework
         #
         # @return [Component] Itself.
         def open
+          return Screen::Layer.in_ui { open } unless Screen::Layer.framework?
+
           return self if open?
           return refuse_open("it lies in #{@parent.describe}, and only a root opens", caller) if @parent
           return refuse_open("the framework runs without its DLL, so its windows, boxes and fields stay closed", caller) unless Mod_Framework.available?
@@ -667,7 +670,7 @@ module Mod_Framework
             return nil unless defined?(::Window_Base) && target.is_a?(::Window_Base)
             return nil if target.disposed? || !target.visible || target.openness < 255
 
-            UI.window_origin(target) + [target.width, target.height]
+            Screen::Layer.placed(target) { UI.window_origin(target) + [target.width, target.height] }
           end
         end
 
@@ -726,6 +729,18 @@ module Mod_Framework
           @base.dispose if @base
           @base = nil
           release_shadow
+        end
+
+        # Takes the place and the size of the game window it lies over anew, which a change of the
+        # screen's size moved; it took them only as it opened.
+        #
+        # @return [Boolean] Whether it lies over a game window that shows.
+        def follow_covered
+          over = @options[:over]
+          return false unless defined?(::Window_Base) && over.is_a?(::Window_Base) && !over.disposed? && open?
+
+          self.at, self.size = Screen::Layer.placed(over) { [UI.window_origin(over), [over.width, over.height]] }
+          true
         end
 
         private
@@ -1644,8 +1659,7 @@ module Mod_Framework
           return if window.disposed?
 
           @options[:center] = false
-          @options[:at] = UI.window_origin(window)
-          @options[:size] = [window.width, window.height]
+          @options[:at], @options[:size] = Screen::Layer.placed(window) { [UI.window_origin(window), [window.width, window.height]] }
           GameWindows::Hidden.install(window.class)
           GameWindows::Hidden.follow(window, :covered, true)
           @covered = window

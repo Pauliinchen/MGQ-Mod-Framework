@@ -2,6 +2,8 @@
 #  wheel.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Placed its picture over a scrolled viewport in the UI's pixels
+#      Paulinchen  2026-11-18: Drew and opened wheels in the UI's space and let their pictures go at a size change
 #      Paulinchen  2026-11-15: Faded a wheel over its look's fade frames
 #      Paulinchen  2026-11-09: Took whether it leaves at once as the second argument of close, as every root does
 #      Paulinchen  2026-11-07: Read typing from UI.typing?
@@ -220,9 +222,26 @@ module Mod_Framework
           log_once([:collect, e.class], "handing the wheels their frames FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
         end
 
+        # Frees the pictures of the wheels that show, open or fading out, after a change of the
+        # screen's size: an open one makes its picture anew at its space's scale on its next frame,
+        # since it does so by itself only once its size changes, and one fading out goes at once.
+        #
+        # @return [Integer] How many wheels let their picture go.
+        def self.redraw_all
+          (@open_wheels + @fading).count do |wheel|
+            sprite = wheel.instance_variable_get(:@sprite)
+            next false unless sprite && !sprite.disposed?
+
+            @open_wheels.include?(wheel) ? wheel.send(:free_sprite) : wheel.send(:hide_now)
+            true
+          end
+        end
+
         # Draws the wheels of the components for the frame, after telling gone those whose last
         # picture a frame already replaced. Called before every Graphics.update.
         def self.draw_frame
+          return Screen::Layer.in_ui { draw_frame } unless Screen::Layer.framework?
+
           unless @gone.empty?
             shown, @gone = @gone.partition { |_wheel, frame| frame >= @drawn_frames }
             @gone.each { |wheel, _frame| wheel.emit(:gone) }
@@ -363,6 +382,8 @@ module Mod_Framework
         #
         # @return [Wheel] Itself.
         def open
+          return Screen::Layer.in_ui { open } unless Screen::Layer.framework?
+
           return self if open? || @opening
           unless Mod_Framework.available?
             Tree.log_once([:refused_wheel, Root.mod_file(caller)], "#{Root.mod_file(caller)} opened #{describe}, refused: the framework runs without its DLL")
@@ -484,8 +505,7 @@ module Mod_Framework
             @sprite.bitmap = Bitmap.new(width, height)
             @drawn = nil
           end
-          @sprite.x = viewport ? x - viewport.rect.x + viewport.ox : x
-          @sprite.y = viewport ? y - viewport.rect.y + viewport.oy : y
+          ViewportSprites.place(@sprite, x, y)
           @sprite.z = viewport ? Z[:wheels] : Z[:open_wheel]
           @sprite.visible = true
           @opacity = fades? ? Motion.step_towards(@opacity.to_f, Component::OPAQUE.to_f, Component::OPAQUE.to_f / Theme.frames(:fade, nil, theme_value)) : Component::OPAQUE.to_f

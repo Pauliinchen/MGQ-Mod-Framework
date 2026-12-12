@@ -1552,8 +1552,8 @@ module Mod_Framework
                             :events => { :change => "the key of the row the player changed and its value now, a keybind row's key code",
                                          :press => "the key of a button row the player confirmed; answering false buzzes, and without on_press a button row buzzes",
                                          :enter => "nothing; the focus came onto its rows", :leave => "nothing; the focus left its rows" },
-                            :keys => "Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; " \
-                                     "confirm steps a value on, presses a button row or " \
+                            :keys => "Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value or with list: true move to the part beside; " \
+                                     "confirm steps a value on, opens the list of a row with list: true, the only way to change it, presses a button row or " \
                                      "has a keybind row wait for its key, as hotkey_field does: the help says \"Press the new key for Chat in Classic. Esc keeps F5.\", " \
                                      "a key another keybind has is refused with the buzzer and the help names that keybind (with hold_keys: a warning asks, Confirm or Cancel), " \
                                      "and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts",

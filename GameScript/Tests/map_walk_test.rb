@@ -240,7 +240,60 @@ in_game_folder do
     $dir4 = 8
     walk_frame
     $dir4 = 0
-    check("Up after two steps ends the walk with :input and moves the hero up", [ended, [$game_player.x, $game_player.y], ui::Game.walking?], [[:input], [3, 5], false])
+    frame
+    check("a click on the ground walks there until Up after two steps moves the hero up, logged",
+          [ui::Game.walking?, [$game_player.x, $game_player.y], $logged.grep(/map click: left at \(336, 208\) walks to \(10, 6\)/).size,
+           $logged.grep(/map walk: click walk to \(10, 6\), 9 steps\z/).size, $logged.grep(/map walk: to \(10, 6\) ended: input \(a press\) after 2 steps/).size],
+          [false, [3, 5], 1, 1, 1])
+
+    # A click on a chest's lid, on the tile above it, walks up to it, turns to it and opens it
+    # with confirm once.
+    chest = Game_Event.new(9, 9, 4)
+    $game_map.events[9] = chest
+    place_hero(1, 6)
+    click_frame([chest.screen_x, chest.screen_y - 40])
+    walk_on
+    frame
+    check("a click on a chest walks up, turns to it and opens it once, logged",
+          [facing?(chest), chest.talks, ui::Game.walking?, $logged.grep(/map click: left at \(304, 120\) walks to event 9 at \(9, 4\)/).size,
+           $logged.grep(/map walk: to event 9 at \(9, 4\) ended: arrival after \d+ steps, 0 new plans, pressed C/).size],
+          [true, 1, false, 1, 1])
+    $game_map.events.delete(9)
+
+    # A door below the hero that starts on touch and draws nothing: a click on its tile walks onto
+    # it, and it starts as the hero steps on it, without a confirm.
+    door = Game_Event.new(10, 2, 0)
+    door.character_name, door.priority, door.trigger = "", 0, 1
+    $game_map.events[10] = door
+    place_hero(1, 6)
+    click_frame([2 * 32 + 16, 16])
+    walk_on
+    check("a click on a door walks onto it and it starts, logged",
+          [[$game_player.x, $game_player.y], door.starting, door.talks, $logged.grep(/map walk: to event 10 at \(2, 0\) ended: arrival \(it started by itself\)/).size],
+          [[2, 0], true, 0, 1])
+    $game_map.events.delete(10)
+
+    # A sign that does nothing is walked up to and nothing is pressed; while a mod holds the click
+    # walk off, a click walks nowhere.
+    sign = Game_Event.new(11, 9, 6)
+    sign.list = [:end]
+    $game_map.events[11] = sign
+    place_hero(6, 6)
+    click_frame([sign.screen_x, sign.screen_y - 16])
+    walk_on
+    frame
+    faced = facing?(sign)
+    held = ui::Game.click_walk(:test_minigame, false)
+    place_hero(6, 6)
+    click_frame([10 * 32 + 16, 3 * 32 + 16])
+    walk_frame
+    released = ui::Game.click_walk(:test_minigame, true)
+    check("a click on an event that does nothing walks up to it and presses nothing; held off, a click walks nowhere, logged",
+          [faced, sign.talks, held, $game_player.steps, released,
+           $logged.grep(/map walk: to event 11 at \(9, 6\) ended: arrival after 2 steps, 0 new plans\z/).size,
+           $logged.grep(/map click: left at \(336, 112\) pressed nothing, the click walk is off for test_minigame/).size],
+          [true, 0, false, [], true, 1, 1])
+    $game_map.events.delete(11)
 
     # An NPC steps into the path: the refused step makes a new plan around it.
     place_hero(1, 6)

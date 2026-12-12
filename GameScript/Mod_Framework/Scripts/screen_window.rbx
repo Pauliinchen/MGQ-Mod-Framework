@@ -1,0 +1,562 @@
+#----------------------------------------------------------------
+#  screen_window.rbx
+#
+#  Changelog:
+#      Paulinchen  2026-11-18: Created
+#
+#----------------------------------------------------------------
+
+module Mod_Framework
+  module Screen
+    # A Window drawn with sprites, since the engine's own reads its windowskin at fixed 32-pixel
+    # places and draws its frame at the canvas' pixels: the back, the frame, the cursor, the
+    # contents, the arrows and the pause sign, each a sprite at the window's z in that order, as the
+    # engine stacks them.
+    class DrawnWindow
+      # Where the back's square lies in the windowskin, stretched over the window, and its pattern,
+      # tiled over it.
+      BACK, PATTERN = [0, 0, 64, 64], [0, 64, 64, 64]
+
+      # How far the back keeps from the window's edge.
+      BACK_INSET = 2
+
+      # Where the frame lies in the windowskin, its corner, and the middle of a side between the
+      # corners that repeats.
+      FRAME, FRAME_CORNER, FRAME_TILE = [64, 0, 64, 64], 16, 32
+
+      # The frame's pictures: the top and the bottom with their corners, the left and the right side,
+      # so the frame holds no pixels for the window's inside.
+      FRAME_PIECES = 4
+
+      # Where the cursor lies in the windowskin, its border kept and its middle stretched, the
+      # border, and its opacity while its window is inactive.
+      CURSOR, CURSOR_BORDER, CURSOR_INACTIVE = [64, 64, 32, 32], 4, 128
+
+      # The cursor's blink: its frames, half of them, the opacity it takes per frame, and where it
+      # starts within its frames.
+      CURSOR_PERIOD, CURSOR_DEPTH, CURSOR_STEP, CURSOR_PHASE = 40, 20, 8, 16
+
+      # The pause sign's frames in the windowskin, its side, the frames each shows, and the opacity it
+      # gains per frame as it shows.
+      PAUSE, PAUSE_SIZE, PAUSE_FRAMES, PAUSE_FADE = [[96, 64], [112, 64], [96, 80], [112, 80]], 16, 16, 32
+
+      # The scroll arrows in the windowskin, each [x, y, width, height], by direction.
+      ARROWS = { :up => [88, 16, 16, 8], :down => [88, 40, 16, 8], :left => [80, 24, 8, 16], :right => [104, 24, 8, 16] }
+
+      # How far an arrow keeps from its edge of the window.
+      ARROW_MARGIN = 4
+
+      # The window's values, as Window's accessors read and set them.
+      attr_reader :x, :y, :width, :height, :z, :ox, :oy, :padding, :padding_bottom, :opacity, :back_opacity,
+                  :contents_opacity, :openness, :active, :visible, :arrows_visible, :pause, :windowskin, :contents,
+                  :viewport, :cursor_rect
+
+      # Takes over a window the engine made, which hides from then on: the values it holds become
+      # this drawing's.
+      #
+      # @param window [Window] The window.
+      def initialize(window)
+        @window = window
+        @ui = window.mf_ui?
+        @share = window.mf_share
+        (::Window::MF_VALUES - [:cursor_rect, :tone]).each { |name| instance_variable_set("@#{name}", window.send("mf_native_#{name}")) }
+        cursor = window.mf_native_cursor_rect
+        tone = window.mf_native_tone
+        @cursor_rect = LinkedRect.new(cursor.x, cursor.y, cursor.width, cursor.height)
+        @cursor_rect.owner = self
+        @blink = 0
+        @pause_count = 0
+        @disposed = false
+        @frames = []
+        @arrows = {}
+        make_sprites
+        @back.tone.set(tone.red, tone.green, tone.blue, tone.gray)
+        draw_skin
+        draw_cursor
+        @shown.bitmap = @contents
+        self.z = @z
+        place
+        window.mf_native_visible = false
+      rescue StandardError
+        dispose
+        raise
+      end
+
+      # Lists the sprites, back to front.
+      #
+      # @return [Array<Sprite>] The sprites.
+      def sprites
+        ([@back] + @frames + [@cursor, @shown] + @arrows.values + [@sign]).compact
+      end
+
+      # Frees the sprites and the pictures this drawing made.
+      def dispose
+        return if @disposed
+
+        @disposed = true
+        ([@back, @cursor] + @frames).compact.each do |sprite|
+          sprite.bitmap.dispose if sprite.bitmap && !sprite.bitmap.disposed?
+        end
+        sprites.each { |sprite| sprite.dispose }
+      end
+
+      # Tells whether the drawing was freed.
+      #
+      # @return [Boolean] Whether it was.
+      def disposed?
+        @disposed
+      end
+
+      # Moves the cursor's blink and the pause sign on by a frame, as Window#update does.
+      def update
+        @blink += 1
+        @pause_count += 1 if @pause
+        shade_cursor
+        show_sign
+      end
+
+      # Moves and sizes the window at once.
+      #
+      # @param x [Integer] Its left.
+      # @param y [Integer] Its top.
+      # @param width [Integer] Its width.
+      # @param height [Integer] Its height.
+      def move(x, y, width, height)
+        sized = width.to_i != @width || height.to_i != @height
+        @x = x.to_i
+        @y = y.to_i
+        @width = width.to_i
+        @height = height.to_i
+        draw_skin if sized
+        place
+      end
+
+      # The writers of the place, the offsets and the bottom's padding, kept as whole numbers.
+      %w[x y ox oy padding_bottom].each { |name| class_eval("def #{name}=(value); @#{name} = value.to_i; place; end") }
+
+      # The writers of the width and the height, which draw the skin anew when they change.
+      %w[width height].each do |name|
+        class_eval("def #{name}=(value); value = value.to_i; return if value == @#{name}; @#{name} = value; draw_skin; place; end")
+      end
+
+      # The writers of the opacities, 0 to 255.
+      %w[opacity back_opacity contents_opacity].each do |name|
+        class_eval("def #{name}=(value); @#{name} = [[value.to_i, 0].max, 255].min; shade; end")
+      end
+
+      # The writers of whether the window and its scroll arrows show.
+      %w[visible arrows_visible].each { |name| class_eval("def #{name}=(value); @#{name} = value; place; end") }
+
+      # Sets the z of every sprite.
+      #
+      # @param value [Integer] The z.
+      def z=(value)
+        @z = value.to_i
+        sprites.each { |sprite| sprite.z = value }
+      end
+
+      # Sets the padding on every side, the bottom's too, as Window#padding= does.
+      #
+      # @param value [Integer] The padding.
+      def padding=(value)
+        @padding = value.to_i
+        @padding_bottom = @padding
+        place
+      end
+
+      # Sets how far the window is open; the contents show only while it is open whole.
+      #
+      # @param value [Integer] 0 to 255.
+      def openness=(value)
+        @openness = [[value.to_i, 0].max, 255].min
+        place
+      end
+
+      # Sets whether the cursor blinks.
+      #
+      # @param value [Boolean] Whether it does.
+      def active=(value)
+        @active = value
+        shade_cursor
+      end
+
+      # Shows or hides the pause sign, which fades in from its first frame.
+      #
+      # @param value [Boolean] Whether it shows.
+      def pause=(value)
+        @pause_count = 0 if value && !@pause
+        @pause = value
+        show_sign
+      end
+
+      # Sets the windowskin and draws the skin's parts anew.
+      #
+      # @param value [Bitmap, nil] The windowskin.
+      def windowskin=(value)
+        @windowskin = value
+        draw_skin
+        draw_cursor
+        place
+      end
+
+      # Sets the contents.
+      #
+      # @param value [Bitmap, nil] The contents.
+      def contents=(value)
+        @contents = value
+        @shown.bitmap = value
+        place
+      end
+
+      # Puts every sprite into a viewport.
+      #
+      # @param value [Viewport, nil] The viewport.
+      def viewport=(value)
+        @viewport = value
+        sprites.each { |sprite| sprite.viewport = value }
+      end
+
+      # Sets the cursor's box, in the contents' pixels.
+      #
+      # @param rect [Rect] The box.
+      def cursor_rect=(rect)
+        @cursor_rect.set(rect.x, rect.y, rect.width, rect.height)
+      end
+
+      # Tells the tone of the back, which callers change in place.
+      #
+      # @return [Tone] The tone.
+      def tone
+        @back.tone
+      end
+
+      # Sets the tone of the back.
+      #
+      # @param value [Tone] The tone.
+      def tone=(value)
+        @back.tone.set(value.red, value.green, value.blue, value.gray)
+      end
+
+      # Draws the cursor anew once its box changed.
+      #
+      # @param _rect [LinkedRect] The cursor's box.
+      def mf_rect_changed(_rect)
+        draw_cursor
+        place
+      end
+
+      # Draws every part anew at the factor now.
+      def redraw
+        draw_skin
+        draw_cursor
+        place
+      end
+
+      private
+
+      # Makes the sprites in the order the engine stacks the window's parts, in the window's space,
+      # then puts them into its viewport, whose space they do not take.
+      def make_sprites
+        Layer.in_space_of(@window) do
+          @back = Sprite.new
+          FRAME_PIECES.times { @frames << Sprite.new }
+          @cursor = Sprite.new
+          @shown = Sprite.new
+          ARROWS.each_key { |direction| @arrows[direction] = Sprite.new }
+          @sign = Sprite.new
+        end
+        sprites.each { |sprite| sprite.viewport = @viewport } if @viewport
+      end
+
+      # Tells whether the windowskin can be drawn from.
+      #
+      # @return [Boolean] Whether it can.
+      def skin?
+        @windowskin && !@windowskin.disposed?
+      end
+
+      # Gives a sprite a picture of the window's size, made anew only when it grows, cleared.
+      #
+      # @param sprite [Sprite] The sprite.
+      # @param width [Integer] The width needed.
+      # @param height [Integer] The height needed.
+      # @return [Bitmap, nil] The picture, nil for a size without pixels, which leaves the sprite none.
+      def canvas_of(sprite, width, height)
+        bitmap = sprite.bitmap
+        if width <= 0 || height <= 0
+          sprite.bitmap = nil
+          bitmap.dispose if bitmap && !bitmap.disposed?
+          return nil
+        end
+
+        if bitmap.nil? || bitmap.width < width || bitmap.height < height || bitmap.mf_scale_value != Layer.factor_of(@ui, false, @share)
+          bitmap.dispose if bitmap
+          bitmap = Layer.in_space_of(@window) { Bitmap.new(width, height) }
+          sprite.bitmap = bitmap
+        else
+          bitmap.clear
+        end
+        sprite.src_rect.set(0, 0, width, height)
+        bitmap
+      end
+
+      # Draws the back and the frame for the window's size and skin.
+      def draw_skin
+        draw_back
+        draw_frame
+        @arrows.each_value { |sprite| sprite.bitmap = skin? ? @windowskin : nil }
+        @sign.bitmap = skin? ? @windowskin : nil
+      end
+
+      # Draws the back: the skin's square stretched, the pattern tiled over it.
+      def draw_back
+        width = @width - 2 * BACK_INSET
+        height = @height - 2 * BACK_INSET
+        bitmap = canvas_of(@back, width, height)
+        return unless bitmap && skin?
+
+        bitmap.stretch_blt(Rect.new(0, 0, width, height), @windowskin, Rect.new(*BACK))
+        x0, y0, side = PATTERN[0], PATTERN[1], PATTERN[2]
+        0.step(width - 1, side) do |x|
+          0.step(height - 1, side) do |y|
+            bitmap.blt(x, y, @windowskin, Rect.new(x0, y0, [side, width - x].min, [side, height - y].min))
+          end
+        end
+      end
+
+      # Draws the frame into its pictures, each piece of the skin into the pictures it lies in.
+      def draw_frame
+        @frame_boxes = frame_boxes
+        pieces = skin? ? frame_pieces : []
+        @frames.each_with_index do |sprite, index|
+          box = @frame_boxes[index]
+          bitmap = box ? canvas_of(sprite, box[2], box[3]) : canvas_of(sprite, 0, 0)
+          next unless bitmap
+
+          pieces.each do |x, y, source|
+            next if x >= box[0] + box[2] || y >= box[1] + box[3] || x + source.width <= box[0] || y + source.height <= box[1]
+
+            bitmap.blt(x - box[0], y - box[1], @windowskin, source)
+          end
+        end
+      end
+
+      # Tells the boxes of the frame's pictures in the window, each [x, y, width, height]: the top and
+      # the bottom, then the sides between them; one box for a window too small for the corners.
+      #
+      # @remarks The bottom and the right box lie at the window's size less a corner, whose pixels the
+      #   sprites' origin puts in place, so they land on the pixels the whole frame put them on.
+      # @return [Array<Array<Integer>>] The boxes.
+      def frame_boxes
+        corner = FRAME_CORNER
+        return [[0, 0, @width, @height]] if @width < 2 * corner || @height < 2 * corner
+
+        side = @height - 2 * corner
+        [[0, 0, @width, corner], [0, @height - corner, @width, corner],
+         [0, corner, corner, side], [@width - corner, corner, corner, side]]
+      end
+
+      # Lists the frame's pieces: the sides between the corners in repeated pieces, then the corners.
+      #
+      # @return [Array<Array>] Each piece's [x, y, Rect in the windowskin].
+      def frame_pieces
+        left, top = FRAME[0], FRAME[1]
+        corner = FRAME_CORNER
+        far_x = left + FRAME[2] - corner
+        far_y = top + FRAME[3] - corner
+        right = @width - corner
+        bottom = @height - corner
+        pieces = []
+        corner.step(right - 1, FRAME_TILE) do |x|
+          length = [FRAME_TILE, right - x].min
+          pieces << [x, 0, Rect.new(left + corner, top, length, corner)]
+          pieces << [x, bottom, Rect.new(left + corner, far_y, length, corner)]
+        end
+        corner.step(bottom - 1, FRAME_TILE) do |y|
+          length = [FRAME_TILE, bottom - y].min
+          pieces << [0, y, Rect.new(left, top + corner, corner, length)]
+          pieces << [right, y, Rect.new(far_x, top + corner, corner, length)]
+        end
+        pieces << [0, 0, Rect.new(left, top, corner, corner)] << [right, 0, Rect.new(far_x, top, corner, corner)]
+        pieces << [0, bottom, Rect.new(left, far_y, corner, corner)] << [right, bottom, Rect.new(far_x, far_y, corner, corner)]
+      end
+
+      # Draws the cursor for its box: the skin's cursor with its border kept and the rest stretched.
+      def draw_cursor
+        width = @cursor_rect.width
+        height = @cursor_rect.height
+        return if width == @cursor_size_width && height == @cursor_size_height && @cursor_skin.equal?(@windowskin) &&
+                  @cursor.bitmap && @cursor.bitmap.mf_scale_value == Layer.factor_of(@ui, false, @share)
+
+        @cursor_size_width = width
+        @cursor_size_height = height
+        @cursor_skin = @windowskin
+        bitmap = canvas_of(@cursor, width, height)
+        return unless bitmap && skin?
+
+        left, top, side = CURSOR[0], CURSOR[1], CURSOR[2]
+        border = CURSOR_BORDER
+        middle = side - 2 * border
+        columns = [[0, border, 0, border], [border, middle, border, width - 2 * border], [side - border, border, width - border, border]]
+        rows = [[0, border, 0, border], [border, middle, border, height - 2 * border], [side - border, border, height - border, border]]
+        columns.each do |source_x, source_width, x, piece_width|
+          rows.each do |source_y, source_height, y, piece_height|
+            next if piece_width <= 0 || piece_height <= 0
+
+            bitmap.stretch_blt(Rect.new(x, y, piece_width, piece_height), @windowskin,
+                               Rect.new(left + source_x, top + source_y, source_width, source_height))
+          end
+        end
+      end
+
+      # Puts a sprite's picture at a place while the sprite stays at the window's top, since the engine
+      # stacks sprites of one z by their y and only then by their age, as it stacks the window.
+      #
+      # @param sprite [Sprite] The sprite.
+      # @param x [Integer] Where the picture's left goes.
+      # @param top [Numeric] Where the picture's top goes.
+      # @param zoom [Float] The sprite's vertical zoom.
+      def put(sprite, x, top, zoom = 1)
+        sprite.x = x
+        sprite.y = @y
+        sprite.mf_exact_oy = (@y - top) / zoom
+      end
+
+      # Places every sprite for the window's values and shows those that show.
+      def place
+        return if @disposed
+
+        open = @openness == 255
+        zoom = @openness / 255.0
+        squeeze = (@height - @height * zoom) / 2
+        @back.visible = @visible && @openness > 0
+        if @back.visible
+          @back.zoom_y = zoom
+          put(@back, @x + BACK_INSET, @y + squeeze + BACK_INSET * zoom, zoom)
+        end
+        place_frame(zoom, squeeze)
+        place_contents(open)
+        place_cursor(open)
+        place_arrows(open)
+        show_sign
+        shade
+      end
+
+      # Places the frame's pictures at their boxes, each sprite at the window's left and top with its
+      # origin moved to its box.
+      #
+      # @param zoom [Float] The vertical zoom while the window opens.
+      # @param squeeze [Float] How far the opening window's top lies below its own.
+      def place_frame(zoom, squeeze)
+        @frames.each_with_index do |sprite, index|
+          box = @frame_boxes[index]
+          sprite.visible = @back.visible && box && sprite.bitmap ? true : false
+          next unless sprite.visible
+
+          sprite.zoom_y = zoom
+          sprite.ox = -box[0]
+          put(sprite, @x, @y + squeeze + box[1] * zoom, zoom)
+        end
+      end
+
+      # Places the contents within the padding, offset by ox and oy.
+      #
+      # @param open [Boolean] Whether the window is open whole.
+      def place_contents(open)
+        inner_width = @width - 2 * @padding
+        inner_height = @height - @padding - @padding_bottom
+        contents = @contents && !@contents.disposed? ? @contents : nil
+        left = [@ox, 0].max
+        top = [@oy, 0].max
+        right = contents ? [@ox + inner_width, contents.width].min : 0
+        bottom = contents ? [@oy + inner_height, contents.height].min : 0
+        @shown.visible = @visible && open && contents && right > left && bottom > top ? true : false
+        return unless @shown.visible
+
+        @shown.src_rect.set(left, top, right - left, bottom - top)
+        put(@shown, @x + @padding + left - @ox, @y + @padding + top - @oy)
+      end
+
+      # Places the cursor, in the contents' pixels offset by ox and oy, cut to the padding.
+      #
+      # @param open [Boolean] Whether the window is open whole.
+      def place_cursor(open)
+        rect = @cursor_rect
+        inner_left = @x + @padding
+        inner_top = @y + @padding
+        inner_right = @x + @width - @padding
+        inner_bottom = @y + @height - @padding_bottom
+        x = inner_left + rect.x - @ox
+        y = inner_top + rect.y - @oy
+        left = [x, inner_left].max
+        top = [y, inner_top].max
+        right = [x + rect.width, inner_right].min
+        bottom = [y + rect.height, inner_bottom].min
+        @cursor.visible = @visible && open && skin? && right > left && bottom > top
+        return unless @cursor.visible
+
+        @cursor.src_rect.set(left - x, top - y, right - left, bottom - top)
+        put(@cursor, left, top)
+        shade_cursor
+      end
+
+      # Shows the scroll arrows toward the contents beyond the padding.
+      #
+      # @param open [Boolean] Whether the window is open whole.
+      def place_arrows(open)
+        contents = @contents && !@contents.disposed? ? @contents : nil
+        shown = @visible && open && @arrows_visible && contents && skin?
+        inner_width = @width - 2 * @padding
+        inner_height = @height - @padding - @padding_bottom
+        beyond = {
+          :up => shown && @oy > 0, :down => shown && contents.height - @oy > inner_height,
+          :left => shown && @ox > 0, :right => shown && contents.width - @ox > inner_width
+        }
+        middle_x = @width / 2 - ARROWS[:up][2] / 2
+        middle_y = @height / 2 - ARROWS[:left][3] / 2
+        spots = {
+          :up => [middle_x, ARROW_MARGIN], :down => [middle_x, @height - ARROW_MARGIN - ARROWS[:down][3]],
+          :left => [ARROW_MARGIN, middle_y], :right => [@width - ARROW_MARGIN - ARROWS[:right][2], middle_y]
+        }
+        @arrows.each do |direction, sprite|
+          sprite.visible = beyond[direction] ? true : false
+          next unless sprite.visible
+
+          sprite.src_rect.set(*ARROWS[direction])
+          put(sprite, @x + spots[direction][0], @y + spots[direction][1])
+        end
+      end
+
+      # Shows the pause sign's frame of now at the bottom's middle.
+      def show_sign
+        @sign.visible = @pause && @visible && @openness == 255 && skin? ? true : false
+        return unless @sign.visible
+
+        left, top = PAUSE[(@pause_count / PAUSE_FRAMES) % PAUSE.size]
+        @sign.src_rect.set(left, top, PAUSE_SIZE, PAUSE_SIZE)
+        put(@sign, @x + @width / 2 - PAUSE_SIZE / 2, @y + @height - PAUSE_SIZE)
+        @sign.opacity = [@pause_count * PAUSE_FADE, 255].min * @opacity / 255
+      end
+
+      # Gives the cursor its opacity: blinking while the window is active, dimmed while not.
+      def shade_cursor
+        if @active
+          step = CURSOR_DEPTH - (((@blink + CURSOR_PHASE) % CURSOR_PERIOD) - CURSOR_DEPTH).abs
+          alpha = 255 - CURSOR_STEP * step
+        else
+          alpha = CURSOR_INACTIVE
+        end
+        @cursor.opacity = alpha * @contents_opacity / 255
+      end
+
+      # Gives the frame, the back, the contents and the arrows their opacity.
+      def shade
+        @frames.each { |sprite| sprite.opacity = @opacity }
+        @back.opacity = @opacity * @back_opacity / 255
+        @shown.opacity = @contents_opacity
+        @arrows.each_value { |sprite| sprite.opacity = @opacity }
+        shade_cursor
+      end
+    end
+  end
+end

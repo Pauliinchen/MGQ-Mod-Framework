@@ -2,6 +2,7 @@
 #  game_hotkeys.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Said in the Engine Fullscreen row's help that it does what Fullscreen does
 #      Paulinchen  2026-11-16: Watched the keyboard keys of every gamepad button before one is held, so a number key held the
 #                              first time in WASD no longer counts as a gamepad's press
 #      Paulinchen  2026-11-15: Added the WASD rows Up, Down, Left, Right, Confirm and Cancel, which bind the keys of WASD's
@@ -149,7 +150,7 @@ module Mod_Framework
        ["Opens the game's key settings, where Confirm, Cancel and the game's buttons are set.", "Opens the game's key settings; in WASD only their gamepad buttons count."]],
       ["Game Window", "Frame Rate", :game_frame_rate, :F2, [], [], "Shows the frame rate in the window's title."],
       ["Game Window", "Back to Title", :game_back_to_title, :F12, [], [], "Returns to the title screen."],
-      ["Game Window", "Engine Fullscreen", :game_engine_fullscreen, :alt_enter, [], [], "The engine's own switch to fullscreen, apart from Fullscreen above."],
+      ["Game Window", "Engine Fullscreen", :game_engine_fullscreen, :alt_enter, [], [], "The engine's switch to fullscreen; does what Fullscreen above does."],
       ["Movement", "Up", :game_up, :UP, [], [], "Moves up, and the cursor in lists. The arrows work too.", { :wasd_key => 0x57 }],
       ["Movement", "Down", :game_down, :DOWN, [], [], "Moves down, and the cursor in lists. The arrows work too.", { :wasd_key => 0x53 }],
       ["Movement", "Left", :game_left, :LEFT, [], [], "Moves left, and the cursor in lists. The arrows work too.", { :wasd_key => 0x41 }],

@@ -2,6 +2,7 @@
 #  look_only_scene_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Stepped the framework frames with every game frame, as in the game
 #      Paulinchen  2026-11-16: Dropped the owner's companions, which nothing gives any more
 #                            - Read the key help entries through the keybinds' wrap, as in the game
 #                            - Covered the Abilities screen's key help without the keybinds of its refused changes
@@ -35,7 +36,7 @@ end
 module Graphics
   @frame = 0
   def self.frame_count; @frame; end
-  def self.update; @frame += 1; end
+  def self.update; @frame += 1; Mod_Framework::UI::Engine::Key.next_frame; end
 end
 
 # The game's input, read once a frame.
@@ -203,7 +204,7 @@ class Scene_Ability < Scene_MenuBase
   def show_key_text; [ShowKey_Help.ability_shift_all, ShowKey_Help.ability_form_call, ShowKey_Help.lr_actor]; end
 end
 
-load_scripts "logging", "hooks", "run", "engine", "roots", "game", "game_look_only"
+load_scripts "logging", "hooks", "run", "bridge", "engine", "input", "roots", "game", "game_look_only"
 Mod_Framework::Log.define_singleton_method(:write) { |line| $log << line }
 # The keybinds' wrap of the key help entries, as the framework's game hotkeys put it on them, which
 # hides how many arguments each takes.

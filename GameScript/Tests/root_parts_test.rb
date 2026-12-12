@@ -2,6 +2,7 @@
 #  root_parts_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Checked that a root that follows at UI Size Small shows at its place over a viewport the map scrolls
 #      Paulinchen  2026-11-09: Checked that a tilemap left on a viewport the game frees is freed with it, as RGSS3 cannot move it
 #                            - Checked that a plane left on a viewport the game frees moves onto a hidden one
 #      Paulinchen  2026-11-08: Checked that a root that follows lies on the scene's top viewport, above the map's screen tone
@@ -42,6 +43,42 @@
 # follow a map character.
 
 require_relative "tree_support"
+
+# The engine's sprite noting the space it is made in, as the scale layer's drawing classes do.
+class Sprite
+  alias_method :plain_initialize, :initialize
+
+  # Makes a sprite in the space the code runs in now.
+  #
+  # @param viewport [Viewport, nil] Its viewport, nil for the screen.
+  def initialize(viewport = nil)
+    layer = Mod_Framework::Screen::Layer
+    @mf_ui = layer.ui?
+    @mf_share = layer.scene_share
+    plain_initialize(viewport)
+  end
+
+  # Tells whether it is the UI's.
+  #
+  # @return [Boolean] Whether it is.
+  def mf_ui?
+    @mf_ui ? true : false
+  end
+
+  # Tells the share a game screen's sprite keeps.
+  #
+  # @return [Numeric, nil] The share, nil for a sprite of the game's or the framework's.
+  def mf_share
+    @mf_share
+  end
+
+  # Tells whether it is the world's.
+  #
+  # @return [Boolean] Never, here.
+  def mf_world?
+    false
+  end
+end
 
 # A scene of the map, which the free map asks for.
 MAP_SCENE = lambda do
@@ -271,6 +308,27 @@ in_game_folder do
     place = lambda { |root| sprite = root.base_surface.instance_variable_get(:@sprite); [sprite.x, sprite.y, sprite.viewport.equal?($scene_now.top)] }
     check("a root that follows lies above the character's head with the map's shake, on the top viewport above the map's screen tone",
           place.call(tag), [268, 144, true])
+
+    # At UI Size Small on a 1280x960 screen the root's picture is in the UI's pixels, two to a pixel
+    # of the game's, and the engine moves it by twice the scroll of the viewport it lies on.
+    layer = Mod_Framework::Screen::Layer
+    layer.instance_variable_set(:@factor, 2)
+    layer.pick_share(0.5)
+    frame
+    Graphics.update
+    unscrolled = place.call(tag)
+    $scene_now.top.ox = 238
+    $scene_now.top.oy = -48
+    frame
+    Graphics.update
+    tag_sprite = tag.base_surface.instance_variable_get(:@sprite)
+    check("at UI Size Small a root that follows shows where it lies unscrolled over a top viewport the map scrolls in the game's pixels",
+          [tag_sprite.x - 2 * 238, tag_sprite.y + 2 * 48], unscrolled[0, 2])
+    $scene_now.top.ox = $scene_now.top.oy = 0
+    layer.instance_variable_set(:@factor, 1)
+    layer.pick_share(1)
+    frame
+    Graphics.update
     bubble = ui::Engine::Bubble.new(:follow => baker, :keep => true).open
     frame
     Graphics.update

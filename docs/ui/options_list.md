@@ -8,7 +8,7 @@
 shows them, also inside the game's own Options: a heading per mod, each row with its value in the
 order the mod added them, and a help line under them that tells the row under the cursor. Each
 heading has a thin line under it across the list, in the theme's edge color, so it reads apart from
-a row in the warning color. Left and Right step a value, confirm steps it on, and a keybind row waits for its key as a [hotkey field](hotkey_field.md) does. Every
+a row in the warning color. Left and Right step a value, confirm steps it on or opens the list of a row with `list: true` (see [Options](options.md)), and a keybind row waits for its key as a [hotkey field](hotkey_field.md) does. Every
 change is kept at once.
 
 ## Examples
@@ -49,7 +49,7 @@ Keybinds page. `Mod_Framework::Options.mods` lists the mods that have rows that 
 it is given, the framework's own first; given the rows without the keybinds, it leaves out a mod with
 keybinds alone. The rows of the mod the cursor points at show on the right at once, without their
 heading (`headings: false`), and `only:` leaves their keybinds out. Confirm or Right goes into the
-rows, cancel comes back to the mod, and Left on a row without a value does too. `on_enter` and
+rows, cancel comes back to the mod, and Left on a row without arrows, such as one with `list: true`, does too. `on_enter` and
 `on_leave` tell when the focus comes onto the rows and leaves them; `help:` is what the help line
 says while the rows lack the focus, such as "The options of Camp Notes. Confirm to change
 them.", the help of the row under the cursor without it.
@@ -196,7 +196,7 @@ Written `options_list ...`.
 | `on_enter` | nothing; the focus came onto its rows |
 | `on_leave` | nothing; the focus left its rows |
 
-**Keys:** Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value move to the part beside; confirm steps a value on, presses a button row or has a keybind row wait for its key, as hotkey_field does: the help says "Press the new key for Chat in Classic. Esc keeps F5.", a key another keybind has is refused with the buzzer and the help names that keybind (with hold_keys: a warning asks, Confirm or Cancel), and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts
+**Keys:** Up and Down move; Left and Right step a row's value, dimmed at its end, and on a row without a value or with list: true move to the part beside; confirm steps a value on, opens the list of a row with list: true, the only way to change it, presses a button row or has a keybind row wait for its key, as hotkey_field does: the help says "Press the new key for Chat in Classic. Esc keeps F5.", a key another keybind has is refused with the buzzer and the help names that keybind (with hold_keys: a warning asks, Confirm or Cancel), and Esc or Numpad 0 keeps the old key; while a row waits nothing else acts
 
 **Pad:** as the keys; B keeps a waiting row's key
 

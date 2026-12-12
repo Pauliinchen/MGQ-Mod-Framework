@@ -2,6 +2,7 @@
 //  KeyCheckTakeOver.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Shared the functions that change code in memory with the patch of the screen size
 //      Paulinchen  2026-11-15: Took over a function that starts with a jump through an address by repeating that jump in its stub
 //      Paulinchen  2026-11-14: Created
 //
@@ -478,7 +479,7 @@ internal static unsafe partial class KeyCheckTakeOver
     /// <param name="name">The module's file name.</param>
     /// <returns>The module, 0 when it is not loaded.</returns>
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial nint GetModuleHandleW(string name);
+    internal static partial nint GetModuleHandleW(string name);
 
     /// <summary>
     /// Finds a function a module exports.
@@ -509,7 +510,7 @@ internal static unsafe partial class KeyCheckTakeOver
     /// <returns><see langword="true"/> when it changed.</returns>
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool VirtualProtect(nint address, nuint size, uint protection, out uint before);
+    internal static partial bool VirtualProtect(nint address, nuint size, uint protection, out uint before);
 
     /// <summary>
     /// Makes new memory.
@@ -531,14 +532,14 @@ internal static unsafe partial class KeyCheckTakeOver
     /// <returns><see langword="true"/> when it was done.</returns>
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool FlushInstructionCache(nint process, nint address, nuint size);
+    internal static partial bool FlushInstructionCache(nint process, nint address, nuint size);
 
     /// <summary>
     /// Names the process itself.
     /// </summary>
     /// <returns>A handle that stands for the process.</returns>
     [LibraryImport("kernel32.dll")]
-    private static partial nint GetCurrentProcess();
+    internal static partial nint GetCurrentProcess();
 
     /// <summary>
     /// What kind of memory lies at an address, MEMORY_BASIC_INFORMATION.

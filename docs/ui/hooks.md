@@ -89,5 +89,5 @@ window is in front.
 <!-- nav -->
 ---
 
-← [Settings](settings.md) · [All components](README.md) · [Window](window.md) →
+← [Settings](settings.md) · [All components](README.md) · [Screen](screen.md) →
 <!-- /nav -->

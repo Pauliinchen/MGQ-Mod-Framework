@@ -2,6 +2,7 @@
 //  EngineKeysTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-02: Covered the engine's fullscreen command going to the framework's fullscreen
 //      Paulinchen  2026-11-15: Covered a moved F1 in the game's queue
 //                            - Covered the engine's commands for the moved keys and a tapped F12
 //                            - Covered the moved keys' messages in the game's queue
@@ -49,6 +50,11 @@ public sealed unsafe partial class EngineKeysTests
     private const nint FrameRateCommand = (1 << 16) | EngineKeys.F2Command;
 
     /// <summary>
+    /// The first value of a WM_COMMAND the engine's accelerator sends for Alt+Enter.
+    /// </summary>
+    private const nint FullscreenCommand = (1 << 16) | EngineKeys.AltEnterCommand;
+
+    /// <summary>
     /// What the test's answer returns, apart from any real answer.
     /// </summary>
     private const int Answered = 42;
@@ -72,7 +78,6 @@ public sealed unsafe partial class EngineKeysTests
         try
         {
             Assert.Equal((EngineKeys.Route.Command, FrameRateCommand), (EngineKeys.Translate(KeyDown, F8, 0x00420001, false, out nint frameRate), frameRate));
-            Assert.Equal((EngineKeys.Route.Command, (nint)((1 << 16) | EngineKeys.AltEnterCommand)), (EngineKeys.Translate(SystemKeyDown, F9, 0x20430001, false, out nint fullscreen), fullscreen));
             Assert.Equal(EngineKeys.Route.Pass, EngineKeys.Translate(KeyUp, F8, unchecked((int)0xC0420001), false, out _));
             Assert.Equal(EngineKeys.Route.Pass, EngineKeys.Translate(KeyDown, F8, 0x00420001, true, out _));
 
@@ -85,6 +90,28 @@ public sealed unsafe partial class EngineKeysTests
 
         Assert.Equal(EngineKeys.Route.Pass, EngineKeys.Translate(EngineKeys.WindowCommand, FrameRateCommand, 0, false, out _));
         Assert.Equal(EngineKeys.Route.Pass, EngineKeys.Translate(KeyDown, F8, 0x00420001, false, out _));
+    }
+
+    /// <summary>
+    /// Asserts that the engine's fullscreen goes to the framework's: Alt+Enter's command with no key
+    /// moved, and the key Engine Fullscreen is moved to going down with the command the engine gets
+    /// where the framework does not take it; Alt+Enter's own command is held back once moved.
+    /// </summary>
+    [Fact]
+    public void Translate_SendsTheEnginesFullscreenToTheFrameworks()
+    {
+        Assert.Equal((EngineKeys.Route.Fullscreen, (nint)0), (EngineKeys.Translate(EngineKeys.WindowCommand, FullscreenCommand, 0, false, out nint none), none));
+
+        EngineKeys.Set(Moved);
+        try
+        {
+            Assert.Equal((EngineKeys.Route.Fullscreen, FullscreenCommand), (EngineKeys.Translate(SystemKeyDown, F9, 0x20430001, false, out nint fullscreen), fullscreen));
+            Assert.Equal(EngineKeys.Route.HoldBack, EngineKeys.Translate(EngineKeys.WindowCommand, FullscreenCommand, 0, false, out _));
+        }
+        finally
+        {
+            EngineKeys.Set(EngineKeys.Moves.None);
+        }
     }
 
     /// <summary>

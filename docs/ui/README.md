@@ -49,6 +49,7 @@ The calls beyond the parts, each on a page of its own:
 - [Keybinds](hotkeys.md): `Hotkeys.define`, the keys every window knows and the ones a mod cannot take
 - [Settings](settings.md): `Settings.setting`, `store`, `forget` and `readable?`
 - [Hooks](hooks.md): `Hooks.before`, `after`, `around`, `Run.on_start`, `on_reset` and `on_close`
+- [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
 -->
 <!-- grid -->
 - [Component](component.md): `UI::Component`, `UI.open`, `UI.show`, params, state, events and when a component renders again
@@ -57,6 +58,7 @@ The calls beyond the parts, each on a page of its own:
 - [Keybinds](hotkeys.md): `Hotkeys.define`, the keys every window knows and the ones a mod cannot take
 - [Settings](settings.md): `Settings.setting`, `store`, `forget` and `readable?`
 - [Hooks](hooks.md): `Hooks.before`, `after`, `around`, `Run.on_start`, `on_reset` and `on_close`
+- [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
 <!-- /grid -->
 
 ## Roots

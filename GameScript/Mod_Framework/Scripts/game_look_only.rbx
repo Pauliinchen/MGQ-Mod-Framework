@@ -2,6 +2,7 @@
 #  game_look_only.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Counted the refusal buzz by the framework frames instead of the game frame count
 #      Paulinchen  2026-11-16: Dropped the recruited companions given apart from the party, which nothing uses any more
 #                            - Asked only the favorite key help entry with a state, since the keybinds' wrap hides the arguments
 #                            - Left the keybinds of every refused change out of the key help of each look-only game screen
@@ -516,9 +517,9 @@ module Mod_Framework
             view.logged[[change, scene]] = true
             log("refused #{change} on #{target} in #{scene}: look only")
           end
-          return nil unless buzz && inside? && view.buzzed != Graphics.frame_count
+          return nil unless buzz && inside? && view.buzzed != Key.frame
 
-          view.buzzed = Graphics.frame_count
+          view.buzzed = Key.frame
           Sound.play_buzzer
           nil
         end

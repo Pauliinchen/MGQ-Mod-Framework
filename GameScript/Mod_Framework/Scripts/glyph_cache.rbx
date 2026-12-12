@@ -2,6 +2,7 @@
 #  glyph_cache.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Warmed the characters in the UI's space
 #      Paulinchen  2026-11-06: Removed the timing of both ways to draw a text, which only the probe's tuning used
 #      Paulinchen  2026-11-05: Drew at most a few characters anew each frame, a text needing more drawn whole meanwhile, and
 #                              drew the common characters of the common looks ahead while the title or the map shows, on up to
@@ -411,6 +412,8 @@ module Mod_Framework
         #
         # @param scene [Scene_Base] The scene.
         def self.warm_scene(scene)
+          return Screen::Layer.in_ui { warm_scene(scene) } unless Screen::Layer.framework?
+
           return if @warm_place >= WARM_LOOKS.size
 
           if defined?(::Scene_Title) && scene.is_a?(::Scene_Title)

@@ -2,6 +2,7 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Told whether a method is the original a wrap keeps
 #      Paulinchen  2026-11-07: Ran the original of around through a plain object instead of a lambda made at every call
 #      Paulinchen  2026-10-30: Counted the hooks on a method
 #                            - Added outermost blocks
@@ -33,6 +34,12 @@ module Mod_Framework
   # wrapped it. A failing block is logged in the log of the mod that registered it: a log is any
   # object with a log(message) method, such as a mod's own module.
   module Hooks
+    # What starts the name of every original a wrap keeps, see original_name.
+    ORIGINAL = "mod_framework_"
+
+    # The names original_name gives.
+    ORIGINAL_NAME = /\A#{ORIGINAL}[a-z]+_\d+_/
+
     # The original of a method around wrapped, for one call, which the wrap's block runs.
     #
     # A plain object, since a lambda made at every call of a hot method carries the whole call along,

@@ -2,6 +2,10 @@
 #  options_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Changed a row with :list only through its list, its value shown without arrows
+#      Paulinchen  2026-11-18: Handed a help whole to the part that draws the game's help window, which wraps it itself
+#                            - Broke a help in the font the game's help window draws in
+#                            - Opened the list of a row's values on confirm
 #      Paulinchen  2026-11-15: Refused a key a WASD row holds unsaved on the other rows, and named the key that ends a row's wait and
 #                              the row as the list shows it in its help
 #                            - Drew a key row's key dim while its :dim says so, and held a game hotkey's own WASD key as a default
@@ -251,7 +255,8 @@ module Mod_Framework
       # The rows of Options > Mods (Options.rows) as a list, under a heading per mod, each heading with
       # a thin line under it in the theme's edge color, with a help line under it that tells the cursor row's help, as Mod Config Remake showed them. Up and
       # Down move between the rows; Left, Right and a click on a value's arrows step a row's value;
-      # confirm steps it on, presses a button row or has a key row wait for its next key. While a
+      # confirm steps it on, presses a button row or has a key row wait for its next key. A row with
+      # :list shows its value without arrows and changes only through the list confirm opens. While a
       # key row waits, C#'s tree holds every other part from the keys and the pointer (KeyCapture):
       # a free key binds as it is let go, a cancel key and a gamepad's cancel keep the old key, and
       # a click outside the list ends the wait too.
@@ -298,6 +303,9 @@ module Mod_Framework
 
         # The list's text when no row shows.
         EMPTY_TEXT = "None of your mods has options."
+
+        # What a value in a row's list of values says when it is the one in use.
+        IN_USE_TIP = "In use."
 
         # The frames between two reads of the rows' values while it shows, since a mod may change a
         # value elsewhere, such as Interface Positions once the player moved a box.
@@ -357,10 +365,12 @@ module Mod_Framework
           KeyCapture.waiting?
         end
 
-        # Shows a help in a game window, such as the game's help window: each line broken at its
-        # words to the window's width; where that takes more lines than the window has, the whole
-        # help broken as one text; and the lines past the window's last one joined onto that line,
-        # as the untranslated game's help window has two lines and the translation's four.
+        # Shows a help in a game window, such as the game's help window. A part that draws the window
+        # wraps the help to its own width, so the help goes to it as written. Else each line is
+        # broken at its words to the window's width in the font the window draws in; where that
+        # takes more lines than the window has, the whole help broken as one text; and the lines
+        # past the window's last one joined onto that line, as the untranslated game's help window
+        # has two lines and the translation's four.
         #
         # The lines are broken here because the translation's help window breaks a long line itself
         # and then draws the next line over what it broke off.
@@ -371,6 +381,7 @@ module Mod_Framework
           lines = text.to_s.split(/\r?\n/)
           room = (window.height - window.standard_padding * 2) / window.line_height
           if window.respond_to?(:contents) && window.respond_to?(:contents_width)
+            window.send(:reset_font_settings) if window.respond_to?(:reset_font_settings, true)
             width = window.contents_width - HELP_WINDOW_LEFT
             broken = lines.map { |line| fitted_lines(window.contents, line, width) }.flatten(1)
             broken = fitted_lines(window.contents, lines.join(" "), width) if broken.size > room
@@ -594,6 +605,8 @@ module Mod_Framework
           elsif held_of(row)
             shown[:value] = shown_value(row)
             shown[:color] = :warning
+          elsif row[:list]
+            shown[:right] = Options.value_text(row)
           elsif row[:sub] || Options.key_row?(row)
             shown[:value] = Options.value_text(row)
             shown[:right_color] = :dim if row[:dim].respond_to?(:call) && row[:dim].call
@@ -731,6 +744,7 @@ module Mod_Framework
         # @param row [Hash] The row of Options > Mods.
         def confirm(row)
           return UI.buzz unless Options.enabled?(row)
+          return open_values(row) if row[:list]
           return change(row, 1) if row[:sub]
 
           if Options.key_row?(row)
@@ -743,12 +757,13 @@ module Mod_Framework
           handler && handler.call(row[:key]) ? UI.confirm_sound : UI.buzz
         end
 
-        # Takes Left or Right, or a click on a value's arrows, on a row of values.
+        # Takes Left or Right, or a click on a value's arrows, on a row of values; a row with :list
+        # changes only through its list.
         #
         # @param row [Hash] The row of Options > Mods.
         # @param step [Integer] -1 or 1.
         def side(row, step)
-          return unless row[:sub]
+          return if !row[:sub] || row[:list]
           return UI.buzz unless Options.enabled?(row)
 
           change(row, step)
@@ -764,6 +779,26 @@ module Mod_Framework
           Sound.play_cursor
           refresh
           emit(:change, row, Options.current(row))
+        end
+
+        # Opens the list of a row's values beside the row, the one in use greyed out; the value picked
+        # goes to the row as a step would.
+        #
+        # @param row [Hash] The row of Options > Mods.
+        def open_values(row)
+          values = Options.values_of(row)
+          now = Options.current(row)
+          choices = values.map { |value| value == now ? { :text => value.to_s, :disabled => true, :tooltip => IN_USE_TIP } : value.to_s }
+          params = { :row => list.index.to_i }
+          params[:beside] = "##{id}" if id
+          opened = UI.menu(choices, params) do |choice, index, why|
+            next Options.log("closed the list of #{row[:key]} without a pick: #{why}") unless choice
+
+            Options.pick(row, values[index])
+            refresh
+            emit(:change, row, Options.current(row))
+          end
+          opened ? UI.confirm_sound : UI.buzz
         end
 
         # Has a key row wait for its next key, the keys of the other key rows taken unless it holds

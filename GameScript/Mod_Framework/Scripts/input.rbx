@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Sent the frame from the UI's space and told the pointer in the pixels of the code that asks
 #      Paulinchen  2026-11-16: Left a button a game hotkey answers in its place out of the buttons the game uses
 #                            - Added UI.place, where a root of the calling mod lies
 #                            - Added UI.free_rect, the room the docks leave free
@@ -199,6 +200,8 @@ module Mod_Framework
         # Sends the frame's tick and takes the DLL's events, once a frame. Called after every
         # Input.update; a later one in the same frame uses up the marks, as it uses up a key's press.
         def self.send_frame
+          return Screen::Layer.in_ui { send_frame } unless Screen::Layer.framework?
+
           if @ticked == Key.frame
             Buttons.clear
             Capture.spend
@@ -594,7 +597,7 @@ module Mod_Framework
         # @return [Array<Integer>, nil] x and y in the game's pixels, nil outside the window or while
         #   another window is in front.
         def self.position
-          @position
+          Screen::Layer.pointer(@position)
         end
 
         # Tells whether the pointer moved on the game's screen in this frame, onto it included.

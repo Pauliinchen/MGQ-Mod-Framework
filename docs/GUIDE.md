@@ -12,6 +12,7 @@ Everything the MGQ Paradox Mod Framework does, for players. To install it, see t
 - [A save's mods](#a-saves-mods)
 - [Options > Mods](#options--mods)
 - [Interface](#interface)
+- [Screen size](#screen-size)
 - [Notices](#notices)
 - [Platforms](#platforms)
 - [4 GB for the game](#4-gb-for-the-game)
@@ -189,6 +190,18 @@ On the map and on the game's messages the mouse plays too, in both layouts:
 - Double-click a box to put it back where it starts.
 - While **Alt** is held, the mouse only moves and resizes; clicks don't reach the boxes.
 - A box keeps its place in every save; *Interface Positions → Default* puts every box back, those of every mod.
+
+## Screen size
+
+The game can draw at a bigger size than its 640x480, with the same view and layout: everything is bigger, and text is drawn with bigger fonts, so it stays sharp. Pictures, faces and window frames have no more detail than before; they are scaled up smoothly. *Resolution* and *UI Size* are rows in *Options → Mods* under the framework. Experimental.
+
+- **Resolution:** the size of the game's window, 4:3 like the game: 640x480 (the default), 800x600, 960x720, 1024x768 and 1280x960. Confirm opens the list of the sizes whose window fits the monitor the game is on, beside the row; the size in use is greyed out. The list is the only way to change it: **Left** and **Right** leave the row as it is. The size changes at once and is the same in every save; a screen open at the time looks sharp once it is opened again. Larger sizes are not offered, since they draw too slowly for 60 frames a second.
+- **UI Size:** how big every window and text is, the game's own and those of the framework and every mod built on it: *Small* at half and *Medium* at three quarters of the resolution's size, *Large* as big as everything else. The map, pictures, battlers, battle backgrounds and CGs keep the resolution's size. Smaller windows get more room: those at an edge stay at the edge, help windows span the width, and lists show more rows and, where they fit, more columns. The message box and the battle log keep their width in the middle at the bottom. A menu open while you change it keeps its size until it closes; the title and the map take it at once. At 640x480 only *Large* is offered.
+- **Map zoom:** the mouse wheel zooms the map from 50% to 200% while the pointer is on the map, on no window, and no event runs; a list under the pointer keeps the wheel for itself. It works on every map but those a mod turns it off for, and has no row in the options; like the bigger sizes, it needs the framework's DLL and the engine file below, and never works on JoiPlay. Each map and each loaded save starts at 100%, and a save keeps the view of 100%. Clicks on the map reach the tile under the pointer at every zoom.
+- **Fullscreen:** at every *Resolution*, 640x480 included, **F5** fills the whole monitor the game is on, and back: the picture is the largest 4:3 size of the monitor up to 1280x960, drawn sharp at that size, in the middle with black around it; leaving it gives back the window at the size picked. **Alt+Enter**, the engine's own fullscreen, does the same as **F5**; only where the engine's own fullscreen is already on does it leave it. **F6** (window size) works as always in the 640x480 window and does nothing in fullscreen and above 640x480, since the size comes from *Resolution*. Whether the game shows fullscreen is kept in `Game.ini` as the game keeps it, so the next start shows the same.
+- **Display scaling:** on a monitor with scaling, such as 125%, the game takes the monitor's real pixels once it shows above 640x480 or in fullscreen, so Windows no longer stretches it. It keeps them until the game ends, so 640x480 then shows smaller than at the start.
+- **A start that fails:** a start at a bigger size or in fullscreen that does not get far, such as after a crash, makes the next start use the 640x480 window and says so.
+- The bigger sizes need the framework's DLL and the game's engine file `RGSS301.dll` 3.0.1.1, which the framework changes in memory only, after checking every byte it changes. With another engine file *Resolution* offers 640x480 alone, **F5** and **Alt+Enter** keep the game's and the engine's own fullscreen and the wheel does not zoom the map; without the DLL and on JoiPlay the rows do not show.
 
 ## Notices
 

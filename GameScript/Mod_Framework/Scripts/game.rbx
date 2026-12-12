@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Told places on the map in the pixels of the code that asks and at the map's zoom
 #      Paulinchen  2026-11-17: Greyed every slot of a character shown only to look at
 #      Paulinchen  2026-11-15: Handed a mod the sprite the game draws a map character with
 #                            - Told the game's Button Explanation, which the game's key names follow in Classic
@@ -581,6 +582,14 @@ module Mod_Framework
       #   place; for a sprite its character's, nil for a sprite of none); nil while it does not show:
       #   none, gone, see-through, on another map, with no sprite that shows or on a freed viewport.
       def self.anchor_of(target)
+        Screen::Layer.placed(target) { MapZoom.anchor_on_screen(world_anchor(target), target) }
+      end
+
+      # Finds where a map character, the player or a sprite shows on the map's world, see anchor_of.
+      #
+      # @param target [Symbol, Integer, Game_Character, Sprite] What is followed.
+      # @return [Hash, nil] See anchor_of.
+      def self.world_anchor(target)
         target = $game_player if target == :player
         target = $game_map && $game_map.events[target] if target.is_a?(Integer)
         return nil if target.nil?
@@ -597,6 +606,7 @@ module Mod_Framework
         x, y = on_screen(sprite.viewport, target.screen_x.round, target.screen_y.round)
         { :x => x, :y => y, :height => sprite.src_rect ? sprite.src_rect.height : TILE, :viewport => sprite.viewport, :tile => [target.x, target.y] }
       end
+      private_class_method :world_anchor
 
       # The side of a map tile in pixels.
       TILE = 32
@@ -754,6 +764,7 @@ module Mod_Framework
       # @param picture [Game_Picture] The picture.
       # @return [Boolean] Whether it is.
       def self.cg_covering?(picture)
+        return Screen::Layer.in_space(false) { cg_covering?(picture) } if Screen::Layer.ui?
         return false unless picture.name.to_s =~ CG_NAMES && picture.opacity >= COVER_ALPHA
 
         bitmap = Cache.picture(picture.name)

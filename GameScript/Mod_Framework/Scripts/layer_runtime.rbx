@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Started roots in the UI's space
 #      Paulinchen  2026-11-16: Took an option set at once from a tween still easing it
 #                            - Opened a context menu without the mark of a context menu, which no menu reads any more
 #                            - Rendered the components that read own_size again once their root's size changed, and told its on_resize
@@ -340,6 +341,8 @@ module Mod_Framework
         # @param block [Proc, nil] UI.open's block.
         # @return [Top, nil] The top, nil when it did not open.
         def self.start(kind, klass, params, block)
+          return Screen::Layer.in_ui { start(kind, klass, params, block) } unless Screen::Layer.framework?
+
           @refusal = nil
           node = Node.new(klass, nil, klass.take_params([params]), nil)
           top = Top.new

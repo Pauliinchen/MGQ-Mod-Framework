@@ -2,6 +2,7 @@
 #  options.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Added Options.pick and rows whose confirm lists their values
 #      Paulinchen  2026-11-15: Named the options row Keybinds and called hotkeys keybinds in its help and in a key row's
 #                            - Added the game's options row Hotkeys after Mods, named a key row's default in its help, and left the
 #                              game hotkeys out of the list of the mods
@@ -89,8 +90,10 @@ module Mod_Framework
     # @param help [String] Its help.
     # @param values [Hash] Its values in order, each with its name, or with [name, help].
     # @param default [Object] Its value until the player picks another.
-    # @param options [Hash] :disabled (a block: while true the row is greyed out and a change buzzes)
-    #   and :if (a block: the row shows only while true).
+    # @param options [Hash] :disabled (a block: while true the row is greyed out and a change buzzes),
+    #   :if (a block: the row shows only while true) and :list (true: in Options > Mods the row
+    #   changes only through the list of its values confirm opens beside it, the one in use greyed
+    #   out; Left and Right do not step it).
     # @yield [value] Runs with the new value after the save took it.
     # @return [Boolean] Whether the row was added, or waits for the game's run since the game's
     #   options are not there yet.
@@ -137,7 +140,7 @@ module Mod_Framework
     # @param values [Proc] Lists its values, as texts the menu shows.
     # @param read [Proc] Reads its value.
     # @param write [Proc] Takes the value picked.
-    # @param options [Hash] :disabled and :if, as add takes them.
+    # @param options [Hash] :disabled, :if and :list, as add takes them.
     # @return [Boolean] Whether the row was added, or waits for the game's run since the game's
     #   options are not there yet.
     def self.keep(key, name, help, values, read, write, options = {})
@@ -152,12 +155,13 @@ module Mod_Framework
 
     # Turns the options of add and keep into the row's keys, as Mod Config Remake reads them.
     #
-    # @param options [Hash] :disabled, :if and :changed (the block of add).
+    # @param options [Hash] :disabled, :if, :list and :changed (the block of add).
     # @return [Hash] The row's keys.
     def self.row_options(options)
       row = {}
       row[:enable] = lambda { !options[:disabled].call } if options[:disabled]
       row[:if] = options[:if] if options[:if]
+      row[:list] = true if options[:list]
       row[:on_change] = options[:changed] if options[:changed]
       row
     end
@@ -413,10 +417,18 @@ module Mod_Framework
       return false if values.empty?
 
       at = index_of(values, current(row)) || 0
-      value = values[(at + by) % values.size]
+      pick(row, values[(at + by) % values.size])
+      true
+    end
+
+    # Takes a value picked for a row: into the save unless its mod keeps it, then to its
+    # :on_change.
+    #
+    # @param row [Hash] The row.
+    # @param value [Object] One of its values.
+    def self.pick(row, value)
       $game_system.conf[row[:key]] = value if !kept_by_mod?(row) && conf
       changed(row, value)
-      true
     end
 
     # Binds a key to a key row: into the save unless the row reads its key itself, then to its

@@ -2,6 +2,7 @@
 #  modder_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Ran the blocks of the screen page too
 #      Paulinchen  2026-11-07: Read the blocks of the modder pages of docs/ui in place of MODDER.md
 #      Paulinchen  2026-11-06: Listed the animated color names as C# lists them now
 #                            - Removed the checks of the old UI scan
@@ -20,7 +21,7 @@ require_relative "layer_support"
 require_relative "equip_support"
 
 # The modder pages, in the order their blocks run.
-PAGES = %w[component mod options hotkeys settings hooks].map { |name| File.expand_path("../../docs/ui/#{name}.md", File.dirname(__FILE__)) }
+PAGES = %w[component mod options hotkeys settings hooks screen].map { |name| File.expand_path("../../docs/ui/#{name}.md", File.dirname(__FILE__)) }
 
 # What a log line of the framework says when something a block did went wrong.
 WRONG = /fail|refus|(?<!:)error|did you mean|takes no|is no |matches nothing|needs |would hide|cannot|not open/i

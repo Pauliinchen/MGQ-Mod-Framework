@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Noted the keys whose character came
+//      Paulinchen  2026-12-02: Switched the framework's fullscreen in place of the engine's where the framework took it
 //      Paulinchen  2026-11-15: Hooked the game's message queue again for a moved F1, which the engine's message loop reads there
 //                            - Handed the engine the command of a moved engine key and held back the old key's, in place of the queue hook
 //                            - Hooked the game's message queue for the moved engine keys, as the engine reads F2 in its message loop
@@ -33,14 +34,15 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Runtime;
+using MGQParadox.ModFramework.Screen;
 
 namespace MGQParadox.ModFramework.Windows;
 
 /// <summary>
 /// The game's window, whose one hook the framework owns: it feeds the keyboard, the keys that went
 /// down, the mouse wheel and the Alt guard, keeps the game running while another application is active when asked to,
-/// and hands the engine the commands of its moved keys; a hook of the game's message queue carries a
-/// moved F1 (<see cref="EngineKeys"/>).
+/// hands the engine the commands of its moved keys and switches the framework's fullscreen in place
+/// of the engine's; a hook of the game's message queue carries a moved F1 (<see cref="EngineKeys"/>).
 /// </summary>
 internal static unsafe partial class GameWindow
 {
@@ -214,7 +216,8 @@ internal static unsafe partial class GameWindow
     /// either while it keeps running, passing what is typed to <see cref="Keyboard"/> while it wants
     /// it, noting each key that went down and typed in <see cref="KeyPresses"/>, gathering the mouse wheel's
     /// turns in <see cref="Wheel"/>, and routing the commands and keys of a moved engine key as
-    /// <see cref="EngineKeys.Translate"/> says.
+    /// <see cref="EngineKeys.Translate"/> says, the engine's fullscreen to the framework's where
+    /// <see cref="ScreenWindow.SwitchForEngine"/> takes it.
     /// </summary>
     /// <remarks>
     /// Nothing may throw out of it, since an exception crossing into the game ends it.
@@ -280,6 +283,12 @@ internal static unsafe partial class GameWindow
             }
 
             route = EngineKeys.Translate(message, wParam, lParam, typing, out command);
+            if (route == EngineKeys.Route.Fullscreen)
+            {
+                route = ScreenWindow.SwitchForEngine()
+                    ? (message == EngineKeys.WindowCommand ? EngineKeys.Route.HoldBack : EngineKeys.Route.Pass)
+                    : (command == 0 ? EngineKeys.Route.Pass : EngineKeys.Route.Command);
+            }
         }
         catch (Exception ex)
         {

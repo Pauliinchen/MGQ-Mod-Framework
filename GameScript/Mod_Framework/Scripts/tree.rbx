@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Drew the frame in the UI's space of the screen's size
 #      Paulinchen  2026-11-16: Told whether a click on nothing of the framework closes a root, which takes the click
 #                            - Kept the room the roots docked along the edges leave free, as C# laid it out last
 #      Paulinchen  2026-11-14: Asked C# for one step of cancel after a right click on a context menu without choices
@@ -625,6 +626,8 @@ module Mod_Framework
         # root follows what it lies on, the changes queued since the tick go over, roots of a scene
         # that ended close, and every root redraws what changed. Called before every Graphics.update.
         def self.draw_frame
+          return Screen::Layer.in_ui { draw_frame } unless Screen::Layer.framework?
+
           draw_roots
         end
 

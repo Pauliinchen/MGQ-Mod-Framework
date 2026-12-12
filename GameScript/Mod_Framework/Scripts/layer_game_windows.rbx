@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-18: Hooked a replaced window class under a tag of its own, so the patches on the same class keep theirs
+#                            - Drew greyed icons and faces of rows in their window's space
 #                            - Left a screen's key help line out while a window set with key_help: false is there
 #      Paulinchen  2026-11-16: Put a screen's key help line at the corner of a window set with key_help: and left out the
 #                              keys of a hidden window that works keys of its own
@@ -1326,7 +1327,7 @@ module Mod_Framework
             row = window.instance_variable_get(:@mf_row_look)
             return original.call unless row && row.grey
 
-            source, part = row.grey.icon_source(args[0])
+            source, part = Screen::Layer.in_space_of(window) { row.grey.icon_source(args[0]) }
             window.contents.blt(args[1], args[2], source, part)
           end
 
@@ -1344,7 +1345,7 @@ module Mod_Framework
             name, face, x, y = args
             side = Picture::FACE_SIDE
             part = Rect.new(face % Picture::FACES_PER_ROW * side, face / Picture::FACES_PER_ROW * side, side, side)
-            source, whole = row.grey.face_source(name, part)
+            source, whole = Screen::Layer.in_space_of(window) { row.grey.face_source(name, part) }
             window.contents.blt(x, y, source, whole)
           end
 

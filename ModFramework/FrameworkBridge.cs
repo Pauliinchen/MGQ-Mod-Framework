@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Handed the text box the clipboard's text for a Ctrl+V that opened it
+//      Paulinchen  2026-11-18: Registered the topics of the screen size
 //      Paulinchen  2026-11-16: Registered the topic that finds the path of a walk the hero takes on the map
 //                            - Registered the topics that add up and sort what a character's gear, abilities, job and race give
 //      Paulinchen  2026-11-15: Judged a key by WASD as the player bound its directions, confirm and cancel
@@ -109,6 +110,7 @@ internal static class FrameworkBridge
         ClipboardTopics.Register(context);
         TextTopics.Register(context);
         WindowTopics.Register(context);
+        ScreenTopics.Register(context);
         MemoryTopics.Register(context);
         GameExeTopics.Register(context);
         CharacterTopics.Register(context);

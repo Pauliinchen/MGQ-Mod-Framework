@@ -2,6 +2,7 @@
 #  options_list_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that a row with list: true changes only through its list
 #      Paulinchen  2026-11-15: Expected a mod's rows in their order without the Hotkeys caption
 #      Paulinchen  2026-11-14: Expected the layout in the logged refusal
 #      Paulinchen  2026-11-10: Checked that Interface Positions says Moved once a box moved after Default
@@ -26,7 +27,7 @@
 # Covers options_list.rbx in a booted game against FakeTree: the rows of Options > Mods under a
 # heading per mod with the help line, asking for the room of every row; a value stepped, a button
 # row, a key row that refuses taken keys, binds a free one and keeps its key on Esc, and a value a mod
-# changed elsewhere.
+# changed elsewhere; a row with list: true, which Left and Right leave and only its list changes.
 
 require_relative "tree_support"
 
@@ -155,5 +156,27 @@ in_game_folder do
     ui::Engine::OptionsList::VALUES_EVERY.times { frame }
     check("Interface Positions says Moved once a box moved after Default [after Default, after the move]", [after_default, row.row_at(0)[:value]], ["Default", "Moved"])
     positions.close
+
+    # A row picked from its list alone, as Resolution: Right leaves it, its list changes it.
+    $size = "640x480"
+    Mod_Framework::Options.keep(:mod_size, "[Online] Size", "The window's size.", lambda { ["640x480", "1024x768"] }, lambda { $size },
+                                lambda { |value| $size = value }, :list => true)
+    sizes = ui::Engine::Window.new(:size => [400, 100])
+    size_row = sizes.add(ui::Engine::OptionsList.new(:headings => false, :only => lambda { |each| each[:key] == :mod_size })).list
+    sizes.open
+    frame
+    tree.post("events", [[size_row.node, "side", 0, 1]])
+    frame
+    stepped = [$size, size_row.row_at(0).values_at(:value, :right), tree.nodes[size_row.node][:props]["value_rows"]]
+    tree.post("events", [[size_row.node, "submit", 0]])
+    frame
+    picks = ui::Engine::Tree.roots.last.children.find { |child| child.is_a?(ui::Engine::List) }
+    tree.post("events", [[picks.node, "change", 1], [picks.node, "submit", 1]])
+    frame
+    Graphics.update
+    check("a row with list: true shows its value without arrows, Right leaves it, and only a pick from the list confirm opens changes it " \
+          "[after Right: value, arrows and shown, rows with arrows; after the pick]",
+          [stepped, $size], [["640x480", [nil, "640x480"], []], "1024x768"])
+    sizes.close
   end
 end

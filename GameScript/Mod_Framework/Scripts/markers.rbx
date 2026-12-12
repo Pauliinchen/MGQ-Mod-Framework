@@ -2,6 +2,7 @@
 #  markers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Placed markers in the pixels of the code that asks and at the map's zoom
 #      Paulinchen  2026-11-16: Kept a marker clear of the parts docked along every edge, in the room the docks leave free
 #      Paulinchen  2026-11-11: Drew a marker's triangle from the arrow of its angle, so its place carries no rows
 #                            - Removed an arrow's :triangle, which no caller set, so C# alone keeps its size
@@ -394,6 +395,14 @@ module Mod_Framework
         # @param target [Symbol, Game_Character, Array<Integer>, nil] What.
         # @return [Array<Integer>, nil] The x and y, nil for nothing that shows.
         def spot_of(target)
+          Screen::Layer.placed(target) { MapZoom.spot_on_screen(target) { world_spot(target) } }
+        end
+
+        # Tells where a character, :player or a tile lies on the map's world, see spot_of.
+        #
+        # @param target [Symbol, Game_Character, Array<Integer>, nil] What.
+        # @return [Array<Integer>, nil] The x and y, nil for nothing that shows.
+        def world_spot(target)
           if target.is_a?(Array)
             return nil unless $game_map
 
