@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Moved a component among its siblings in C#'s tree, keeping its node
 #      Paulinchen  2026-12-02: Sent the changes ahead of an insert without a layout of a render half done
 #                            - Counted the components added, set and removed
 #      Paulinchen  2026-11-19: Ranked the roots of each band of depths together, so one of a higher z: lies above every root of a lower one
@@ -196,9 +197,11 @@ module Mod_Framework
         # after a root opened, closed, hid, changed or moved among the others.
         @holders = nil
 
-        # The changes queued for C#: the nodes to add, the properties to set by node, the nodes to
-        # remove, the node to focus or to blur, and whether a right click takes one step of cancel.
+        # The changes queued for C#: the nodes to add, the nodes to move among their siblings, the
+        # properties to set by node, the nodes to remove, the node to focus or to blur, and whether a
+        # right click takes one step of cancel.
         @adds = []
+        @moves = []
         @sets = {}
         @removes = []
         @focus = nil
@@ -407,9 +410,9 @@ module Mod_Framework
 
         # Puts a component and everything it holds into C#'s tree.
         #
-        # C# adds before it removes, so a component inserted between others while a removal waits would
-        # land at another place there; the waiting changes go over first then, without a layout, see
-        # ComponentTree.LayOutKey.
+        # C# adds, then moves, then removes, so a component inserted between others while a move or a
+        # removal waits would land at another place there; the waiting changes go over first then,
+        # without a layout, see ComponentTree.LayOutKey.
         #
         # @param component [Component] The component.
         # @param parent [Component, nil] Its parent, nil for a root.
@@ -419,8 +422,21 @@ module Mod_Framework
             index = Patches.attaching(component, parent, index)
             return unless component.parent.equal?(parent)
           end
-          flush(false) if index && !@removes.empty?
+          flush(false) if index && !(@removes.empty? && @moves.empty?)
           queue_add(component, parent, index)
+        end
+
+        # Moves a component in C#'s tree to its place among its parent's children, keeping its node
+        # and what C# keeps of it, such as its steady height, its scrolling and the focus.
+        #
+        # The place goes over as a number even at the end, since a sibling added later in the same
+        # batch lands before the move; a waiting removal goes over first, as for attach.
+        #
+        # @param component [Component] The component, which has a node and a parent.
+        def self.move(component)
+          flush(false) unless @removes.empty?
+          @moves << [component.node, component.parent.children.index(component)]
+          @serial += 1
         end
 
         # Takes a component and everything it holds out of C#'s tree.
@@ -522,7 +538,7 @@ module Mod_Framework
         #
         # @return [Boolean] Whether some do.
         def self.queued?
-          !(@adds.empty? && @sets.empty? && @later.empty? && @removes.empty? && @focus.nil? && @blur.nil? && @focus_in.nil? && !@right_cancel)
+          !(@adds.empty? && @moves.empty? && @sets.empty? && @later.empty? && @removes.empty? && @focus.nil? && @blur.nil? && @focus_in.nil? && !@right_cancel)
         end
 
         # Takes the changes waiting for C#, as the tree's input names them, with whether another mod
@@ -537,6 +553,10 @@ module Mod_Framework
           unless @adds.empty?
             changes["add"] = @adds
             @adds = []
+          end
+          unless @moves.empty?
+            changes["move"] = @moves
+            @moves = []
           end
           unless @sets.empty?
             changes["set"] = @sets.map { |node, props| [node, props] }
@@ -602,6 +622,7 @@ module Mod_Framework
           log("the components' tree in the DLL was sent again: #{why}")
           focused = @focused
           @adds = []
+          @moves = []
           @sets = {}
           @later = {}
           @removes = []
@@ -774,6 +795,7 @@ module Mod_Framework
           @nodes = {}
           @focus_sent = @focus_in_sent = nil
           @adds = []
+          @moves = []
           @sets = {}
           @later = {}
           @removes = []

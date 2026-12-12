@@ -8,6 +8,7 @@
 #                            - Checked that Warp's bar of worlds takes at least its window's width, not a fixed width
 #                            - Checked that Warp's question lies framed over the places after a world of one place shrank them
 #                            - Checked that a menu command and a tab whose badge a patch gives as a block show its count in the screen frame
+#                            - Checked that the panes reorder with every part keeping its node once the game keeps a window in a list
 #                            - Checked that the window takes back the height it had with the items once the target list hides
 #      Paulinchen  2026-12-02: Checked that a box over the middle lies in a frame at the padding of a paper
 #                            - Checked that a menu screen no call tunes opens in the screen frame
@@ -42,6 +43,8 @@
 # a name the game draws right before icons, such as a catalyst's before its sockets, ends before
 # the first icon's ink; a name draw_text squeezes whole keeps its size, such as Job Change's tier,
 # while one it would cut draws smaller, such as Status's accessories in their own box;
+# the panes reorder once the game keeps a window in a list, every part keeping its node; a list
+# holding a hidden window inside it keeps the width the frame gives it;
 # the target list shows alone while the game picks a target; a box over the middle lies in a frame
 # at the padding of a paper; a menu screen no call tunes, such as
 # Equip, opens in the frame with no options; and under Old Look the game's windows
@@ -173,6 +176,26 @@ in_game_folder do
     4.times { frame }
     check("the help takes no room while the game's help is empty and shows again with a text, the window forgetting its tallest height each time " \
           "[empty, with a text]", [empty, [window.find(:mf_window_help).visible?, resets.call - kept]], [[false, 1], [true, 2]])
+
+    # The game keeps a window it made first in a list it makes later, as Stat Change keeps its
+    # comparison: that pane moves to the end, and every part keeps its node in C#'s tree in the new
+    # order, so C# keeps what it holds of each, such as the help's tallest height.
+    holder = window.find(:mf_window_help).parent
+    order = lambda { holder.children.map { |part| part.node } }
+    before = order.call
+    sent = tree.changes.size
+    scene.instance_variable_set(:@info_windows, [scene.instance_variable_get(:@actor_window)])
+    ui::Engine::SceneViews.windows_changed
+    4.times { frame }
+    after = order.call
+    removed = tree.changes.drop(sent).map { |change| Array(change["remove"]) }.flatten & before
+    in_tree = tree.nodes[holder.node][:children].dup
+    scene.instance_variable_set(:@info_windows, nil)
+    ui::Engine::SceneViews.windows_changed
+    4.times { frame }
+    check("the panes reorder once the game keeps a window in a list it makes later, every part keeping its node in C#'s tree " \
+          "[the same parts, another order, none removed, C#'s order the same, back once the list is gone]",
+          [after.sort == before.sort, after != before, removed, in_tree == after, order.call == before], [true, true, [], true, true])
 
     # The skill list keeps its Items Consumed box hidden at the bottom right of the game's screen,
     # inside the list: the list's pane keeps the width the frame gives it.

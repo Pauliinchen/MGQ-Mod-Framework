@@ -2,6 +2,7 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-12: Moved a component among its siblings, keeping it with its steady height, its scrolling and the focus
 //      Paulinchen  2026-12-11: Moved the texts that scroll by themselves a tick on, held while the pointer is on them
 //      Paulinchen  2026-12-08: Gave the focus asked for a window on to where its focus goes as it opens, so a page entered by keys
 //                              takes them
@@ -190,7 +191,7 @@ internal sealed partial class ComponentTree : IUiModel
 {
     /// <summary>
     /// The model's name in the tick, whose input is {"add" => [[id, parent id or nil, kind, index or
-    /// nil, props]], "set" => [[id, props]], "remove" => [ids], "screen" => [width, height],
+    /// nil, props]], "move" => [[id, index among its parent's children]], "set" => [[id, props]], "remove" => [ids], "screen" => [width, height],
     /// "focus" => id, "focus_in" => id (the part inside it that held the focus last, else its first,
     /// takes the focus; a list without a row is passed over, and a part that holds no others takes
     /// it itself), "blur" => id, "right_cancel" => true (a right click on a part whose context menu
@@ -966,10 +967,11 @@ internal sealed partial class ComponentTree : IUiModel
     }
 
     /// <summary>
-    /// Takes the scripts' changes: the screen, new components, changed properties, removed
-    /// components, then the focus of roots that opened or showed and the focus the scripts asked
-    /// for, then the cancel of a right click on a context menu without choices. A component or a
-    /// property that is refused is told in the report, and the rest is still taken.
+    /// Takes the scripts' changes: the screen, new components, components moved among their
+    /// siblings, changed properties, removed components, then the focus of roots that opened or
+    /// showed and the focus the scripts asked for, then the cancel of a right click on a context
+    /// menu without choices. A component or a property that is refused is told in the report, and
+    /// the rest is still taken.
     /// </summary>
     /// <param name="changes">The changes, see <see cref="ModelName"/>.</param>
     /// <exception cref="RubyValueException">The changes are not shaped as <see cref="ModelName"/> says.</exception>
@@ -983,6 +985,13 @@ internal sealed partial class ComponentTree : IUiModel
         }
 
         List<(Node Node, int? Parent, int? Index)> adds = Adds(changes["add"]);
+        var moves = new List<(int Id, int Index)>();
+        foreach (RubyValue entry in changes["move"].IsNil ? [] : changes["move"].AsArray())
+        {
+            RubyArray move = entry.AsArray();
+            moves.Add((move[0].AsInt(), move[1].AsInt()));
+        }
+
         List<(Node Node, RubyHash Props)> sets = Sets(changes["set"], adds);
         var removes = new List<int>();
         foreach (RubyValue id in changes["remove"].IsNil ? [] : changes["remove"].AsArray())
@@ -1001,6 +1010,11 @@ internal sealed partial class ComponentTree : IUiModel
         foreach ((Node node, int? parent, int? index) in adds)
         {
             Insert(node, parent, index, opened);
+        }
+
+        foreach ((int id, int index) in moves)
+        {
+            Move(id, index);
         }
 
         foreach ((Node node, RubyHash props) in sets)
@@ -1191,6 +1205,24 @@ internal sealed partial class ComponentTree : IUiModel
         }
 
         NoteAutoScroll(node);
+    }
+
+    /// <summary>
+    /// Moves a component to another place among its parent's children; it stays the same component,
+    /// so what the tree keeps of it, such as its steady height, its scrolling and the focus, stays.
+    /// </summary>
+    /// <param name="id">The component's id; one no component has, or a root, is passed over.</param>
+    /// <param name="index">Its new index among the parent's children.</param>
+    private void Move(int id, int index)
+    {
+        if (!_nodes.TryGetValue(id, out Node? node) || node.Parent is not { } parent)
+        {
+            return;
+        }
+
+        parent.Children.Remove(node);
+        parent.Children.Insert(Math.Min(Math.Max(index, 0), parent.Children.Count), node);
+        parent.MarkDirty();
     }
 
     /// <summary>

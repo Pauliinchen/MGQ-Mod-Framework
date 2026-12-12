@@ -2,6 +2,7 @@
 //  TreeLayoutTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-12: Checked that a steady help moved among the panes keeps its tallest height
 //      Paulinchen  2026-12-11: Checked that a help joined to the tabs keeps two lines right on them, a longer help scrolling by itself
 //      Paulinchen  2026-12-02: Checked that a steady window takes the height of the next level of a screen sent ahead without a layout
 //                            - Checked that a steady window keeps its height as its key help hides, a box lying in the middle of it
@@ -411,7 +412,8 @@ public sealed class TreeLayoutTests
     /// <summary>
     /// Asserts that a steady help pane of a game menu grows for a longer text, the list under it
     /// moving down with it, and keeps that height once the text gets shorter again, so the list
-    /// stays put.
+    /// stays put; and that it keeps it as the scripts move the list before it, the places following
+    /// the new order, as the Shop's panes reorder after Stat Change.
     /// </summary>
     [Fact]
     public void GameArrangement_KeepsASteadyHelpAtItsTallestHeight()
@@ -431,6 +433,14 @@ public sealed class TreeLayoutTests
 
         Assert.False(_tree.Frame(Set(12, "measured", Pair(616, 48))).ContainsKey("rects"));
         Assert.Equal([0, 76, 616, 312], Rect(_tree.Frame(Set(13, "measured", Pair(616, 312))), 13));
+
+        var reordered = new RubyArray { places[1], places[0] };
+        report = _tree.Frame(new RubyHash
+        {
+            { "move", new RubyArray { new RubyArray { 13, 0 } } },
+            { "set", new RubyArray { new RubyArray { 11, new RubyHash { { "game_places", reordered } } } } },
+        });
+        Assert.False(report.ContainsKey("rects"));
     }
 
     /// <summary>

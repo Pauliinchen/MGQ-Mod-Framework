@@ -2,6 +2,7 @@
 #  tree_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Moved a node among its siblings, as C# does
 #      Paulinchen  2026-12-10: Answered the greys of colors and the outline of a text, which C# tells now
 #      Paulinchen  2026-12-02: Sorted rows' names by mod as C# does, for every test of Options > Mods
 #      Paulinchen  2026-11-16: Took the sizes a root snaps to, as the layout in C# does
@@ -94,6 +95,7 @@ class FakeTree
   def apply(changes)
     @changes << changes
     Array(changes["add"]).each { |node, parent, kind, index, props| add(node, parent, kind, index, taken(node, props || {})) }
+    Array(changes["move"]).each { |node, index| move(node, index) }
     Array(changes["set"]).each { |node, props| @nodes[node][:props].update(taken(node, props)) if @nodes[node] }
     Array(changes["remove"]).each { |node| remove(node) }
   end
@@ -161,6 +163,19 @@ class FakeTree
 
     siblings = @nodes[parent][:children]
     index ? siblings.insert([index, siblings.size].min, node) : siblings << node
+  end
+
+  # Moves a node among its siblings, passing over one that is gone or a root, as C# does.
+  #
+  # @param node [Integer] The node's id.
+  # @param index [Integer] Its new place among its siblings.
+  def move(node, index)
+    parent = @nodes[node] && @nodes[node][:parent]
+    return unless parent
+
+    siblings = @nodes[parent][:children]
+    siblings.delete(node)
+    siblings.insert([index, siblings.size].min, node)
   end
 
   # Removes a node with every node it holds.

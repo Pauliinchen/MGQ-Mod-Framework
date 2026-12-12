@@ -2,6 +2,7 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Moved a component added again to the one it lies in, keeping its node
 #      Paulinchen  2026-12-11: Drew every component inside one anew once its theme changed
 #                            - Kept the room a border of the theme draws in, its rim included
 #      Paulinchen  2026-12-09: Found a sprite, window, plane or tilemap by its object id for the tables that follow them by id
@@ -377,7 +378,8 @@ module Mod_Framework
           nil
         end
 
-        # Adds a component into this one, taking it out of where it lay before.
+        # Adds a component into this one, taking it out of where it lay before; one this one holds
+        # already moves to its new place and keeps its node in C#'s tree, see Tree.move.
         #
         # @param child [Component] The component.
         # @param index [Integer, nil] Its place among the children, nil for their end.
@@ -387,11 +389,16 @@ module Mod_Framework
           return refused_child(child, "#{child.describe} is only ever a root") if child.root_only?
           return refused_child(child, "#{child.describe} cannot lie in itself") if child.equal?(self) || child.holds?(self)
 
-          child.leave
+          moving = child.parent.equal?(self)
+          moving ? @children.delete(child) : child.leave
           index = nil if index && index >= @children.size
           index ? @children.insert(index, child) : @children << child
           child.parent = self
-          Tree.attach(child, self, index) if @node
+          if moving && child.node
+            Tree.move(child)
+          elsif @node
+            Tree.attach(child, self, index)
+          end
           redraw_content
           child
         end
