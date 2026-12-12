@@ -25,6 +25,9 @@ end
 A game window is named by its class, and a command by its symbol inside it. `set` on a command
 changes its `text:`, `disabled:`, `visible:`, `icon:` and `badge:`; `hide` takes it off the list,
 and the window is as tall as the commands left. [Command](command.md) adds commands of your own.
+While a patch adds commands to a window or changes its commands, the commands the game disables
+there grey out as the framework's disabled parts do; a window whose patches only hide commands or
+set the window's own params draws them as the game does.
 
 ### The gold window see-through
 
@@ -34,9 +37,51 @@ UI.patch("Window_Gold") { |gold| gold.set opacity: 160 }
 ```
 ![The menu's gold window, the map showing through it](images/patch-gold.png)
 
-`set` on a game window itself takes `opacity:`, `anchor:`, `at:`, `width:`, `height:`, `theme:` and
-`movable: true`, and keeps them when the game's scene moves the window again. `hide` with no
-selector hides the whole window, which the game's scripts still see as they set it.
+`set` on a game window itself takes `opacity:`, `anchor:`, `at:`, `width:`, `height:`, `theme:`,
+`movable: true` and `key_help: true`, and keeps them when the game's scene moves the window again.
+`hide` with no selector hides the whole window, which the game's scripts still see as they set it.
+
+### The Party Formation's list and pane alone, in the middle
+
+<!-- example: patch-formation-frame -->
+```ruby
+module Formation_Box
+  UI = Mod_Framework::UI
+
+  # The box's width and height, and the list's height at its top; the pane takes the rest.
+  BOX = [344, 270]
+  LIST_HEIGHT = 136
+
+  # Tells the box's left and top: in the middle of the screen.
+  def self.place
+    [(Graphics.width - BOX[0]) / 2, (Graphics.height - BOX[1]) / 2]
+  end
+
+  UI.patch "Foo::PTEdit::Window_PartyMember" do |list|
+    left, top = place
+    list.set at: [left, top], width: BOX[0], height: LIST_HEIGHT
+  end
+  UI.patch "Foo::PTEdit::Window_ActorStatus" do |pane|
+    left, top = place
+    pane.set at: [left, top + LIST_HEIGHT], width: BOX[0], height: BOX[1] - LIST_HEIGHT, key_help: true
+  end
+  UI.patch("Foo::PTEdit::Window_WaitMember") { |waiting| waiting.hide }
+  UI.patch("Foo::PTEdit::Window_SortEval") { |sort| sort.hide }
+end
+```
+![The Party Formation's list over its detail pane in the middle of the screen, the map around it](images/patch-formation-frame.png)
+
+A mod that shows the party in a small box, such as a view of another player's party, works out the
+box's place from `Graphics.width` and `Graphics.height`, the screen the Party Formation lays out its
+windows on, so the box stands in the middle at every screen size; fixed numbers hold at 640x480
+alone. The list shows four rows here and scrolls past them; the pane draws its contents anew at its
+new width and stands 14 px taller than the game draws it, the height of the key help line, so the
+line stays clear of the Affection value. `key_help: true` puts the screen's key help line, which the game
+draws at the screen's bottom right corner, at that window's bottom right corner; `key_help: false`
+leaves the line out while that window is there, for a mod that shows a key help of its own in the
+screen, such as a window drawn in the place of the pane by [Replace window](replace_window.md). A hidden window
+that works keys of its own, such as the sort line, which sorts the waiting members, stops them while
+it is hidden, and the key help leaves out its entry; the log names both once per screen.
 
 ### A pick let through only sometimes
 
@@ -87,17 +132,18 @@ per row each time the window draws its rows, and the looks you merge into a row 
 | Look | Does |
 |---|---|
 | `name_color:` | draws the character's name in that color: a color name, `"#RRGGBB"`, `[r, g, b]` or a game text color such as 16 |
-| `name:` | shows that text in place of the character's name |
+| `name:` | shows that text in place of the character's name, or of a command's text |
 | `grey: true` | greys the row's texts, faces and icons |
 | `line_above:` | draws a line of that color along the row's top edge |
 
 The name is what the game draws with its `draw_actor_name` methods. On a command window, `rows` gets
-the commands, and a command takes `name_color:`, `grey:` and `line_above:` the same way; its text is
-its name. A window of a nested class is named by its whole class name, such as
-`"Foo::PTEdit::Window_PartyMember"`, the party edit's list, and a patch reaches a class that
-is defined after it once a window of it is made. `read` on a game window reads a value it keeps,
-such as `party.read(:actors)`, the ids of the characters the party edit holds while the player
-edits it.
+the commands, and a command takes `name_color:`, `grey:`, `line_above:` and `name:` the same way:
+its `name:` is the text it shows, and `game_name:` its text in the game's list, which keeps that
+text when you give another `name:`, so the game still reads its own. A window of a nested class is
+named by its whole class name, such as `"Foo::PTEdit::Window_PartyMember"`, the party edit's list,
+and a patch reaches a class that is defined after it once a window of it is made. `read` on a game
+window reads a value it keeps, such as `party.read(:actors)`, the ids of the characters the party
+edit holds while the player edits it.
 
 ### A button in another mod's window
 

@@ -3,7 +3,9 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-18: Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
-#      Paulinchen  2026-11-16: Gave a window and a dialog opaque:, which draws their back whole so nothing behind reads through
+#                            - Left a screen's key help line out with key_help: false on a game window
+#      Paulinchen  2026-11-16: Gave a game window key_help:, which puts the screen's key help line at its corner
+#                            - Gave a window and a dialog opaque:, which draws their back whole so nothing behind reads through
 #                            - Passed inert: on to every part
 #                            - Gave a dialog modal: false, which leaves the roots below it their input, and a list hover_lit:, which the
 #                              pointer alone lights, both for the framework's menus for the mouse alone
@@ -1795,7 +1797,9 @@ module Mod_Framework
           :width => { :type => :int, :doc => "its width in pixels" },
           :height => { :type => :int, :doc => "its height in pixels" },
           :theme => { :type => :theme, :doc => ":game leaves it undressed; a preset's name dresses it in that preset" },
-          :movable => { :type => :bool, :doc => "true lets the player move it with Alt, where it then stays" }
+          :movable => { :type => :bool, :doc => "true lets the player move it with Alt, where it then stays" },
+          :key_help => { :type => :bool,
+                         :doc => "true draws the screen's key help line at its bottom right corner instead of the screen's; false leaves the line out while the window is there, for a mod that shows a key help of its own" }
         }
 
         # The looks a row of a game list window takes from the rows of a UI.patch of the window.

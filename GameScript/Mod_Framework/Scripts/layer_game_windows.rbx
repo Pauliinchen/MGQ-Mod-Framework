@@ -2,7 +2,14 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-16: Let the placement find a class by its nested name too
+#      Paulinchen  2026-11-18: Hooked a replaced window class under a tag of its own, so the patches on the same class keep theirs
+#                            - Left a screen's key help line out while a window set with key_help: false is there
+#      Paulinchen  2026-11-16: Put a screen's key help line at the corner of a window set with key_help: and left out the
+#                              keys of a hidden window that works keys of its own
+#                            - Let the placement find a class by its nested name too
+#                            - Drew the name: a row of a command window takes in place of its text, keeping the game's list
+#                            - Greyed the commands the game disables only while a patch adds or changes commands of the
+#                              window, so a window a patch only places or hides draws them as the game does
 #      Paulinchen  2026-11-08: Worked out the looks of a row anew when the game draws it alone
 #                            - Gave the rows of a game list window a name color, a name, a grey look and a line above
 #                              through rows
@@ -65,8 +72,17 @@ module Mod_Framework
         # The params of a row of a game list window, checked as markup is.
         ROW = Declarations::Declaration.new(:row, :common => false, :params => Builtins::GAME_ROW)
 
+        # The params of a game command that only hide it, which leave the window's drawing the game's.
+        HIDING = [:visible, :if]
+
         # The looks of a row that a command's entry carries; its name is the command's text.
         COMMAND_LOOKS = [:name_color, :grey, :line_above]
+
+        # What a command's row tells the block of rows besides its name: its text in the game's list.
+        GAME_NAME = :game_name
+
+        # Where a command's entry keeps the name its row shows in place of its text.
+        SHOWN_NAME = :mf_shown_name
 
         # One command of a game command window, as a patch's target: the window and the command's
         # entry in the window's list.
@@ -85,6 +101,7 @@ module Mod_Framework
         def self.start
           @started = true
           Hooks.after(::Window_Base, :initialize, LATE_TAG) { |*_args| Mod_Framework::UI::Engine::GameWindows.window_made(self) } if defined?(::Window_Base)
+          KeyHelp.start
           patched
         end
 
@@ -239,7 +256,8 @@ module Mod_Framework
         end
 
         # Draws a row of a game list window in the look the patches' rows give it; a command a patch
-        # gave an icon or a badge draws them, and a disabled one greyed out.
+        # gave an icon or a badge draws them, and a disabled one greyed out while the patches change
+        # the window's commands.
         #
         # @param window [Window_Selectable] The window.
         # @param index [Integer] The row.
@@ -247,8 +265,21 @@ module Mod_Framework
         # @return [Object] What the drawing returns.
         def self.draw_item(window, index, original)
           Rows.drawing(window, index) do
-            command_window?(window) ? Adopt.greying(window) { draw_row(window, index, original) } : original.call
+            next original.call unless command_window?(window)
+
+            greys?(window) ? Adopt.greying(window) { draw_row(window, index, original) } : draw_row(window, index, original)
           end
+        end
+
+        # Tells whether a game command window greys the commands the game disables as the framework
+        # greys its disabled parts: while a patch adds or changes its commands, so they look alike
+        # whoever added them.
+        #
+        # @param window [Window_Command] The window.
+        # @return [Boolean] Whether it does.
+        def self.greys?(window)
+          state = window.instance_variable_get(:@mf_patch_state)
+          state && state[:greys] ? true : false
         end
 
         # Tells whether a game window lists commands.
@@ -321,7 +352,7 @@ module Mod_Framework
             window.send(:draw_icon, look[:icon], left, rect.y, enabled)
             left += ICON_STEP
           end
-          window.send(:draw_text, left, rect.y, right - left, rect.height, entry[:name], window.send(:alignment))
+          window.send(:draw_text, left, rect.y, right - left, rect.height, entry[SHOWN_NAME] || entry[:name], window.send(:alignment))
           text = look.key?(:badge) ? Badge.text_of(live(look[:badge])) : nil
           Badge.draw(window, index, rect, text, look[:badge_color] || :gold) if text
         end
@@ -350,7 +381,7 @@ module Mod_Framework
         # Hooks a game window class, once: its windows take the patches as they are made and after
         # each update, its command list as it is made, its handlers through the wrapping patches,
         # its rows in the looks the patches' rows give and with the icons and badges patches give
-        # its commands, its disabled commands greyed out.
+        # its commands, its disabled commands greyed out while the patches change its commands.
         #
         # @param klass [Class] The class.
         def self.install(klass)
@@ -363,6 +394,7 @@ module Mod_Framework
           Adopt.grey_disabled(klass) if klass.method_defined?(:make_command_list)
           install_rows(klass) if klass.method_defined?(:draw_item)
           Hidden.install(klass)
+          install_keys(klass)
           hook_list(klass)
         end
 
@@ -382,6 +414,18 @@ module Mod_Framework
           end
         end
         private_class_method :install_rows
+
+        # Hooks the method a game window class of KeyHelp::KEY_WINDOWS works its own keys in, so a
+        # patch that hides a window of it stops them.
+        #
+        # @param klass [Class] The class.
+        def self.install_keys(klass)
+          entry = KeyHelp.key_entry(klass)
+          return unless entry
+
+          hook(klass, entry[0]) { Hooks.around(klass, entry[0], TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::KeyHelp.keys(window, original) } }
+        end
+        private_class_method :install_keys
 
         # Hooks a method of a game window class, once along its ancestors: a class that inherits the
         # method from a class hooked before already runs that hook, and a second one would run it
@@ -504,7 +548,7 @@ module Mod_Framework
         # @param list [Array<Hash>, nil] Its command list, nil for a window without one.
         def self.run_patches(window, list)
           window.instance_variable_set(:@mf_patch_version, Patches.version)
-          state = { :added => {}, :wraps => {}, :looks => {}, :sets => {}, :set_by => {}, :hides => [], :row_ops => [] }
+          state = { :added => {}, :wraps => {}, :looks => {}, :sets => {}, :set_by => {}, :hides => [], :row_ops => [], :greys => false }
           root = name_of(window)
           rows = list ? list.size : nil
           patches_for(window).each do |patch|
@@ -599,28 +643,60 @@ module Mod_Framework
             raise MarkupError, "rows changes the rows of #{describe(window)} itself; t.rows takes no selector there" unless on_window
             raise MarkupError, "#{describe(window)} has no rows" unless window.respond_to?(:draw_item)
 
-            list ? command_rows(list, op) : state[:row_ops] << [op, entry]
+            list ? command_rows(list, op, state) : state[:row_ops] << [op, entry]
           else
             add(window, list, op, entry, target, commands, state)
           end
         end
         private_class_method :apply
 
-        # Runs the block of rows on a command list, whose answer becomes the list.
+        # Runs the block of rows on a command list, whose answer becomes the list. Each row tells its
+        # shown name and its text in the game's list; a row answered with another name keeps the
+        # game's text in the list and shows the name in its place. An answer that changed the commands
+        # has the window grey them as the framework does.
         #
         # @param list [Array<Hash>] The command list.
         # @param op [Patches::Op] The operation.
+        # @param state [Hash] What the patches did so far.
         # @raise [MarkupError] The block answered no commands, or a look that does not fit.
-        def self.command_rows(list, op)
-          changed = op.block.call(list.map { |each| each.dup })
+        def self.command_rows(list, op, state)
+          before = list.map { |each| shown_row(each) }
+          changed = op.block.call(list.map { |each| shown_row(each) })
           unless changed.is_a?(Array) && changed.all? { |each| each.is_a?(Hash) && each[:symbol] }
             raise MarkupError, "the block of rows answers the commands as an Array of { name:, symbol:, enabled: }, not #{Declarations.show(changed)}"
           end
 
-          changed.each { |row| COMMAND_LOOKS.each { |key| ROW.check(key, row[key]) if row.key?(key) } }
-          list.replace(changed)
+          changed.each { |row| (COMMAND_LOOKS + [:name]).each { |key| ROW.check(key, row[key]) if row.key?(key) } }
+          list.replace(changed.map { |row| entry_of(row) })
+          state[:greys] = true if changed != before
         end
         private_class_method :command_rows
+
+        # Tells a command's entry as the block of rows gets it: the name it shows and its text in the
+        # game's list.
+        #
+        # @param entry [Hash] The entry in the window's list.
+        # @return [Hash] The row.
+        def self.shown_row(entry)
+          row = entry.reject { |key, _value| key == SHOWN_NAME }
+          row.merge(:name => entry[SHOWN_NAME] || entry[:name], GAME_NAME => entry[:name])
+        end
+        private_class_method :shown_row
+
+        # Tells the entry of a row the block of rows answered: a row of the game's list keeps its text
+        # there and shows another name in its place; a row the block made has its name for its text.
+        #
+        # @param row [Hash] The row.
+        # @return [Hash] The entry.
+        def self.entry_of(row)
+          return row unless row.key?(GAME_NAME)
+
+          entry = row.reject { |key, _value| key == GAME_NAME }
+          return entry if row[:name] == row[GAME_NAME]
+
+          entry.merge(:name => row[GAME_NAME], SHOWN_NAME => row[:name])
+        end
+        private_class_method :entry_of
 
         # Runs the block of rows on the rows of a list window, each { index: } and the looks the
         # patches before gave it.
@@ -677,7 +753,8 @@ module Mod_Framework
         private_class_method :each_command
 
         # Sets params on a command: its text, whether it can be picked or shows, its icon and badge;
-        # two mods setting the same param are logged once.
+        # two mods setting the same param are logged once. A param other than one that hides it has
+        # the window grey its commands as the framework does.
         #
         # @param found [Hash] The command's entry.
         # @param op [Patches::Op] The operation.
@@ -691,6 +768,7 @@ module Mod_Framework
             Declarations[:command].check(name, value)
           end
           symbol = found[:symbol]
+          state[:greys] = true unless (params.keys - HIDING).empty?
           params.each do |name, value|
             conflict(symbol, name, entry.patch.mod, state)
             case name
@@ -749,7 +827,8 @@ module Mod_Framework
         end
         private_class_method :conflict
 
-        # Adds the commands of an operation's markup before, after or inside what it names.
+        # Adds the commands of an operation's markup before, after or inside what it names; a window
+        # that shows one greys its commands as the framework does.
         #
         # @param window [Window_Base] The window.
         # @param list [Array<Hash>, nil] Its command list.
@@ -787,6 +866,7 @@ module Mod_Framework
 
             list.insert(place, command)
             place += 1
+            state[:greys] = true
           end
         end
         private_class_method :add
@@ -960,6 +1040,7 @@ module Mod_Framework
           sets = state ? state[:sets] : nil
           return if sets.nil? || sets.empty?
 
+          KeyHelp.note(window, sets)
           window.opacity = sets[:opacity] if sets[:opacity] && window.opacity != sets[:opacity]
           resize(window, sets[:width] || window.width, sets[:height] || window.height) if sets[:width] || sets[:height]
           player_placed = sets[:movable] && (Layout.moved?(place_id(window)) || Layout.arranging?)
@@ -1201,7 +1282,8 @@ module Mod_Framework
             row.grey ? original.call(row.grey.drawn_text(color), true) : original.call(color, *args[1..-1])
           end
 
-          # Draws a text of a row: the name a row's look gives in place of the character's.
+          # Draws a text of a row: the name a row's look gives in place of the character's, and the
+          # name a command's row shows in place of its text.
           #
           # @param window [Window_Base] The window.
           # @param args [Array] A rectangle, the text and its alignment, or x, y, width, height, the
@@ -1210,12 +1292,29 @@ module Mod_Framework
           # @return [Object] What drawing it returns.
           def self.draw_text(window, args, original)
             row = window.instance_variable_get(:@mf_row_look)
-            return original.call unless row && !row.command && row.naming > 0 && row.look[:name]
+            place = args[0].is_a?(Rect) ? 1 : 4
+            name = row && shown_name(row, args[place])
+            return original.call unless name
 
             args = args.dup
-            args[args[0].is_a?(Rect) ? 1 : 4] = row.look[:name].to_s
+            args[place] = name
             original.call(*args)
           end
+
+          # Tells the name a row shows in place of a text it draws: a command's shown name in place
+          # of its text, a character's in place of the texts its naming methods draw.
+          #
+          # @param row [Drawing] The row.
+          # @param text [Object] The text drawn.
+          # @return [String, nil] The name; nil to draw the text as it is.
+          def self.shown_name(row, text)
+            if row.command
+              shown = row.look[GameWindows::SHOWN_NAME]
+              return shown && text.to_s == row.look[:name].to_s ? shown.to_s : nil
+            end
+            row.naming > 0 && row.look[:name] ? row.look[:name].to_s : nil
+          end
+          private_class_method :shown_name
 
           # Draws an icon of a row, in a grey row from its greyed copy.
           #
@@ -1279,7 +1378,7 @@ module Mod_Framework
             end
 
             entry = window.instance_variable_get(:@list)[index]
-            entry && GameWindows::COMMAND_LOOKS.any? { |key| entry[key] } ? entry : nil
+            entry && (GameWindows::COMMAND_LOOKS.any? { |key| entry[key] } || entry[GameWindows::SHOWN_NAME]) ? entry : nil
           end
           private_class_method :look_at
 
@@ -1294,6 +1393,158 @@ module Mod_Framework
           end
           private_class_method :line
         end
+
+        # Lays out a screen's key help line, the game's Sprite_ShowKey, by the patches on the screen's
+        # windows: at the bottom right corner of a window set with key_help: true, left out while a
+        # window is set with key_help: false, and without the entries of a window a patch hides whose
+        # keys then do nothing.
+        module KeyHelp
+          extend Logging
+
+          # What starts this script's lines in the log.
+          LOG_TAG = "UI"
+
+          # The game windows that work keys of their own in their update, by class name: the method
+          # that works them and the end of the key help entry naming them, after its key, which the
+          # keybinds may rename. The Party Formation's sort line sorts its companion list with Y.
+          KEY_WINDOWS = {
+            "Foo::PTEdit::Window_SortEval" => [:process_eval, /:\s*Sort\z/]
+          }
+
+          # The game windows of the screen now that a patch set key_help: or hid, as keep_sets saw
+          # them.
+          @windows = []
+
+          # Hooks the key help line where the game has one.
+          def self.start
+            return unless defined?(::Sprite_ShowKey) && ::Sprite_ShowKey.method_defined?(:set_text)
+
+            Hooks.around(::Sprite_ShowKey, :set_text, TAG) { |sprite, args, original| Mod_Framework::UI::Engine::GameWindows::KeyHelp.set_text(sprite, args[0], original) }
+          end
+
+          # Finds the entry of KEY_WINDOWS of a window class or one of its ancestors.
+          #
+          # @param klass [Class] The class.
+          # @return [Array, nil] The method and the entry's end, nil for a class without keys of its own.
+          def self.key_entry(klass)
+            found = klass.ancestors.find { |each| each.is_a?(Class) && KEY_WINDOWS[each.name.to_s] }
+            found ? KEY_WINDOWS[found.name.to_s] : nil
+          end
+
+          # Notes a window whose sets name key_help: or hide it, for the screen's key help line.
+          #
+          # @param window [Window_Base] The window.
+          # @param sets [Hash] The params the patches set on it.
+          def self.note(window, sets)
+            return unless sets.key?(:key_help) || (sets[:hidden] && key_entry(window.class))
+            return if @windows.any? { |each| each.equal?(window) }
+
+            @windows.reject! { |each| each.disposed? }
+            @windows << window
+          end
+
+          # Works a window's own keys, nothing while a patch hides it, which is logged once for the
+          # window.
+          #
+          # @param window [Window_Base] The window.
+          # @param original [Hooks::Original] Works them.
+          # @return [Object] What working them returns; nil while hidden.
+          def self.keys(window, original)
+            return original.call unless hidden?(window)
+
+            unless window.instance_variable_get(:@mf_keys_off)
+              window.instance_variable_set(:@mf_keys_off, true)
+              log("the keys of #{window.class.name} do nothing while a patch hides it")
+            end
+            nil
+          end
+
+          # Tells whether a patch hides a window.
+          #
+          # @param window [Window_Base] The window.
+          # @return [Boolean] Whether it does.
+          def self.hidden?(window)
+            Array(window.instance_variable_get(:@mf_hidden)).include?(:hide)
+          end
+          private_class_method :hidden?
+
+          # Sets the key help line's text, moved to the corner of the window set with key_help: and
+          # without the entries of the hidden windows of KEY_WINDOWS; nothing while a window is set
+          # with key_help: false.
+          #
+          # @param sprite [Sprite_ShowKey] The line.
+          # @param text [String, Array<String>, nil] What the screen's key help names.
+          # @param original [Hooks::Original] Sets it.
+          # @return [Object] What setting it returns.
+          def self.set_text(sprite, text, original)
+            @windows.reject! { |each| each.disposed? }
+            return original.call(text) if @windows.empty?
+
+            place(sprite)
+            original.call(left_out(sprite, text))
+          end
+
+          # Puts the line at the bottom right corner of the window set with key_help:, drawing it
+          # anew where it moved.
+          #
+          # @param sprite [Sprite_ShowKey] The line.
+          def self.place(sprite)
+            window = @windows.find { |each| sets_of(each)[:key_help] }
+            return unless window
+
+            corner = [window.x + window.width, window.y + window.height]
+            return if sprite.instance_variable_get(:@pos) == corner
+
+            sprite.instance_variable_set(:@pos, corner)
+            sprite.z = window.z + 1
+            sprite.instance_variable_set(:@text, nil)
+            log("key help of #{::SceneManager.scene.class} at the corner of #{window.class.name}: #{corner.inspect}")
+          end
+          private_class_method :place
+
+          # Leaves the entries of the hidden windows of KEY_WINDOWS out of a key help, each logged once
+          # for the line.
+          #
+          # @param sprite [Sprite_ShowKey] The line.
+          # @param text [String, Array<String>, nil] What the screen's key help names.
+          # @return [Object] The text without those entries.
+          def self.left_out(sprite, text)
+            ends = @windows.select { |each| hidden?(each) }.map { |each| key_entry(each.class) }.compact.map { |entry| entry[1] }
+            return text if ends.empty?
+
+            texts = text.is_a?(Array) ? text : [text]
+            kept = texts.reject do |each|
+              hit = each.is_a?(String) && ends.any? { |ending| each =~ ending }
+              note_left_out(sprite, each) if hit
+              hit
+            end
+            text.is_a?(Array) ? kept : kept.first.to_s
+          end
+          private_class_method :left_out
+
+          # Logs a key help entry left out, once for the line.
+          #
+          # @param sprite [Sprite_ShowKey] The line.
+          # @param entry [String] The entry.
+          def self.note_left_out(sprite, entry)
+            logged = sprite.instance_variable_get(:@mf_left_out) || sprite.instance_variable_set(:@mf_left_out, {})
+            return if logged[entry]
+
+            logged[entry] = true
+            log("key help of #{::SceneManager.scene.class} leaves out \"#{entry}\": a patch hides its window")
+          end
+          private_class_method :note_left_out
+
+          # Reads the params the patches set on a window.
+          #
+          # @param window [Window_Base] The window.
+          # @return [Hash] The params.
+          def self.sets_of(window)
+            state = window.instance_variable_get(:@mf_patch_state)
+            state ? state[:sets] : {}
+          end
+          private_class_method :sets_of
+        end
       end
 
       # UI.replace_window: a component of a mod draws in a game window's place. The game still makes,
@@ -1306,6 +1557,10 @@ module Mod_Framework
 
         # The serial a replaced window's refresh bumps, by the window.
         SERIAL = :windows
+
+        # What the hooks of a replaced class register under: a tag of its own, since a second
+        # registration of GameWindows::TAG would take the place of the patches' hooks on the class.
+        TAG = "Mod Framework replaced game windows"
 
         # A replacement: the component, its gate and its params, and where a mod asked for it.
         Rule = Struct.new(:component, :gate, :params, :mod, :site)
@@ -1426,10 +1681,10 @@ module Mod_Framework
           return if @classes[klass]
 
           @classes[klass] = true
-          Hooks.after(klass, :initialize, GameWindows::TAG) { |*_args| Mod_Framework::UI::Engine::ReplacedWindows.follow(self) }
-          Hooks.after(klass, :update, GameWindows::TAG) { Mod_Framework::UI::Engine::ReplacedWindows.follow(self) } if klass.method_defined?(:update)
-          Hooks.after(klass, :refresh, GameWindows::TAG) { Mod_Framework::UI::Engine::ReplacedWindows.refreshed(self) } if klass.method_defined?(:refresh)
-          Hooks.after(klass, :dispose, GameWindows::TAG) { Mod_Framework::UI::Engine::ReplacedWindows.stop(self) } if klass.method_defined?(:dispose)
+          Hooks.after(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::ReplacedWindows.follow(self) }
+          Hooks.after(klass, :update, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.follow(self) } if klass.method_defined?(:update)
+          Hooks.after(klass, :refresh, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.refreshed(self) } if klass.method_defined?(:refresh)
+          Hooks.after(klass, :dispose, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.stop(self) } if klass.method_defined?(:dispose)
           GameWindows::Hidden.install(klass)
         end
 

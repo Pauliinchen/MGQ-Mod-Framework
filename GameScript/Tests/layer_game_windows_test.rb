@@ -2,6 +2,13 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Covered the Party Formation whose patch leaves its key help line out for a pane drawn in the game
+#                              pane's place
+#      Paulinchen  2026-11-16: Covered the Party Formation laid out by a patch, its key help at the pane's corner and its sort
+#                              line hidden with its key
+#                            - Checked that a row of the party edit draws the name its patch gives while the list keeps the game's
+#                            - Checked that the companion list of the player's own formation draws a disabled name as the game
+#                              does while its patch changes nothing
 #      Paulinchen  2026-11-15: Expected the Equipment Window to name its character pair Q/W with a slash
 #      Paulinchen  2026-11-11: Loaded the Mod Collection's Equipment Window from Bundled
 #      Paulinchen  2026-11-09: Found the Equipment Window's parts by its ew_ ids
@@ -30,7 +37,8 @@
 # Equipment Window by its ids and the game's menu by its class, and the Equipment Window's hotkey
 # help names the keys of the part in focus; mods give the rows of the battle
 # status, the menu status and the party edit looks, the party edit's class defined after its patch,
-# and the formation's swapped characters keep theirs.
+# and the formation's swapped characters keep theirs; a mod lays out the Party Formation as a frame
+# with the key help at its pane's corner and the sort line hidden with its key.
 
 require_relative "game_lists_support"
 require_relative "layer_support"
@@ -701,14 +709,14 @@ end
 
 # A mod like MGQ Online's squad on the game's party edit, a nested window class: by the characters
 # the edit holds now, the squad's Frontline in the plain color, its Backline in the system color and
-# the rest greyed under a line.
+# the rest greyed under a line; Tamamo's row named as her place.
 PARTY_EDIT_MARKS = <<-'RUBY'
   Mod_Framework::UI.patch "Foo::PTEdit::Window_PartyMember" do |members|
     members.rows do |rows|
       actors = members.read(:actors)
       places = rows.each_index.map { |index| $places[actors[index]] || :cut }
       rows.each_with_index.map do |row, index|
-        next row.merge(name_color: places[index] == :front ? 0 : 16) unless places[index] == :cut
+        next row.merge(name_color: places[index] == :front ? 0 : 16, name: row[:game_name] == "Tamamo" ? "Tamamo (Backline)" : row[:name]) unless places[index] == :cut
 
         row.merge(name_color: 16, grey: true, line_above: index > 0 && places[index - 1] != :cut ? :error : nil)
       end
@@ -747,14 +755,15 @@ in_game_folder do
     blue = [132.0, 170.0, 255.0, 255.0]
     lines = lambda { members.contents.fills.select { |fill| fill[3] == 2 } }
     colors = colors_drawn(members, 5)
-    check("the party edit draws the Frontline plain, the Backline in the system color and the rest greyed, with a line above the first of the rest",
-          [colors["Luka"], colors["Alice"], colors["Tamamo"], opaque_grey?(colors["Erubetie"]), opaque_grey?(colors["Granberia"]), lines.call],
+    check("the party edit draws the Frontline plain, the Backline in the system color under its name and the rest greyed, with a line above the first of the rest",
+          [colors["Luka"], colors["Alice"], colors["Tamamo (Backline)"], opaque_grey?(colors["Erubetie"]), opaque_grey?(colors["Granberia"]), lines.call],
           [white, white, blue, true, true, [[0, 72, members.item_width, 2, error]]])
+    check("a renamed row keeps the game's text in the edit's list", members.instance_variable_get(:@list).map { |command| command[:name] }, ["Luka", "Alice", "Tamamo", "Erubetie", "Granberia"])
 
     members.actors.delete_at(0)
     members.refresh
     colors = colors_drawn(members, 4)
     check("the looks follow the characters the edit holds as it refreshes, read from the window",
-          [colors["Alice"], colors["Tamamo"], opaque_grey?(colors["Erubetie"]), lines.call], [white, blue, true, [[0, 48, members.item_width, 2, error]]])
+          [colors["Alice"], colors["Tamamo (Backline)"], opaque_grey?(colors["Erubetie"]), lines.call], [white, blue, true, [[0, 48, members.item_width, 2, error]]])
   end
 end

@@ -289,7 +289,7 @@ The calls beyond the parts, each on a page of its own:
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="task.md"><b>Task</b></a><br><code>UI.task</code>, a wait on work that ends later</td>
-<td align="center" valign="top" width="33%"><a href="menu.md#a-menu-of-your-own-uimenu"><img src="images/menu-pointer.gif" width="200" height="100" alt="Menu"></a><br><a href="menu.md#a-menu-of-your-own-uimenu"><b>Menu</b></a><br><code>UI.menu</code>, a menu at a spot, the pointer or a part</td>
+<td align="center" valign="top" width="33%"><a href="menu.md#a-menu-of-your-own-uimenu"><img src="images/menu-pointer.gif" width="120" height="120" alt="Menu"></a><br><a href="menu.md#a-menu-of-your-own-uimenu"><b>Menu</b></a><br><code>UI.menu</code>, a menu at a spot, the pointer or a part</td>
 <td align="center" valign="top" width="33%"><a href="needed_mods.md"><img src="images/needed_mods-world.png" width="200" height="71" alt="Needed mods"></a><br><a href="needed_mods.md"><b>Needed mods</b></a><br><code>Mods.ask_needed</code>, the dialog that makes ready the mods a place needs</td>
 </tr>
 <tr>

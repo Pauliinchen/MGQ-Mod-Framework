@@ -2,6 +2,8 @@
 #  adopt.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-16: Drew the rows of an adopted command window as the game does, which only a patch that changes
+#                              its commands greys
 #      Paulinchen  2026-11-09: Sent the game window's padding as C#'s tree takes it, whatever of it gave way
 #                            - Kept the game window's padding as fixed room, which no padding replaces
 #      Paulinchen  2026-11-06: Removed the commands an adoption took off and put back, which only the split of plain Title scripts used
@@ -842,7 +844,8 @@ module Mod_Framework
         end
 
         # Hooks a game window class, once: its windows are adopted as they are made, their update
-        # presses the buttons of a click, and a command window's list takes the commands added.
+        # presses the buttons of a click, and a command window's list takes the commands added. Its
+        # rows draw as the game draws them; only a patch that changes its commands greys them.
         #
         # @param klass [Class] The class.
         def self.install(klass)
@@ -854,8 +857,6 @@ module Mod_Framework
           return unless klass.method_defined?(:make_command_list)
 
           Hooks.after(klass, :make_command_list, TAG) { Mod_Framework::UI::Engine::Adopt.edit_commands(self) }
-          Hooks.around(klass, :draw_item, TAG) { |window, args, original| Mod_Framework::UI::Engine::Adopt.draw_item(window, original) }
-          grey_disabled(klass)
         end
 
         # Has a command window class grey out the commands the game disables while the framework
@@ -971,15 +972,6 @@ module Mod_Framework
           Adopted.keep_on_screen(window)
         end
         private_class_method :refit
-
-        # Draws a row of a command window as the game draws it, a disabled one greyed out.
-        #
-        # @param window [Window_Command] The window.
-        # @param original [Proc] Draws the row as the game does.
-        # @return [Object] What the drawing returns.
-        def self.draw_item(window, original)
-          greying(window) { original.call }
-        end
 
         # Tells whether a target can be adopted: a game window class.
         #
