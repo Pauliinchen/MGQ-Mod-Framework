@@ -2,7 +2,8 @@
 #  layer_builtins_inputs.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Gave color_picker recent: and saved:, the rows of colors every picker shares
+#      Paulinchen  2026-12-02: Named the hive and the spectrum in the summary, keys and mouse of color_picker
+#                            - Gave color_picker recent: and saved:, the rows of colors every picker shares
 #                            - Gave color_picker spectrum:, the picker of Windows 11 in place of the sliders
 #                            - Gave color_picker swatches: :hive, the hive in place of the game's text colors
 #      Paulinchen  2026-11-20: Added dial, an angle turned round a ring by Left and Right, a click or a drag
@@ -148,7 +149,7 @@ module Mod_Framework
                             :synced => lambda { |part| Layer.follow_value(part) })
 
         Declarations.define(:color_picker,
-                            :summary => "A color the player picks from swatches or sets by sliders of its red, green and blue, as MudBlazor's color picker, such as the color of the windows.",
+                            :summary => "A color the player picks from swatches or a hive of hexagons, or sets by sliders of its red, green and blue or the color picker of Windows 11, as MudBlazor's color picker, such as the color of the windows.",
                             :args => [:label], :labelled => true,
                             :params => INPUT_LABEL.merge(:bind => { :kind => :bind, :doc => "a state that holds the color as \"#RRGGBB\", both ways; it may also be set to any color a color param takes" },
                                                          :palette => { :type => :array, :doc => "the colors of its swatches, each any color a color param takes; the game's 32 text colors, as \\C[n] shows them, by default" },
@@ -161,9 +162,9 @@ module Mod_Framework
                                                          :saved => { :type => :bool,
                                                                      :doc => "a row of the colors the player saved in any color picker, with a + that saves the color shown, a 12th dropping the oldest; true with swatches: :hive, else false" }).merge(FORM_INPUT),
                             :events => { :change => "the color as \"#RRGGBB\", as the player picked a swatch or moved a slider" },
-                            :keys => "the arrows step over the swatches and confirm picks one; in the hive Up and Down go along its column, Left and Right to the next column and Down past its bottom into the greys, and confirm picks; the jump keybind leaves the hive; Left and Right step a slider, Up and Down move on",
+                            :keys => "the arrows step over the swatches and confirm picks one; in the hive Up and Down go along its column, Left and Right to the next column and Down past its bottom into the greys, and confirm picks; the jump keybind leaves the hive; Left and Right step a slider, Up and Down move on; in the spectrum's field the arrows step the hue and the whiteness by 5, on its brightness bar Up and Down the brightness by 5",
                             :pad => "the d-pad steps over the swatches or the hive and A picks one; Left and Right step a slider",
-                            :mouse => "a click picks a swatch or a hexagon, and a drag over the hive picks each hexagon it passes; a click on a slider's track or a drag of its knob sets that part of the color; resting on a swatch shows its \"#RRGGBB\"",
+                            :mouse => "a click picks a swatch or a hexagon, and a drag over the hive picks each hexagon it passes; a click on a slider's track or a drag of its knob sets that part of the color; a click or a drag in the spectrum's field or on its brightness bar sets them there, and the wheel over the bar steps it; resting on a swatch shows its \"#RRGGBB\"",
                             :make => lambda { |options| ColorPicker.new(options) },
                             :options => lambda do |params|
                               options = common(params).merge(:sliders => params[:sliders] != false, :swatches => params.key?(:swatches) ? params[:swatches] : :text,

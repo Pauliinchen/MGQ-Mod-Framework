@@ -2,6 +2,10 @@
 #  screen_classes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Told whether a box shows in a viewport's view
+#                            - Left a window whose skin could not be painted to the engine
+#      Paulinchen  2026-12-03: Let a window be drawn with sprites whatever its factor
+#                            - Drew a window with sprites once places are left out of its back
 #      Paulinchen  2026-12-02: Stretched a sprite's picture of the world's screen over it while a zoom step runs
 #                            - Left a sprite's and a viewport's values on the canvas alone where the game's did not change
 #                            - Sent Fullscreen++'s fullscreen to the framework's at 640x480 too
@@ -781,6 +785,10 @@ class Viewport
   include Mod_Framework::Screen::Scaled
   Mod_Framework::Screen::Scaled.values(self, "@mf_factor", :ox, :oy)
 
+  # The game's pixels a box may lie beyond the view and still count as shown, since the canvas
+  # rounds the box's place and the view's apart.
+  MF_VIEW_MARGIN = 1
+
   # Makes a viewport, the whole screen of its space when no box is given, which keeps the game's
   # sizes once the scale layer runs, in the space it is made in.
   #
@@ -895,6 +903,25 @@ class Viewport
 
     @logical_rect.set(value.x, value.y, value.width, value.height)
   end
+
+  # Tells whether a box of an object in the viewport shows in its view, counting a box of another
+  # space as shown, since its pixels are not the viewport's.
+  #
+  # @param ui [Boolean] Whether the object is the UI's.
+  # @param share [Numeric, nil] The share of the object's game screen, nil for none.
+  # @param x [Integer] The box's left, in the viewport's pixels before its offset.
+  # @param y [Integer] The box's top.
+  # @param width [Integer] The box's width.
+  # @param height [Integer] The box's height.
+  # @return [Boolean] Whether it shows.
+  def mf_shows?(ui, share, x, y, width, height)
+    return false if Mod_Framework::Screen::Layer.freed?(self) || !visible
+    return true unless @logical && !@mf_world && !@mf_ui == !ui && @mf_share == share
+
+    margin = MF_VIEW_MARGIN
+    x < @logical_ox + @logical_rect.width + margin && x + width + margin > @logical_ox &&
+      y < @logical_oy + @logical_rect.height + margin && y + height + margin > @logical_oy
+  end
 end
 
 class Plane
@@ -1003,6 +1030,47 @@ class Window
     elsif mf_factor != 1
       @mf_drawn = Mod_Framework::Screen::DrawnWindow.new(self)
     end
+  end
+
+  # Leaves places out of the window's back, where a part of its contents draws a back of its own;
+  # the window is drawn with sprites from the first place on, as the engine's back keeps none out.
+  #
+  # @param places [Array<Array<Integer>>] Each [x, y, width, height] in the window's pixels.
+  def mf_back_holes=(places)
+    return if @mf_drawn.nil? && (places.empty? || @mf_holes_failed)
+
+    mf_draw_with_sprites.holes = places
+  rescue StandardError => error
+    @mf_holes_failed = true
+    Mod_Framework::Screen.log("left the back of a #{self.class.name} whole: #{Mod_Framework::Screen.failure(error)}")
+  end
+
+  # Draws the window with sprites from now on, whatever its factor, such as a game window that
+  # lies among the framework's pictures.
+  #
+  # @return [Mod_Framework::Screen::DrawnWindow] Its drawing.
+  def mf_draw_with_sprites
+    @mf_drawn ||= Mod_Framework::Screen::DrawnWindow.new(self)
+  end
+
+  # Leaves the window to the engine again with the values its drawing held, and frees the drawing,
+  # such as after its skin could not be painted; its back keeps no places out from then on.
+  def mf_draw_with_engine
+    drawn = @mf_drawn
+    return unless drawn
+
+    @mf_drawn = nil
+    @mf_holes_failed = true
+    (MF_VALUES - [:cursor_rect, :tone, :visible]).each { |name| send("mf_native_#{name}=", drawn.send(name)) }
+    box = drawn.cursor_rect
+    mf_native_cursor_rect.set(box.x, box.y, box.width, box.height)
+    tone = drawn.tone
+    mf_native_tone.set(tone.red, tone.green, tone.blue, tone.gray)
+    self.mf_native_visible = drawn.visible
+  rescue StandardError => error
+    Mod_Framework::Screen.log("could not leave a #{self.class.name} to the engine: #{Mod_Framework::Screen.failure(error)}")
+  ensure
+    drawn.dispose if drawn
   end
 
   # Tells the factor of the window's space, which draws it with sprites wherever it is not 1, such

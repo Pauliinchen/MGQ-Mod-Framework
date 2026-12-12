@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Placed a sprite over a scrolled viewport in its own pixels
+#      Paulinchen  2026-12-03: Left the places of the cutouts a window holds out of its back
 #      Paulinchen  2026-11-18: Freed a viewport's sprites in the UI's space
 #      Paulinchen  2026-11-15: Drew a box's shadow on strips of its own beside it, down and right by its depth
 #                            - Told the viewport a surface lies on
@@ -874,7 +875,8 @@ module Mod_Framework
           @frame.y + @frame.padding - (@shift ? @shift[1] : 0)
         end
 
-        # Puts the window at a place, with new contents when its size changed.
+        # Puts the window at a place, with new contents when its size changed, its back leaving out
+        # the places of the cutouts it holds where the engine's classes allow it.
         #
         # Its padding stays MARGIN short of the least room the Window keeps on any side, since the game
         # cuts the contents at the padding and would cut the outline of a text at the edge of what the
@@ -907,6 +909,7 @@ module Mod_Framework
             @dirty = true
           end
           @frame.z = z
+          @frame.mf_back_holes = @component.back_holes if @frame.respond_to?(:mf_back_holes=)
         end
 
         # Tells what of the screen lies inside the room the Window keeps, which the parts it holds are

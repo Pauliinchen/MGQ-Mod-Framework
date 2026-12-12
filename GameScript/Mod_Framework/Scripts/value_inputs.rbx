@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Gave the Recent and Saved rows under the hive its width, a swatch taking its side from :side
+#                            - Hid the swatch of the color and its text under the hive, which frames the color
 #                            - Gave the color picker the Recent and Saved rows every picker shares, with :recent and :saved
 #                            - Gave the color picker the picker of Windows 11 in place of its sliders with :spectrum
 #                            - Gave the color picker the hive in place of its swatches with :swatches
@@ -902,7 +903,7 @@ module Mod_Framework
             @rows.room = rows_room
             @rows.value = color
           end
-          @preview.parent.visible = !@options[:spectrum]
+          @preview.parent.visible = !@options[:spectrum] && @options[:swatches] != :hive
           @grid.children.each { |swatch| swatch.picked = swatch.hex == color }
           channels = color ? [color[1, 6]].pack("H*").unpack("C3") : [0, 0, 0]
           @sliders.each_with_index do |slider, index|

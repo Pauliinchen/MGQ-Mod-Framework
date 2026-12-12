@@ -192,8 +192,8 @@ component's other params, and a component that declares `param :scene` gets the 
 ## The window
 
 - Its title is the name of the game's command that opened it, such as `UI::Game.term(:item)`. While
-  Look on Game Windows is On it wears the player's Interface Look and casts its shadow; while it is
-  Off it wears the game's own skin in the game's Window Color, the title a heading in the game's
+  Game Screens is New Look it wears the player's look and casts its shadow; while it is Old Look it
+  wears the game's own skin in the game's Window Color, the title a heading in the game's
   system color, as the game heads its pages.
 - It takes no key and closes on no cancel: cancel goes back as the scene's own cancel does, and on
   the scene's first level the scene closes it.

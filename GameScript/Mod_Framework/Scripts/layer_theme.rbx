@@ -78,7 +78,7 @@ module Mod_Framework
         #
         # @param name [String] Its name.
         # @param options [Hash] :from, the preset it starts from; :palette, the roles it sets;
-        #   :description, the line Interface Look's help shows for it; and the sizes of
+        #   :description, the line that tells what it looks like; and the sizes of
         #   SIZE_REFUSALS.
         # @param trace [Array<String>] Where the mod called it.
         # @raise [MarkupError] A key or a value does not fit.
@@ -389,14 +389,14 @@ module Mod_Framework
       end
     end
 
-    # Adds a look preset to the player's Interface Look row. Only the player picks the look in use;
+    # Adds a look preset to the looks the player picks from in the Theme window. Only the player picks the look in use;
     # a mod may pin a preset on its own parts with theme:. A preset given before the framework's DLL
     # started waits and is added once it starts.
     #
     # @param name [String] Its name, such as "Moonlight".
     # @param options [Hash] from: (the preset it starts from, such as "Legacy"), palette: (the
     #   roles it sets, such as { primary: "#B08CFF", back: [20, 16, 40, 235] }), description:
-    #   (one line of up to 80 letters that Interface Look's help shows, its own alone),
+    #   (one line of up to 80 letters that tells what it looks like, its own alone),
     #   typography: (sizes in pixels by name, such as { body1: 20 }), spacing: (the pixels of a
     #   unit), rows: ([normal, dense] heights), motion: ([fade, slide] frames: the fade count drives
     #   every fade, a HUD's enter: and leave:, markers and a toast's fading out, the slide count a

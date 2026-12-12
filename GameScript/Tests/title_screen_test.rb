@@ -2,6 +2,7 @@
 #  title_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Turned the game's windows to their own skin by Game Screens Old Look
 #      Paulinchen  2026-11-20: Found the title's commands by the id the screen frame gives their part
 #      Paulinchen  2026-11-18: Created
 #
@@ -102,10 +103,11 @@ in_game_folder do
     check("the box sits beside the window of the title's commands and waits", [tree.nodes[box.node][:props]["beside"], box.captures], [window.node, false])
     depths = lambda { [window, box].map { |root| root.send(:shadow_depth) } }
     worn = depths.call
-    ui::Engine::Theme.dress_game_windows(false)
-    check("the box casts the look's shadow as the window of the title's commands does while the game's windows wear the look, neither in the game's own skin",
+    ui::Engine::SceneViews.send(:pick, false)
+    check("the box casts the look's shadow as the window of the title's commands does under Game Screens New Look, neither under Old Look, " \
+          "the game's own skin",
           [worn.uniq.size, worn.first > 0, depths.call], [1, true, [0, 0]])
-    ui::Engine::Theme.dress_game_windows(true)
+    ui::Engine::SceneViews.send(:pick, true)
     step.call([:LEFT])
     step.call([], rows.node => ui::Engine::Tree::FOCUSED)
     step.call([])

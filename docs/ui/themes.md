@@ -5,9 +5,12 @@
 # Themes
 
 Every window, dialog and HUD of the framework and its mods wears one look, which the player picks
-on the Interface Look row of the Display tab of Settings: Monarch (the default), Legacy, Game's Default, then
-the presets mods add. Look on Game Windows, the row under it, says whether the game's own windows
-wear it too. Your parts wear the player's look with no call, and no mod sets the look in use.
+in the [Theme window](theme_window.md), opened by the Theme row of the Display tab of Settings:
+Monarch (the default), Legacy, Game's Default, then the presets mods add. The game's own windows
+wear it too while the Game Screens row says New Look; Old Look gives them the game's own skin. Your
+parts wear the player's look with no call, and no mod sets the look in use. In the Theme window the
+player also gives any part of any look, yours too, a color of their own and makes new themes from
+them.
 
 ## The looks
 
@@ -67,7 +70,7 @@ The game's own window skin in its Window Color. It casts no shadows.
 
 ## A preset of your own
 
-`UI.preset` adds a preset to the player's Interface Look row. It is one line in your own script:
+`UI.preset` adds a preset to the looks the player picks from in the Theme window. It is one line in your own script:
 you copy no file of the framework and build nothing, since the framework's DLL ships built. Call it
 once, as your mod loads:
 
@@ -83,7 +86,7 @@ for `description:`, which belongs to one preset alone:
 |---|---|---|---|
 | `from:` | a preset's name, such as `"Legacy"` | the preset it starts from | needed |
 | `palette:` | roles and their colors, see below | its colors | the colors of `from:` |
-| `description:` | one line of up to 80 letters, such as `"Night blue with a violet edge."` | the line Interface Look's help shows for it | none |
+| `description:` | one line of up to 80 letters, such as `"Night blue with a violet edge."` | the line that tells what it looks like | none |
 | `typography:` | sizes in pixels by name, each at least 1, such as `{ body1: 20, caption: 14 }` | the size of each `typo:`: `h6`, `subtitle1`, `subtitle2`, `body1`, `body2`, `caption`, `overline` | the sizes of `from:` |
 | `spacing:` | pixels, at least 1, such as `4` | one unit of `margin:`, `padding:` and `spacing:` | the unit of `from:`, 4 in the built-in looks |
 | `rows:` | `[normal, dense]`, heights in pixels of at least 1, the dense one no higher, such as `[24, 20]` | the row heights; a list or table with `dense: true` takes the dense one | the heights of `from:` |
@@ -107,25 +110,16 @@ A palette sets roles, each `"#RRGGBB"`, `[r, g, b]` or `[r, g, b, a]`:
 A preset that starts from Game's Default takes the boxes and `primary` and `tertiary` from the game's
 window unless it sets them.
 
-### Its line in Interface Look's help
-
-The help of the Interface Look row names the look in use with its `description:`, then the other
-looks in the row's order. A look without a description shows its name alone. With Monarch picked
-and Moonlight added:
-
-```
-Monarch: Maroon with a gold edge in a black rim.
-Other looks: Legacy, Game's Default, Moonlight.
-```
-
-The help follows the row: once the player picks another look, it names that one.
+A preset that sets a part but leaves out its shades gets them worked out from it: the boxes from
+`primary`, `tab` from `edge`, `heading` from `title`, `dim` from `text`, `own` from `primary` and
+`gold` from `secondary` ([Theme window](theme_window.md#what-a-color-changes)).
 
 ### Without the DLL
 
 `UI.preset` and `UI.color` need the framework's DLL. One given before the DLL starts waits and is
 added once it starts, so your mod need not load after the framework. When the DLL does not start
 (it is missing, fails or is another build than the framework's scripts), no mod window, box or field
-opens, the Interface Look row is not offered and the game's own windows wear Monarch.
+opens, the Theme row is not offered and the game's own windows wear Monarch.
 
 ## Motion
 
@@ -230,11 +224,11 @@ completions or a tooltip that opens from a part of the window draws in the windo
 unless it names its own `theme:`.
 
 `theme: :game` draws a part as the game's own windows look now: in the game's window skin, or in
-the player's look while Look on Game Windows is On. Another mod's windows and the framework's
+the player's look while Game Screens is New Look. Another mod's windows and the framework's
 screens keep the player's look.
 
 <!-- nav -->
 ---
 
-← [Colors](colors.md) · [All components](README.md)
+← [Colors](colors.md) · [All components](README.md) · [Theme window](theme_window.md) →
 <!-- /nav -->

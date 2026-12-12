@@ -2,6 +2,7 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Left the place of a box with :cutout out of the back of its window
 #      Paulinchen  2026-12-02: Named a window's least size
 #      Paulinchen  2026-11-16: Let a dialog with modal: false leave the roots below it their input
 #                            - Took no floating least size for a box that lists its sizes
@@ -59,6 +60,9 @@ module Mod_Framework
 
         # Its least width and height unless it names its own.
         MIN_SIZE = [96, 48]
+
+        # The places its back leaves out while it holds no cutout, the same Array every frame.
+        NO_HOLES = [].freeze
 
         # Tells the defaults of the options: closable, holding the buttons, below the floating boxes,
         # casting a window's shadow.
@@ -132,6 +136,28 @@ module Mod_Framework
           return 0 if background == false
 
           background.is_a?(Color) ? background.alpha.to_i : OPAQUE
+        end
+
+        # Takes a box whose place its back leaves out, as the box is placed.
+        #
+        # @param box [Box] The box, a cutout.
+        def cutout_placed(box)
+          @cutouts ||= []
+          @cutouts << box unless @cutouts.any? { |each| each.equal?(box) }
+        end
+
+        # Tells the places its game window's back leaves out: those of the cutouts it holds that
+        # show, in its own pixels. Asked every frame, so it makes no Arrays while it holds none.
+        #
+        # @return [Array<Array<Integer>>] Each [x, y, width, height].
+        def back_holes
+          return NO_HOLES if @cutouts.nil? || @rect.nil?
+
+          @cutouts.reject! { |box| box.disposed? || !box.root.equal?(self) }
+          shown = @cutouts.select { |box| box.shown? && box.rect }
+          return NO_HOLES if shown.empty?
+
+          shown.map { |box| [box.rect.x - @rect.x, box.rect.y - @rect.y, box.rect.width, box.rect.height] }
         end
 
         private
@@ -281,8 +307,9 @@ module Mod_Framework
 
       # A panel: framed in the theme's look, or plain with :frame => false, scrolling what it holds by
       # the wheel, its scrollbar and the keys with :scroll => true; with :keep_ends => true UP at its
-      # top and DOWN at its end keep the focus in it. With no parent it is a root, a floating panel on
-      # the screen, which holds no buttons and does not close on cancel unless told.
+      # top and DOWN at its end keep the focus in it; with :cutout => true the back of the Window it
+      # lies in leaves its place out. With no parent it is a root, a floating panel on the screen,
+      # which holds no buttons and does not close on cancel unless told.
       #
       # Events: close (as a root), scroll (lines: the lines of its texts in sight changed as it
       # scrolled, see lines_in_view; told only while a block listens).
@@ -314,7 +341,7 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:frame => true, :scroll => false, :keep_ends => false, :title => nil, :icon => nil, :icon_file => nil)
+          super.merge(:frame => true, :scroll => false, :keep_ends => false, :title => nil, :icon => nil, :icon_file => nil, :cutout => false)
         end
 
         # Tells which properties of C#'s tree each option sets, the room of its frame, title and
@@ -326,7 +353,17 @@ module Mod_Framework
                       :icon_file => ["padding"])
         end
 
-        options :frame, :scroll, :keep_ends, :title, :icon, :icon_file
+        options :frame, :scroll, :keep_ends, :title, :icon, :icon_file, :cutout
+
+        # Takes the place C# gave it; a cutout tells the root it lies in, whose back leaves the place
+        # out.
+        #
+        # @param rect [Array<Integer>] Its left, top, width and height on the screen.
+        def placed(rect)
+          super
+          window = @options[:cutout] ? root : nil
+          window.cutout_placed(self) if window && window.respond_to?(:cutout_placed)
+        end
 
         # Tells the properties C#'s tree lays it out by: whether it scrolls and keeps the focus at its
         # ends, and as a root its least size.

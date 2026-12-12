@@ -3,7 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
-#      Paulinchen  2026-12-03: Gave options_list game_rows:, a game list window whose rows its rows look like
+#      Paulinchen  2026-12-03: Gave paper cutout:, which leaves its place out of the back of its window
+#                            - Gave options_list game_rows:, a game list window whose rows its rows look like
 #      Paulinchen  2026-12-02: Gave a text that follows a game window sentences:, its line breaks inside a sentence run on
 #                            - Gave a game window tabs:, the names of the items of a row the screen frame draws as tabs
 #                            - Gave options_list start:, the row the cursor starts on
@@ -1112,7 +1113,8 @@ module Mod_Framework
         # @param params [Hash] The params.
         # @return [Hash] The options.
         def self.paper(params)
-          options = common(params).merge(pages(params)).merge(buttons(params)).merge(:enter => params[:enter] == true, :clickable => params[:clickable] == true)
+          options = common(params).merge(pages(params)).merge(buttons(params)).merge(:enter => params[:enter] == true, :clickable => params[:clickable] == true,
+                                                                                    :cutout => params[:cutout] == true)
           scrolls = params[:scroll] == :vertical
           options.merge!(:scroll => scrolls, :keep_ends => scrolls)
           options.merge!(:focusable => true, :panel => true) if reading_paper?(params)
@@ -1139,7 +1141,10 @@ module Mod_Framework
                                          :scroll => { :values => [false, :vertical], :default => false,
                                                       :doc => ":vertical scrolls what it holds up and down when it is higher than the paper, by the wheel and its scrollbar; give it a key: of what it shows, such as the mod, so another text starts at its top" },
                                          :focusable => { :type => :bool, :default => false,
-                                                         :doc => "with scroll:, the keys stop on it and scroll it, such as a description the player reads" } }.merge(BUTTONS),
+                                                         :doc => "with scroll:, the keys stop on it and scroll it, such as a description the player reads" },
+                                         :cutout => { :type => :bool, :default => false,
+                                                      :doc => "the back of the window it lies in leaves its place out, so its own background alone lies over what is behind the window, " \
+                                                              "as see-through as the window's back, such as a preview of another look's back" } }.merge(BUTTONS),
                             :events => PAGE_EVENT.merge(SUBMIT_EVENT).merge(:click => "nothing; with clickable: true, confirm or a click on it pressed it",
                                                                             :enter => "nothing; with enter: true, the focus went inside it; with scroll: and focusable: true, the focus came onto it",
                                                                             :leave => "nothing; with enter: true, the focus came out of it; with scroll: and focusable: true, the focus left it",

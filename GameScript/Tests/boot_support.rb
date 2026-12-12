@@ -2,6 +2,8 @@
 #  boot_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Put the theme's roles that follow another into a real copy
+#                            - Put every file of the copy's folder into a real copy, as a release ships them
 #      Paulinchen  2026-11-18: Stated a mod's tag in its code instead of its line of Mods.ini
 #      Paulinchen  2026-11-11: Took the waiting folder from the tests of the boot, for the tests of the loader too
 #      Paulinchen  2026-11-07: Booted the framework as any mod that ships a copy does
@@ -69,14 +71,14 @@ end
 # @param folder [String] The copy's folder, such as "Patch/Camp_Notes/Mod_Framework".
 # @param version [String, nil] What its Version.txt holds, nil for no Version.txt.
 # @param options [Hash] :dll (false for a copy without its DLL), :real (true for the repository's
-#   loader and scripts instead of NOTING_LOADER).
+#   files of the copy's folder and its scripts, as a release ships them, instead of NOTING_LOADER).
 def install_copy(folder, version, options = {})
   FileUtils.mkdir_p(folder)
   File.write("#{folder}/Version.txt", version) if version
   File.write("#{folder}/ModFramework.dll", "") unless options[:dll] == false
   FileUtils.cp(File.join(FRAMEWORK_DIR, "boot.rbx"), folder)
   if options[:real]
-    FileUtils.cp(File.join(FRAMEWORK_DIR, "loader.rbx"), folder)
+    FileUtils.cp(Dir.glob(File.join(FRAMEWORK_DIR, "*")).select { |path| File.file?(path) }, folder)
     FileUtils.cp_r(SCRIPTS_DIR, folder)
   else
     File.write("#{folder}/loader.rbx", NOTING_LOADER)

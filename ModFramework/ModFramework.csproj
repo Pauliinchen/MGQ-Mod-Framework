@@ -49,6 +49,12 @@
     <TrimmerRootAssembly Include="ModFramework" />
   </ItemGroup>
 
+  <!-- The roles that follow another, which the scripts read from the same file to draw without the
+       DLL (ThemeParts.Follows). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\GameScript\Mod_Framework\theme_follows.json" LogicalName="theme_follows.json" />
+  </ItemGroup>
+
   <!-- Version.txt beside the published DLL names the version the loader picks a copy by and compares
        with the DLL's build, so both come from <Version> above. -->
   <Target Name="WriteVersionFile" AfterTargets="Publish">

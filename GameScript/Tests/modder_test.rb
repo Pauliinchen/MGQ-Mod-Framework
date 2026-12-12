@@ -2,6 +2,7 @@
 #  modder_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Answered Monarch with the roles that follow another, as C# does
 #      Paulinchen  2026-11-18: Ran the blocks of the screen page too
 #      Paulinchen  2026-11-07: Read the blocks of the modder pages of docs/ui in place of MODDER.md
 #      Paulinchen  2026-11-06: Listed the animated color names as C# lists them now
@@ -89,7 +90,8 @@ def define_modder_game
 end
 
 # Makes the DLL's side of the pages' game: the tree's, and the theme's and the notices' topics as
-# far as the blocks reach them, the presets and color names a block adds known from then on.
+# far as the blocks reach them, Monarch with the roles that follow another as C# works it out, and
+# the presets and color names a block adds known from then on.
 #
 # @param tree [FakeTree] The tree.
 # @return [FakeBridge] The DLL's side.
@@ -106,7 +108,8 @@ def modder_dll(tree)
   fake.answer("ui.theme.pick") { |_name| ["Monarch", nil] }
   fake.answer("ui.theme.resolve") do |_name|
     plain = added.select { |each| each["value"].is_a?(Array) }
-    { "name" => "Monarch", "game" => false, "palette" => { "back" => [36, 10, 14, 235], "text" => [255, 255, 255, 255], "primary" => [200, 160, 80, 255] },
+    palette = Hash[Mod_Framework::UI::Engine::Theme.fallback.roles.map { |role, rgba| [role.to_s, rgba] }]
+    { "name" => "Monarch", "game" => false, "palette" => palette,
       "colors" => Hash[plain.map { |each| [each["name"], each["value"] + [255]] }], "typography" => { "body1" => 18 }, "spacing" => 4, "rows" => [24, 20] }
   end
   fake.answer("ui.theme.look") { |request| { "fill" => request[2], "edge" => nil, "text" => [0, 0, 0, 255], "lit" => request[2] && { "name" => request[2], "lift" => 5 }, "focus" => "title" } }

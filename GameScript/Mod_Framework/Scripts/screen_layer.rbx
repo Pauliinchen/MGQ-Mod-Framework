@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Told the factor an object draws at
+#                            - Copied a part of a picture file to another scale without the pixels beside it
 #      Paulinchen  2026-12-02: Told whether the framework's tilemap draws the map now from whether it draws it at a zoom
 #                            - Told whether the framework's tilemap draws the map at a zoom
 #                            - Made the pictures of the world's screen at the world's factor, anew once a zoom step ended
@@ -1020,6 +1021,46 @@ module Mod_Framework
         @on = false
         Screen.log("the scale layer stops: the screen is at 640x480, the map at 100% and the UI at its full size")
       end
+    end
+
+    # Copies a part of a picture file into a bitmap at another scale from a copy of the part with its
+    # first column and row once more on its left and top, so the stretch reads the part's own edge
+    # where it would read its neighbour's: the padding round each part of a texture atlas, as Godot's
+    # AtlasTexture filter_clip, Unity's sprite atlas padding and TexturePacker's extrude keep it.
+    #
+    # @remarks The engine's stretch_blt does not keep to the part: enlarging it, its first column and
+    #   row read the pixel before the part, while its last ones stay inside.
+    module SheetParts
+      # Copies a part of a picture file to a place of a bitmap, stretched where the two scales differ.
+      #
+      # @param target [Bitmap] Where it draws.
+      # @param x [Integer] Where it goes.
+      # @param y [Integer] Where it goes.
+      # @param sheet [Bitmap] The picture file, at scale 1.
+      # @param part [Rect] The part.
+      def self.blt(target, x, y, sheet, part)
+        alone = cut(sheet, part)
+        target.blt(x, y, alone, ::Rect.new(1, 1, part.width, part.height))
+      ensure
+        alone.dispose if alone
+      end
+
+      # Copies a part of a picture file with its first column and row once more on its left and top.
+      #
+      # @param sheet [Bitmap] The picture file, at scale 1.
+      # @param part [Rect] The part.
+      # @return [Bitmap] The copy at scale 1, the part at 1, 1; the caller's to free.
+      def self.cut(sheet, part)
+        width = part.width
+        height = part.height
+        alone = Layer.plain { ::Bitmap.new(width + 1, height + 1) }
+        [[1, 1, width, height], [0, 1, 1, height], [1, 0, width, 1], [0, 0, 1, 1]].each do |left, top, across, down|
+          alone.blt(left, top, sheet, ::Rect.new(part.x, part.y, across, down))
+        end
+        alone
+      end
+
+      private_class_method :cut
     end
   end
 end

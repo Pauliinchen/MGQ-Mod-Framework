@@ -8,6 +8,7 @@
 #                            - Checked that the Theme window hides the Display tab until it closes
 #                            - Checked that the translation's tab under the cursor shows its rows and its help before it is confirmed
 #                            - Checked that the help of each row of Mod Framework breaks a line only after a sentence
+#                            - Checked that the Display tab's row Theme opens the Theme window in place of the game's Window Color box
 #                            - Checked that opening Settings logs the tabs the translation shows
 #                            - Expected the rows of the Display tab in the order the user decided, the rows of no mod first in their groups
 #                            - Expected the Autosave row among the game's rows
@@ -528,9 +529,10 @@ GAME_ROWS = <<-RUBY
 RUBY
 
 # The Display tab of the untranslated game's one list: the framework's display rows in their
-# decided order, then the game's Window Color and Button Explanation, which leave the game's own rows; Button Explanation
-# steps the save's value, and Window Color opens the game's box, after which the tab opens again on
-# Window Color.
+# decided order, Theme after the window's rows in place of the game's Window Color, and the game's
+# Button Explanation last, both of which leave the game's own rows; the rows draw as the game's
+# list draws its rows; Button Explanation steps the save's value, and Theme opens the Theme window
+# over the tab.
 in_game_folder do
   tree = FakeTree.new
   moved = lambda do
@@ -548,25 +550,44 @@ in_game_folder do
     scene = Scene_Config.new
     $scene_now = scene
     scene.start
-    scene.config_window.set_handler(:window_tone, lambda { $tone_box = true; scene.config_window.deactivate })
     scene.settings_tabs.call_handler(:mf_display)
     tell(tree, [])
     rows = Mod_Framework::UI::Engine::Layer.tops.last.root.engine.find(:mf_display_rows).list
     texts = rows.rows.map { |row| row[:text] }
-    check("the Display tab shows the window's rows, then the interface's, then Window Color and Button Explanation, which the game's rows no longer hold",
+    check("the Display tab shows the window's rows, Theme, the interface's rows with Game Screens alone deciding the look, then Button Explanation, " \
+          "and the game's rows hold neither Window Color nor Button Explanation",
           [texts, NWConst::Config::CONTENTS.map { |row| row[:key] }],
-          [["Display Mode", "Resolution", "UI Size", "Interface Look", "Look on Game Windows", "Game Screens", "Interface Positions", "Notice Corner",
-            "Animations", "Window Color", "Button Explanation"], [:mf_autosave, :bgm, :return]])
+          [["Display Mode", "Resolution", "UI Size", "Theme", "Game Screens", "Interface Positions", "Notice Corner", "Animations", "Button Explanation"],
+           [:mf_autosave, :bgm, :return]])
+    drawn = lambda do |width|
+      tree.rects[rows.node] = [12, 180, width, 270]
+      rows.placed([12, 180, width, 270])
+      frame
+      Graphics.update
+      sheet = rows.inner_surface
+      left = rows.rect.x - sheet.x
+      top = rows.rect.y - sheet.y
+      [sheet, sheet.bitmap.texts.map { |x, y, text| [x - left, y - top, text] }.select { |_x, y, _text| y < 60 }.sort_by { |x, y, _text| [y, x] }, left, top]
+    end
+    sheet, first, left, top = drawn.call(616)
+    plate = sheet.bitmap.fills.map { |x, y, width, height| [x - left, y - top, width, height] }.find { |_x, y, _width, height| y == 0 && height == 30 }
+    check("the Display tab's rows draw as the game's list draws its rows: 30 high, each name at 60 and its value at 380 without arrows, " \
+          "the cursor's plate over the box from 40 for 320 [row height, texts of the first two rows, plate]",
+          [rows.line_height, first, plate], [30, [[60, 0, "Display Mode"], [380, 0, "Window ▾"], [60, 30, "Resolution"], [380, 30, "640x480 ▾"]], [40, 0, 320, 30]])
+    check("in a list narrower than the game's, as the rows of a mod on the Mods tab, the values keep their share of the row",
+          drawn.call(412)[1].map { |x, _y, _text| x }, [60, 254, 60, 254])
     tell(tree, [[rows.node, "side", texts.index("Button Explanation"), 1]])
     check("Button Explanation steps the save's value", $game_system.conf[:key_text], :keyboard)
-    tell(tree, [[rows.node, "submit", texts.index("Window Color")]])
-    boxed = [$tone_box, Mod_Framework::UI::Engine::Layer.tops.any? { |top| !top.closed && top.id == "mf_display" }, scene.settings_tabs.active]
-    scene.config_window.activate
-    scene.update
-    tell(tree, [])
-    again = Mod_Framework::UI::Engine::Layer.tops.last.root.engine.find(:mf_display_rows).list
-    check("Window Color closes the tab and opens the game's box; once the box gives the game's rows the keys back the tab opens again on Window Color",
-          [boxed, again.rows[again.index][:text], scene.config_window.active], [[true, false, false], "Window Color", false])
+    # The Theme window itself is theme_window_test's; a window of its id stands in for it here.
+    stand_in = Class.new(Mod_Framework::UI::Component) { def render; window("Theme", id: :mf_theme) { text "Colors" }; end }
+    Mod_Framework::ThemeWindow.define_singleton_method(:open) { |&closed| Mod_Framework::UI.open(stand_in, {}, &closed) }
+    display = Mod_Framework::UI::Engine::Layer.tops.find { |top| !top.closed && top.id.to_s == "mf_display" }.root.engine
+    tell(tree, [[rows.node, "submit", texts.index("Theme")]])
+    theme = tree.last("window")
+    check("Theme opens the Theme window in place of the Display tab, which stays open hidden, without the game's Window Color box [the tab open, shown, the sound]",
+          [display.open?, tree.nodes[display.node][:props]["visible"], $sounds.last], [true, false, :ok])
+    tell(tree, [[theme, "close"]])
+    check("closing the Theme window shows the Display tab again", tree.nodes[display.node][:props]["visible"], true)
   end
 end
 

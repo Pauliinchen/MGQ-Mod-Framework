@@ -2,7 +2,8 @@
 #  color_rows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Sized the squares of the rows so a full Saved row with its + fits the room given, the + a square of its own
+#      Paulinchen  2026-12-02: Named the + Save this color
+#                            - Sized the squares of the rows so a full Saved row with its + fits the room given, the + a square of its own
 #                            - Created
 #
 #----------------------------------------------------------------
@@ -157,7 +158,7 @@ module Mod_Framework
           super
           @recent = add_row(RECENT)
           @saved = add_row(SAVED)
-          @add = SaveSwatch.new(:tooltip => "Save the color shown")
+          @add = SaveSwatch.new(:tooltip => "Save this color")
           @add.on(:click) { emit(:save) }
           fill
         end

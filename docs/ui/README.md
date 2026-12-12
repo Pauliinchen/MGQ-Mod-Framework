@@ -447,13 +447,15 @@ on your component as on a built-in.
 
 <!-- entries
 - [Colors](colors.md): `UI.color`, the colors every color param and text code takes, plain or moving
-- [Themes](themes.md): Interface Look, `UI.preset` and what a look sets, its motion and its shadows, `UI.icon`, `UI.defaults`, the text on fills and a look pinned with `theme:`
+- [Themes](themes.md): the looks, `UI.preset` and what a look sets, its motion and its shadows, `UI.icon`, `UI.defaults`, the text on fills and a look pinned with `theme:`
+- [Theme window](theme_window.md): the player's own colors of every part of a look, new themes and Reset
 -->
 <!-- grid -->
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="colors.md"><img src="images/colors-named.png" width="80" height="32" alt="Colors"></a><br><a href="colors.md"><b>Colors</b></a><br><code>UI.color</code>, the colors every color param and text code takes, plain or moving</td>
-<td align="center" valign="top" width="33%"><a href="themes.md"><img src="images/themes-monarch.png" width="200" height="108" alt="Themes"></a><br><a href="themes.md"><b>Themes</b></a><br>Interface Look, <code>UI.preset</code> and what a look sets, its motion and its shadows, <code>UI.icon</code>, <code>UI.defaults</code>, the text on fills and a look pinned with <code>theme:</code></td>
+<td align="center" valign="top" width="33%"><a href="themes.md"><img src="images/themes-monarch.png" width="200" height="108" alt="Themes"></a><br><a href="themes.md"><b>Themes</b></a><br>The looks, <code>UI.preset</code> and what a look sets, its motion and its shadows, <code>UI.icon</code>, <code>UI.defaults</code>, the text on fills and a look pinned with <code>theme:</code></td>
+<td align="center" valign="top" width="33%"><a href="theme_window.md"><b>Theme window</b></a><br>the player's own colors of every part of a look, new themes and Reset</td>
 </tr>
 </table>
 <!-- /grid -->
@@ -561,7 +563,7 @@ top of its `render`.
 | `pulse:` | any value |  | yes | any value; each time it changes, the part pulses once, turning see-through and fading back, such as gold an event gave; not as it first shows, nor with Animations off |
 | `outline:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  | yes | the outline of its texts and of everything inside it; black by default |
 | `contrast:` | true, false | `false` | yes | true writes the texts of it and of everything inside it that lie on a fill, such as a filled button's, in text_dark or text_light, whichever reads better on the fill, a dark text with text_light round it; text_color: and outline: set by hand win |
-| `theme:` | :game, or a preset's name such as "Legacy" |  |  | the look of it and everything inside it, whose color names resolve in that preset: :game for the look of the game's own windows, their skin, or the player's pick while Look on Game Windows is On, with its rows and its texts without typo: in the game's own font size; or a preset's name; by default the player's pick, and for a popover, a temporary drawer, a menu, a select's list or a tooltip the look of the part it opens from |
+| `theme:` | :game, or a preset's name such as "Legacy" |  |  | the look of it and everything inside it, whose color names resolve in that preset: :game for the look of the game's own windows, their skin, or the player's pick while Game Screens is New Look, with its rows and its texts without typo: in the game's own font size; or a preset's name; by default the player's pick, and for a popover, a temporary drawer, a menu, a select's list or a tooltip the look of the part it opens from |
 | `margin:` | units of 4 px, also half units such as 0.5, for every side, or as [vertical, horizontal] or [top, right, bottom, left] |  |  | room kept around it, outside its size, where nothing of it draws and it takes no clicks; it adds to the spacing: of what it lies in; on a window, a dialog or a hud the room from the screen's edge and the parts beside it |
 | `padding:` | units of 4 px, also half units such as 0.5, for every side, or as [vertical, horizontal] or [top, right, bottom, left] |  |  | room between its border and what it holds, in place of the part's own room; a title row, a scrollbar and the room of a mark, an icon, a badge or an arrow stay; by default the part's own room |
 | `padding_shrinks:` | true, false | `false` |  | true lets its padding give way, down to none on each side, before what it holds narrows once it reaches its max_size: or the room it gets, such as a strip whose text takes the whole max width |

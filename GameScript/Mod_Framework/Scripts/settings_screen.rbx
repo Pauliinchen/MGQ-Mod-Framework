@@ -13,6 +13,7 @@
 #      Paulinchen  2026-12-02: Hid Settings while the Theme window is open
 #                            - Showed the rows and the help of the translation's tab under the cursor before it is confirmed
 #                            - Named the tabs of the translation's tab window for the screen frame and the log
+#                            - Offered the row Theme, which opens the Theme window, on the Display tab in place of Window Color
 #                            - Logged the tabs Settings shows as it opens, the translation's groups too
 #                            - Ordered the rows of the Display tab as decided, the window's first and the game's last
 #                            - Named the window of the game's rows in both forms of the game's Config
@@ -57,9 +58,17 @@ module Mod_Framework
     # The symbol of the title's command Settings.
     TITLE_COMMAND = :mf_settings
 
-    # The keys of the game's rows that move to the Display tab, as the user decided: Window Color,
-    # whose box the game opens, and Button Explanation.
-    MOVED_KEYS = [:window_tone, :key_text]
+    # The keys of the game's rows that move to the Display tab, as the user decided: Button
+    # Explanation.
+    MOVED_KEYS = [:key_text]
+
+    # The keys of the game's rows the Display tab's row Theme takes the place of: Window Color, since
+    # every window takes its colors from the Theme window.
+    REPLACED_KEYS = [:window_tone]
+
+    # The row of the Display tab that opens the Theme window.
+    THEME_ROW = { :key => :mf_theme, :name => "Theme", :sub => false,
+                  :help => "Change the colors of the game's windows and of every part of the interface." }
 
     # The reasons a page closes that leave the screen as it is: the screen ended, F12, or Settings
     # closed the page itself, such as for another tab.
@@ -113,8 +122,7 @@ module Mod_Framework
       move_rows
       Hooks.before(::Scene_Config, :start, LOG_TAG) { Mod_Framework::SettingsScreen.keep_entries_last }
       Hooks.after(::Scene_Config, :create_config_window, LOG_TAG) { link_settings }
-      Hooks.after(::Scene_Config, :update, LOG_TAG) { back_from_box } if ::Scene_Config.method_defined?(:update)
-      Hooks.around(::Scene_Config, :on_config_tab_ok, LOG_TAG, self) { |scene, args, original| Mod_Framework::SettingsScreen.tab_ok(scene, args, original) } if tabbed?
+      follow_translation_tabs if tabbed?
       Hooks.after(::Window_MenuCommand, :make_command_list, LOG_TAG) { Mod_Framework::SettingsScreen.rename(@list) } if defined?(::Window_MenuCommand)
       add_title_command
       log("Settings remakes the game's Config: #{form}")
@@ -355,16 +363,14 @@ module Mod_Framework
     # @param key [Symbol] The tab's key.
     # @param scene [Scene_Config] The screen.
     # @param covered [Window_Base] The window of the rows.
-    # @param place [String] How the player opened it, "tab", "row" or "box" after a game's box
-    #   closed, for the log.
-    # @param start [Symbol, nil] The key of the row the cursor starts on, nil for the first.
+    # @param place [String] How the player opened it, "tab" or "row", for the log.
     # @return [Object, nil] The page's handle, nil when it did not open.
-    def self.open_page(key, scene, covered, place, start = nil)
+    def self.open_page(key, scene, covered, place)
       help = scene.instance_variable_get(:@help_window)
       enter(false)
       log("#{name_of(key)} shows from its #{place} over the #{covered.class} at #{[covered.x, covered.y, covered.width, covered.height].join(', ')}")
       case key
-      when DISPLAY_KEY then UI.open(DisplayPage, :scene => scene, :over => ModConfig.over(covered), :help_window => help, :start => start)
+      when DISPLAY_KEY then UI.open(DisplayPage, :scene => scene, :over => ModConfig.over(covered), :help_window => help)
       when KEYBINDS_KEY then UI.open(HotkeysWindow, :scene => scene, :over => ModConfig.over(covered), :help_window => help, :place => place, :title => Options.title?)
       else ModConfig.open(scene, covered)
       end
@@ -414,13 +420,15 @@ module Mod_Framework
       Array(list).each { |command| command[:name] = TITLE if command[:symbol] == MENU_COMMAND }
     end
 
-    # Takes the game's rows that move to the Display tab out of the game's rows, so the game's tab
-    # no longer shows them.
+    # Takes the game's rows that move to the Display tab or that the row Theme replaces out of the
+    # game's rows, so the game's tab no longer shows them.
     def self.move_rows
       rows = ::NWConst::Config::CONTENTS
       @moved = MOVED_KEYS.map { |key| rows.find { |row| row[:key] == key } }.compact
-      rows.reject! { |row| @moved.any? { |moved| moved.equal?(row) } }
+      replaced = rows.select { |row| REPLACED_KEYS.include?(row[:key]) }
+      rows.reject! { |row| @moved.any? { |moved| moved.equal?(row) } || replaced.any? { |each| each.equal?(row) } }
       log("moved #{@moved.map { |row| Options.text(row[:name]) }.join(', ')} from the game's rows to the Display tab") unless @moved.empty?
+      log("left out #{replaced.map { |row| Options.text(row[:name]) }.join(', ')}, whose place the row Theme takes") unless replaced.empty?
     end
     private_class_method :move_rows
 
@@ -430,21 +438,40 @@ module Mod_Framework
     # @return [Array<Symbol>] The keys.
     def self.display_order
       engine = UI::Engine
-      [Screen::MODE_OPTION, Screen::OPTION, Screen::UI_OPTION, engine::Theme::OPTION, engine::Theme::GAME_WINDOWS_OPTION, engine::SceneViews::OPTION,
-       engine::Layout::OPTION, engine::Notices::CORNER_OPTION, engine::Animations::OPTION]
+      [Screen::MODE_OPTION, Screen::OPTION, Screen::UI_OPTION, THEME_ROW[:key], engine::SceneViews::OPTION, engine::Layout::OPTION,
+       engine::Notices::CORNER_OPTION, engine::Animations::OPTION]
     end
 
-    # Lists the rows of the Display tab: the framework's in display_order, the rows mods put on it in
-    # the order they came, then the game's rows moved to it, a row that opens a box of the game
-    # pressing as the game's own row does.
+    # Lists the rows of the Display tab: the framework's and the row Theme in display_order, the
+    # rows mods put on it in the order they came, then the game's rows moved to it.
     #
-    # @param scene [Scene_Config] The screen.
     # @return [Array<Hash>] The rows, as an options_list's rows: takes them.
-    def self.display_rows(scene)
+    def self.display_rows
       order = display_order
       own, others = Options.rows.select { |row| row[:tab] == Options::DISPLAY_TAB }.partition { |row| order.include?(row[:key]) }
-      own.sort_by { |row| order.index(row[:key]) } + others + @moved.map { |row| row[:sub] ? row : row.merge(:press => lambda { scene.open_settings_box(row[:key]) }) }
+      (own + [THEME_ROW.merge(:press => lambda { open_theme })]).sort_by { |row| order.index(row[:key]) } + others + @moved
     end
+
+    # Opens the Theme window in place of Settings, as the row Theme was confirmed: the windows of
+    # Settings hide while it is open and show again as it closes, as the game's own screens take the
+    # menu's place.
+    #
+    # @remarks The Theme window's back is see-through, so Settings would read through it.
+    # @return [Boolean] Whether it opened.
+    def self.open_theme
+      hidden = windows.select { |root| root.visible? }
+      handle = ThemeWindow.open do
+        shown = hidden.select { |root| root.open? }
+        shown.each { |root| root.visible = true }
+        log("Settings shows again as the Theme window closed (#{shown.size} windows)")
+      end
+      return false unless handle
+
+      hidden.each { |root| root.visible = false }
+      log("Settings hides behind the Theme window (#{hidden.size} windows)")
+      true
+    end
+    private_class_method :open_theme
 
     # Lists the open windows of Settings: the screen frame that draws the game's Config and the
     # Display tab over it.
@@ -569,51 +596,36 @@ module Mod_Framework
           back.call_update_help if back.respond_to?(:call_update_help)
         end
 
-        # Opens a framework tab's page over the game's rows, the screen's windows waiting meanwhile.
-        define_method(:open_settings_page) do |key, place, start = nil|
+        # Gives a framework tab's page over the game's rows the keys, shown first where its tab was
+        # not lit, the screen's windows waiting meanwhile.
+        define_method(:open_settings_page) do |key, place|
           create_mod_config_window
           [@config_window, @item_window, @settings_tabs].each { |window| window.deactivate if window }
-          rows = instance_variable_get(:"@#{Mod_Framework::SettingsScreen.rows_window}")
-          @settings_page = Mod_Framework::SettingsScreen.open_page(key, self, rows, place, start)
-          end_settings_page unless @settings_page
+          unless @settings_lit == key && @settings_page && @settings_page.open?
+            @settings_lit = key
+            @settings_page = Mod_Framework::SettingsScreen.open_page(key, self, Mod_Framework::SettingsScreen.rows_of(self), place)
+          end
+          @settings_page ? Mod_Framework::SettingsScreen.enter_page(@settings_page) : end_settings_page
         end
 
-        # Goes back to the tabs once a page closed: they take the keys again and the help window
-        # tells theirs once more; not while the page closed for a box of the game.
+        # Gives the tabs the keys back from the page, which stays under its tab; without tabs the
+        # page closes, as an entry row of the game's list opened it.
+        define_method(:settings_back) do
+          Mod_Framework::SettingsScreen.enter(false)
+          next end_settings_page unless @settings_tabs || Mod_Framework::SettingsScreen.tabbed?
+
+          settings_keys_back
+        end
+
+        # Goes back to the tabs once a page closed: they take the keys again, and the help window and
+        # the rows show those of the lit tab once more.
         define_method(:end_settings_page) do
           root = @settings_page
           @settings_page = nil
           @settings_lit = nil
           Mod_Framework::SettingsScreen.enter(false)
           root.close if root && root.open?
-          back = @settings_tabs || @config_window
-          next if @settings_box || !back
-
-          back.activate
-          back.call_update_help if back.respond_to?(:call_update_help)
-        end
-
-        # Opens the box of a game's row moved to the Display tab, such as Window Color's: the page
-        # closes and the game's handler of the row opens its box, as the game's own row does.
-        define_method(:open_settings_box) do |key|
-          window = [@item_window, @config_window].compact.find { |each| each.handle?(key) }
-          next false unless window
-
-          @settings_box = key
-          end_settings_page
-          Mod_Framework::SettingsScreen.log("the Display tab opens the game's box of #{key}")
-          window.call_handler(key)
-          true
-        end
-
-        # Opens the Display tab again on the row whose box closed, once the game gave its rows the
-        # keys back.
-        define_method(:back_from_box) do
-          next unless @settings_box && [@item_window, @config_window].compact.any? { |window| window.active }
-
-          key = @settings_box
-          @settings_box = nil
-          open_settings_page(Mod_Framework::SettingsScreen::DISPLAY_KEY, "box", key)
+          settings_keys_back
         end
 
         # Opens Options > Mods over the game's rows, as mods made for the Mod Config Menu ask.
@@ -683,8 +695,8 @@ module Mod_Framework
   end
 
   # The Display tab of Settings, a window of the UI layer that lies exactly over the game's rows: the
-  # rows put on the Display tab and the game's rows moved to it. Cancel closes it back to the tab row; its help shows in the game's
-  # help window.
+  # rows put on the Display tab, the row Theme and the game's rows moved to it, drawn as the game's
+  # rows. Cancel gives the tab row the keys back; its help shows in the game's help window.
   class DisplayPage < UI::Component
     # The id of its window.
     ID = :mf_display
@@ -701,14 +713,17 @@ module Mod_Framework
     # The game's help window, nil for none.
     param :help_window, nil
 
-    # The key of the row the cursor starts on, nil for the first.
-    param :start, nil
+    # Taking and giving back the keys renders it again.
+    watch { SettingsScreen.page_serial }
 
-    # Describes the window: the Display tab's rows.
+    # Describes the window: the Display tab's rows, the help in the game's help window while it has
+    # the keys.
     def render
-      window nil, id: ID, cover: over, movable: false, on_close: ->(why) { closed(why) } do
-        options_list rows: -> { SettingsScreen.display_rows(scene) }, headings: false, help_line: false, help_window: help_window, id: ROWS_ID, start: start,
-                     width: :fill, align_self: :stretch, on_change: ->(key, value) { changed(key, value) }
+      entered = SettingsScreen.entered?
+      window nil, id: ID, cover: over, movable: false, theme: :game, frame: SettingsScreen.framed?(over), captures: entered, inert: !entered,
+                  on_cancel: ->(_why) { SettingsScreen.leave_page(scene) }, on_close: ->(why) { SettingsScreen.page_closed(scene, ID, why) } do
+        options_list rows: -> { SettingsScreen.display_rows }, headings: false, help_line: false, help_window: entered ? help_window : nil, id: ROWS_ID,
+                     game_rows: SettingsScreen.rows_of(scene), up_cancels: true, width: :fill, align_self: :stretch, on_change: ->(key, value) { changed(key, value) }
       end
     end
 

@@ -2,6 +2,10 @@
 //  ThemeTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-03: Listed each part with the one role it sets
+//                            - Worked a button's look out with the own colors the Theme window shows
+//      Paulinchen  2026-12-02: Worked a preset out with the own colors the Theme window shows, keeping none
+//                            - Listed the parts the Theme window colors and took the player's own colors of a preset's parts
 //      Paulinchen  2026-11-15: Took and told a preset's description
 //                            - Told whether a preset sets its motion itself
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -59,8 +63,9 @@ internal static class ThemeTopics
 
     /// <summary>
     /// The topic of a button's look: [preset, variant, color, text color] (each color a name, a
-    /// color or nil) answers {"fill", "edge", "text", "lit", "focus"}, each a role, a color
-    /// [r, g, b, a] or nil.
+    /// color or nil), with {role => "#RRGGBB"} after them for the own colors the Theme window
+    /// shows, answers {"fill", "edge", "text", "lit", "focus"}, each a role, a color [r, g, b, a] or
+    /// nil.
     /// </summary>
     public const string LookTopic = "ui.theme.look";
 
@@ -69,6 +74,24 @@ internal static class ThemeTopics
     /// {surface => color} answers nil once taken, else why not.
     /// </summary>
     public const string GameTopic = "ui.theme.game";
+
+    /// <summary>
+    /// The topic that lists the parts the Theme window colors: nil answers [[group, name, role,
+    /// help], ...].
+    /// </summary>
+    public const string PartsTopic = "ui.theme.parts";
+
+    /// <summary>
+    /// The topic of the player's own colors of a preset: {"preset", "part", "color" => "#RRGGBB" or
+    /// nil for the preset's own}, {"preset", "roles" => {role => "#RRGGBB"}} as the settings kept
+    /// them, or {"preset"} alone answers {"roles" => {role => "#RRGGBB"} the player set, "changed" =>
+    /// {role => [r, g, b, a]} each role they change, the roles that follow too, "own" => {role =>
+    /// [r, g, b, a]} the preset's palette without them}, or why not. {"preset", "roles", "preview"
+    /// => true} keeps nothing and answers "roles" and "changed" for those roles and "resolved", the
+    /// preset as <see cref="ResolveTopic"/> answers it with them, as the Theme window shows colors
+    /// picked before the player applies them.
+    /// </summary>
+    public const string EditTopic = "ui.theme.edit";
 
     /// <summary>
     /// Registers the topics on a context, with a model of their own.
@@ -84,6 +107,8 @@ internal static class ThemeTopics
         context.Register(ResolveTopic, (_, request) => theme.Resolve(request.AsText()) is { } resolved ? Write(resolved) : RubyNil.Value);
         context.Register(LookTopic, (_, request) => Look(theme, request.AsArray()));
         context.Register(GameTopic, (_, request) => SetGame(theme, request.AsHash()));
+        context.Register(PartsTopic, (_, _) => Parts());
+        context.Register(EditTopic, (_, request) => Edit(theme, request.AsHash()));
     }
 
     /// <summary>
@@ -220,16 +245,126 @@ internal static class ThemeTopics
     }
 
     /// <summary>
+    /// Lists the parts the Theme window colors.
+    /// </summary>
+    /// <returns>Each part's heading, name, roles and help.</returns>
+    private static RubyArray Parts()
+    {
+        var parts = new RubyArray();
+        foreach (ThemePart part in ThemeParts.All)
+        {
+            parts.Add(new RubyArray { part.Group, part.Name, part.Role, part.Help });
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Takes a change of the player's own colors of a preset and tells them after it.
+    /// </summary>
+    /// <param name="theme">The model.</param>
+    /// <param name="request">The change, see <see cref="EditTopic"/>.</param>
+    /// <returns>The colors after it, or why not.</returns>
+    private static RubyValue Edit(ThemeModel theme, RubyHash request)
+    {
+        string preset = request["preset"].AsText();
+        string? refusal = null;
+        if (request["roles"] is RubyHash kept)
+        {
+            Dictionary<string, Rgba> roles = RolesOf(kept);
+
+            if (request["preview"] is RubyBool { Flag: true })
+            {
+                return ThemeModel.WrongRole(roles) is { } wrong ? wrong : Preview(theme, preset, roles);
+            }
+
+            refusal = theme.SetEdits(preset, roles);
+        }
+        else if (!request["part"].IsNil)
+        {
+            Rgba? color = request["color"].IsNil ? null : ColorOf(request["color"]) ?? throw new BridgeRequestException($"{request["color"]} is no color.");
+            refusal = theme.Edit(preset, request["part"].AsText(), color);
+        }
+
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var own = new RubyHash();
+        foreach ((string role, Rgba color) in theme.Edits(preset))
+        {
+            own.Add(role, $"#{color.Red:X2}{color.Green:X2}{color.Blue:X2}");
+        }
+
+        var changed = new RubyHash();
+        if (theme.Resolve(preset) is { } resolved)
+        {
+            foreach (string role in theme.EditedRoles(preset))
+            {
+                if (resolved.Palette.TryGetValue(role, out Rgba color))
+                {
+                    changed.Add(role, Write(color));
+                }
+            }
+        }
+
+        var unchanged = new RubyHash();
+        if (theme.Resolve(preset, ownColors: false) is { } plain)
+        {
+            foreach ((string role, Rgba color) in plain.Palette)
+            {
+                unchanged.Add(role, Write(color));
+            }
+        }
+
+        return new RubyHash { { "roles", own }, { "changed", changed }, { "own", unchanged } };
+    }
+
+    /// <summary>
+    /// Works a preset out with own colors the Theme window shows, keeping none of them.
+    /// </summary>
+    /// <param name="theme">The model.</param>
+    /// <param name="preset">The preset's name.</param>
+    /// <param name="roles">The own colors by role.</param>
+    /// <returns>See <see cref="EditTopic"/>, or why not.</returns>
+    private static RubyValue Preview(ThemeModel theme, string preset, Dictionary<string, Rgba> roles)
+    {
+        if (theme.Resolve(preset, shown: roles) is not { } resolved)
+        {
+            return $"{preset} is no preset.";
+        }
+
+        var own = new RubyHash();
+        foreach ((string role, Rgba color) in roles)
+        {
+            own.Add(role, $"#{color.Red:X2}{color.Green:X2}{color.Blue:X2}");
+        }
+
+        var changed = new RubyHash();
+        foreach (string role in ThemeModel.ChangedBy(roles))
+        {
+            if (resolved.Palette.TryGetValue(role, out Rgba color))
+            {
+                changed.Add(role, Write(color));
+            }
+        }
+
+        return new RubyHash { { "roles", own }, { "changed", changed }, { "resolved", Write(resolved) } };
+    }
+
+    /// <summary>
     /// Tells a button's look.
     /// </summary>
     /// <param name="theme">The model.</param>
-    /// <param name="request">[preset, variant, color, text color]; the text color may be left out.</param>
+    /// <param name="request">[preset, variant, color, text color, own colors shown]; the last two may be left out.</param>
     /// <returns>The look, nil for no preset of that name.</returns>
     private static RubyValue Look(ThemeModel theme, RubyArray request)
     {
         LookColor? color = LookColorOf(request[2]);
         LookColor? textColor = request.Count > 3 ? LookColorOf(request[3]) : null;
-        if (theme.Look(request[0].AsText(), request[1].AsText(), color, textColor) is not { } look)
+        Dictionary<string, Rgba>? shown = request.Count > 4 && request[4] is RubyHash roles ? RolesOf(roles) : null;
+        if (theme.Look(request[0].AsText(), request[1].AsText(), color, textColor, shown) is not { } look)
         {
             return RubyNil.Value;
         }
@@ -242,6 +377,23 @@ internal static class ThemeTopics
             { "lit", Write(look.Lit) },
             { "focus", Write(look.Focus) },
         };
+    }
+
+    /// <summary>
+    /// Reads own colors as the scripts give them.
+    /// </summary>
+    /// <param name="given">{role => "#RRGGBB"}.</param>
+    /// <returns>The colors by role.</returns>
+    /// <exception cref="BridgeRequestException">A value is no color.</exception>
+    private static Dictionary<string, Rgba> RolesOf(RubyHash given)
+    {
+        var roles = new Dictionary<string, Rgba>(System.StringComparer.Ordinal);
+        foreach ((RubyValue role, RubyValue color) in given)
+        {
+            roles[role.AsText()] = ColorOf(color) ?? throw new BridgeRequestException($"{role.AsText()} keeps {color}, which is no color.");
+        }
+
+        return roles;
     }
 
     /// <summary>

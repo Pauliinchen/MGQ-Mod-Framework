@@ -2,6 +2,14 @@
 //  ThemeModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-03: Worked the shades of the parts out along a preset's chain and from the player's own colors
+//                            - Worked a button's look out with the own colors the Theme window shows
+//                            - Gave a wholly see-through role the player colors a color that shows
+//                            - Left out the roles no part sets of the own colors the settings kept
+//      Paulinchen  2026-12-02: Worked a preset out with own colors the Theme window shows before they are kept
+//                            - Dropped the refusal of the game's window color as a part
+//                            - Kept the player's own colors of each preset's parts, which its palette takes, the roles that
+//                              follow a part moving by the same amount
 //      Paulinchen  2026-11-15: Kept a preset's description, which no preset that starts from it takes
 //                            - Told whether a preset sets its motion itself
 //      Paulinchen  2026-11-06: Kept an animated color name as the colors it moves through, which the scripts move
@@ -20,8 +28,9 @@ namespace MGQParadox.ModFramework.Ui.Theme;
 
 /// <summary>
 /// The looks of the interface: the presets the framework and the mods add, the color names mods
-/// add, plain or animated, the preset the player picked, what each preset holds once its chain of
-/// presets is worked out, and the looks of a button's variants in a color.
+/// add, plain or animated, the preset the player picked, the player's own colors of each preset's
+/// parts (see <see cref="ThemeParts"/>), what each preset holds once its chain of presets and its
+/// own colors are worked out, and the looks of a button's variants in a color.
 /// </summary>
 internal sealed class ThemeModel
 {
@@ -57,20 +66,6 @@ internal sealed class ThemeModel
     /// The looks of a button.
     /// </summary>
     public static readonly string[] Variants = ["filled", "outlined", "text"];
-
-    /// <summary>
-    /// The roles that take another role's color unless a preset of their chain sets them.
-    /// </summary>
-    private static readonly Dictionary<string, string> Derived = new(StringComparer.Ordinal)
-    {
-        ["primary"] = "heading",
-        ["info"] = "heading",
-        ["system"] = "heading",
-        ["secondary"] = "gold",
-        ["tertiary"] = "edge",
-        ["ally"] = "success",
-        ["default"] = "text",
-    };
 
     /// <summary>
     /// How far a filled button lightens toward white while it is lit, in percent.
@@ -131,6 +126,11 @@ internal sealed class ThemeModel
     /// The surfaces' colors the game's window gives in its window color now, by role.
     /// </summary>
     private Dictionary<string, Rgba> _game = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The player's own colors of each preset, by the preset's name, then by role.
+    /// </summary>
+    private readonly Dictionary<string, Dictionary<string, Rgba>> _edits = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the presets' names in the order the player's row offers them.
@@ -325,12 +325,17 @@ internal sealed class ThemeModel
 
     /// <summary>
     /// Works out what a preset holds along its chain: each value from the nearest preset that sets
-    /// it, a derived role from the role it follows, and each color name in this preset or the
-    /// nearest one it starts from that names one, else its own color; its description is its own.
+    /// it, a shade a preset leaves out worked out anew from the part it is a shade of
+    /// (<see cref="ThemeParts.Shades"/>), a role no preset sets from the role it follows, and each
+    /// color name in this preset or the nearest one it starts from that names one, else its own
+    /// color; its description is its own.
     /// </summary>
     /// <param name="name">The preset's name.</param>
+    /// <param name="ownColors">Whether it takes the player's own colors.</param>
+    /// <param name="shown">Own colors to take in place of those kept, as the Theme window shows them
+    /// before the player applies them; null for those kept.</param>
     /// <returns>What it holds, null for no preset of that name.</returns>
-    public Resolved? Resolve(string name)
+    public Resolved? Resolve(string name, bool ownColors = true, IReadOnlyDictionary<string, Rgba>? shown = null)
     {
         if (Find(name) is not { } preset)
         {
@@ -343,32 +348,34 @@ internal sealed class ThemeModel
             chain.Add(each);
         }
 
-        int gameAt = chain.FindIndex(each => each.Spec.Game);
-        var palette = new Dictionary<string, Rgba>(StringComparer.Ordinal);
-        foreach (string role in Roles)
-        {
-            int reach = gameAt >= 0 && GameGiven.Contains(role) ? gameAt + 1 : chain.Count;
-            int at = chain.FindIndex(0, reach, each => each.Spec.Palette.ContainsKey(role));
-            if (at >= 0)
-            {
-                palette[role] = chain[at].Spec.Palette[role];
-            }
-        }
-
         // The game's surfaces stay out of the palette, which tells the scripts to draw them in the
         // game's window skin.
-        var known = new Dictionary<string, Rgba>(palette, StringComparer.Ordinal);
-        if (gameAt >= 0)
+        bool game = false;
+        var palette = new Dictionary<string, Rgba>(StringComparer.Ordinal);
+        for (int at = chain.Count - 1; at >= 0; at--)
         {
-            foreach ((string surface, Rgba color) in _game)
+            if (chain[at].Spec.Game)
             {
-                known.TryAdd(surface, color);
+                game = true;
+                foreach (string role in GameGiven)
+                {
+                    palette.Remove(role);
+                }
             }
+
+            Take(palette, chain[at].Spec.Palette, game, false);
         }
 
-        foreach ((string role, string follows) in Derived)
+        IReadOnlyDictionary<string, Rgba>? edited = shown ?? (ownColors && _edits.TryGetValue(preset.Name, out Dictionary<string, Rgba>? kept) ? kept : null);
+        if (edited is not null)
         {
-            if (!palette.ContainsKey(role) && known.TryGetValue(follows, out Rgba value))
+            Take(palette, edited, game, true);
+        }
+
+        Dictionary<string, Rgba> known = Known(palette, game);
+        foreach (string role in ThemeParts.Follows.Keys)
+        {
+            if (!palette.ContainsKey(role) && known.TryGetValue(role, out Rgba value))
             {
                 palette[role] = value;
             }
@@ -397,7 +404,7 @@ internal sealed class ThemeModel
 
         return new Resolved(
             preset.Name,
-            gameAt >= 0,
+            game,
             palette,
             colors,
             typography,
@@ -407,6 +414,175 @@ internal sealed class ThemeModel
             chain.Select(each => each.Spec.Elevation).FirstOrDefault(each => each is not null) ?? [],
             preset.Spec.Description,
             preset.Spec.Motion is not null);
+    }
+
+    /// <summary>
+    /// Gives a part of a preset the player's own color, or its own color back.
+    /// </summary>
+    /// <param name="preset">The preset's name.</param>
+    /// <param name="part">The part's name, see <see cref="ThemeParts"/>.</param>
+    /// <param name="color">The color, null for the preset's own.</param>
+    /// <returns>Null once taken, else why not, as a sentence.</returns>
+    public string? Edit(string preset, string part, Rgba? color)
+    {
+        if (Find(preset) is not { } found)
+        {
+            return $"{preset} is no preset{Hint(preset, Names)}";
+        }
+
+        if (ThemeParts.Find(part) is not { } named)
+        {
+            return $"{part} is no part{Hint(part, ThemeParts.All.Select(each => each.Name))}";
+        }
+
+        Dictionary<string, Rgba> own = EditsOf(found.Name);
+        if (color is { } given)
+        {
+            own[named.Role] = given;
+        }
+        else
+        {
+            own.Remove(named.Role);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Takes the player's own colors of a preset as the settings kept them, in place of those it has;
+    /// a role no part sets, such as one an older Theme window kept, is left out.
+    /// </summary>
+    /// <param name="preset">The preset's name.</param>
+    /// <param name="roles">The colors by role; an empty set gives every part its preset's color back.</param>
+    /// <returns>Null once taken, else why not, as a sentence.</returns>
+    public string? SetEdits(string preset, IReadOnlyDictionary<string, Rgba> roles)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+        if (Find(preset) is not { } found)
+        {
+            return $"{preset} is no preset{Hint(preset, Names)}";
+        }
+
+        Dictionary<string, Rgba> own = EditsOf(found.Name);
+        own.Clear();
+        foreach ((string role, Rgba color) in roles)
+        {
+            if (ThemeParts.Setting(role) is not null)
+            {
+                own[role] = color;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Tells the player's own colors of a preset.
+    /// </summary>
+    /// <param name="preset">The preset's name.</param>
+    /// <returns>The colors by role, empty for a preset without them or no preset.</returns>
+    public IReadOnlyDictionary<string, Rgba> Edits(string preset) =>
+        Find(preset) is { } found && _edits.TryGetValue(found.Name, out Dictionary<string, Rgba>? own) ? own : new Dictionary<string, Rgba>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Tells the roles a preset's own colors change: those the player set and their shades.
+    /// </summary>
+    /// <param name="preset">The preset's name.</param>
+    /// <returns>The roles.</returns>
+    public IReadOnlyList<string> EditedRoles(string preset) => ChangedBy(Edits(preset));
+
+    /// <summary>
+    /// Tells the roles own colors change: those set and their shades.
+    /// </summary>
+    /// <param name="roles">The own colors by role.</param>
+    /// <returns>The roles.</returns>
+    public static IReadOnlyList<string> ChangedBy(IReadOnlyDictionary<string, Rgba> roles) =>
+        [.. roles.Keys.SelectMany(role => ThemeParts.Shades.Where(shade => shade.From == role).Select(shade => shade.Role).Prepend(role)).Distinct()];
+
+    /// <summary>
+    /// Tells why own colors name a role no part sets.
+    /// </summary>
+    /// <param name="roles">The own colors by role.</param>
+    /// <returns>Why not, as a sentence; null when every role is one a part sets.</returns>
+    public static string? WrongRole(IReadOnlyDictionary<string, Rgba> roles) =>
+        roles.Keys.FirstOrDefault(role => ThemeParts.Setting(role) is null) is { } wrong ? $"{wrong} is no role a part sets." : null;
+
+    /// <summary>
+    /// Hands out the player's own colors of a preset to change, made on first use.
+    /// </summary>
+    /// <param name="name">The preset's name as added.</param>
+    /// <returns>The colors by role.</returns>
+    private Dictionary<string, Rgba> EditsOf(string name)
+    {
+        if (!_edits.TryGetValue(name, out Dictionary<string, Rgba>? own))
+        {
+            _edits[name] = own = new Dictionary<string, Rgba>(StringComparer.Ordinal);
+        }
+
+        return own;
+    }
+
+    /// <summary>
+    /// Puts a preset's colors or the player's own colors over a palette worked out so far: each
+    /// shade they leave out is worked out anew from the color its part has now. The player's own
+    /// colors take the alpha of the role they replace, a wholly see-through one taking none.
+    /// </summary>
+    /// <remarks>A wholly see-through role, such as Legacy's outline, would hide the player's color.</remarks>
+    /// <param name="palette">The palette, changed in place.</param>
+    /// <param name="given">The colors by role.</param>
+    /// <param name="game">Whether the game's own look lies on the chain so far.</param>
+    /// <param name="own">Whether they are the player's own colors.</param>
+    private void Take(Dictionary<string, Rgba> palette, IReadOnlyDictionary<string, Rgba> given, bool game, bool own)
+    {
+        if (given.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<string, Rgba> before = Known(palette, game);
+        foreach ((string role, Rgba color) in given)
+        {
+            palette[role] = own ? color with { Alpha = before.TryGetValue(role, out Rgba was) && was.Alpha > 0 ? was.Alpha : 255 } : color;
+        }
+
+        foreach (ThemeShade shade in ThemeParts.Shades)
+        {
+            if (!given.ContainsKey(shade.Role) && given.ContainsKey(shade.From) && before.TryGetValue(shade.Role, out Rgba was)
+                && before.TryGetValue(shade.From, out Rgba from) && palette[shade.From] is var to
+                && (to.Red, to.Green, to.Blue) != (from.Red, from.Green, from.Blue))
+            {
+                palette[shade.Role] = ThemeParts.Shade(was, from, to);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tells every role's color a palette worked out so far gives: its own, the game's surfaces it
+    /// leaves to the game, and the roles that follow another.
+    /// </summary>
+    /// <param name="palette">The palette.</param>
+    /// <param name="game">Whether the game's own look lies on its chain.</param>
+    /// <returns>The colors by role.</returns>
+    private Dictionary<string, Rgba> Known(Dictionary<string, Rgba> palette, bool game)
+    {
+        var known = new Dictionary<string, Rgba>(palette, StringComparer.Ordinal);
+        if (game)
+        {
+            foreach ((string surface, Rgba color) in _game)
+            {
+                known.TryAdd(surface, color);
+            }
+        }
+
+        foreach ((string role, string follows) in ThemeParts.Follows)
+        {
+            if (!known.ContainsKey(role) && known.TryGetValue(follows, out Rgba value))
+            {
+                known[role] = value;
+            }
+        }
+
+        return known;
     }
 
     /// <summary>
@@ -420,10 +596,12 @@ internal sealed class ThemeModel
     /// <param name="variant">One of <see cref="Variants"/>.</param>
     /// <param name="color">The button's color: a role or a color name, a color, or null for the default.</param>
     /// <param name="textColor">The button's own text color, null for the preset's.</param>
+    /// <param name="shown">Own colors to take in place of those kept, as the Theme window shows them
+    /// before the player applies them; null for those kept.</param>
     /// <returns>The look, null for no preset of that name.</returns>
-    public ButtonLook? Look(string preset, string variant, LookColor? color, LookColor? textColor = null)
+    public ButtonLook? Look(string preset, string variant, LookColor? color, LookColor? textColor = null, IReadOnlyDictionary<string, Rgba>? shown = null)
     {
-        if (Resolve(preset) is not { } resolved)
+        if (Resolve(preset, shown: shown) is not { } resolved)
         {
             return null;
         }

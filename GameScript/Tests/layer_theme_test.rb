@@ -2,6 +2,7 @@
 #  layer_theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Dropped the checks of Interface Look, whose pick only the Theme window offers now
 #      Paulinchen  2026-12-02: Checked that the Game Screens row shows on the Display tab of Settings
 #      Paulinchen  2026-11-15: Checked a mod preset's description in the request C# gets and in Interface Look's help
 #                            - Checked every size a mod preset sets in the request C# gets, and the refusal of rows a modder meets
@@ -135,7 +136,7 @@ class Bitmap
   end
 end
 
-# The game's options with Options > Mods holding no rows, where the Interface Look row goes.
+# The game's options with Options > Mods holding no rows, where the Game Screens row goes.
 OPTIONS_GAME = lambda do
   Object.send(:remove_const, :NWConst) if Object.const_defined?(:NWConst)
   Object.class_eval("module NWConst; module Config; CONTENTS = [{ :key => :return }]; DATA = {}; DATA_TEXT = {}; DEFAULT = {}; MOD_CONTENTS = [{ :key => :return }]; end; end")
@@ -173,16 +174,13 @@ in_game_folder do
     check("the color name carries its own color and its color in Legacy", quest.values_at("value", "presets"), ["#FFC040", { "Legacy" => "#FFD878" }])
 
     # The player picked the mod's preset in an earlier session; it comes back once the mod adds it,
-    # after the settings were read. The player picks another in the Interface Look row: Style's
-    # colors follow it and the pick is kept.
+    # after the settings were read. The player picks another in the Theme window: Style's colors
+    # follow it and the pick is kept.
     theme = engine::Theme
     check("the player's pick of the mod's preset comes back once the mod adds it", [theme.current.name, ui::Engine::Style::BACK.to_a], ["Moonlight", [20, 16, 40, 235]])
-    check("the Interface Look row offers the mod's preset after the framework's", theme.names, ["Monarch", "Legacy", "Game's Default", "Moonlight"])
-    look_row = Mod_Framework::Options.rows.find { |row| row[:key] == theme::OPTION }
-    check("Interface Look's help names the look in use with its description, then the other looks",
-          Mod_Framework::Options.help_text(look_row), "Moonlight: Night blue with a violet edge.\nOther looks: Monarch, Legacy, Game's Default.")
+    check("the looks the Theme window offers list the mod's preset after the framework's", theme.names, ["Monarch", "Legacy", "Game's Default", "Moonlight"])
     screens_row = Mod_Framework::Options.rows.find { |row| row[:key] == engine::SceneViews::OPTION }
-    check("the Game Screens row, added after Interface Look, shows on the Display tab of Settings", screens_row && screens_row[:tab], Mod_Framework::Options::DISPLAY_TAB)
+    check("the Game Screens row shows on the Display tab of Settings", screens_row && screens_row[:tab], Mod_Framework::Options::DISPLAY_TAB)
     theme.choose("Legacy")
     frame
     check("picking another sets the box colors in place and keeps the pick", [ui::Engine::Style::BACK.to_a, $files[SETTINGS]["ui_preset"]], [[0, 0, 0, 170], "Legacy"])

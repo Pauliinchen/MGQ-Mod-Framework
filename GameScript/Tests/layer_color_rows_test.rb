@@ -89,5 +89,22 @@ in_game_folder do
     tell(tree, [[older.node, "click"]])
     frame
     check("after a click on #112233 [state, asked]", [box.glow, asked.last], ["#112233", { "use" => "#112233" }])
+
+    # The player settles on a grey after another and saves each, until both rows are full: each
+    # row, its caption, its squares and the gaps between them, fits the width of the hive above.
+    (2..MOST + 1).each do |spot|
+      tell(tree, [[plane, "pick", spot], [plane, "done", spot]])
+      frame
+      tell(tree, [[add.node, "click"]])
+      frame
+    end
+    width = lambda do |row|
+      parts = row.children
+      parts[0].width + parts[1..-1].map { |part| part.measure[0] }.inject(0, :+) + row.instance_variable_get(:@options)[:gap] * (parts.size - 1)
+    end
+    hive = engine::Hive.size[0]
+    check("the full rows under the hive [colors in Recent, in Saved, Recent fits, Saved with its + fits]",
+          [shown.call(boxes[0])[0].size, shown.call(boxes[0])[1].size - 1, width.call(boxes[0].children[0]) <= hive, width.call(boxes[0].children[1]) <= hive],
+          [MOST, MOST, true, true])
   end
 end

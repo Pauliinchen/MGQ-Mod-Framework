@@ -2,6 +2,7 @@
 #  support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Pointed the stand-in's folder of the copy at the framework's files in the repository
 #      Paulinchen  2026-10-30: Stood in for the platform, Windows unless a test sets another
 #      Paulinchen  2026-10-28: Created
 #
@@ -69,6 +70,7 @@ end
 def stand_in_loader
   Object.class_eval <<-RUBY
     module Mod_Framework
+      FOLDER = #{FRAMEWORK_DIR.inspect}
       def self.available?; @available == true; end
       def self.available=(on); @available = on; end
       WINDOWS = "windows"

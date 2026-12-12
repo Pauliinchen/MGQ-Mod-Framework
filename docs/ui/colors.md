@@ -154,7 +154,7 @@ window.change_color(UI.color_now(:ally, window))    # in the look the game windo
 
 It takes a role such as `:text`, `:dim`, `:success`, `:warning`, `:error`, `:own` or `:ally`, a color
 name a mod gave, `"#RRGGBB"` or `[r, g, b]`, and answers a copy you may change. With a game window
-it reads the look that window wears, which is the game's own skin while Look on Game Windows is Off.
+it reads the look that window wears, which is the game's own skin while Game Screens is Old Look.
 A name nobody gave raises with the nearest name that exists.
 
 <!-- nav -->

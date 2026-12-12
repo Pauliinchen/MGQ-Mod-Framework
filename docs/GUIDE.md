@@ -151,7 +151,7 @@ A tab row runs over the rows: the game's rows first (*General*; the newest Engli
 - **Interface Positions:** *Default* puts every window and box you moved back where it starts.
 - **Notice Corner:** the corner the notices of every mod show in.
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
-- **Window Color** and **Button Explanation:** the game's own rows; *Window Color* opens the game's box of the color.
+- **Button Explanation:** the game's own row.
 
 ### Keybinds
 
@@ -171,14 +171,14 @@ The framework's settings are kept in the same file, the same in every save.
 
 ## Interface
 
-**Look.** *Interface Look* sets the colors of every window, box and frame of the mods built on the framework, and of the game's own windows:
+**Look.** The look you pick in the Theme window sets the colors of every window, box and frame of the mods built on the framework, and of the game's own windows:
 
 - **Monarch** (the default): dark maroon with a gold edge in a black rim, and gold titles.
 - **Legacy**: black glass with a thin grey edge.
-- **Game's Default**: the game's own windows in the game's *Window Color* (*Settings → Display → Window Color*), and the mods' boxes in the same colors.
-- Mods may add looks of their own to the row.
+- **Game's Default**: the game's own windows in the game's *Window Color* (*Settings → Display → Theme*), and the mods' boxes in the same colors.
+- Mods may add looks of their own.
 
-With Monarch or Legacy the game's Window Color has no effect. *Look on Game Windows* Off keeps the game's own windows in its Window Color, and only the mods' windows and boxes wear the look. Texts are outlined in black in every look.
+With Monarch or Legacy the game's Window Color has no effect. *Game Screens* *Old Look* keeps the game's own windows in its Window Color, and only the mods' windows and boxes wear the look. Texts are outlined in black in every look.
 
 **The mouse.** The mouse works every window of the framework: hover, click, double click, drag and the wheel, which scrolls the list or text it points at. On the game's own lists and menus, point at a row to move the cursor, click to pick it, right-click to go back and scroll with the wheel. A right click on some parts opens a menu of what you can do with them.
 

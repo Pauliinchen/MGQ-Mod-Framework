@@ -2,6 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Read a text color of the window skin where the theme says the skin keeps it
+#      Paulinchen  2026-12-03: Took every color name from the theme's palette, which holds the roles that follow another
 #      Paulinchen  2026-12-02: Let go of the width asked for least recently past the most widths kept instead of every width
 #                            - Filled a shape given by its corners row by row of the screen's real pixels, so it stays sharp at
 #                              every size
@@ -326,12 +328,6 @@ module Mod_Framework
 
         # The game's text color its windows draw their labels in, Window_Base#system_color.
         GAME_SYSTEM_COLOR = 16
-
-        # The text colors a text takes by name, as Style names them.
-        TEXT_COLORS = { :text => :TEXT, :dim => :DIM, :good => :GOOD, :warn => :WARN, :bad => :BAD, :gold => :GOLD, :own => :OWN, :ally => :GOOD }
-
-        # The colors of a theme a text or a fill takes by name, as its palette names them.
-        LOOK_COLORS = Palette::ROLES.map { |role| role.to_s.downcase.to_sym }
 
         # How a text lines up, as Bitmap#draw_text takes it, by name.
         ALIGNS = { :left => 0, :start => 0, :center => 1, :right => 2, :end => 2 }
@@ -983,10 +979,6 @@ module Mod_Framework
           found = @colors.named(name)
           return found if found
 
-          name = :heading if name == :system
-          return Style.const_get(TEXT_COLORS[name]) if TEXT_COLORS[name]
-          return @colors.send(name) if LOOK_COLORS.include?(name)
-
           moving = animated(name, 0, 0, @width, @height)
           return moving.colors(1)[0] if moving
 
@@ -1354,9 +1346,9 @@ module Mod_Framework
     # @param index [Integer] The color's index.
     # @return [Color] The color; the plain text color when neither holds one there.
     def self.text_color(index)
-      return game_text_color(index) unless index.between?(0, 31)
+      return game_text_color(index) unless index.between?(0, Engine::Theme::SKIN_COLOR_COUNT - 1)
 
-      color = Cache.system(Engine::Theme::GAME_SKIN).get_pixel(64 + (index % 8) * 8, 96 + (index / 8) * 8)
+      color = Cache.system(Engine::Theme::GAME_SKIN).get_pixel(*Engine::Theme.skin_color_spot(index))
       color || Engine::Style::TEXT
     end
 

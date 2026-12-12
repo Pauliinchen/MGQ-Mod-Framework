@@ -102,7 +102,7 @@ Every part and call has a page with examples, pictures and every param; the [UI 
 - **Your own drawing:** [Drawn](docs/ui/drawn.md)
 - **Lists:** [List](docs/ui/list.md) · [Log](docs/ui/log.md) · [Table](docs/ui/table.md) · [Pagination](docs/ui/pagination.md) · [Page view](docs/ui/page_view.md)
 - **Game parts:** [Command](docs/ui/command.md) · [Game data](docs/ui/game_data.md)
-- **Looks:** [Colors](docs/ui/colors.md) · [Themes](docs/ui/themes.md)
+- **Looks:** [Colors](docs/ui/colors.md) · [Themes](docs/ui/themes.md) · [Theme window](docs/ui/theme_window.md)
 <!-- /components -->
 
 ## Documentation

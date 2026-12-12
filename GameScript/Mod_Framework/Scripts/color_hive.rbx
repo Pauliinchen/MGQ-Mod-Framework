@@ -2,7 +2,8 @@
 #  color_hive.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Took a hexagon's corners from the canvas' shapes of equal sides
+#      Paulinchen  2026-12-02: Told the size of a hive without a hive made, which the Theme window sizes its column by
+#                            - Took a hexagon's corners from the canvas' shapes of equal sides
 #                            - Drew the hive as a plane, which the color field and the brightness bar are too
 #                            - Created
 #
@@ -128,6 +129,15 @@ module Mod_Framework
           end
         end
 
+        # Tells the size of a hive with its greys at hexagons of CELL pixels.
+        #
+        # @param rings [Integer] The rings.
+        # @return [Array<Integer>] Its width and height; a hexagon's square without the DLL.
+        def self.size(rings = RINGS)
+          hive = laid(rings, 1, 1)
+          hive ? hive["size"].map { |side| (side * CELL / MILLI).ceil } : [CELL, CELL]
+        end
+
         # Tells the defaults of the options: a hive of RINGS rings, no color picked.
         #
         # @return [Hash] The defaults.
@@ -187,10 +197,7 @@ module Mod_Framework
         #
         # @return [Array<Integer>] Its width and height.
         def measure
-          hive = Hive.laid(rings, 1, 1)
-          return [CELL, CELL] unless hive
-
-          hive["size"].map { |side| (side * CELL / MILLI).ceil }
+          Hive.size(rings)
         end
 
         # Draws the hive from the picture of its hexagons, then the frames of the hexagon under the

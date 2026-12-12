@@ -13,6 +13,7 @@
 #                            - Greyed a command the game takes as disabled, its enabled nil, in the screen frame as the game does
 #                            - Gave the screen frame back the height it had while the same windows showed before, as after Equip Info
 #      Paulinchen  2026-12-10: Gave a help that full_help: names the room of every line its game window holds from the start
+#      Paulinchen  2026-12-03: Told in the Game Screens help that New Look wears the theme and Old Look the game's own windows
 #      Paulinchen  2026-12-02: Framed a box over the panes at the paper's own padding, as the step 3 boxes
 #                            - Drew a menu scene without a row of the call in the screen frame with no options
 #                            - Ran the text of a window that sentences: names on over the line breaks inside a sentence
@@ -99,7 +100,7 @@ module Mod_Framework
         # The Options > Mods row's key, name, help and values.
         OPTION = :mf_ui_game_screens
         OPTION_NAME = "Game Screens"
-        OPTION_HELP = "New Look: the game's menus as windows over the map.\nOld Look: the game's own full-screen menus."
+        OPTION_HELP = "New Look: the game's menus as windows over the map, in your theme.\nOld Look: the game's own menus and windows."
         NEW_LOOK = "New Look"
         OLD_LOOK = "Old Look"
 

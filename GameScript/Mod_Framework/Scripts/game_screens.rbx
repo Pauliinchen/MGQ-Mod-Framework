@@ -11,6 +11,7 @@
 #                            - Drew the rows of the game's one list of Config as wide as its help
 #                            - Ran Config's help on over the line breaks the game put inside a sentence
 #                            - Drew the newest translation's tab window of Config as tabs
+#                            - Left out Config's Window Color box, which Settings no longer opens
 #                            - Kept the room of Config's rows while they show none, so a page of Settings lies over them
 #                            - Laid the translation's tabbed Config out with its tabs over its twelve rows, its boxes in their place
 #                            - Showed the decided rows of Skill Erase's skills and abilities, not the game's
@@ -135,8 +136,8 @@ module Mod_Framework
     # E6, F2, F3), its id and its window's largest size in the game skin, and the user's decisions on
     # its layout: the target list in place of the rest (replace and grow), the skill types' help in
     # place of the help (Q12), a gem's description in place of the help, the rows of Item, Skill,
-    # Storehouse, Skill Erase's lists and Config, Config's boxes in place of its rows, by the window that holds them in
-    # the game's one list and in the translation's tabs, the one list narrowed to what it draws, the rows keeping their
+    # Storehouse, Skill Erase's lists and Config, Config's Volume box in place of its rows, by the window that holds them in
+    # the game's one list and in the translation's tabs, the rows keeping their
     # room while they show none, as a page of Settings lies over them, Config's help running on over
     # the game's line breaks inside a sentence and keeping the room of the game's four lines from the
     # start, an ability's details in place of
@@ -155,7 +156,8 @@ module Mod_Framework
       "Scene_Status" => { :id => :mf_status_screen, :title => lambda { UI::Game.term(:status) }, :size => [640, 492], :keys => :over },
       "Scene_Config" => { :id => :mf_config_screen, :title => SettingsScreen::TITLE, :size => [640, 468],
                           :rows => lambda { { SettingsScreen.rows_window => CONFIG_ROWS } }, :room => lambda { [SettingsScreen.rows_window] },
-                          :instead => lambda { { :tone_config_window => SettingsScreen.rows_window, :sound_config_window => SettingsScreen.rows_window } } },
+                          :instead => lambda { { :sound_config_window => SettingsScreen.rows_window } }, :sentences => [:help_window],
+                          :full_help => [:help_window] },
       "Scene_Ability" => { :id => :mf_ability_screen, :title => lambda { GameScreens.title(:ability, GameScreens.game_text("Vocab::Ability", "Ability")) },
                            :size => [640, 396], :trim => { :xstatus_ability_window => :bottom },
                            :instead => { :xstatus_ability_window => [:ability_type_window, :equip_ability_window, :stand_ability_window] } },

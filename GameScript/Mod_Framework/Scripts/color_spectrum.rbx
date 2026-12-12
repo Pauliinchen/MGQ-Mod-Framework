@@ -3,7 +3,12 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Painted the color field at full value always, the brightness bar alone darkening the color
+#                            - Drew the names of the number fields at their own size, the room for them left to the layout
 #                            - Took the ring's circle from the canvas' shapes of equal sides
+#                            - Showed the mode picked by a call on the mode select too
+#                            - Left the arrows off the number fields and named them in the small font, so their names fit beside them
+#                            - Narrowed the color field, so the number fields show three digits
+#                            - Drew a number field's name smaller until it fits, such as Saturation
 #                            - Created
 #
 #----------------------------------------------------------------
@@ -23,14 +28,14 @@ module Mod_Framework
       # or a drag ended, a field took Enter or a number changed).
       class Spectrum < Stack
         # The size of the color field.
-        FIELD = [92, 118]
+        FIELD = [84, 118]
 
         # The width of the bar of the color and of the brightness bar.
         PREVIEW = 12
         BAR = 6
 
         # The width of a number field.
-        NUMBER = 40
+        NUMBER = 44
 
         # The field's columns of hue, 0 to 360, and rows of saturation, 100 at the top to 0, and
         # what an arrow steps over both and the brightness bar.
@@ -69,8 +74,8 @@ module Mod_Framework
                                           :multi => false, :count_text => nil, :acts => true))
           @numbers = (0...3).map do
             row = column.add(Stack.new(:layout => :row, :gap => Style::GAP))
-            number = row.add(NumericField.new(:min => 0, :max => 255, :width => NUMBER))
-            row.add(Label.new(:color => :system, :squeeze => true, :grow => 1))
+            number = row.add(NumericField.new(:min => 0, :max => 255, :width => NUMBER, :arrows => false))
+            row.add(Label.new(:color => :system, :grow => 1))
             number
           end
           wire
@@ -191,6 +196,7 @@ module Mod_Framework
           return unless MODES.key?(mode)
 
           @options[:mode] = mode
+          @mode.values = [mode] unless @mode.values == [mode]
           show
         end
 

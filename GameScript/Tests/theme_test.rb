@@ -2,7 +2,9 @@
 #  theme_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Checked the window color kept before handed over to the settings Settings keeps for every save
+#      Paulinchen  2026-12-03: Checked that Game Screens alone decides the look of the game's windows and the Theme window alone picks the look
+#      Paulinchen  2026-12-02: Checked the game's windows in the window color that shows Monarch's Background
+#                            - Checked the window color kept before handed over to the settings Settings keeps for every save
 #      Paulinchen  2026-11-16: Checked the roles Monarch leaves to C# without the DLL
 #      Paulinchen  2026-11-15: Answered the looks as C# works them out, which the theme no longer does without the DLL
 #      Paulinchen  2026-11-07: Checked a plugin's Options > Default that leaves the window's tone alone
@@ -34,6 +36,9 @@ STANDALONE = "Patch/Mod_Framework"
 
 # The game's default window color.
 GAME_TONE = [-34, 0, 68, 0]
+
+# The window color that shows Monarch's Background on the game's window skin.
+MONARCH_TONE = [-24, -50, -46, 0]
 
 # Boots the framework in the current game folder and runs the game's run step, with Mod Config
 # Remake and a save's system in its default window color.
@@ -100,7 +105,7 @@ INI = "Patch/Mod_Framework/Mod_Framework.ini"
 
 # Without the DLL the game's windows wear Monarch, and nothing is read, stored or offered.
 in_game_folder do
-  $files = { INI => { "ui_preset" => "Legacy", "ui_game_windows" => "0" } }
+  $files = { INI => { "ui_preset" => "Legacy", "ui_game_screens" => "0" } }
   fake = theme_dll
   boot_theme(fake, :dll => false)
   theme = Mod_Framework::UI::Engine::Theme
@@ -124,17 +129,19 @@ in_game_folder do
   theme = Mod_Framework::UI::Engine::Theme
   style = Mod_Framework::UI::Engine::Style
 
-  # A preset sets Style's colors in place, an unknown name takes the first, and the look row keeps a
-  # pick in the ini.
+  # A preset sets Style's colors in place, an unknown name takes the first, and the Theme window's
+  # pick is kept in the ini, the only place that picks the look.
   back = style::BACK
   theme.apply("legacy", "a test")
   check("a preset sets Style's colors in place", [style::BACK.equal?(back), back.to_a], [true, [0, 0, 0, 170]])
   theme.apply("Nonsense", "a test")
   check("an unknown name takes the first preset", theme.current.name, "Monarch")
-  look = NWConst::Config::MOD_CONTENTS.find { |row| row[:key] == theme::OPTION }
-  look[:on_change].call("Legacy")
+  theme.choose("Legacy")
   Graphics.update
-  check("a pick in the look row is kept in the ini", [look[:value].call, $files[INI]["ui_preset"]], ["Legacy", "Legacy"])
+  check("a pick of the Theme window is kept in the ini, and Settings offers no second row that picks the look or its windows " \
+        "[the look, kept, rows of Interface Look and Look on Game Windows]",
+        [theme.current.name, $files[INI]["ui_preset"], NWConst::Config::MOD_CONTENTS.map { |row| row[:key] } & [:mf_ui_preset, :mf_ui_game_windows]],
+        ["Legacy", "Legacy", []])
 
   # The game's look takes the skin's background in the window color and colors the boxes anew on the
   # frame after the window color changed.
@@ -146,22 +153,25 @@ in_game_folder do
   $game_system.window_tone = Tone.new(*GAME_TONE)
   Graphics.update
 
-  # A game window wears the look, until Look on Game Windows Off gives it the game's look back.
+  # A game window wears the look under Game Screens New Look, until Old Look gives it the game's skin
+  # back, in the window color that shows Monarch's Background (36, 10, 14) on the skin's back (60, 60, 60).
   game_window = Window_Base.new
   theme.apply("Monarch", "a test")
   game_window.update
   check("with a preset a game window wears its skin untinted, keeping its opacity",
         [game_window.windowskin.equal?(theme.skin), game_window.tone.to_a, game_window.back_opacity], [true, [0, 0, 0, 0], 192])
-  theme.dress_game_windows(false)
+  screens = NWConst::Config::MOD_CONTENTS.find { |row| row[:key] == :mf_ui_game_screens }
+  screens[:on_change].call("Old Look")
   game_window.update
   Graphics.update
-  check("Look on Game Windows Off gives a game window the game's look back",
-        [game_window.windowskin.equal?(Cache::SKIN), game_window.tone.to_a], [true, GAME_TONE])
-  theme.dress_game_windows(true)
+  check("Game Screens Old Look gives a game window the game's look back",
+        [game_window.windowskin.equal?(Cache::SKIN), game_window.tone.to_a], [true, MONARCH_TONE])
+  screens[:on_change].call("New Look")
 
-  # The window color kept before goes to the game settings Settings keeps for every save, once.
-  check("the window color kept before is handed over to the settings Settings keeps for every save",
-        $files[INI].values_at("window_color", "game_setting.tone_r", "game_setting.tone_g", "game_setting.tone_b"), [nil, "i:10", "i:-20", "i:30"])
+  # The window color kept before went to the game settings Settings keeps for every save, which now
+  # keep the one that follows Monarch's Background.
+  check("the window color kept for every save [the old setting, red, green, blue]",
+        $files[INI].values_at("window_color", "game_setting.tone_r", "game_setting.tone_g", "game_setting.tone_b"), [nil, "i:-24", "i:-50", "i:-46"])
 
   # The translation's Options > Default sets the options' values back without putting the color on.
   $game_system.conf = { :tone_r => 10, :tone_g => -20, :tone_b => 30 }

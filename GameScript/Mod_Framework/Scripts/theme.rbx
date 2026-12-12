@@ -2,6 +2,13 @@
 #  theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Copied the parts a painted window skin keeps from the game's skin one by one
+#                            - Read the system text color through the one layout of the skin's palette
+#      Paulinchen  2026-12-10: Put the look to use again once for many presets and color names added together, not once for each
+#      Paulinchen  2026-12-03: Drew a button of a look the Theme window shows in the own colors it shows
+#                            - Took the look of the game's windows from Game Screens and left the look's pick to the Theme window alone
+#                            - Let gold follow the secondary color the role table of C# works out, and not the other way round
+#                            - Read the roles that follow another from theme_follows.json, which C# is built from too
 #      Paulinchen  2026-12-02: Put Interface Look and Look on Game Windows on the Display tab of Settings
 #                            - Left keeping the window color for every save to the game settings Settings keeps, the old setting handed over once
 #      Paulinchen  2026-12-02: Dressed a window after its update through a wrap that makes no object per call
@@ -83,8 +90,10 @@ module Mod_Framework
         # sizes of its typography names; whether the game's own look lies on its chain; the pixels of
         # a unit of spacing; the heights of a normal and a dense row; the line that tells the player
         # what it looks like, nil for none; the frames of a fade and of a slide; the shadow depths by
-        # level; and whether it sets its motion itself rather than taking it from its chain.
-        Preset = Struct.new(:name, :colors, :roles, :typography, :game, :spacing, :rows, :description, :motion, :elevation, :own_motion)
+        # level; whether it sets its motion itself rather than taking it from its chain; and the own
+        # colors the Theme window shows in it before they are applied, {role => "#RRGGBB"}, nil for
+        # none.
+        Preset = Struct.new(:name, :colors, :roles, :typography, :game, :spacing, :rows, :description, :motion, :elevation, :own_motion, :shown)
 
         # The theme of a part that wears what the game's own windows wear, as theme: :game names it.
         GAME_WINDOWS = :game
@@ -94,12 +103,12 @@ module Mod_Framework
                       "rim" => :RIM, "title" => :TITLE, "well" => :WELL, "tab" => :TAB, "text" => :TEXT, "dim" => :DIM, "success" => :GOOD,
                       "warning" => :WARN, "error" => :BAD, "gold" => :GOLD, "own" => :OWN }
 
-        # The roles that take another role's color unless the look sets them, as ThemeModel.Derived
-        # in C#.
-        #
-        # Monarch leaves some of them out, so the look without the DLL needs them too.
-        FOLLOWS = { "primary" => "heading", "info" => "heading", "system" => "heading", "secondary" => "gold", "tertiary" => "edge",
-                    "ally" => "success", "default" => "text" }
+        # The file in the framework's folder that tells which role takes which other role's color
+        # unless the look sets it, which C#'s ThemeParts is built from too.
+        FOLLOWS_FILE = "theme_follows.json"
+
+        # A role and the role it follows in FOLLOWS_FILE, a flat object of texts.
+        FOLLOWS_PAIR = /"([^"\\]*)"\s*:\s*"([^"\\]*)"/
 
         # The topics of ThemeModel in C#.
         PRESET_TOPIC = "ui.theme.preset"
@@ -118,32 +127,6 @@ module Mod_Framework
 
         # The setting that keeps the preset's name.
         SETTING = "ui_preset"
-
-        # The Options > Mods row's key.
-        OPTION = :mf_ui_preset
-
-        # The Options > Mods row's name.
-        OPTION_NAME = "Interface Look"
-
-        # What the second line of the Options > Mods row's help starts with, before the looks not in use.
-        OTHER_LOOKS = "Other looks: "
-
-        # The setting that keeps whether the game's windows wear the look, 1 or 0.
-        GAME_WINDOWS_SETTING = "ui_game_windows"
-
-        # The Options > Mods row's key that turns the look on the game's windows on and off.
-        GAME_WINDOWS_OPTION = :mf_ui_game_windows
-
-        # The Options > Mods row's name that turns the look on the game's windows on and off.
-        GAME_WINDOWS_OPTION_NAME = "Look on Game Windows"
-
-        # The Options > Mods row's help that turns the look on the game's windows on and off.
-        GAME_WINDOWS_OPTION_HELP = "On: the game's own windows wear the Interface Look too.\n" \
-                                   "Off: they keep the game's Window Color, and only the mods' windows wear it."
-
-        # The Options > Mods row's values.
-        ON = "On"
-        OFF = "Off"
 
         # The game's window skin in Graphics/System.
         GAME_SKIN = "Window"
@@ -167,9 +150,17 @@ module Mod_Framework
         # middle holds the scroll arrows.
         SKIN_BORDER = 16
 
-        # Where a window skin's palette keeps the normal text color and the system text color.
+        # Where a window skin's palette keeps the normal text color, its first.
         SKIN_NORMAL_COLOR = [64, 96]
-        SKIN_SYSTEM_COLOR = [64, 112]
+
+        # The index of the system text color in a window skin's palette.
+        SKIN_SYSTEM_COLOR_INDEX = 16
+
+        # The side of each text color's square in a window skin's palette, the squares in its row and
+        # the colors it holds, the first at SKIN_NORMAL_COLOR.
+        SKIN_COLOR_SIDE = 8
+        SKIN_COLORS_IN_ROW = 8
+        SKIN_COLOR_COUNT = 32
 
         # Pixels between the samples a skin's background is averaged from.
         SAMPLE_STEP = 4
@@ -191,6 +182,10 @@ module Mod_Framework
         # The preset in use.
         @preset = nil
 
+        # The presets and color names added since the preset in use was put to use, as their count
+        # and the last; nil while none waits.
+        @added = nil
+
         # The presets C# worked out, by their names in lower case, until a preset or a color name is
         # added.
         @found = {}
@@ -207,6 +202,10 @@ module Mod_Framework
 
         # The looks of a button's variants, by preset, variant and color.
         @looks = {}
+
+        # The own colors the Theme window shows last and the looks of buttons in them, as @looks;
+        # nil until it shows any.
+        @shown_looks = nil
 
         # Monarch as written, the look without the DLL; nil until asked.
         @fallback = nil
@@ -225,9 +224,6 @@ module Mod_Framework
 
         # The window color that system's options held then, as red, green and blue.
         @color_seen = nil
-
-        # Whether the game's windows wear the look; nil until read from the settings.
-        @game_windows = nil
 
         # The window skins painted for each preset with colors, by the scale of the screen's space they
         # were painted for, then by the preset itself, not its values.
@@ -337,9 +333,9 @@ module Mod_Framework
           added(ask(COLOR_TOPIC, request), "the animated color name #{name} of #{mod}")
         end
 
-        # Takes C#'s answer to an addition: once added, every preset is worked out anew and the
-        # player's pick put to use again, which brings back a preset of a mod that loaded after the
-        # settings were read.
+        # Takes C#'s answer to an addition: once added, every preset is worked out anew, and the
+        # player's pick is put to use again at the next read of the look or the next frame, see
+        # apply_added.
         #
         # @param refusal [String, nil] Why it was refused, nil once added.
         # @param what [String] What was added, for the log.
@@ -349,8 +345,19 @@ module Mod_Framework
 
           forget
           log("added #{what}")
-          apply(Settings.setting(SETTING) || @preset.name, "#{what} added") if @preset
+          @added = [(@added ? @added[0] : 0) + 1, what] if @preset
           nil
+        end
+
+        # Puts the player's pick to use again after presets or color names were added, which brings
+        # back a preset of a mod that loaded after the settings were read.
+        #
+        # Once for every addition since the last time, since a mod that adds many color names one at
+        # a time would have the look worked out for each.
+        def self.apply_added
+          count, what = @added
+          @added = nil
+          apply(Settings.setting(SETTING) || @preset.name, count == 1 ? "#{what} added" : "#{count} added, the last #{what}")
         end
 
         # Forgets what C# worked out, after a preset or a color name was added.
@@ -358,6 +365,7 @@ module Mod_Framework
           @found = {}
           @listed = nil
           @looks = {}
+          @shown_looks = nil
           @palettes = {}.compare_by_identity
           @game_palette = nil
         end
@@ -403,9 +411,21 @@ module Mod_Framework
         def self.fallback
           @fallback ||= begin
             monarch = BUILT_INS.first
-            followed = Hash[FOLLOWS.map { |role, follows| [role, monarch["palette"][follows]] }]
+            followed = Hash[follows.map { |role, leader| [role, monarch["palette"][leader]] }]
             preset_from(monarch.merge("palette" => followed.merge(monarch["palette"])))
           end
+        end
+
+        # Reads which role takes which other role's color unless the look sets it, from
+        # FOLLOWS_FILE.
+        #
+        # @return [Hash{String => String}] The role each follows, by role; empty when the file
+        #   cannot be read.
+        def self.follows
+          Hash[File.read("#{Mod_Framework::FOLDER}/#{FOLLOWS_FILE}").scan(FOLLOWS_PAIR)]
+        rescue StandardError => e
+          log("could not read #{FOLLOWS_FILE}, so no role follows another: #{e.class}: #{e.message}")
+          {}
         end
 
         # Tells the colors a preset draws in: its own, and with the game's own look on its chain the
@@ -429,6 +449,7 @@ module Mod_Framework
         #
         # @return [Preset] The preset.
         def self.current
+          apply_added if @added
           @preset || fallback
         end
 
@@ -439,31 +460,19 @@ module Mod_Framework
           current.game
         end
 
-        # Tells whether the game's windows wear the look, on until turned off, and always on without
-        # the DLL, which keeps the setting.
+        # Tells whether the game's windows wear the look: while Game Screens says New Look, so the
+        # game's screens and windows are either all remade in the look or all the game's own.
         #
         # @return [Boolean] Whether they do.
         def self.game_windows?
-          @game_windows = Settings.setting(GAME_WINDOWS_SETTING).to_s != "0" if @game_windows.nil?
-          @game_windows
-        end
-
-        # Turns the look on the game's windows on or off and keeps it in the settings; every window
-        # dresses anew on its next update.
-        #
-        # @param on [Boolean] Whether the game's windows wear the look.
-        def self.dress_game_windows(on)
-          @game_windows = on
-          kept = Settings.store(GAME_WINDOWS_SETTING, on ? 1 : 0)
-          log("the look on the game's windows is #{on ? 'on' : 'off'}#{kept ? '' : ', not kept'}")
-        rescue => e
-          log("keeping the look on the game's windows FAILED: #{e.class}: #{e.message}")
+          SceneViews.new_look?
         end
 
         # Tells how often the colors changed, so a picture drawn in them knows to draw anew.
         #
         # @return [Integer] The count.
         def self.serial
+          apply_added if @added
           @serial
         end
 
@@ -520,6 +529,7 @@ module Mod_Framework
         # @param name [String, nil] The preset's name, the first preset's for an unknown one.
         # @param why [String] What chose it, for the log.
         def self.apply(name, why)
+          @added = nil
           preset = find(name)
           @preset = preset
           @tone_seen = preset.game ? window_tone : nil
@@ -560,6 +570,7 @@ module Mod_Framework
         # @param name [Symbol] The name, such as :primary or a mod's :quest.
         # @return [Color, nil] The color, nil for none.
         def self.live_role(name)
+          apply_added if @added
           @live_roles[name]
         end
 
@@ -644,9 +655,10 @@ module Mod_Framework
           log_once(:toast_motion, "handing the toasts their pace FAILED: #{e.class}: #{e.message}")
         end
 
-        # Tells the look of a button's variant in a color, as C# works it out, in a palette's preset:
-        # each of :fill, :edge, :text, :lit and :focus a color name of the palette, a Color, an
-        # animated color name lightened toward white (Lifted) or nil.
+        # Tells the look of a button's variant in a color, as C# works it out, in a palette's preset
+        # with the own colors the Theme window shows in it: each of :fill, :edge, :text, :lit and
+        # :focus a color name of the palette, a Color, an animated color name lightened toward white
+        # (Lifted) or nil.
         #
         # @param palette [Palette] The palette.
         # @param variant [Symbol] :filled, :outlined or :text.
@@ -657,11 +669,23 @@ module Mod_Framework
           return nil unless with_model?
 
           preset = palette.preset || current
+          looks = preset.shown ? shown_looks(preset.shown) : @looks
           key = [preset.name, variant, look_color(color), look_color(text_color)]
-          return @looks[key] if @looks.key?(key)
+          return looks[key] if looks.key?(key)
 
-          answer = ask(LOOK_TOPIC, [preset.name, variant.to_s, look_color(color), look_color(text_color)])
-          @looks[key] = answer && Hash[answer.map { |slot, paint| [slot.to_sym, look_paint(paint)] }]
+          request = [preset.name, variant.to_s, look_color(color), look_color(text_color)]
+          answer = ask(LOOK_TOPIC, preset.shown ? request + [preset.shown] : request)
+          looks[key] = answer && Hash[answer.map { |slot, paint| [slot.to_sym, look_paint(paint)] }]
+        end
+
+        # Hands out the looks of buttons in the own colors the Theme window shows, kept for the
+        # colors shown last alone.
+        #
+        # @param shown [Hash{String => String}] The own colors shown by role.
+        # @return [Hash] The looks by preset, variant and colors.
+        def self.shown_looks(shown)
+          @shown_looks = [shown, {}] unless @shown_looks && @shown_looks[0] == shown
+          @shown_looks[1]
         end
 
         # Reads a color of a button's look as C# writes it.
@@ -687,10 +711,10 @@ module Mod_Framework
         #
         # @param name [String] The preset's name.
         def self.choose(name)
-          apply(name, "picked in Options > Mods")
-          log("the interface look is not kept") unless Settings.store(SETTING, @preset.name)
+          apply(name, "picked in the Theme window")
+          log("the look picked is not kept") unless Settings.store(SETTING, @preset.name)
         rescue => e
-          log("keeping the interface look FAILED: #{e.class}: #{e.message}")
+          log("keeping the look picked FAILED: #{e.class}: #{e.message}")
         end
 
         # Puts the preset the settings keep to use, the first until the player picked one and always
@@ -701,8 +725,9 @@ module Mod_Framework
           apply(stored, why)
         end
 
-        # Works the game's look out anew once the game's window color changed, through its options, a
-        # save loaded or an event. Called after every Graphics.update.
+        # Puts the look to use again once presets or color names were added, and works the game's look
+        # out anew once the game's window color changed, through its options, a save loaded or an
+        # event. Called after every Graphics.update.
         def self.follow_game
           return unless game?
           return if window_tone == @tone_seen
@@ -803,7 +828,7 @@ module Mod_Framework
           rim, edge = frame_line(skin)
           cursor = skin.get_pixel(SKIN_CURSOR[0] + SKIN_CURSOR[2] / 2, SKIN_CURSOR[1] + SKIN_CURSOR[3] / 2)
           picked = mix(back, [cursor.red, cursor.green, cursor.blue], PICKED_LIFT)
-          heading = rgb(skin.get_pixel(*SKIN_SYSTEM_COLOR))
+          heading = rgb(skin.get_pixel(*skin_color_spot(SKIN_SYSTEM_COLOR_INDEX)))
           title = rgb(skin.get_pixel(*SKIN_NORMAL_COLOR))
           { :BACK => back + [GAME_BACK_OPACITY], :PLATE => back + [GAME_BACK_OPACITY - 32], :PICKED => picked + [230], :FIELD => mix(back, [0, 0, 0], 0.6) + [255],
             :HEADING => heading + [255], :EDGE => edge + [230], :TRACK => mix(back, [255, 255, 255], 0.15) + [GAME_BACK_OPACITY + 8],
@@ -877,8 +902,8 @@ module Mod_Framework
         end
 
         # Finds the preset a theme names: nil and true name the player's, false the game's own look,
-        # and :game the look the game's own windows wear: the player's while Look on Game Windows is
-        # On, else the game's own look.
+        # and :game the look the game's own windows wear: the player's while Game Screens says New
+        # Look, else the game's own look.
         #
         # @param theme [nil, Boolean, Symbol, String, Preset, Palette] The theme, as a window or
         #   component carries it; a palette names its preset.
@@ -969,20 +994,19 @@ module Mod_Framework
 
         # Paints a window skin in a palette: the background opaque, since the window's back_opacity
         # carries its alpha, no pattern, the frame as a box's (Style.draw_frame) along the borders, and
-        # the cursor as a picked row in its frame; the rest is the game's own skin.
+        # the cursor as a picked row in its frame; the parts of kept_parts are the game's own skin.
         #
+        # @remarks Each kept part is copied alone, since a stretch of the whole skin to another scale
+        #   fills a part's first line with its neighbour's pixels, such as stray lines beside the pause sign.
         # @param palette [Palette] The colors.
         # @return [Bitmap] The skin.
         def self.paint_skin(palette)
           skin = Bitmap.new(SKIN_SIDE, SKIN_SIDE)
           base = Cache.system(GAME_SKIN)
-          skin.blt(0, 0, base, base.rect)
+          kept_parts.each { |part| Screen::SheetParts.blt(skin, part[0], part[1], base, Rect.new(*part)) }
           back = palette.back
-          skin.clear_rect(*SKIN_BACK)
           skin.fill_rect(*(SKIN_BACK + [Color.new(back.red, back.green, back.blue, 255)]))
-          skin.clear_rect(*SKIN_PATTERN)
           paint_frame(skin, palette)
-          skin.clear_rect(*SKIN_CURSOR)
           skin.fill_rect(*(SKIN_CURSOR + [palette.picked]))
           Style.draw_frame(skin, *(SKIN_CURSOR + [nil, palette]))
           skin
@@ -1003,6 +1027,26 @@ module Mod_Framework
           Style.draw_frame(skin, x, y, side, side, nil, palette)
         end
 
+        # Tells the parts of the game's window skin a painted skin keeps, each as x, y, width and
+        # height: the pause sign's frames, the scroll arrows and the text colors' squares.
+        #
+        # @return [Array<Array<Integer>>] The parts.
+        def self.kept_parts
+          @kept_parts ||= begin
+            pause = Screen::DrawnWindow::PAUSE_SIZE
+            Screen::DrawnWindow::PAUSE.map { |x, y| [x, y, pause, pause] } + Screen::DrawnWindow::ARROWS.values +
+              (0...SKIN_COLOR_COUNT).map { |index| skin_color_spot(index) + [SKIN_COLOR_SIDE, SKIN_COLOR_SIDE] }
+          end
+        end
+
+        # Tells where a window skin's palette keeps a text color, as the game's \C[n] reads it.
+        #
+        # @param index [Integer] The color's index, 0 to SKIN_COLOR_COUNT - 1.
+        # @return [Array<Integer>] Its x and y.
+        def self.skin_color_spot(index)
+          [SKIN_NORMAL_COLOR[0] + (index % SKIN_COLORS_IN_ROW) * SKIN_COLOR_SIDE, SKIN_NORMAL_COLOR[1] + (index / SKIN_COLORS_IN_ROW) * SKIN_COLOR_SIDE]
+        end
+
         # Tells the preset a window wears by its theme, nil for the game's own skin and tone.
         #
         # @param theme [nil, Boolean, String, Preset] The window's theme.
@@ -1014,8 +1058,8 @@ module Mod_Framework
           plain_game?(preset) ? nil : preset
         end
 
-        # Dresses a window by its theme (ui_theme): nil and :game wear the player's preset while Look
-        # on Game Windows is On, else the game's skin; true the player's preset always; false the
+        # Dresses a window by its theme (ui_theme): nil and :game wear the player's preset while Game
+        # Screens says New Look, else the game's skin; true the player's preset always; false the
         # game's skin and window color; a preset or its name that preset. A preset's skin wears no tone, which would
         # tint it; a window with a theme of its own also takes its look's background alpha as its
         # back_opacity. The skin changes once per change of what the window wears; the tone every
@@ -1065,28 +1109,14 @@ module Mod_Framework
           Hooks.outermost(Graphics.singleton_class, :update, :after, "Mod Framework theme") { Mod_Framework::UI::Engine::Theme.follow_game }
         end
 
-        # Offers the look as rows of Options > Mods, the Game Screens row right after them, and follows
-        # the game's window color, which all need the DLL, since it keeps the settings.
+        # Offers the Game Screens row, which also decides the look of the game's windows, and follows
+        # the game's window color, which both need the DLL, since it keeps the settings.
+        #
+        # @remarks The look itself is picked in the Theme window alone.
         def self.start_settings
           follow_window_color
           hand_toast_motion
-
-          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, lambda { option_help }, lambda { names }, lambda { current.name }, lambda { |name| choose(name) }, :tab => Options::DISPLAY_TAB)
-          Options.keep(GAME_WINDOWS_OPTION, Options::GROUP + GAME_WINDOWS_OPTION_NAME, GAME_WINDOWS_OPTION_HELP, lambda { [ON, OFF] },
-                       lambda { game_windows? ? ON : OFF }, lambda { |value| dress_game_windows(value == ON) }, :tab => Options::DISPLAY_TAB)
           SceneViews.add_option if defined?(SceneViews)
-          log(added ? "added the interface look to Options > Mods" : "no interface look in Options > Mods, see the options lines")
-        end
-
-        # Writes the Options > Mods row's help: the look in use with its description, then the other
-        # looks in the row's order.
-        #
-        # @return [String] The help, two lines.
-        def self.option_help
-          look = current
-          others = names.reject { |name| name == look.name }
-          first = look.description ? "#{look.name}: #{look.description}" : "#{look.name}."
-          others.empty? ? first : "#{first}\n#{OTHER_LOOKS}#{others.join(', ')}."
         end
 
         # Follows the window color the player sets in the game's options, which Settings keeps for
@@ -1097,11 +1127,10 @@ module Mod_Framework
         end
 
         Run.on_start("theme") { Mod_Framework::UI::Engine::Theme.start }
-        Run.on_start("look rows and window color", :dll => true) { Mod_Framework::UI::Engine::Theme.start_settings }
+        Run.on_start("Game Screens row and window color", :dll => true) { Mod_Framework::UI::Engine::Theme.start_settings }
       end
 
-      # Marks a window class whose windows wear the player's preset whatever Look on Game Windows
-      # says, with its background alpha as their back_opacity: include it, or set ui_theme on a
+      # Marks a window class whose windows wear the player's preset whatever Game Screens says, with its background alpha as their back_opacity: include it, or set ui_theme on a
       # window.
       module Themed
         # Tells the window's theme: true unless the window was given another.
