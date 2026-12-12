@@ -51,6 +51,7 @@ The calls beyond the parts, each on a page of its own:
 - [Hooks](hooks.md): `Hooks.before`, `after`, `around`, `Run.on_start`, `on_reset` and `on_close`
 - [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
 - [Pictures](pictures.md): `UI::Pictures.grey`, a picture greyed as a part that takes no input, and a picture's pixels for a DLL of your own
+- [Loading](loading.md): `Loading.add`, the work of the start run on the title behind its bar
 -->
 <!-- grid -->
 - [Component](component.md): `UI::Component`, `UI.open`, `UI.show`, params, state, events and when a component renders again
@@ -61,6 +62,7 @@ The calls beyond the parts, each on a page of its own:
 - [Hooks](hooks.md): `Hooks.before`, `after`, `around`, `Run.on_start`, `on_reset` and `on_close`
 - [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
 - [Pictures](pictures.md): `UI::Pictures.grey`, a picture greyed as a part that takes no input, and a picture's pixels for a DLL of your own
+- [Loading](loading.md): `Loading.add`, the work of the start run on the title behind its bar
 <!-- /grid -->
 
 ## Roots

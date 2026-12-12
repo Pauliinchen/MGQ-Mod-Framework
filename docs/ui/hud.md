@@ -379,7 +379,7 @@ Opened by `UI.show`.
 |---|---|---|---|---|
 | `at:` | [x, y], or :game_window in a component of UI.replace_window |  | yes | an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes; :game_window in a component of UI.replace_window lays each part directly in it where the game places the window that part draws, its own game_window: or the first inside it, moved into the band of the framework's screen, without a frame, not moved with Alt and shown over a CG as the game's windows; a replaced window in a viewport, such as the battle's band, cuts the parts to the viewport's rectangle and hides them while the viewport hides |
 | `movable:` | true, false | `true` |  | false keeps the player from moving it with Alt |
-| `shown_in:` | scene classes or patterns of their names |  |  | the only scenes it shows in; elsewhere it fades out without closing and keeps its place |
+| `shown_in:` | scene classes or patterns of their names |  |  | the only scenes it shows in; elsewhere it fades out without closing and keeps its place; without it, it hides on the title and the game over |
 | `place_name:` | a text |  |  | the name the player sees for its stored place |
 | `if:` | a lambda answering true or why not, or :map_free |  |  | asked every frame; anything but true closes it, the answer its reason |
 | `z:` | a whole number |  |  | which root lies above which within the band of its layer, 0 by default |

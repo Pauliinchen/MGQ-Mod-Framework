@@ -61,5 +61,5 @@ instead of a reader of its own: `mf_picture_pixels(bitmap, width, height, writte
 <!-- nav -->
 ---
 
-← [Screen](screen.md) · [All components](README.md) · [Window](window.md) →
+← [Screen](screen.md) · [All components](README.md) · [Loading](loading.md) →
 <!-- /nav -->

@@ -2,6 +2,7 @@
 #  controls.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Added Controls.hold_back_held, which the layout's switch and the start's loading share
 #      Paulinchen  2026-11-15: Took the keys of WASD's directions, confirm and cancel from the rows the player binds them on, told C#
 #                              and named in the help of Layout
 #                            - Left the pick of the layout to the Layout row of the Keybinds page
@@ -141,7 +142,7 @@ module Mod_Framework
 
           before = layout
           @layout = which
-          Capture.held_buttons.each { |button| @stale[button] = true }
+          hold_back_held
           @typed.clear
           kept = Settings.store(SETTING, which)
           log("#{NAMES[before]} -> #{NAMES[which]} (#{where}), #{kept ? 'saved to' : 'NOT saved to'} Mod_Framework.ini")
@@ -149,6 +150,12 @@ module Mod_Framework
           Serials.bump(:keys)
           Hotkeys.log_keys
           true
+        end
+
+        # Has every button held now count only once it was let go, such as a key held as the layout
+        # changes or as the title's commands open.
+        def self.hold_back_held
+          Capture.held_buttons.each { |button| @stale[button] = true }
         end
 
         # Tells the keyboard's keys of one of the game's buttons in the layout in use: F1's in

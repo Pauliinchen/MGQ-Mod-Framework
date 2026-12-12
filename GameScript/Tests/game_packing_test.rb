@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-15: Covered the common event that starts by itself, found without a search and without unpacking any
 #      Paulinchen  2026-12-10: Covered the code that unpacked the most common events in a frame named in the log
+#                            - Loaded the start's loading, which the packing asks first
 #                            - Covered the packing in the frames of the save list, which leaves nothing to pack at once as play begins
 #                            - Covered the packing left as play begins, packed at once and collected behind the covered screen
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
@@ -96,7 +97,7 @@ $entered = false
 module Mod_Framework; module Mods; def self.entered?; $entered; end; end; end
 
 $log = []
-load_scripts "logging", "hooks", "frame_times", "run", "collector", "game_packing"
+load_scripts "logging", "hooks", "frame_times", "run", "collector", "loading", "game_packing"
 Mod_Framework::Log.define_singleton_method(:write) { |line| $log << line }
 Mod_Framework::Run.install
 

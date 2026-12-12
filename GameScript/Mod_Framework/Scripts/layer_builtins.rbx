@@ -2,7 +2,8 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-10: Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
+#      Paulinchen  2026-12-10: Showed a hud on the title or the game over once its shown_in: names them
+#                            - Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
 #                            - Gave window and dialog cancel_home:, cancel moving the focus back to the part they opened on first
 #      Paulinchen  2026-12-08: Made a button with on_click: :close a key stop, so the arrows reach a dialog's Back, which the focus
 #                              starts on only when nothing else takes the keys
@@ -555,7 +556,8 @@ module Mod_Framework
           end
         end
 
-        # Tells the scenes a HUD hides in: the title and the game over.
+        # Tells the scenes a HUD hides in unless its shown_in: names its scenes: the title and the game
+        # over.
         #
         # @return [Array] The scenes.
         def self.hud_scenes
@@ -1000,7 +1002,7 @@ module Mod_Framework
                                        :mouse => HUD_MOUSE[params[:mouse] || :parts], :hide_while => hiding(params[:hide_while]), :gives_room => layer == :notices,
                                        :frame => params[:frame] != false, :enter_motion => params[:enter] || :fade, :leave_motion => params[:leave],
                                        :motion_frames => params[:motion_frames], :elevation => 1)
-          options.merge!(:hidden_in => hud_scenes, :aside => true, :keep => true)
+          options.merge!(:hidden_in => params[:shown_in] ? nil : hud_scenes, :aside => true, :keep => true)
           options.merge!(:layout => :absolute, :frame => false, :movable => false, :resizable => false, :over_cg => true) if params[:at] == GAME_WINDOW_PLACE
           options[:sizes] = size_lists(params) if params[:sizes]
           return options if params[:follow].nil?
@@ -1013,7 +1015,9 @@ module Mod_Framework
                             :summary => "A box over the map or the battle that never takes the keys, or one that follows a map character. " \
                                         "UI.show shows a component whose top part is one.",
                             :root => :show, :content => true,
-                            :params => ROOT.merge(:at => { :kind => :live, :type => :place,
+                            :params => ROOT.merge(:shown_in => { :type => :scenes,
+                                                                 :doc => "the only scenes it shows in; elsewhere it fades out without closing and keeps its place; without it, it hides on the title and the game over" },
+                                                  :at => { :kind => :live, :type => :place,
                                                            :doc => "an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes; " \
                                                                    ":game_window in a component of UI.replace_window lays each part directly in it where the game places the window that part draws, " \
                                                                    "its own game_window: or the first inside it, moved into the band of the framework's screen, without a frame, not moved with Alt and shown over a CG as the game's windows; " \

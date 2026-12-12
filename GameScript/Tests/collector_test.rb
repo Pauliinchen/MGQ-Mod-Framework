@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Checked that the work before the collection at the start of play runs held and the collections run again after it
+#                            - Checked that running low on memory during a pause collects and ends the pause
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Loaded the instant menus, whose kept map sprites a run low on memory lets go of
 #                            - Checked that a menu transition holds the game's collection until one is due
@@ -84,13 +85,14 @@ Mod_Framework::UI::Engine::GameMenus::PictureCache.define_singleton_method(:forg
 guard::CHECK_FRAMES.times { guard.check }
 plenty = [asked.dup, trimmed.dup]
 low = true
+Mod_Framework::UI::Engine::Collector.pause
 collections = GC.count
 lines = logged_lines { guard.check }
 check("memory is checked once every few seconds, and nothing is let go of while it is plenty", plenty, [[guard::CHECK_TOPIC], []])
-check("running low lets go of pictures down to a few, collects at once and logs the numbers",
-      [trimmed, GC.count > collections, lines],
-      [[[:framework, guard::PICTURES_LEFT], [:game, guard::GAME_PICTURES_LEFT]], true,
-       ["memory: the game ran low on memory, 280 MB of address space free with 1750 MB used and 1100 MB private: let go of 88 pictures and collected in #{lines.first[/in (\d+) ms/, 1]} ms, 700 MB free now"]])
+check("running low during a pause lets go of pictures down to a few, collects at once, ends the pause and logs the numbers",
+      [trimmed, GC.count > collections, Mod_Framework::UI::Engine::Collector.paused?, lines.last],
+      [[[:framework, guard::PICTURES_LEFT], [:game, guard::GAME_PICTURES_LEFT]], true, false,
+       "memory: the game ran low on memory, 280 MB of address space free with 1750 MB used and 1100 MB private: let go of 88 pictures and collected in #{lines.last[/in (\d+) ms/, 1]} ms, 700 MB free now"])
 
 # A menu opened and closed: the engine collects inside every scene transition unless the collector
 # is disabled, as rb_gc does on Ruby 1.9.2. Within ten seconds of the last collection the transition

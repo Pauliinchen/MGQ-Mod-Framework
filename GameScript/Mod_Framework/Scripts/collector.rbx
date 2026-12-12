@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Held the collections while the work given to Collector.collect runs, so one collection follows it
+#                            - Added Collector.pause, which holds the collections across frames until the next collect
+#                            - Collected through Collector.collect when the game runs low on memory, so a pause ends there
 #                            - Added Collector.collect, which collects at once however long ago the last collection was
 #      Paulinchen  2026-12-02: Let go of the map's sprites kept behind the menus while the game runs low on memory
 #                            - Held the game's own collection in a scene transition until ten seconds passed since the last one
@@ -44,6 +46,12 @@ module Mod_Framework
         # The time GC.count was last seen to change or the framework last collected; nil before
         # either.
         @collected_at = nil
+
+        # Whether pause holds the collections until the next collect.
+        @paused = false
+
+        # Whether another script held the collections as pause began, so collect leaves them held.
+        @held_before_pause = false
 
         extend Logging
 
@@ -87,6 +95,7 @@ module Mod_Framework
             yield if block_given?
             Time.now.to_f
           end
+          resume
           GC.start
           @collected_at = Time.now.to_f
           @count = GC.count
@@ -94,6 +103,31 @@ module Mod_Framework
           log(format("collected at %s in %.0f ms, %s", moment, (@collected_at - started) * 1000.0, last))
           true
         end
+
+        # Holds the collections from now on, across frames, until the next collect, such as while the
+        # start's loading packs on the title, so its garbage costs that one collection.
+        def self.pause
+          return if @paused
+
+          @paused = true
+          @held_before_pause = GC.disable
+        end
+
+        # Tells whether pause holds the collections.
+        #
+        # @return [Boolean] Whether it does.
+        def self.paused?
+          @paused
+        end
+
+        # Lets the collections run again after pause, unless another script held them before it.
+        def self.resume
+          return unless @paused
+
+          @paused = false
+          GC.enable unless @held_before_pause
+        end
+        private_class_method :resume
 
         # Runs a scene transition with the game's collection inside it held, unless DUE seconds
         # passed since the last collection; the heap's collections then come at map change fades.
@@ -169,6 +203,9 @@ module Mod_Framework
         # The topic of a check, MemoryTopics.CheckTopic in C#.
         CHECK_TOPIC = "memory.check"
 
+        # The moment its collection names in the log.
+        LOW_MEMORY = "the game running low on memory"
+
         # How many picture files and sized copies of its own the framework keeps while memory runs low.
         PICTURES_LEFT = 4
 
@@ -205,7 +242,7 @@ module Mod_Framework
           started = Time.now.to_f
           gone = UI.trim_pictures(PICTURES_LEFT) + GameMenus::PictureCache.forget(GAME_PICTURES_LEFT)
           InstantMenus.drop("the game ran low on memory")
-          GC.start
+          Collector.collect(LOW_MEMORY)
           after = Mod_Framework.memory
           log(format("the game ran low on memory, %d MB of address space free with %d MB used and %d MB private: let go of %d pictures and collected in %.0f ms, %s MB free now",
                      reading["free"], reading["used"], reading["private"], gone, (Time.now.to_f - started) * 1000.0, after ? after["free"].to_s : "?"))

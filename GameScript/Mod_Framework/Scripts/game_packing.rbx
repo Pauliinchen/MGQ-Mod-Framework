@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-15: Added UI::Game.common_event_due, which tells the common event that starts by itself now from a short list, and left the game's search for it out while none is due
 #      Paulinchen  2026-12-10: Named the code that unpacked the most common events in a frame in the log, not the first
+#                            - Packed the common events and the tables of the start as units of the start's loading on the title
 #                            - Packed for a time each frame rather than a number of bytes, longer before play than in play
 #                            - Packed what is left at once as play begins, behind the covered screen, and collected the packing's garbage there
 #      Paulinchen  2026-12-02: Named the code that unpacked lists or read them before their turn, first in each frame, in the log
@@ -20,9 +21,11 @@ module Mod_Framework
   # bytes, so each garbage collection walks fewer live objects: each common event's commands, and
   # each character's battle lines and gifts.
   #
-  # Packing runs a part each frame before play begins, since packing everything at once would make
-  # the start of the game longer; what is left as play begins packs at once behind the covered
-  # screen, so no packing and none of its collections come while the player plays.
+  # The start's packing runs on the title as units of the start's loading, a common event or a
+  # table each; a database read later, such as at F12, packs a part each frame before play begins,
+  # since packing everything at once would make the start of the game longer; what is left as play
+  # begins packs at once behind the covered screen, so no packing and none of its collections come
+  # while the player plays.
   #
   # A frame's part is a time rather than a number of bytes, since a byte of a table packs faster
   # than a byte of a common event.
@@ -79,7 +82,7 @@ module Mod_Framework
     # longest ago again, then what waits to be packed; and logs what was unpacked since the last
     # frame.
     def self.frame
-      if waiting? || Tables.too_many_unpacked?
+      if (waiting? && !Loading.pending?) || Tables.too_many_unpacked?
         ends = Time.now.to_f + (@playing ? PLAY_SECONDS : FRAME_SECONDS)
         Tables.trim(ends)
         packed = CommonEvents.pack(ends) + Tables.pack(ends)
@@ -147,6 +150,14 @@ module Mod_Framework
       return original.call unless CommonEvents.holds?(args[0])
 
       CommonEvents.whole(args[0]) { original.call }
+    end
+
+    # Tells where a first packing ran, for its line of the log.
+    #
+    # @param frames [Integer] The frames of its own it ran in.
+    # @return [String] Such as "in 120 frames"; "on the start's loading" for none.
+    def self.where_text(frames)
+      frames > 0 ? "in #{frames} frames" : "on the start's loading"
     end
 
     # Names ids for a line of the log, at most LOGGED_IDS of them.
@@ -414,7 +425,8 @@ module Mod_Framework
         @count = @bytes = @frames = 0
         @milliseconds = 0.0
         @collections = GC.count
-        log("packs the #{events.compact.size} common events of the database read, a part each frame")
+        loading = Loading.add(TAG, "common events", events.size) { Mod_Framework::Packing::CommonEvents.pack_unit }
+        log("packs the #{events.compact.size} common events of the database read, #{loading ? "each a unit of the start's loading" : 'a part each frame'}")
       end
 
       # Answers a read of a common event's commands: packed ones unpack for good.
@@ -505,6 +517,17 @@ module Mod_Framework
         spent
       end
 
+      # Packs the next common event, a unit of the start's loading.
+      def self.pack_unit
+        return unless @events && @next < @events.size
+
+        started = Time.now.to_f
+        @next += 1
+        pack_one(@events[@next - 1])
+        @milliseconds += (Time.now.to_f - started) * 1000
+        finish if @next >= @events.size
+      end
+
       # Packs a common event that only runs when called and whose list nobody read.
       #
       # @param event [RPG::CommonEvent, nil] The common event.
@@ -534,7 +557,7 @@ module Mod_Framework
 
       # Ends the packing of a database read and logs what it did.
       def self.finish
-        line = "packed #{@count} common events into #{(@bytes / 1048576.0).round(1)} MB in #{@frames} frames (#{@milliseconds.round} ms, #{GC.count - @collections} collections meanwhile)"
+        line = "packed #{@count} common events into #{(@bytes / 1048576.0).round(1)} MB #{Packing.where_text(@frames)} (#{@milliseconds.round} ms, #{GC.count - @collections} collections meanwhile)"
         line << "; #{@kept.size} stayed unpacked, read before their turn: #{Packing.ids_text(@kept)}, first in a frame by #{readers_text}" unless @kept.empty?
         log(line)
         @events = nil
@@ -749,7 +772,8 @@ module Mod_Framework
         end
 
         @collections = GC.count
-        log("packs #{@pending.size} tables of #{@constants.values.join(' and ')}, a part each frame")
+        loading = Loading.add(TAG, "tables", @pending.size) { Mod_Framework::Packing::Tables.pack_unit }
+        log("packs #{@pending.size} tables of #{@constants.values.join(' and ')}, #{loading ? "each a unit of the start's loading" : 'a part each frame'}")
         true
       end
 
@@ -787,10 +811,23 @@ module Mod_Framework
         @packed_bytes += spent
         @frames += 1
         @milliseconds += (Time.now.to_f - started) * 1000
-        return spent unless @pending.empty?
-
-        log("packed #{@bytes.size} tables into #{(@packed_bytes / 1048576.0).round(1)} MB in #{@frames} frames (#{@milliseconds.round} ms, #{GC.count - @collections} collections meanwhile)")
+        log_packed if @pending.empty?
         spent
+      end
+
+      # Packs the next table waiting, a unit of the start's loading.
+      def self.pack_unit
+        return if @pending.empty?
+
+        started = Time.now.to_f
+        @packed_bytes += pack_one(*@pending.shift)
+        @milliseconds += (Time.now.to_f - started) * 1000
+        log_packed if @pending.empty?
+      end
+
+      # Logs the first packing of the tables once it ended.
+      def self.log_packed
+        log("packed #{@bytes.size} tables into #{(@packed_bytes / 1048576.0).round(1)} MB #{Packing.where_text(@frames)} (#{@milliseconds.round} ms, #{GC.count - @collections} collections meanwhile)")
       end
 
       # Packs a table for the first time, unless refusal names why it stays as it is.
