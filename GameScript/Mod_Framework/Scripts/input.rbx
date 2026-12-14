@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Added UI.game_room, a room in the places the game's windows take
 #      Paulinchen  2026-12-11: Asked the game hotkeys also while a place of theirs runs with none active
 #      Paulinchen  2026-12-02: Told whether any watched key went down in the frame
 #                            - Told whether the pointer is on the game's screen without turning its place into other pixels
@@ -1548,6 +1549,16 @@ module Mod_Framework
     # @return [Array<Integer>] [x, y, width, height], the whole screen while none shows.
     def self.free_rect
       Engine::Layout.free_rect
+    end
+
+    # Tells a room of the UI's pixels in the places the game's windows take, for a mod that places
+    # the game's own windows, such as the message, in it: a game window whose edge it puts on an edge
+    # of the room beside a docked part draws flush on that part.
+    #
+    # @param rect [Array<Integer>, nil] The room's [x, y, width, height]; nil for free_rect.
+    # @return [Array<Integer>] [x, y, width, height] in the places of the game's windows.
+    def self.game_room(rect = nil)
+      Engine::Placement.game_room(rect || free_rect)
     end
 
     # Once the game runs with the DLL, the frame's tick follows Input.update and Input is wrapped.

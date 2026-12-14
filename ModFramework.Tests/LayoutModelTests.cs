@@ -2,6 +2,8 @@
 //  LayoutModelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-14: Checked a docked box that lands near a corner of its edge lying flush in it, on a larger screen too
+//                            - Checked that an Alt double click puts a box docked near a corner back on its edge
 //      Paulinchen  2026-11-16: Checked a box that snaps live to the sizes its mod lists and keeps a listed size by its name
 //      Paulinchen  2026-11-07: Replaced the replay of the scripts' layout with one flow of a box moved and put back
 //                            - Used the bridge and the runtime under the framework's namespace
@@ -90,6 +92,51 @@ public sealed class LayoutModelTests
         Assert.Equal([70, 50, 300, 120], kept.Take(4).Select(value => value.AsInt()));
         Assert.True(forgot);
         Assert.Equal([20, 30, 300, 120], Rect("box", 20, 30, 300, 120).Take(4).Select(value => value.AsInt()));
+    }
+
+    /// <summary>
+    /// Asserts that an Alt double click on a box docked on the right edge near the bottom corner, the
+    /// pointer still at first and 1 px on at the second click, puts the box back without the box
+    /// ever leaving its edge, as a press becomes a drag only once the pointer leaves the click reach.
+    /// </summary>
+    [Fact]
+    public void DoubleClick_OnADockedBoxNearACornerPutsItBackOnItsEdge()
+    {
+        _ui.Value(LayoutModel.RegisterTopic, new RubyArray { "bar", "Bar", 0, 0, 0, 0, "both", true, "dock_right,80,0,66,300", 640, 480, true,
+                                                             new RubyHash { { "edge", "right" }, { "edges", new RubyArray { "top", "bottom", "left", "right" } } } });
+        RubyArray offer = Offer("bar", new LayoutRect(574, 170, 66, 300));
+
+        List<(string Topic, RubyValue Payload)> events = [.. Next(true, true, (600, 455), offer, true), .. Next(true, false, (600, 455), offer),
+                                                          .. Next(true, true, (601, 455), offer, true), .. Next(true, false, (601, 455), offer)];
+        RubyHash[] changes = [.. events.Select(item => item.Payload.AsHash())];
+
+        Assert.Contains(changes, change => change.TryGetValue("store", out RubyValue? store) && store.AsHash()["bar"].IsNil);
+        Assert.DoesNotContain(changes, change => change.TryGetValue("store", out RubyValue? store) && !store.AsHash()["bar"].IsNil);
+        Assert.DoesNotContain(changes, change => change.TryGetValue("edges", out RubyValue? edges) && edges.AsHash()["bar"].AsText() != "right");
+        Assert.Equal("right", _layout.EdgeOf("bar"));
+    }
+
+    /// <summary>
+    /// Asserts that a box docked on the right edge, dragged down along it to 3 px above the bottom
+    /// corner, lies flush in that corner, while 30 px above it it lies where the pointer put it, and
+    /// that left in the corner it stays flush there on a larger screen.
+    /// </summary>
+    [Fact]
+    public void Drag_PutsADockedBoxThatLandsNearACornerFlushInIt()
+    {
+        _ui.Value(LayoutModel.RegisterTopic, new RubyArray { "bar", "Bar", 0, 0, 0, 0, "both", true, "dock_right,80,0,66,300", 640, 480, true,
+                                                             new RubyHash { { "edge", "right" }, { "edges", new RubyArray { "top", "bottom", "left", "right" } } } });
+        RubyArray offer = Offer("bar", new LayoutRect(574, 170, 66, 300));
+
+        Next(true, true, (600, 200), offer, true);
+        int[] near = Moved(Next(true, true, (600, 207), offer), "bar");
+        int[] away = Moved(Next(true, true, (600, 180), offer), "bar");
+        Next(true, true, (600, 207), offer);
+        Next(true, false, (600, 207), offer);
+
+        Assert.Equal([574, 180, 66, 300], near.Take(4));
+        Assert.Equal([574, 150, 66, 300], away.Take(4));
+        Assert.Equal([634, 220, 66, 300], Rect("bar", 574, 170, 66, 300, 700, 520).Take(4).Select(value => value.AsInt()));
     }
 
     /// <summary>

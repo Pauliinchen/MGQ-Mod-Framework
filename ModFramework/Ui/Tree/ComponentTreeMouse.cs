@@ -2,6 +2,7 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-14: Hid the tooltip while the player arranges the boxes
 //      Paulinchen  2026-12-11: Eased a text that scrolls by itself a line a notch of the wheel
 //      Paulinchen  2026-12-02: Picked the spot of a plane under the pointer by a press and a drag, told as done once the drag ended,
 //                              and told the spot under the resting pointer
@@ -294,7 +295,8 @@ internal sealed partial class ComponentTree
     /// pointer that moved, which takes the cursor or, in a list whose cursor does not follow the
     /// pointer, a frame, and nothing in a list to read, presses and clicks, a row the pointer drags out of its place in a list that
     /// lets it, the wheel, the scrollbar's thumb, a slider's knob, the cell under the pointer on a rating and the tooltip.
-    /// While the left Alt is held the player arranges the boxes, so presses go to the layout.
+    /// While the left Alt is held the player arranges the boxes, so presses go to the layout and no
+    /// tooltip shows.
     /// </summary>
     private void FollowPointer()
     {
@@ -343,6 +345,8 @@ internal sealed partial class ComponentTree
         if (arranging)
         {
             _pressed = null;
+            _tipNode = null;
+            HideTip();
             return;
         }
 

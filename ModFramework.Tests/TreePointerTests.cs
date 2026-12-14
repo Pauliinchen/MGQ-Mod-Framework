@@ -2,6 +2,8 @@
 //  TreePointerTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-14: Checked a tooltip hidden while the player arranges the boxes and on a part that moves, and one a key's
+//                              focus showed moved with its part
 //      Paulinchen  2026-11-20: Checked a dial turned round past the top by the keys, a press and a drag
 //                            - Checked a press on the side of a dial opposite its angle, where a needle across the ring
 //                              draws its arrow head
@@ -24,6 +26,7 @@ using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui;
+using MGQParadox.ModFramework.Ui.Layout;
 using MGQParadox.ModFramework.Ui.Tree;
 using static MGQParadox.ModFramework.Tests.TreeHarness;
 
@@ -219,6 +222,39 @@ public sealed class TreePointerTests
         rested.Point(11, 10);
         RubyHash gone = rested.Frame();
         Assert.True(gone.ContainsKey("tooltip") && gone["tooltip"].IsNil);
+    }
+
+    /// <summary>
+    /// Asserts that a tooltip hides as the left Alt goes down to arrange the boxes and shows no more
+    /// while it is held, that the pointer resting on a part that keeps moving shows none, and that
+    /// one a key's focus showed moves with its window.
+    /// </summary>
+    [Fact]
+    public void Tooltip_HidesWhileArrangingAndOnceItsPartMoves()
+    {
+        var arranged = new TreeHarness();
+        arranged.Point(10, 10);
+        arranged.Frame(Adds(Node(1, null, "window"), Node(2, 1, "custom", ("measured", Pair(50, 20)), ("tooltip", true))));
+        for (int tick = 1; tick < ComponentTree.TooltipFrames; tick++)
+        {
+            arranged.Frame();
+        }
+
+        Assert.Equal(new RubyArray { 2, 10, 10 }, arranged.Frame()["tooltip"]);
+        arranged.Input.Down.Add(LayoutModel.AltKey);
+        RubyHash held = arranged.Frame();
+        Assert.True(held.ContainsKey("tooltip") && held["tooltip"].IsNil);
+        Assert.DoesNotContain(Enumerable.Range(0, ComponentTree.TooltipFrames).Select(_ => arranged.Frame()), report => report.ContainsKey("tooltip"));
+        arranged.Input.Down.Remove(LayoutModel.AltKey);
+        Assert.DoesNotContain(Enumerable.Range(0, 2 * ComponentTree.TooltipFrames).Select(tick => arranged.Frame(Set(2, "offset", Pair(0, tick % 2)))),
+            report => report.ContainsKey("tooltip") && !report["tooltip"].IsNil);
+
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("at", Pair(10, 20))),
+            Node(2, 1, "button", ("measured", Pair(40, 20))),
+            Node(3, 1, "button", ("measured", Pair(40, 20)), ("tooltip", true))));
+        Assert.Equal(new RubyArray { 3, 10, 60, true }, _tree.Repeat(UiButton.Down)["tooltip"]);
+        Assert.Equal(new RubyArray { 3, 100, 60, true }, _tree.Frame(Set(1, "at", Pair(100, 20)))["tooltip"]);
     }
 
     /// <summary>

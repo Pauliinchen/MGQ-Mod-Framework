@@ -2,6 +2,7 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Added the band of the game's windows the framework draws, above the HUD parts
 #      Paulinchen  2026-12-11: Found an animated color darkened as a filled part that holds the keys
 #      Paulinchen  2026-12-10: Greyed colors and copies of pictures in C# and asked C# for the outline of a text
 #      Paulinchen  2026-11-18: Kept greyed copies per scale of the screen's spaces
@@ -67,10 +68,11 @@ module Mod_Framework
 
     # The depths each layer's roots take, lowest first: a root's z: orders it within its band only.
     # The map band and the HUD band lie on the scene's top viewport, the map band under a wheel that
-    # follows and the HUD band lifted above every picture; :over lies above the game's windows;
+    # follows and the HUD band lifted above every picture; :game_windows holds the game's own windows
+    # the framework draws, above the HUD parts as the game draws them; :over lies above them;
     # :scene holds the window of a redrawn game scene, over the menu's background and under the
     # game's windows, whose depths start at 10.
-    BANDS = { :scene => 1..9, :map => 260..289, :hud => 190..299, :over => 300..399, :windows => 1000..1039, :open_wheel => 1045..1045, :dialogs => 1050..1079,
+    BANDS = { :scene => 1..9, :map => 260..289, :hud => 190..289, :game_windows => 290..299, :over => 300..399, :windows => 1000..1039, :open_wheel => 1045..1045, :dialogs => 1050..1079,
               :popups => 1080..1089,
               :notices => 1090..1090, :tooltips => 1095..1095, :typing => 1100..1100, :arranging => 1200..1200 }
 

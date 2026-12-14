@@ -442,6 +442,12 @@ clear of every dock reads it as it opens, such as
 `at: [UI.free_rect[0] + 40, UI.free_rect[1] + 32]`. `UI.room(zone)` still tells what the parts of
 one zone take.
 
+`UI.game_room` tells the same room in the places the game's own windows take, such as the
+message, for a mod that keeps them clear of its bar: `UI.game_room(rect)` turns a room of your own in
+the UI's pixels. A game window whose top or bottom you put on that room's edge beside a docked part
+draws flush on the part, and one whose left or right you put there draws on it too, see
+[Hud](hud.md#where-the-game-places-its-windows).
+
 `opener_size` tells a dialog the `[width, height]` of the window whose handler or render opened it,
 or nil before that window has a place, such as for a list that shows more rows in a taller window:
 `list rows, most_rows: opener_size ? opener_size[1] / 40 : 6`.

@@ -42,6 +42,10 @@ With `side:` it shows on that side of the part, flush with the part's left or to
 pointer and for the keys. Where the screen leaves it no room there, it shows on the opposite side,
 else below or above the part, so it never covers the part.
 
+A tooltip hides while the player holds Alt to arrange the boxes, and it never stays where its part
+was: once the part moves, a tooltip the pointer showed hides until the pointer rests on the part
+standing still again, and one the keys showed moves along under it.
+
 ## Params, events and keys
 
 Every part also takes [the params every part takes](README.md#params-every-part-takes).

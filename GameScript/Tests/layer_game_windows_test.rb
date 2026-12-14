@@ -2,6 +2,7 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Checked that the component drawn in a game window's place lies in the band of the game's windows, over the HUD parts
 #      Paulinchen  2026-11-19: Covered a replaced window the game leaves undisposed as its scene ends
 #      Paulinchen  2026-11-18: Covered the Party Formation whose patch leaves its key help line out for a pane drawn in the game
 #                              pane's place
@@ -438,6 +439,7 @@ in_game_folder do
     end
     check("the component draws while the game's window would show and renders anew after its refresh; the window draws nothing while the game still sees it visible",
           [faded, banner.shown?, texts_of(banner.root.engine)], [["map_banner", true, false, false], true, ["Map name, drawn 1 times"]])
+    check("the component lies in the band of the game's windows, over the HUD parts", ui::BANDS[:game_windows].include?(banner.root.engine.z), true)
 
     $banner_on = false
     name_window.update

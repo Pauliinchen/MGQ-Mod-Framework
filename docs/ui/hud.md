@@ -111,7 +111,8 @@ a strip.
 
 - The player moves it with Alt along its edge, and to another edge `edges:` names once the pointer
   lies 8 px nearer that edge than its own; there it lies at the pointer's place along the edge. It
-  never floats free of an edge.
+  never floats free of an edge. Landing within 8 px of a corner of its edge, it lies flush in that
+  corner.
 - Its side on the screen's edge does not resize; its other sides and corners do.
 - With [sizes](#sizes-that-snap) whose lambda takes the edge, each edge has its own list, and the
   HUD moves only to an edge whose list holds its size: `sizes: ->(edge) { edge == :left ? [[66, 300]] : [[300, 32], [66, 300]] }`.
@@ -261,7 +262,12 @@ In a component of [Replace window](replace_window.md#the-games-message-and-the-b
 `at: :game_window` lays each part directly in the hud where the game places the window that part
 draws, such as the message's name box joined to its corner, moved into the band the game's windows
 take in the middle of the screen. The hud has no frame of its own, does not move with Alt and shows over a CG, as the game's
-windows do, such as the message over a story picture or in the novel.
+windows do, such as the message over a story picture or in the novel. It lies over every hud of
+`layer: :hud`, whatever its `z:`, as the game's windows lie over the HUD parts; so does a component
+of Replace window, and a hud whose parts draw a game window. A window whose top or bottom
+lies on an edge of [UI.game_room](component.md), the room beside the parts docked along the
+screen's edges, draws flush on the docked part there, such as the message a mod keeps above its bar,
+and the boxes joined to it move with it.
 
 ```ruby
 hud at: :game_window, box: :bottom do

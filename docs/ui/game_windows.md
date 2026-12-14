@@ -45,8 +45,9 @@ the framework's.
   The log names each class once with the file it comes from.
 - **Where.** Each view lies where the game places its window. On the map and in the novel the
   game's windows keep the band in the middle of the framework's screen, the window against the
-  screen's top or bottom edge keeping to it; the battle's lie in the game's whole screen at the
-  bottom middle (`box: :bottom`), and Poker's and Slot's where the game places them on the art
+  screen's top or bottom edge keeping to it, and the window a mod puts against the room beside a
+  docked part ([UI.game_room](component.md)) lying flush on that part; the battle's lie in the
+  game's whole screen at the bottom middle (`box: :bottom`), and Poker's and Slot's where the game places them on the art
   (`box: :art`), see [Hud](hud.md#where-the-game-places-its-windows).
 - **Look.** A window that draws its frame shows in a frame, a message on the dim strip shows on
   the dim strip, a window without a frame that keeps a dark strip behind it, such as the battle's

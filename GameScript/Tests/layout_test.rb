@@ -2,6 +2,11 @@
 #  layout_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Checked that the game's message a mod puts on the room above a bar draws flush on the bar at a UI share below 1,
+#                              its name box joined to it
+#                            - Ran the map as the game's screen at the game's share while the room above the bar is told, and
+#                              checked the room at a share below Large
+#                            - Checked that a mod's hud lies under the game's windows the framework draws, even at a higher z:
 #      Paulinchen  2026-11-16: Checked that a docked bar listing its sizes takes no least size below them
 #                            - Checked a hud that reads its own size: it renders again once per size it snaps to, never for a move,
 #                              hears on_resize, and hands its sizes to C# as it opens and once they change
@@ -277,6 +282,48 @@ in_game_folder do
     tree.post("free", [66, 0, 574, 480])
     shown.call
     check("the room the docks leave beside the bar at the left", ui.free_rect, [66, 0, 574, 480])
+
+    # At 640 x 480 the framework draws at a share below 1, its screen 709 x 532, and the game's
+    # windows at its scale in the middle 640. A mod puts the game's message on the bottom of the
+    # room above a bar docked at the bottom, in the places game_room tells, and the name box above
+    # it: the message draws flush on the bar and the name box stays joined to it. The map runs as the
+    # game's screen at the game's share of 1.
+    layer = Mod_Framework::Screen::Layer
+    layer.instance_variable_set(:@share, 0.9023)
+    layer.instance_variable_set(:@screen_share, 1)
+    tree.post("free", [0, 0, 709, 500])
+    shown.call
+    room = ui.game_room
+    window = Struct.new(:x, :y, :width, :height, :viewport)
+    message = window.new(room[0] + (room[2] - 640) / 2, room[1] + room[3] - 120, 640, 120, nil)
+    name = window.new(message.x, message.y - 48, 120, 48, nil)
+    placement = ui::Engine::Placement
+    drawn = [message, name].map { |each| placement.shift_in_screen(each, message, nil, each.y)[1] + each.y }
+    check("the room above the bar in the game's windows' places, the message drawn on the bar's top, the name box on the message's " \
+          "[room, message top and bottom, name box bottom]", [room, drawn[0], drawn[0] + 120, drawn[1] + 48], [[-34, 0, 709, 451], 380, 500, 380])
+
+    # Below Large the game's screens open at the framework's own share, so the game's windows lie in
+    # its screen of 853 x 640 at a share of 0.75: the room is the framework's own, and the message a
+    # mod centers in it stands on the bar, its name box joined to it.
+    layer.instance_variable_set(:@share, 0.75)
+    layer.instance_variable_set(:@screen_share, 0.75)
+    tree.post("free", [0, 0, 853, 608])
+    shown.call
+    room = ui.game_room
+    screen_window = Struct.new(:x, :y, :width, :height, :viewport, :mf_share) { def mf_ui?; true; end }
+    message = screen_window.new(room[0] + (room[2] - 640) / 2, room[1] + room[3] - 120, 640, 120, nil, 0.75)
+    name = screen_window.new(message.x, message.y - 48, 120, 48, nil, 0.75)
+    drawn = [message, name].map { |each| placement.shift_in_screen(each, message, nil, each.y)[1] + each.y }
+    check("at a share of 0.75 the room above the bar is the framework's screen above it, the message centered in it on the bar's " \
+          "top, the name box on the message's [room, message left, message top and bottom, name box bottom]",
+          [room, message.x, drawn[0], drawn[0] + 120, drawn[1] + 48], [[0, 0, 853, 608], 106, 488, 608, 488])
+    layer.instance_variable_set(:@screen_share, nil)
+    layer.instance_variable_set(:@share, 1)
+
+    # A mod's hud at the top left, such as a leader's HUD, lies under the game's message and its name
+    # box the framework draws, as under the game's own windows, even with a z: of its own.
+    check("a mod's hud at z: 0 and at z: 50 lies under the view of a game window",
+          [0, 50].map { |z| placement.depth(:hud, :z => z) < placement.depth(:hud, :at => :game_window) }, [true, true])
     $bar_hidden = true
     shown.call
     check("the bar's place while it hides", Camp_Sized.place(:camp_bar), [0, 90, 66, 300, :left, false])

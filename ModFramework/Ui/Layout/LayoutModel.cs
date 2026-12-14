@@ -2,6 +2,10 @@
 //  LayoutModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-14: Put a docked box that lands near a corner of its edge flush in that corner, kept there on a screen of
+//                              another size
+//                            - Started a drag only once the pointer left the click reach, so an Alt click or double click
+//                              leaves a box where it lies
 //      Paulinchen  2026-11-16: Snapped a resized box live to the nearest of the sizes its mod lists, and a kept size too
 //                            - Moved a docked box along its edge and to another edge of its list whose sizes hold its size,
 //                              and kept it as its edge, the offset of its middle along it and its size
@@ -64,7 +68,8 @@ internal readonly record struct LayoutRect(int X, int Y, int Width, int Height)
 /// </summary>
 /// <param name="Zone">One of <see cref="Docks.Names"/>, <see cref="LayoutModel.BesideZone"/>, <see cref="LayoutModel.KeptZone"/> for
 /// a box of a zone that keeps its zone, or <see cref="LayoutModel.DockPrefix"/> and an edge for a docked box, whose
-/// <paramref name="Dx"/> is the offset of its middle from the middle of its edge.</param>
+/// <paramref name="Dx"/> is the offset of its middle from the middle of its edge and whose <paramref name="Dy"/> names the
+/// corner of its edge it lies flush in: -1 its start, 1 its end, 0 neither.</param>
 /// <param name="Dx">The offset to the right.</param>
 /// <param name="Dy">The offset downward.</param>
 /// <param name="Width">The width.</param>
@@ -155,7 +160,8 @@ internal sealed class LayoutModel : IUiModel
 
     /// <summary>
     /// Pixels by which another listed size must lie nearer the pointer before a drag leaves the size
-    /// it shows, so the box does not flicker between two sizes at the half-way point.
+    /// it shows, so the box does not flicker between two sizes at the half-way point; also how near a
+    /// corner of its edge a docked box lands to lie flush in it.
     /// </summary>
     public const int SnapHold = 8;
 
@@ -201,9 +207,11 @@ internal sealed class LayoutModel : IUiModel
     public const int DoubleClickTicks = 24;
 
     /// <summary>
-    /// Pixels a double click's second click may lie from the first, along either axis.
+    /// Pixels the pointer may lie from where a click went down, along either axis, and still count
+    /// as that click: a double click's second click lies within it, and a press becomes a drag only
+    /// once the pointer leaves it.
     /// </summary>
-    public const int DoubleClickReach = 6;
+    public const int ClickReach = 6;
 
     /// <summary>
     /// The host the layout posts on.
@@ -457,8 +465,8 @@ internal sealed class LayoutModel : IUiModel
         if (place.Zone.StartsWith(DockPrefix, StringComparison.Ordinal))
         {
             string edge = place.Zone[DockPrefix.Length..];
-            bool across = edge is "top" or "bottom";
-            int along = (across ? screenWidth - place.Width : screenHeight - place.Height) / 2 + place.Dx;
+            int far = FarAlong(edge, place.Width, place.Height, screenWidth, screenHeight);
+            int along = place.Dy < 0 ? 0 : place.Dy > 0 ? far : far / 2 + place.Dx;
             return OnEdge(edge, along, place.Width, place.Height, screenWidth, screenHeight);
         }
 
@@ -868,8 +876,7 @@ internal sealed class LayoutModel : IUiModel
             return;
         }
 
-        if (_lastClick is { } last && last.Id == offer.Id && _host.Now - last.Tick <= DoubleClickTicks
-            && Math.Abs(point.X - last.X) <= DoubleClickReach && Math.Abs(point.Y - last.Y) <= DoubleClickReach)
+        if (_lastClick is { } last && last.Id == offer.Id && _host.Now - last.Tick <= DoubleClickTicks && InClickReach(point, (last.X, last.Y)))
         {
             _lastClick = null;
             _stored[offer.Id] = null;
@@ -897,7 +904,8 @@ internal sealed class LayoutModel : IUiModel
     }
 
     /// <summary>
-    /// Follows the mouse while a drag runs and keeps the box's place once the button is let go.
+    /// Follows the mouse once it left the <see cref="ClickReach"/> of where the button went down, and
+    /// keeps the box's place once the button is let go.
     /// </summary>
     /// <param name="position">Where the mouse points, null outside the window.</param>
     /// <param name="held">Whether the left button is still held.</param>
@@ -905,8 +913,9 @@ internal sealed class LayoutModel : IUiModel
     private void FollowDrag((int X, int Y)? position, bool held, RubyHash change)
     {
         Drag drag = _drag!;
-        if (position is { } point)
+        if (position is { } point && (drag.Started || !InClickReach(point, drag.Start)))
         {
+            drag.Started = true;
             string? edge = drag.Edge;
             LayoutRect moved = Dragged(BoxOf(drag.Id, LayoutResize.None), drag, point, change);
             if (moved != drag.Rect)
@@ -926,6 +935,15 @@ internal sealed class LayoutModel : IUiModel
             Finish(drag, change);
         }
     }
+
+    /// <summary>
+    /// Tells whether a point lies within the <see cref="ClickReach"/> of where a click went down.
+    /// </summary>
+    /// <param name="point">The point.</param>
+    /// <param name="click">Where the click went down.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool InClickReach((int X, int Y) point, (int X, int Y) click) =>
+        Math.Abs(point.X - click.X) <= ClickReach && Math.Abs(point.Y - click.Y) <= ClickReach;
 
     /// <summary>
     /// Finds a dragged box's place: moved by how far the mouse went, or its sides that follow the
@@ -967,8 +985,8 @@ internal sealed class LayoutModel : IUiModel
     /// <summary>
     /// Moves a docked box: along its edge by how far the pointer went, and to another edge of its
     /// list once the pointer lies more than <see cref="SnapHold"/> nearer that edge and that edge's
-    /// list of sizes holds the box's size, where it lies at the pointer's place along the edge; it
-    /// never leaves an edge. An edge the size keeps it from is logged once per drag.
+    /// list of sizes holds the box's size, where it lies at the pointer's place along the edge, flush
+    /// in a corner it lands near (<see cref="Cornered"/>); it never leaves an edge. An edge the size keeps it from is logged once per drag.
     /// </summary>
     /// <param name="box">The box.</param>
     /// <param name="drag">The drag.</param>
@@ -997,8 +1015,30 @@ internal sealed class LayoutModel : IUiModel
         bool home = now == drag.StartEdge;
         int along = across ? (home ? origin.X + point.X - drag.Start.X : point.X - (origin.Width / 2))
                            : (home ? origin.Y + point.Y - drag.Start.Y : point.Y - (origin.Height / 2));
-        return OnEdge(now, along, origin.Width, origin.Height, _screenWidth, _screenHeight);
+        return OnEdge(now, Cornered(along, FarAlong(now, origin.Width, origin.Height, _screenWidth, _screenHeight)), origin.Width, origin.Height,
+                      _screenWidth, _screenHeight);
     }
+
+    /// <summary>
+    /// Tells where a docked box starts along its edge in the far corner of that edge.
+    /// </summary>
+    /// <param name="edge">The edge.</param>
+    /// <param name="width">The box's width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="screenWidth">The screen's width.</param>
+    /// <param name="screenHeight">The screen's height.</param>
+    /// <returns>Its left at the top or the bottom, its top at the left or the right.</returns>
+    private static int FarAlong(string edge, int width, int height, int screenWidth, int screenHeight) =>
+        edge is "top" or "bottom" ? screenWidth - width : screenHeight - height;
+
+    /// <summary>
+    /// Puts a docked box that lands within <see cref="SnapHold"/> of a corner of its edge flush in
+    /// that corner, where a pixel short left a line of the map beside it.
+    /// </summary>
+    /// <param name="along">Where it starts along its edge.</param>
+    /// <param name="far">Where it starts in the far corner of its edge.</param>
+    /// <returns>Where it starts, in a corner when it landed near one.</returns>
+    private static int Cornered(int along, int far) => along <= SnapHold ? 0 : along >= far - SnapHold ? far : along;
 
     /// <summary>
     /// Tells whether an edge's list of sizes of a box holds a size; a box whose mod lists no sizes
@@ -1194,8 +1234,9 @@ internal sealed class LayoutModel : IUiModel
     }
 
     /// <summary>
-    /// Turns the place of a docked box into its edge and the offset of its middle from the middle of
-    /// that edge.
+    /// Turns the place of a docked box into its edge, the offset of its middle from the middle of
+    /// that edge and the corner of the edge it lies flush in, which it keeps on a screen of another
+    /// size.
     /// </summary>
     /// <param name="rect">The place.</param>
     /// <param name="edge">The edge it lies along.</param>
@@ -1204,8 +1245,10 @@ internal sealed class LayoutModel : IUiModel
     /// <returns>The stored place.</returns>
     private static StoredPlace DockedOf(LayoutRect rect, string edge, int screenWidth, int screenHeight)
     {
-        int offset = edge is "top" or "bottom" ? rect.X - ((screenWidth - rect.Width) / 2) : rect.Y - ((screenHeight - rect.Height) / 2);
-        return new StoredPlace(DockPrefix + edge, offset, 0, rect.Width, rect.Height);
+        int along = edge is "top" or "bottom" ? rect.X : rect.Y;
+        int far = FarAlong(edge, rect.Width, rect.Height, screenWidth, screenHeight);
+        int corner = along <= 0 ? -1 : along >= far ? 1 : 0;
+        return new StoredPlace(DockPrefix + edge, along - (far / 2), corner, rect.Width, rect.Height);
     }
 
     /// <summary>
@@ -1347,6 +1390,9 @@ internal sealed class LayoutModel : IUiModel
 
         /// <summary>Gets the edge a docked box lay along as the drag started.</summary>
         public string? StartEdge { get; private set; }
+
+        /// <summary>Gets or sets whether the pointer left the click reach, so the press became a drag.</summary>
+        public bool Started { get; set; }
 
         /// <summary>Gets or sets whether an edge its size kept it from was logged in this drag.</summary>
         public bool Refused { get; set; }

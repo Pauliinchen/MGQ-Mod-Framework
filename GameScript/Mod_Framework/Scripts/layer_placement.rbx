@@ -2,6 +2,11 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Told the room in the places the game's windows take on the screen their game screen opened at, the
+#                              framework's own below Large
+#                            - Laid a game window whose edge touches an edge of the room the docks leave flush on the docked part there,
+#                              its joined boxes moving with it, and told a room in the places the game's windows take (game_room)
+#                            - Put a hud that draws a game window in the band of the game's windows, above the HUD parts
 #      Paulinchen  2026-12-11: Put a window or a dialog beside a map character's sprite, hidden while the sprite does not show and
 #                              closed once the character left its map
 #      Paulinchen  2026-11-19: Forgot the windows laid on the art as their scene ends
@@ -68,7 +73,7 @@ module Mod_Framework
 
         # Each root's band of depths of BANDS and where in it a root with z: 0 lies.
         BAND = { :window => [:windows, 0], :dialog => [:dialogs, 0], :popover => [:dialogs, 0], :hud => [:hud, 10], :over => [:over, 0], :notices => [:notices, 0],
-                 :map => [:map, 0] }
+                 :map => [:map, 0], :game_window => [:game_windows, 0] }
 
         # What names a game window: its class name, also one nested in modules, such as
         # "Foo::PTEdit::Window_PartyMember".
@@ -186,7 +191,7 @@ module Mod_Framework
           return options.merge(:at => game_window_spot(part)) if game_window_part?(part)
           return options unless ROOTS.include?(type)
 
-          z = if !params[:opened_from] then depth(type, params)
+          z = if !params[:opened_from] then depth(type, params, part)
               elsif part.engine then part.engine.z
               else Popup.depth(params[:opened_from])
               end
@@ -212,7 +217,9 @@ module Mod_Framework
         # the band lies in the middle of both screens. Down, a window the game lays against the
         # screen's top or bottom edge keeps to that edge, such as the gold over a message at the
         # bottom; every other window moves as the replaced window moves, by its share of the room above
-        # and below it, so a box the game joins to the message stays joined to it.
+        # and below it, so a box the game joins to the message stays joined to it. A window whose edge
+        # touches an edge of the room the docks leave lies flush on the docked part there instead, see
+        # flush_down and game_room.
         #
         # @remarks The framework's screen is taller than the game's where the framework draws at a
         #   smaller share than the game's screens, as at UI Size Large.
@@ -288,15 +295,81 @@ module Mod_Framework
           end
 
           room = ui[1] - game[1]
-          right = (ui[0] - game[0]) / 2
+          right = band_left(game, ui)
           return [right, room] if box == :bottom
 
-          down = if room <= 0 || top <= 0 then 0
-                 elsif top + window.height >= game[1] then room
-                 else moved_down(replaced, game[1], room)
-                 end
+          down = flush_down(top, window.height)
+          down ||= if room <= 0 || top <= 0 then 0
+                   elsif top + window.height >= game[1] then room
+                   else flush_down(GamePanes.screen_top(replaced), replaced.height) || moved_down(replaced, game[1], room)
+                   end
           [right, down]
         end
+
+        # Tells how far the band the game's windows lie in sits from the left of the framework's screen:
+        # in its middle.
+        #
+        # @param game [Array<Integer>] The game's screen.
+        # @param ui [Array<Integer>] The framework's screen.
+        # @return [Integer] The pixels.
+        def self.band_left(game, ui)
+          (ui[0] - game[0]) / 2
+        end
+        private_class_method :band_left
+
+        # Tells a room of the framework's pixels in the places the game's windows take, so a mod that
+        # places them in it hands them edges that draw flush on the docked parts. While the framework
+        # draws the game's windows, at its own scale in the middle of its screen, across the room lies
+        # as far left as the screen of the game's windows is narrower and is as wide, so a window's left
+        # or right edge on the room's draws on it; down its edges lie at their share of that screen's
+        # height, which flush_down lays on the docked parts. That screen is the one the game's screen
+        # open now opened at (Layer.screen_share): the game's 640x480 at Large, the framework's own
+        # below it. While the game draws them, the room is in the game's pixels.
+        #
+        # @param rect [Array<Integer>] The room's [x, y, width, height] in the framework's pixels.
+        # @return [Array<Integer>] [x, y, width, height] in the places of the game's windows.
+        def self.game_room(rect)
+          layer = Screen::Layer
+          return layer.box(rect[0], rect[1], rect[2], rect[3], layer.share) unless UI.new_look?
+
+          game = layer.screen(true, layer.screen_share)
+          ui = layer.screen(true, layer.share)
+          top = layer.box(0, rect[1], 0, rect[3], game[1] / ui[1].to_f)
+          [rect[0] - band_left(game, ui), top[1], rect[2], top[3]]
+        end
+
+        # Tells how far a game window moves down so its top or bottom that touches the room the docks
+        # leave lies flush on the docked part above or below it, in the framework's pixels: the window's
+        # share of the taller screen would leave it a pixel off the part.
+        #
+        # @param top [Integer] The window's top on the game's screen.
+        # @param height [Integer] Its height.
+        # @return [Integer, nil] The pixels down, nil for a window touching no docked part.
+        def self.flush_down(top, height)
+          free = Tree.free_rect
+          return nil unless free
+
+          room = game_room(free)
+          if free[1] > 0 && touches?(top, room[1])
+            free[1] - top
+          elsif free[1] + free[3] < Screen::Layer.screen(true, Screen::Layer.share)[1] && touches?(top + height, room[1] + room[3])
+            free[1] + free[3] - top - height
+          end
+        end
+        private_class_method :flush_down
+
+        # Tells whether a game window's edge touches an edge of the room the docks leave: lies on the
+        # same pixel of the game's screen as that edge in game_room, where a mod that keeps the window in
+        # that room puts it; a window only near the edge, such as one centered in a room a little wider,
+        # keeps its own place.
+        #
+        # @param edge [Integer] The window's edge on the game's screen.
+        # @param room_edge [Integer] The room's edge in the places of the game's windows.
+        # @return [Boolean] Whether it does.
+        def self.touches?(edge, room_edge)
+          edge == room_edge
+        end
+        private_class_method :touches?
 
         # Tells where a game window lies in the framework's pixels with the game's whole screen laid at
         # the bottom middle of the framework's, as box: :bottom lays it, for a part placed by hand
@@ -429,14 +502,16 @@ module Mod_Framework
         private_class_method :replaced_window
 
         # Tells a root's depth: z: within the band of its layer, the map's for a hud that follows a
-        # character, that of :over or :notices for a hud in one and that of :hud or :over for a window
-        # in one.
+        # character, that of the game's windows for a hud that draws one (game_view?), that of :over or
+        # :notices for a hud in one and that of :hud or :over for a window in one.
         #
         # @param type [Symbol] The root's markup name.
         # @param params [Hash] Its params.
+        # @param part [Layer::Part, nil] The root's part, nil where only its params tell it.
         # @return [Integer] The depth.
-        def self.depth(type, params)
+        def self.depth(type, params, part = nil)
           layer = if type == :hud && params[:follow] then :map
+                  elsif type == :hud && game_view?(params, part) then :game_window
                   elsif type == :hud && [:over, :notices].include?(params[:layer]) then params[:layer]
                   elsif type == :window && [:hud, :over].include?(params[:layer]) then params[:layer]
                   else type
@@ -445,6 +520,22 @@ module Mod_Framework
           range = BANDS[band]
           UI.within(range.first + start + params[:z].to_i, range.first, range.last)
         end
+
+        # Tells whether a hud draws one of the game's windows, which lie over the HUD parts as the game
+        # draws them: laid where the game places its windows (at: :game_window), the component
+        # UI.replace_window draws in a window's place, or a hud whose parts draw a game window, such as
+        # the battle's popups.
+        #
+        # @param params [Hash] The hud's params.
+        # @param part [Layer::Part, nil] Its part, nil where only its params tell it.
+        # @return [Boolean] Whether it does.
+        def self.game_view?(params, part)
+          return true if params[:at] == Builtins::GAME_WINDOW_PLACE
+          return false unless part
+
+          replaced_window(part) || drawn_window(part.node) ? true : false
+        end
+        private_class_method :game_view?
 
         # Tells a mod's place in the load order: the managed mods in the order they loaded, every
         # other mod after them.

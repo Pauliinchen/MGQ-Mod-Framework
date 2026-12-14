@@ -2,6 +2,7 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-14: Hid a tooltip the pointer showed once its component moved, and moved one a key's focus showed with it
 //      Paulinchen  2026-12-12: Moved a component among its siblings, keeping it with its steady height, its scrolling and the focus
 //      Paulinchen  2026-12-11: Moved the texts that scroll by themselves a tick on, held while the pointer is on them
 //      Paulinchen  2026-12-08: Gave the focus asked for a window on to where its focus goes as it opens, so a page entered by keys
@@ -592,6 +593,16 @@ internal sealed partial class ComponentTree : IUiModel
     private (int Id, int X, int Y, bool ByFocus)? _tip;
 
     /// <summary>
+    /// Where the tooltip's component lay as it showed, see <see cref="PlaceOf"/>.
+    /// </summary>
+    private (LayoutRect? Rect, (int X, int Y) Shift) _tipPlace;
+
+    /// <summary>
+    /// Where the component the pointer rests on lay as the rest started, see <see cref="PlaceOf"/>.
+    /// </summary>
+    private (LayoutRect? Rect, (int X, int Y) Shift) _restPlace;
+
+    /// <summary>
     /// The list whose cursor does not follow the pointer and its row the pointer is on, null for none.
     /// </summary>
     private (Node List, int Row)? _hoverRow;
@@ -730,6 +741,7 @@ internal sealed partial class ComponentTree : IUiModel
             Settle();
         }
 
+        FollowMovedTip();
         RubyHash report = Report();
         if (report.Count > 0)
         {
@@ -1895,7 +1907,7 @@ internal sealed partial class ComponentTree : IUiModel
 
     /// <summary>
     /// Follows the tooltip: the pointer resting <see cref="TooltipFrames"/> ticks on a component
-    /// with one shows it, and moving or pressing hides it.
+    /// with one that stands still shows it, and moving or pressing hides it.
     /// </summary>
     /// <param name="target">What lies under the pointer and takes input, null for none.</param>
     /// <param name="point">Where the pointer is.</param>
@@ -1912,6 +1924,7 @@ internal sealed partial class ComponentTree : IUiModel
         {
             _tipNode = tipped;
             _rest = 0;
+            _restPlace = tipped is null ? default : PlaceOf(tipped);
             HideTip();
             return;
         }
@@ -1921,11 +1934,58 @@ internal sealed partial class ComponentTree : IUiModel
             return;
         }
 
+        if (PlaceOf(tipped) != _restPlace)
+        {
+            _rest = 0;
+            _restPlace = PlaceOf(tipped);
+            return;
+        }
+
         _rest++;
         if (_rest == TooltipFrames)
         {
-            _tip = (tipped.Id, spot.X, spot.Y, false);
-            _tipChanged = true;
+            ShowTip(tipped, spot.X, spot.Y, false);
+        }
+    }
+
+    /// <summary>
+    /// Shows a component's tooltip and notes where the component lies, see <see cref="FollowMovedTip"/>.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <param name="x">The tooltip's left: the pointer's, or the component's for a key's focus.</param>
+    /// <param name="y">The tooltip's top: the pointer's, or under the component for a key's focus.</param>
+    /// <param name="byFocus">Whether a key's focus shows it.</param>
+    private void ShowTip(Node node, int x, int y, bool byFocus)
+    {
+        _tip = (node.Id, x, y, byFocus);
+        _tipPlace = PlaceOf(node);
+        _tipChanged = true;
+    }
+
+    /// <summary>
+    /// Tells where a component lies: its place and the shift it is drawn by.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <returns>The place and the shift.</returns>
+    private static (LayoutRect? Rect, (int X, int Y) Shift) PlaceOf(Node node) => (node.Rect, HitTest.ShiftOf(node));
+
+    /// <summary>
+    /// Follows a component that moved while its tooltip shows, as a box the player arranges, a
+    /// layout anew or a scroll moves it, so the tooltip never stays where the component was: one a
+    /// key's focus showed moves under it, one the pointer showed hides until the pointer rests on
+    /// the component standing still again.
+    /// </summary>
+    private void FollowMovedTip()
+    {
+        if (_tip is not { } tip || !_nodes.TryGetValue(tip.Id, out Node? node) || PlaceOf(node) == _tipPlace)
+        {
+            return;
+        }
+
+        HideTip();
+        if (tip.ByFocus)
+        {
+            ShowFocusTip(node);
         }
     }
 
@@ -1938,8 +1998,7 @@ internal sealed partial class ComponentTree : IUiModel
         if (node.Tooltip && node.Rect is { } rect)
         {
             (int dx, int dy) = HitTest.ShiftOf(node);
-            _tip = (node.Id, rect.X + dx, rect.Y + rect.Height + dy, true);
-            _tipChanged = true;
+            ShowTip(node, rect.X + dx, rect.Y + rect.Height + dy, true);
         }
     }
 
