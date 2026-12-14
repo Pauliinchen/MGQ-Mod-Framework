@@ -2,7 +2,8 @@
 #  style.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-14: Added the band of the game's windows the framework draws, above the HUD parts
+#      Paulinchen  2026-12-14: Named the pixels a box's frame takes with a rim
+#                            - Added the band of the game's windows the framework draws, above the HUD parts
 #      Paulinchen  2026-12-11: Found an animated color darkened as a filled part that holds the keys
 #      Paulinchen  2026-12-10: Greyed colors and copies of pictures in C# and asked C# for the outline of a text
 #      Paulinchen  2026-11-18: Kept greyed copies per scale of the screen's spaces
@@ -140,6 +141,9 @@ module Mod_Framework
 
         # Pixels the outline's copies reach around a text, see draw_outlined.
         OUTLINE_REACH = 1
+
+        # Pixels a box's frame takes on each side with a rim: the rim and the edge inside it.
+        RIM_FRAME = 2
 
         # Plain text.
         TEXT = Color.new(255, 255, 255)
@@ -357,9 +361,9 @@ module Mod_Framework
         # Tells how many pixels a box's frame takes on each side, which its content stays inside.
         #
         # @param palette [Palette, nil] The colors, nil for the player's preset.
-        # @return [Integer] 2 with a rim, else 1.
+        # @return [Integer] RIM_FRAME with a rim, else 1.
         def self.frame_width(palette = nil)
-          colors(palette).rim.alpha.to_i > 0 ? 2 : 1
+          colors(palette).rim.alpha.to_i > 0 ? RIM_FRAME : 1
         end
 
         # Draws a rectangle's outline, one pixel thick, inside the rectangle.

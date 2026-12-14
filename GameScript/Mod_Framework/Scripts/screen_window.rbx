@@ -2,6 +2,7 @@
 #  screen_window.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Made and showed the back and the frame of a window by the edges of its box on the canvas
 #      Paulinchen  2026-12-10: Painted a window's skin only before a frame that shows it
 #      Paulinchen  2026-12-03: Left places out of the back where a part draws a back of its own
 #      Paulinchen  2026-11-18: Created
@@ -401,13 +402,15 @@ module Mod_Framework
         @windowskin && !@windowskin.disposed?
       end
 
-      # Gives a sprite a picture of the window's size, made anew only when it grows, cleared.
+      # Gives a sprite a picture of the window's size, cleared: made anew when it grows, and one made
+      # by edges (Bitmap.mf_by_edges) whenever its size changes, since its far sides must stay its box's.
       #
       # @param sprite [Sprite] The sprite.
       # @param width [Integer] The width needed.
       # @param height [Integer] The height needed.
+      # @param by_edges [Boolean] Whether the picture is made by edges, for a sprite that fits its edges.
       # @return [Bitmap, nil] The picture, nil for a size without pixels, which leaves the sprite none.
-      def canvas_of(sprite, width, height)
+      def canvas_of(sprite, width, height, by_edges)
         bitmap = sprite.bitmap
         if width <= 0 || height <= 0
           sprite.bitmap = nil
@@ -415,9 +418,10 @@ module Mod_Framework
           return nil
         end
 
-        if bitmap.nil? || bitmap.width < width || bitmap.height < height || bitmap.mf_scale_value != Layer.factor_of(@ui, false, @share)
+        if bitmap.nil? || bitmap.width < width || bitmap.height < height || bitmap.mf_scale_value != Layer.factor_of(@ui, false, @share) ||
+           (by_edges && (bitmap.width != width || bitmap.height != height))
           bitmap.dispose if bitmap
-          bitmap = Layer.in_space_of(@window) { Bitmap.new(width, height) }
+          bitmap = Layer.in_space_of(@window) { by_edges ? Bitmap.mf_by_edges(width, height) : Bitmap.new(width, height) }
           sprite.bitmap = bitmap
         else
           bitmap.clear
@@ -438,7 +442,7 @@ module Mod_Framework
       def draw_back
         width = @width - 2 * BACK_INSET
         height = @height - 2 * BACK_INSET
-        bitmap = canvas_of(@back, width, height)
+        bitmap = canvas_of(@back, width, height, true)
         return unless bitmap && skin?
 
         bitmap.stretch_blt(Rect.new(0, 0, width, height), @windowskin, Rect.new(*BACK))
@@ -457,7 +461,7 @@ module Mod_Framework
         pieces = skin? ? frame_pieces : []
         @frames.each_with_index do |sprite, index|
           box = @frame_boxes[index]
-          bitmap = box ? canvas_of(sprite, box[2], box[3]) : canvas_of(sprite, 0, 0)
+          bitmap = box ? canvas_of(sprite, box[2], box[3], true) : canvas_of(sprite, 0, 0, true)
           next unless bitmap
 
           pieces.each do |x, y, source|
@@ -518,7 +522,7 @@ module Mod_Framework
         @cursor_size_width = width
         @cursor_size_height = height
         @cursor_skin = @windowskin
-        bitmap = canvas_of(@cursor, width, height)
+        bitmap = canvas_of(@cursor, width, height, false)
         return unless bitmap && skin?
 
         left, top, side = CURSOR[0], CURSOR[1], CURSOR[2]
@@ -563,6 +567,7 @@ module Mod_Framework
           put(@back, @x + BACK_INSET, @y + squeeze + BACK_INSET * zoom, zoom)
         end
         place_frame(zoom, squeeze)
+        ([@back] + @frames).each { |sprite| sprite.mf_fit_edges if sprite.visible }
         place_contents(open)
         place_cursor(open)
         place_arrows(open)

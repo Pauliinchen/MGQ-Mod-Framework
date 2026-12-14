@@ -2,6 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Lined a text at the right or in the middle of its box up by the width it draws at the picture's scale,
+#                              in its place and in the place told for marks around it, and squeezed a text that draws wider than its box
 #      Paulinchen  2026-12-12: Read a text color of the window skin where the theme says the skin keeps it
 #      Paulinchen  2026-12-11: Told where a text lined up in its box starts, for the arrows around a game list's value
 #                            - Drew a pill, a round spot and a border of the theme in the one border every part has, the rim
@@ -96,6 +98,10 @@ module Mod_Framework
         # for least recently first.
         @widths = {}
 
+        # The widths texts draw at a scale, each by its text, font size and scale, the one measured
+        # first first.
+        @drawn = {}
+
         # Hands out the text drawn of a key, drawing it with the block the first time.
         #
         # @param key [Array] What the text looks like, see Canvas#text; its first entry is the text.
@@ -163,7 +169,9 @@ module Mod_Framework
         end
 
         # Draws a text into its box on its picture where it lines up, with room for its outline on
-        # both sides where it fits (GlyphCache.draw_whole), else squeezed into the box by draw_text.
+        # both sides where it fits (GlyphCache.draw_whole), else squeezed into the box by draw_text;
+        # a text at the right or in the middle lines up by the width it draws at the picture's scale
+        # (Bitmap#mf_drawn_width), so it ends at its box's right edge in any font size.
         #
         # @param bitmap [Bitmap] The picture, its font set.
         # @param left [Integer] The box's left on the picture.
@@ -174,12 +182,50 @@ module Mod_Framework
         # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
         def self.draw_lined_up(bitmap, left, top, width, height, text, align)
           natural = measured(bitmap, text)
-          return bitmap.draw_text(left, top, width, height, text, align) if natural > width
+          drawn = align == 0 ? natural : drawn_width(bitmap, text, bitmap.font.size)
+          return bitmap.draw_text(left, top, width, height, text, align) if [natural, drawn].max > width
 
-          lead = align == 1 ? (width - natural) / 2 : (align == 2 ? width - natural : 0)
-          GlyphCache.draw_whole(bitmap, left + lead, top, natural + MARGIN, height, text)
+          GlyphCache.draw_whole(bitmap, left + lead(align, width, drawn), top, drawn + MARGIN, height, text)
         end
         private_class_method :draw_lined_up
+
+        # Tells how far into its box a text of a width starts, lined up as Bitmap#draw_text lines it up.
+        #
+        # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
+        # @param width [Integer] The box's width.
+        # @param shown [Integer] The text's width.
+        # @return [Integer] The pixels.
+        def self.lead(align, width, shown)
+          align == 1 ? (width - shown) / 2 : (align == 2 ? width - shown : 0)
+        end
+
+        # Tells how wide a text in a font size draws on a picture at the picture's scale
+        # (Bitmap#mf_drawn_width), kept for the next time; on a picture without a scale, its width.
+        #
+        # @remarks A font fitted to a scale draws a text wider or narrower than it measures, so a text
+        #   at the right or in the middle of its box lines up by this width.
+        # @param picture [Bitmap, nil] The picture.
+        # @param text [String] The text.
+        # @param size [Integer] The font size in pixels.
+        # @return [Integer] Its width in pixels.
+        def self.drawn_width(picture, text, size)
+          scale = picture.respond_to?(:mf_drawn_width) ? picture.mf_scale_value : 1
+          return width(text, size) if scale == 1
+
+          found = @drawn[[text, size, scale]]
+          return found if found
+
+          @drawn.shift if @drawn.size >= MOST_WIDTHS
+          font = picture.font
+          kept = [font.size, font.bold]
+          begin
+            font.size = size
+            font.bold = false
+            @drawn[[text.dup.freeze, size, scale]] = picture.mf_drawn_width(text)
+          ensure
+            font.size, font.bold = kept
+          end
+        end
 
         # Measures a text in a font size, kept for the next time; past MOST_WIDTHS the text asked for
         # least recently is let go.
@@ -214,6 +260,7 @@ module Mod_Framework
           @bytes = 0
           @sheets.clear
           @widths = {}
+          @drawn = {}
           GlyphCache.clear
         end
 
@@ -533,8 +580,8 @@ module Mod_Framework
           LabelCache.width(text.to_s, font_size(size))
         end
 
-        # Tells where a text drawn whole into a box starts and how wide it shows, lined up as text
-        # lines it up by :align; a text wider than its box fills it.
+        # Tells where a text drawn whole into a box starts and how wide it shows at the canvas' scale,
+        # lined up as text lines it up by :align; a text wider than its box fills it.
         #
         # @param x [Integer] The box's left in the component.
         # @param width [Integer] Its width.
@@ -542,9 +589,19 @@ module Mod_Framework
         # @param options [Hash] :size and :align, as text takes them.
         # @return [Array<Integer>] The text's left and its width.
         def text_span(x, width, text, options = {})
-          shown = [text_width(text, options[:size]), width].min
+          shown = [shown_width(text, options[:size]), width].min
           align = ALIGNS[options[:align]] || (options[:align].is_a?(Integer) ? options[:align] : 0)
-          [x + { 1 => (width - shown) / 2, 2 => width - shown }.fetch(align, 0), shown]
+          [x + LabelCache.lead(align, width, shown), shown]
+        end
+
+        # Measures a text as it draws on the canvas at its scale (LabelCache.drawn_width), where
+        # marks around a text at the right or in the middle of its box line up with it.
+        #
+        # @param text [String] The text.
+        # @param size [Symbol, Integer, nil] Its size, see text.
+        # @return [Integer] Its width in pixels.
+        def shown_width(text, size = nil)
+          LabelCache.drawn_width(@bitmap, text.to_s, font_size(size))
         end
 
         # Draws an icon of the game's iconset, or a picture file scaled to an icon, greyed out while

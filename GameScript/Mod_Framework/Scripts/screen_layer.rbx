@@ -2,6 +2,7 @@
 #  screen_layer.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Told the most of the canvas' pixels a length takes by its edges
 #      Paulinchen  2026-12-12: Told the factor an object draws at
 #                            - Copied a part of a picture file to another scale without the pixels beside it
 #      Paulinchen  2026-12-11: Turned the width of an anchor into the pixels of the code that asks too
@@ -788,6 +789,16 @@ module Mod_Framework
         real_width = ((x + width) * scale).round - left
         real_height = ((y + height) * scale).round - top
         [left, top, real_width < 1 && width > 0 ? 1 : real_width, real_height < 1 && height > 0 ? 1 : real_height]
+      end
+
+      # Tells the most of the canvas' pixels a length takes by its edges (box), wherever it starts:
+      # one more than its length times the scale, rounded, takes at some places.
+      #
+      # @param length [Numeric] The length.
+      # @param scale [Numeric] The scale.
+      # @return [Integer] The pixels: the length times the scale, rounded up.
+      def self.reach(length, scale)
+        (length * scale).ceil
       end
 
       # Turns a box into a Rect of the canvas' pixels.

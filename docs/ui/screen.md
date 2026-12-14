@@ -68,8 +68,10 @@ size with `size:` of [Redraw scene](redraw_scene.md#a-window-that-fits-every-scr
 [Replace scene](replace_scene.md).
 
 - Texts draw at their real pixels in a font of the size they show at, so they stay sharp. Below the
-  game's font sizes, such as at 640x480, each letter stays whole: a font takes the size times the
-  share, rounded, or the size below whose letters are no wider than the game's times the share.
+  game's font sizes, such as at 640x480, each letter stays whole: a font smaller than the framework's
+  normal text (`:normal`) takes the size times the share, rounded, so 12 px text draws at
+  11 px at 640x480; normal text and larger take that size or the size below whose letters are no
+  wider than the game's times the share. A text too wide for its box steps down further.
 - At 640x480 the framework draws its UI this way too; the game's own screens, its messages and its
   battles keep their size.
 - Under *New Look* the menu screens, the battle, Poker, Slot and the novel run as on the game's

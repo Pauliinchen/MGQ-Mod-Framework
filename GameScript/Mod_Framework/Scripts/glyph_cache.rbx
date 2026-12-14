@@ -2,6 +2,7 @@
 #  glyph_cache.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Took where a text starts in its box from the one rule the labels keep
 #      Paulinchen  2026-12-10: Looked for the characters a look still lacks without listing them all each frame
 #      Paulinchen  2026-12-02: Worked out the look of a text once per draw, from the key its font was measured by
 #      Paulinchen  2026-11-18: Warmed the characters in the UI's space
@@ -319,7 +320,7 @@ module Mod_Framework
           glyphs = glyphs_for(metric, font, codes, height, look)
           return false unless glyphs
 
-          left = x + (align == 1 ? (width - total) / 2 : (align == 2 ? width - total : 0))
+          left = x + LabelCache.lead(align, width, total)
           paste(bitmap, glyphs, metric, codes, left, y, font.outline)
           true
         rescue => e

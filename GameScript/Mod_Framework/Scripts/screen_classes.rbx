@@ -2,6 +2,11 @@
 #  screen_classes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Kept a text at a scale from starting above where it starts at scale 1
+#                            - Told how wide a text draws at the scale
+#                            - Drew a text smaller than the framework's normal text at its size times the scale, rounded
+#                            - Made a box's picture by its edges, filled to its right and bottom and shown up to the edges of its
+#                              box on the canvas
 #      Paulinchen  2026-12-10: Told whether a box shows in a viewport's view
 #                            - Told the canvas' lines of each of the game's pixels of a bitmap at a scale
 #                            - Left a window whose skin could not be painted to the engine
@@ -266,6 +271,30 @@ class Bitmap
   # The fonts whose texts drew smaller to fit their box, by the font's name, size and the scale.
   MF_FITTED_TEXTS = {}
 
+  # Whether the bitmap made now is made by edges, see mf_by_edges.
+  @mf_making_by_edges = false
+
+  # Makes a bitmap by size for a box that shows on the screen whole, such as a root's picture: it
+  # holds the most of the canvas' pixels the box takes by its edges wherever it lies (Layer.reach),
+  # and what draws up to its right or bottom fills them, see mf_far_sides and Sprite#mf_fit_edges.
+  #
+  # @param width [Integer] Its width in the game's pixels.
+  # @param height [Integer] Its height.
+  # @return [Bitmap] The bitmap.
+  def self.mf_by_edges(width, height)
+    @mf_making_by_edges = true
+    new(width, height)
+  ensure
+    @mf_making_by_edges = false
+  end
+
+  # Tells whether the bitmap made now is made by edges.
+  #
+  # @return [Boolean] Whether it is.
+  def self.mf_making_by_edges?
+    @mf_making_by_edges ? true : false
+  end
+
   # Makes a bitmap: one made by size holds the factor's pixels for each pixel asked for, fewer when
   # the engine has no room for them; one loaded from a file holds the file's.
   #
@@ -276,10 +305,13 @@ class Bitmap
     scale = @mf_by_size ? Mod_Framework::Screen::Layer.bitmap_scale(args[0], args[1]) : 1
     width = args[0].to_i
     height = args[1].to_i
+    by_edges = @mf_by_size && Bitmap.mf_making_by_edges?
     begin
       return mf_native_initialize(*args) if scale == 1
 
-      mf_native_initialize([(width * scale).round, 1].max, [(height * scale).round, 1].max)
+      layer = Mod_Framework::Screen::Layer
+      size = by_edges ? [layer.reach(width, scale), layer.reach(height, scale)] : [(width * scale).round, (height * scale).round]
+      mf_native_initialize([size[0], 1].max, [size[1], 1].max)
     rescue RGSSError => error
       smaller = Mod_Framework::Screen::Layer.smaller_scale(scale)
       raise if smaller >= scale
@@ -290,8 +322,73 @@ class Bitmap
       retry
     end
     @scale = scale
+    @mf_by_edges = by_edges
     @logical_width = width
     @logical_height = height
+  end
+
+  # Tells whether the bitmap was made by edges, see Bitmap.mf_by_edges.
+  #
+  # @return [Boolean] Whether it was.
+  def mf_by_edges?
+    @mf_by_edges ? true : false
+  end
+
+  # Turns a box into the canvas' pixels by its edges (Layer.box), up to the bitmap's spare pixels
+  # past a far side it reaches, see mf_far_sides.
+  #
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Integer>] x, y, width and height.
+  def mf_box(x, y, width, height)
+    box = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
+    right, bottom = mf_far_sides(x, y, width, height)
+    box[2] = mf_native_width - box[0] if right
+    box[3] = mf_native_height - box[1] if bottom
+    box
+  end
+
+  # Tells which far sides of a bitmap made by edges a box reaches where the bitmap holds spare
+  # pixels past the box's own (Layer.box), which the box shows by its edges at some places.
+  #
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Boolean>] Whether it reaches the right side, and whether the bottom side.
+  def mf_far_sides(x, y, width, height)
+    return [false, false] unless @mf_by_edges
+
+    box = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
+    [x + width >= @logical_width && box[0] + box[2] < mf_native_width,
+     y + height >= @logical_height && box[1] + box[3] < mf_native_height]
+  end
+
+  # Tells how wide a text draws on the bitmap, in the game's pixels: in the font draw_text takes at
+  # the scale (see mf_in_font), which runs wider or narrower than text_size tells, the engine's at
+  # the game's font size.
+  #
+  # @param text [String] The text.
+  # @return [Integer] The width.
+  def mf_drawn_width(text)
+    return text_size(text).width unless @scale
+
+    canvas = mf_in_font { |shrink, _least| shrink ? text_size(text).width / shrink : text_size(text).width }
+    (canvas / @scale).ceil
+  end
+
+  # Tells the canvas row a text's line starts at in a box at scale 1, scaled: draw_text centres the
+  # line of the game's font size in the box. A text at the scale starts there or lower.
+  #
+  # @param y [Numeric] The box's top in the game's pixels.
+  # @param height [Numeric] Its height.
+  # @param text [Object] The text, measured at the game's font size.
+  # @return [Integer] The row; the top's own row without a scale.
+  def mf_drawn_top(y, height, text)
+    top = mf_line_top(y, height, text)
+    @scale ? (top * @scale).round : top
   end
 
   # Tells the bitmap's scale, the canvas' pixels per pixel of the game's.
@@ -361,13 +458,16 @@ class Bitmap
     from = source.mf_scale_value
     return mf_native_blt(x, y, source, source_rect, opacity) if to == 1 && from == 1
 
-    from_box = Mod_Framework::Screen::Layer.box(source_rect.x, source_rect.y, source_rect.width, source_rect.height, from)
+    layer = Mod_Framework::Screen::Layer
+    from_box = layer.box(source_rect.x, source_rect.y, source_rect.width, source_rect.height, from)
     if to == from
-      mf_native_blt(Mod_Framework::Screen::Layer.real(x, to), Mod_Framework::Screen::Layer.real(y, to), source, Rect.new(*from_box), opacity)
+      to_box = [layer.real(x, to), layer.real(y, to), from_box[2], from_box[3]]
+      mf_native_blt(to_box[0], to_box[1], source, Rect.new(*from_box), opacity)
     else
-      to_box = Mod_Framework::Screen::Layer.box(x, y, source_rect.width, source_rect.height, to)
+      to_box = to == 1 ? [x, y, source_rect.width, source_rect.height] : layer.box(x, y, source_rect.width, source_rect.height, to)
       mf_native_stretch_blt(Rect.new(*to_box), source, Rect.new(*from_box), opacity)
     end
+    mf_fill_spare(x, y, source_rect.width, source_rect.height, to_box)
   end
 
   # Copies another bitmap from its top left over the canvas' pixels a box covers by its edges, the
@@ -384,6 +484,7 @@ class Bitmap
 
     box = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
     mf_native_blt(box[0], box[1], source, Rect.new(0, 0, box[2], box[3]))
+    mf_fill_spare(x, y, width, height, box)
   end
 
   # Copies part of another bitmap into a box, stretched to fit.
@@ -393,8 +494,11 @@ class Bitmap
   # @param source_rect [Rect] The part copied.
   # @param opacity [Integer] The opacity, 0 to 255.
   def stretch_blt(dest_rect, source, source_rect, opacity = 255)
-    mf_native_stretch_blt(Mod_Framework::Screen::Layer.rect(dest_rect, @scale || 1), source,
-                          Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity)
+    return mf_native_stretch_blt(dest_rect, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity) unless @scale
+
+    box = Mod_Framework::Screen::Layer.box(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height, @scale)
+    mf_native_stretch_blt(Rect.new(*box), source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity)
+    mf_fill_spare(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height, box)
   end
 
   # Fills a box with a color.
@@ -462,12 +566,14 @@ class Bitmap
     lines
   end
 
-  # Draws a text in the font times the scale, so it stays sharp.
+  # Draws a text in the font times the scale, so it stays sharp, its line starting no higher than
+  # at scale 1 (mf_drawn_top) while it ends inside the bitmap.
   #
   # @remarks text_size stays the engine's, at the game's font size, so every layout stays as at
   #   640x480; the box gets a pixel more per scale and MF_TEXT_ROOM toward where the text runs out,
   #   since the font's letters round to whole pixels at each size and draw_text squeezes a text
-  #   wider than its box.
+  #   wider than its box. The engine centres a fitted line taller than its canvas box a pixel above
+  #   where it starts at scale 1, its outline on the edge right above the box.
   # @param args [Array] x, y, width, height, the text and its alignment, or a Rect in place of the
   #   first four.
   def draw_text(*args)
@@ -479,6 +585,7 @@ class Bitmap
     room = @scale.ceil + MF_TEXT_ROOM
     left -= align == 2 ? room : (align == 1 ? room / 2 : 0)
     real_width += room
+    highest = mf_drawn_top(y, height, text)
     mf_in_font do |shrink, least|
       if shrink
         mf_draw_large_text(left, top, real_width, real_height, text, align, shrink)
@@ -487,12 +594,27 @@ class Bitmap
         # A font that rounded up to its box's height would lose its descenders to the box; a box
         # taller on both sides keeps the text where it was.
         grow = font.size >= real_height ? MF_TEXT_ROOM : 0
-        mf_native_draw_text(left, top - grow, real_width, real_height + 2 * grow, text, align)
+        box_top = top - grow
+        box_height = real_height + 2 * grow
+        line_top = mf_line_top(box_top, box_height, text)
+        box_top += [[highest - line_top, mf_native_height - line_top - text_size(text.to_s).height].min, 0].max
+        mf_native_draw_text(left, box_top, real_width, box_height, text, align)
       end
     end
   end
 
   private
+
+  # Tells where the engine's draw_text starts a text's line in a box: the line of the font set now
+  # centred in it.
+  #
+  # @param top [Numeric] The box's top.
+  # @param height [Numeric] Its height.
+  # @param text [Object] The text.
+  # @return [Numeric] The line's top.
+  def mf_line_top(top, height, text)
+    top + (height - text_size(text.to_s).height) / 2
+  end
 
   # Spreads a Rect that leads the arguments into x, y, width and height.
   #
@@ -508,7 +630,40 @@ class Bitmap
   # @return [Array] The box on the canvas and what follows it.
   def mf_scaled_box(args)
     x, y, width, height, *rest = mf_unpacked(args)
-    Mod_Framework::Screen::Layer.box(x, y, width, height, @scale) + rest
+    mf_box(x, y, width, height) + rest
+  end
+
+  # Repeats the last column and row a copy drew into the spare pixels past them where its box
+  # reaches a far side, see mf_far_sides; a copy stretched over them put the skin's pieces a pixel
+  # off and cut a window's outer frame line where the spare pixels do not show.
+  #
+  # @param x [Numeric] The copy's box's left, in the game's pixels.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @param drawn [Array<Integer>] The pixels the copy drew on the canvas: x, y, width and height.
+  def mf_fill_spare(x, y, width, height, drawn)
+    right, bottom = mf_far_sides(x, y, width, height)
+    left, top, across, down = drawn
+    return if across <= 0 || down <= 0
+
+    if right && mf_repeat_line(Rect.new(left + across, top, mf_native_width - left - across, down), Rect.new(left + across - 1, top, 1, down))
+      across = mf_native_width - left
+    end
+    mf_repeat_line(Rect.new(left, top + down, across, mf_native_height - top - down), Rect.new(left, top + down - 1, across, 1)) if bottom
+  end
+
+  # Puts a line of the canvas' pixels over spare pixels beside it, in place of what they held.
+  #
+  # @param spare [Rect] The spare pixels.
+  # @param line [Rect] The line, a column or a row.
+  # @return [Boolean] Whether any spare pixels took it.
+  def mf_repeat_line(spare, line)
+    return false if spare.width <= 0 || spare.height <= 0
+
+    mf_native_clear_rect(spare)
+    mf_native_stretch_blt(spare, self, line)
+    true
   end
 
   # Tells the canvas' pixel that holds a pixel both where a box put it and where the engine
@@ -570,9 +725,10 @@ class Bitmap
     Mod_Framework::Screen.log("a text in #{key[0]} at font size #{fitting}, scale #{@scale.round(4)}, drew at #{font.size} to fit its box")
   end
 
-  # Tells the font size a text takes at a scale: the size times the scale, rounded, or as much
-  # smaller, down to the least size, as keeps the font's letters no wider than the game's times the
-  # scale; above the engine's largest font, the size times the scale.
+  # Tells the font size a text takes at a scale: below the framework's normal text size the size
+  # times the scale, rounded; else that or as much smaller, down to the least size, as keeps the
+  # font's letters no wider than the game's times the scale; above the engine's largest font, the
+  # size times the scale.
   #
   # @remarks The font's letters do not widen in proportion to its size, and draw_text squeezes a
   #   text wider than its box by dropping whole columns of pixels, such as the left stems of M, W
@@ -588,16 +744,20 @@ class Bitmap
     exact = size * @scale
     return exact.round if exact.round > MF_LARGEST_FONT
 
-    measure = Bitmap.mf_measure
-    measure.font.name = font.name
-    measure.font.bold = font.bold
-    measure.font.italic = font.italic
-    measure.font.size = size
-    room = measure.text_size(MF_SAMPLE).width * @scale
     least = mf_least_size(size)
-    fitting = exact.round.downto(least).find do |each|
-      measure.font.size = each
-      measure.text_size(MF_SAMPLE).width <= room
+    if size < Mod_Framework::UI::Engine::Style::TEXT_SIZE
+      fitting = [exact.round, least].max
+    else
+      measure = Bitmap.mf_measure
+      measure.font.name = font.name
+      measure.font.bold = font.bold
+      measure.font.italic = font.italic
+      measure.font.size = size
+      room = measure.text_size(MF_SAMPLE).width * @scale
+      fitting = exact.round.downto(least).find do |each|
+        measure.font.size = each
+        measure.text_size(MF_SAMPLE).width <= room
+      end
     end
     Mod_Framework::Screen.log("texts in #{key[0]} #{size} draw at font size #{fitting || least} at scale #{@scale.round(4)}" \
                               "#{fitting ? '' : ', the smallest tried, whose letters still run wider than the game\'s'}")
@@ -699,6 +859,35 @@ class Sprite
 
     @mf_source = [rect.x, rect.y, rect.width, rect.height]
     self.mf_native_src_rect = Rect.new(*Mod_Framework::Screen::Layer.box(rect.x, rect.y, rect.width, rect.height, @bitmap_scale))
+  end
+
+  # Shows a picture made by edges (Bitmap.mf_by_edges) up to the right and the bottom edge of its
+  # box on the canvas, each the edge's place scaled and rounded, where the part it shows reaches a
+  # far side of the picture (Bitmap#mf_far_sides); shown as large as the part scaled, the box stopped a pixel short
+  # of the screen's edge or of a box beside it at some places. Its owner calls it once it is placed.
+  def mf_fit_edges
+    picture = bitmap
+    return unless @logical && picture && picture.mf_by_edges? && picture.mf_scale_value == @mf_factor
+
+    source = @logical_src_rect
+    right_side, bottom_side = picture.mf_far_sides(source.x, source.y, source.width, source.height)
+    return unless right_side || bottom_side
+
+    native = mf_native_src_rect
+    width = native.width
+    height = native.height
+    layer = Mod_Framework::Screen::Layer
+    if right_side && @logical_zoom_x == 1
+      right = layer.real(@logical_x - @logical_ox + source.width, @mf_factor)
+      width = [right - (mf_native_x - mf_native_ox), picture.mf_native_width - native.x].min
+    end
+    if bottom_side && @logical_zoom_y == 1
+      bottom = layer.real(@logical_y - @logical_oy + source.height, @mf_factor)
+      height = [bottom - (mf_native_y - mf_native_oy), picture.mf_native_height - native.y].min
+    end
+    return if width == native.width && height == native.height
+
+    self.mf_native_src_rect = Rect.new(native.x, native.y, [width, 0].max, [height, 0].max)
   end
 
   # Sets the origin's y without cutting it to the game's whole pixels, for the parts of a drawn

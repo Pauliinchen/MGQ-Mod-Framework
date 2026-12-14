@@ -2,6 +2,7 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Kept a row's text a pixel past the frame of the cursor's plate, so its outline keeps off it
 #      Paulinchen  2026-12-11: Drew a stepping value of :game_rows between its arrows, and a value with :arrows false without them
 #                            - Drew the value arrows in the theme's primary color
 #                            - Drew the cursor's row, the lit row, the row under the pointer and the row being moved in the frame
@@ -163,9 +164,12 @@ module Mod_Framework
         # The side of the small icons at the right.
         SMALL_ICON = 12
 
-        # Room at the left and the right of a row, and in the look of the game's own windows, as the
-        # game's command windows keep it.
-        INSET = 2
+        # Room at the left and the right of a row: past the widest frame of the cursor's plate by the
+        # reach of a text's outline, so the outline keeps off the frame.
+        INSET = Style::RIM_FRAME + Style::OUTLINE_REACH
+
+        # Room at the left and the right of a row in the look of the game's own windows, as the game's
+        # command windows keep it.
         GAME_INSET = 4
 
         # The least room a row's note keeps; with less it is left out.

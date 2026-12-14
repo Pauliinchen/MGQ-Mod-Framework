@@ -2,6 +2,7 @@
 #  components_text.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Put a label's plate under its text at the width the text draws at the canvas' scale
 #      Paulinchen  2026-12-11: Let a wrapped text with :scroll => :auto scroll its lines by itself inside the room of its :most_lines, with a scrollbar
 #      Paulinchen  2026-11-09: Drew a label's line whole with :whole, which the game's draw_text squeezes into its width
 #                            - Put a part right after a header's title and its marks
@@ -249,8 +250,8 @@ module Mod_Framework
           text = label_text
           return if text.empty? && !marked?
 
-          text_width = wraps? || escapes? ? width : [canvas.text_width(text, px), width].min
-          x = { :center => left + (width - text_width) / 2, :right => left + width - text_width }[text_align] || left
+          text_width = wraps? || escapes? ? width : [canvas.shown_width(text, px), width].min
+          x = left + LabelCache.lead(Canvas::ALIGNS[text_align], width, text_width)
           x -= ICON_STEP if marked? && text_align == :left
           text_width += ICON_STEP if marked? && text_align == :left
           _top, room_right, _bottom, room_left = room_sides

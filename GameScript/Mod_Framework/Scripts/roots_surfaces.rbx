@@ -2,6 +2,7 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-14: Made and showed a box's picture by the edges of its box on the canvas
 #      Paulinchen  2026-12-12: Placed a sprite over a scrolled viewport in its own pixels
 #      Paulinchen  2026-12-09: Found what lies on a viewport by its id through UI.living
 #      Paulinchen  2026-12-03: Left the places of the cutouts a window holds out of its back
@@ -373,8 +374,8 @@ module Mod_Framework
           @sprite.viewport
         end
 
-        # Puts it at a place, with a new picture when its size changed, drawn shifted from there and
-        # showing only what lies inside a clip.
+        # Puts it at a place, with a new picture when its size changed, made and shown by the edges of
+        # its box on the canvas, drawn shifted from there and showing only what lies inside a clip.
         #
         # @param x [Integer] Its left on the screen, where its components are laid out.
         # @param y [Integer] Its top.
@@ -391,7 +392,7 @@ module Mod_Framework
           picture = @sprite.bitmap
           unless picture && !picture.disposed? && picture.width == width && picture.height == height
             picture.dispose if picture && !picture.disposed?
-            @sprite.bitmap = Bitmap.new(width, height)
+            @sprite.bitmap = Bitmap.respond_to?(:mf_by_edges) ? Bitmap.mf_by_edges(width, height) : Bitmap.new(width, height)
             @dirty = true
           end
           @x = x
@@ -429,6 +430,7 @@ module Mod_Framework
             source.set(shown_left - left, shown_top - top, shown_width, shown_height)
           end
           ViewportSprites.place(@sprite, shown_left, shown_top)
+          @sprite.mf_fit_edges if @sprite.respond_to?(:mf_fit_edges)
         end
         private :show_part
 
