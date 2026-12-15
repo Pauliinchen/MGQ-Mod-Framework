@@ -71,7 +71,12 @@ end
   `Hooks.gate("Your gate", false)` while they have nothing to do: the gate's blocks and wraps are
   left out, and a method none of whose hooks runs is the game's own again, so its calls cost
   nothing. `Hooks.gate("Your gate", true)` puts them back in their places; a gate nobody turned off
-  is on.
+  is on. One of your blocks may turn its own gate.
+- `Hooks.inside(owner, method, tag)` names the code your innermost hook of a method wraps, for a call
+  past your own hook: `$game_party.send(Hooks.inside(Game_Party, :gain_gold, "Double Gold"), 100)`.
+- A script your mod loads later, once the game runs, belongs inside `Hooks.loading { }`: every hook is
+  in its method meanwhile, whatever its gate, so a script that wraps a method itself wraps it with the
+  hooks, and the log tells what it hooked in one line. The mods the framework loads need none.
 
 ## The game's run
 

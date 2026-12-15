@@ -2,6 +2,7 @@
 #  mods_loader_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-15: Covered a title part told whether the player is in the game, in a session without its mod
 #      Paulinchen  2026-12-02: Covered the old read of the database let go once entering reads it again
 #      Paulinchen  2026-11-18: Covered the titles that come back without a restart, the mods kept running
 #                            - Covered each mod's tag read from its code without the DLL, whatever Mods.ini says
@@ -156,6 +157,8 @@ TITLE_MODS = {
   "Menu.rb" => <<-RUBY,
     $order << "Menu title part"
     Mod_Framework::Mods.on_enter("Menu") { $order << "Menu rest" }
+    $told = []
+    Mod_Framework::Mods.on_entered("Menu") { |entered| $told << [entered, $order.include?("Plain")] }
     module Title_Menu
       MOD_TAG = :title
     end
@@ -172,6 +175,7 @@ in_game_folder do
   $scenes = lambda do
     mods.enter("a world without mods", :only => [])
     check("a world without mods loads neither a Title mod's rest nor a Regular mod", $order, ["Core", "Menu title part", "Whole"])
+    check("a Title mod left out of the world is told that the player is in the game", $told, [[true, false]])
     Scene_Title.new.post_start
     Scene_Title.new.command_new_game
     Scene_Title.new.post_start
@@ -180,6 +184,7 @@ in_game_folder do
   end
   SceneManager.run
   check("New Game at the title that came back loads the rest the world left out", $order, ["Core", "Menu title part", "Whole", "Menu rest", "Plain"])
+  check("and the title and New Game are told each time, New Game before its mods load", $told[1, 2], [[false, false], [true, false]])
   check("at the next title the mods keep running, one turned off waits for the restart, and New Game loads none twice",
         [$back_at_title, $order.size, mods.entered?], [[false, true, ["Plain runs until the game starts again."]], 5, true])
 end

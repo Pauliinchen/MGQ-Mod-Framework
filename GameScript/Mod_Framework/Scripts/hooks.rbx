@@ -2,6 +2,10 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-15: Kept every wrap in its method while scripts load, whatever its gate, so a plugin that wraps the method then keeps it
+#                            - Logged what the scripts of one load hook as one line per tag
+#                            - Let a block turn a gate off without the method's other blocks missing a call
+#                            - Named the code a tag's hook of a method wraps
 #      Paulinchen  2026-12-09: Timed each mod's blocks on the methods the game calls once a tick and the game's own Graphics.update
 #                            - Let a lending wrap keep nothing of a call past it, so the object and arguments of its last call are still collected
 #      Paulinchen  2026-12-02: Kept a later definition between two wraps in the method when the wraps are linked anew
@@ -258,8 +262,7 @@ module Mod_Framework
         @original = original
         @arity = arity
         @spare = nil
-        @before = ready[:before]
-        @after = ready[:after]
+        @ready = ready
         @before_label = "before #{label}"
         @after_label = "after #{label}"
         @timed_as = FrameTimes.original_account(label)
@@ -271,7 +274,7 @@ module Mod_Framework
       #
       # @return [Boolean] Whether it does.
       def on?
-        @timed_as || !(@before.empty? && @after.empty?)
+        @timed_as || !(@ready[:before].empty? && @ready[:after].empty?)
       end
 
       # Gives a call of a method of a fixed number of arguments the list of them: the one the call
@@ -286,6 +289,9 @@ module Mod_Framework
 
       # Runs a call: the before blocks, the method, the after blocks.
       #
+      # Each list is read once and replaced whole by list_ready, so a block that turns a gate leaves
+      # the running list as it is.
+      #
       # @param object [Object] The object the method runs on.
       # @param args [Array] The method's arguments.
       # @param block [Proc, nil] The method's block.
@@ -293,9 +299,11 @@ module Mod_Framework
       # @return [Object] What the method returns.
       def run(object, args, block, lent = false)
         @ran = true
-        Hooks.run(object, @before, @before_label, args) unless @before.empty?
+        before = @ready[:before]
+        Hooks.run(object, before, @before_label, args) unless before.empty?
         result = @timed_as ? timed(object, args, block) : object.__send__(@original, *args, &block)
-        Hooks.run(object, @after, @after_label, args) unless @after.empty?
+        after = @ready[:after]
+        Hooks.run(object, after, @after_label, args) unless after.empty?
         result
       ensure
         @spare = args.fill(nil) if lent
@@ -406,7 +414,8 @@ module Mod_Framework
         original.start(object, block, args)
       end
 
-      # Runs a call through the tag's block.
+      # Runs a call through the tag's block, or the original alone while the wrap's gate is off and a
+      # later definition of the method still calls the wrap, see Hooks.gate.
       #
       # The block's errors reach the game as the method's own would, logged once in the block's log
       # when the block itself failed.
@@ -415,6 +424,8 @@ module Mod_Framework
       # @return [Object] What the block returns.
       def run(original)
         @ran = true
+        return original.call unless on?
+
         original.outer = FrameTimes.enter(@account) if @account
         @body.call(original.object, original.args, original)
       rescue => error
@@ -464,7 +475,7 @@ module Mod_Framework
 
     # The blocks by method, then by when they run, as each wrap runs them: [tag, block, log,
     # runner, whether the runner takes the arguments, account] in their order. Every wrap holds
-    # its own two lists, which a registration fills anew.
+    # its method's two lists, which a registration and a gate replace.
     @ready = {}
 
     # The original of each wrapped method by method.
@@ -496,6 +507,9 @@ module Mod_Framework
 
     # The gates turned off, each true; every other gate is on.
     @gates_off = {}
+
+    # How many loads run now, one inside the other, see loading.
+    @loading = 0
 
     # The methods whose wrap a later definition replaced, which a gate leaves alone, each true.
     @foreign = {}
@@ -624,8 +638,8 @@ module Mod_Framework
     # out, and a method none of whose wraps runs has its original back, so its calls cost nothing.
     # A gate nobody turned off is on.
     #
-    # @remarks A method a later definition replaced keeps that definition; only the wraps inside it
-    #   are left out.
+    # @remarks A method a later definition replaced keeps that definition, which calls the wrap it
+    #   found there; that wrap then runs the method alone.
     # @param name [String] The gate, such as "Mod Framework map zoom steps".
     # @param on [Boolean] Whether it is on.
     # @return [Boolean] Whether the gate changed.
@@ -634,7 +648,7 @@ module Mod_Framework
 
       on ? @gates_off.delete(name) : @gates_off[name] = true
       @blocks.each_key { |owner, method| list_ready(owner, method) }
-      relinked = @chains.keys.select { |owner, method| relink(owner, method) }
+      relinked = relink_all
       log("the gate #{name} is #{on ? 'on' : 'off'}: #{relinked.size} method(s) #{on ? 'wrapped again' : 'back to their originals or fewer wraps'}" \
           "#{relinked.empty? ? '' : ": #{relinked.map { |owner, method| named(owner, method) }.join(', ')}"}")
       true
@@ -646,6 +660,59 @@ module Mod_Framework
     # @return [Boolean] Whether it is: always for none.
     def self.gate_on?(name)
       name.nil? || !@gates_off[name]
+    end
+
+    # Runs a block that loads scripts. Every wrap is in its method meanwhile, also one whose gate is
+    # off, and what the scripts hook is logged as one line per tag once the block ends.
+    #
+    # @remarks A script that wraps a method itself keeps what the method runs at that moment, so a
+    #   wrap its gate left out would never come back into that method.
+    # @yield Loads the scripts.
+    # @return [Object] What the block returns.
+    def self.loading
+      @loading += 1
+      relink_all if @loading == 1
+      yield
+    ensure
+      @loading -= 1
+      if @loading == 0
+        relink_all
+        report if @live
+      end
+    end
+
+    # Tells whether scripts load now, see loading.
+    #
+    # @return [Boolean] Whether they do.
+    def self.loading?
+      @loading > 0
+    end
+
+    # Links the wraps of every hooked method anew, see relink.
+    #
+    # @return [Array<Array(Module, Symbol)>] The methods whose code changed.
+    def self.relink_all
+      @chains.keys.select { |owner, name| relink(owner, name) }
+    end
+
+    # Names the code a tag's innermost hook of a method wraps, which runs the method past that hook
+    # and every hook around it.
+    #
+    # The blocks before and after a method share one wrap, so the code past a tag's block is past
+    # every other tag's too.
+    #
+    # @param owner [Module] The class that has the method, the singleton class for a module's
+    #   method.
+    # @param name [Symbol] The method.
+    # @param tag [String] Who registered.
+    # @return [Symbol] The name the code is kept under; the method's own name for a tag that does not
+    #   hook it.
+    def self.inside(owner, name, tag)
+      blocks = @blocks[[owner, name]]
+      followed = blocks && (blocks[:before].key?(tag) || blocks[:after].key?(tag))
+      wrapped = @bodies[[owner, name, tag]]
+      wrap = (@chains[[owner, name]] || []).find { |each| each.is_a?(Follow) ? followed : each.equal?(wrapped) }
+      wrap ? wrap.original : name
     end
 
     # Tells how many tags follow or wrap a method, which grows as a mod hooks it.
@@ -682,7 +749,7 @@ module Mod_Framework
       log("#{tag} could not follow #{named(owner, name)}: #{e.class}: #{e.message}")
     end
 
-    # Fills a method's ready lists anew from its blocks whose gate is on.
+    # Replaces a method's ready lists with new ones of its blocks whose gate is on.
     #
     # @param owner [Module] The class that has the method.
     # @param name [Symbol] The method.
@@ -691,8 +758,8 @@ module Mod_Framework
       blocks = @blocks[[owner, name]]
       return unless ready && blocks
 
-      ready[:before].replace(listed(blocks[:before], true).reverse + listed(blocks[:before], false).reverse)
-      ready[:after].replace(listed(blocks[:after], false) + listed(blocks[:after], true))
+      ready[:before] = listed(blocks[:before], true).reverse + listed(blocks[:before], false).reverse
+      ready[:after] = listed(blocks[:after], false) + listed(blocks[:after], true)
     end
 
     # Lists the outermost blocks of a moment, or the others, in the order they registered, those
@@ -811,8 +878,8 @@ module Mod_Framework
       note_wrap(owner, name, wrap)
     end
 
-    # Links a method's wraps anew from the game's code outward, leaving out each that does not run,
-    # so the method runs its original wherever none does.
+    # Links a method's wraps anew from the game's code outward, leaving out each that does not run
+    # but while scripts load, see loading, so the method runs its original wherever none does.
     #
     # Each wrap calls the code inside it by its original's name, so that name takes the code of the
     # nearest running wrap inside, or the game's code, and the method itself the outermost's. An
@@ -830,7 +897,7 @@ module Mod_Framework
       inner = chain[0].original
       chain.each do |wrap|
         inner = wrap.original if wrap.over_foreign
-        next unless wrap.on?
+        next unless loading? || wrap.on?
 
         owner.send(:alias_method, wrap.original, inner) unless owner.instance_method(wrap.original) == owner.instance_method(inner)
         inner = wrap.own_name
@@ -862,7 +929,7 @@ module Mod_Framework
     end
 
     # Notes a method a tag followed or wrapped, for report; once the run's report was written, it
-    # writes the line at once, since no later report comes.
+    # writes the line at once, since no later report comes, but while scripts load, see loading.
     #
     # @param tag [String] Who registered.
     # @param kind [Integer] 0 for a method followed, 1 for one wrapped.
@@ -870,7 +937,7 @@ module Mod_Framework
     # @param name [Symbol] The method.
     def self.count(tag, kind, owner, name)
       (@installed[tag] ||= [{}, {}])[kind][named(owner, name)] = true
-      report if @live
+      report if @live && !loading?
     end
 
     # Names a method for the log, a module's own method as Graphics.update and a class's instance

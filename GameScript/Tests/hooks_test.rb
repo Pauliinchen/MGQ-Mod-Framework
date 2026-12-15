@@ -2,6 +2,9 @@
 #  hooks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-15: Checked a plugin that loads and wraps a method while a gate is off
+#                            - Checked a block that turns its own gate off
+#                            - Checked the code a tag's hook wraps
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #                            - Checked that a lending wrap and the blocks after a method keep nothing of their last call
 #      Paulinchen  2026-12-02: Checked that a plugin between two wraps stays through a gate and a later registration
@@ -31,8 +34,9 @@
 # and one a plugin defines again, outermost blocks around a mod that registers late, and wraps that
 # lend their original to every call of a method the game calls every frame and keep nothing of their
 # last call, and a gate that puts
-# the game's own method back while it is off, and a plugin between two wraps that stays in the
-# method while the wraps are linked anew.
+# the game's own method back while it is off, also for a plugin that loads meanwhile and for a block
+# that turns its own gate, and a plugin between two wraps that stays in the method while the wraps
+# are linked anew.
 
 require "objspace"
 require_relative "support"
@@ -292,3 +296,46 @@ again = thing.act
 check("a plugin between two wraps stays in the method through a later registration and a gate turned off and on",
       [placed, registered, off, again],
       [[[:game, :plugin, :framework], [:mod_after]], [[:game, :plugin, :framework], [:late_before, :mod_after]], [:game, :plugin], [:game, :plugin, :framework]])
+
+# A mod whose hooks wait for a world, and a plugin that loads before one opens and wraps the same
+# methods itself.
+class Map_World
+  def tiles; [:game]; end
+  def turn; $calls << :turn; end
+end
+hooks.gate("world", false)
+$log.clear
+hooks.loading do
+  hooks.around(Map_World, :tiles, "online", nil, :lend => true, :gate => "world") { |_map, _args, original| original.call + [:world] }
+  hooks.before(Map_World, :turn, "online", nil, :gate => "world") { $calls << :world_turn }
+  class Map_World
+    alias plugin_tiles tiles
+    def tiles; plugin_tiles + [:plugin]; end
+    alias plugin_turn turn
+    def turn; plugin_turn; end
+  end
+end
+lines = $log.grep(/hooks: online: /)
+map = Map_World.new
+$calls.clear
+closed = [map.tiles, map.turn && $calls.dup]
+hooks.gate("world", true)
+$calls.clear
+opened = [map.tiles, map.turn && $calls.dup]
+check("hooks behind a gate that is off as a plugin wraps their methods run once it is on, and not before",
+      [closed, opened], [[[:game, :plugin], [:turn]], [[:game, :world, :plugin], [:world_turn, :turn]]])
+check("what a load hooks is logged as one line", lines.size, 1)
+hooks.around(Map_World, :tiles, "late mod") { |_map, _args, original| original.call + [:late] }
+check("the code a tag's hook wraps runs past that hook and those around it, and a method the tag does not hook is its own",
+      [map.send(hooks.inside(Map_World, :tiles, "online")), map.send(hooks.inside(Map_World, :tiles, "late mod")), hooks.inside(Map_World, :to_s, "online")],
+      [[:game], [:game, :world, :plugin], :to_s])
+
+# A block that turns its own gate off, as a world that closes does, followed by another mod's.
+class Frame_World
+  def update; $calls << :update; end
+end
+hooks.after(Frame_World, :update, "online", nil, :gate => "world") { $calls << :world_closes; hooks.gate("world", false) }
+hooks.after(Frame_World, :update, "other mod") { $calls << :other }
+$calls.clear
+2.times { Frame_World.new.update }
+check("a block that turns its own gate off leaves the blocks after it running", $calls, [:update, :world_closes, :other, :update, :other])

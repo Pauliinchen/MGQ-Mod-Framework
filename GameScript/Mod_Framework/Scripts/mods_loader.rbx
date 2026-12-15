@@ -2,6 +2,8 @@
 #  mods_loader.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-15: Told mods whether the player is in the game as they enter it and as the title comes back
+#                            - Kept every hook's wrap in its method while mods load
 #      Paulinchen  2026-12-10: Found a mod's folder without listing the mods of Patch again for a mod listed before
 #      Paulinchen  2026-12-02: Named a loading mod the mod of the options rows its scripts insert by hand
 #                            - Let go of the old read of the database once it is read again, its objects and entries taking the new content
@@ -105,6 +107,19 @@ module Mod_Framework
     # @yield Runs once.
     def self.on_enter(tag, options = {}, &block)
       Loader.on_enter([tag, block, options[:log], Loader.calling_mod])
+      nil
+    end
+
+    # Runs a block whenever the player enters the game, before any mod loads for it, and whenever the
+    # title comes back, for a mod that must know it also in a session it is not part of, such as one
+    # whose title part steps aside there.
+    #
+    # @param tag [String] Who registers, for the log.
+    # @param options [Hash] :log (where a failure is logged, such as the mod's module; the
+    #   framework's log by default).
+    # @yieldparam entered [Boolean] Whether the player is in the game now.
+    def self.on_entered(tag, options = {}, &block)
+      Loader.on_entered([tag, block, options[:log]])
       nil
     end
 
@@ -470,6 +485,9 @@ module Mod_Framework
       # Whether the player entered the game since the boot or the last title that came back.
       @entered = false
 
+      # The blocks told whether the player is in the game, each [tag, block, log].
+      @entered_blocks = []
+
       # Whether the on_enter blocks ran, so later ones run at once.
       @enter_blocks_ran = false
 
@@ -568,6 +586,7 @@ module Mod_Framework
 
         @entered = true
         @only = only && only.map(&:downcase)
+        tell_entered
 
         log("#{reason} enters with only these mods besides the Framework mods: #{only.empty? ? 'none' : only.join(', ')}") if only
         started = Time.now
@@ -684,6 +703,26 @@ module Mod_Framework
         return @enter_blocks << entry unless @enter_blocks_ran
 
         @enter_blocks << entry unless run_block(entry)
+      end
+
+      # Keeps a block that is told whether the player is in the game, see Mods.on_entered.
+      #
+      # @param entry [Array] The tag, the block and its log.
+      def self.on_entered(entry)
+        @entered_blocks << entry
+      end
+
+      # Tells the blocks of on_entered whether the player is in the game, logging a failing one in
+      # its log.
+      def self.tell_entered
+        @entered_blocks.each do |tag, block, logger|
+          begin
+            block.call(@entered)
+          rescue => e
+            message = "#{tag} failed as the player #{@entered ? 'entered the game' : 'came back to the title'}: #{Logging.failure(e)}"
+            logger.respond_to?(:log) ? logger.log(message) : log(message)
+          end
+        end
       end
 
       # Runs the on_enter blocks in the order they registered; those of Title mods that are not
@@ -880,10 +919,18 @@ module Mod_Framework
       # and the real one comes back.
       #
       # Mods set up their hooks in such a wrapper, and the game's run started long before they
-      # loaded. Work a wrapper does after the run returns runs at once.
+      # loaded. Work a wrapper does after the run returns runs at once. All of it runs inside
+      # Hooks.loading.
       #
       # @yield Loads the mods.
-      def self.set_up_runs
+      def self.set_up_runs(&block)
+        Hooks.loading { run_wrappers(&block) }
+      end
+
+      # Runs the block and the wrappers it put on SceneManager.run, see set_up_runs.
+      #
+      # @yield Loads the mods.
+      def self.run_wrappers
         return yield unless defined?(::SceneManager) && ::SceneManager.respond_to?(:run)
 
         owner = ::SceneManager.singleton_class
@@ -1288,6 +1335,7 @@ module Mod_Framework
         @entered = false
         @enter_blocks_ran = false
         @only = nil
+        tell_entered
         log("the title came back, so entering the game again loads the mods that are on and did not load yet")
       end
 

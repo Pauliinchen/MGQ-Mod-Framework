@@ -101,6 +101,9 @@ end
   mark it.
 - `load_part(path)` loads a script, or a folder of `.rbx` scripts, of your mod once per game session.
 - `on_enter(tag) { }` runs as the player enters the game, before the Default mods load.
+- `on_entered(tag) { |entered| }` runs each time the player enters the game, with true and before any
+  mod loads for it, and each time the title comes back, with false, also in a session your mod is not
+  part of, so a title part can step aside there.
 - A plain script tagged Title that names none of these calls loads whole at the title.
 - `Mods.enter(reason, only: names)`: a mod with a way of its own into the game calls it before that
   way sets up or loads the game; `only:` names the mods of the session, such as a world's.
