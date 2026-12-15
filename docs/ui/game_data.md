@@ -185,6 +185,7 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `variable(id)`, `switch(id)` | a game variable and a game switch |
 | `common_event_of(list)` | the id of the common event whose commands a list is, such as the list an interpreter runs; nil for another list, such as a map event's. It unpacks none of the common events the framework keeps packed, so use it in place of a search through `$data_common_events` |
 | `common_event_size(id)` | how many commands common event `id` holds, as the size of its list tells; nil for an id without a common event. It unpacks none and leaves the ones the framework packs later to be packed, so use it in place of reading the lists |
+| `common_event_due` | the id of the common event that starts by itself now, the first one with the Autorun trigger whose switch is on; nil while none is due. It looks through the Autorun ones alone, so use it in place of a search through `$data_common_events` every frame |
 | `map_id`, `map_name` | the map the player is on |
 | `open_scene(scene_class, actors:, index:, party:, look_only:) { \|shown\| }` | opens a game screen on any characters, see [A game screen to look at](#a-game-screen-to-look-at); false when refused |
 | `look_only?` | whether a game screen to look at runs |

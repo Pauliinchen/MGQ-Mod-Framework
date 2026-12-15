@@ -2,6 +2,8 @@
 #  collector.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Held the collections while the work given to Collector.collect runs, so one collection follows it
+#                            - Added Collector.collect, which collects at once however long ago the last collection was
 #      Paulinchen  2026-12-02: Let go of the map's sprites kept behind the menus while the game runs low on memory
 #                            - Held the game's own collection in a scene transition until ten seconds passed since the last one
 #      Paulinchen  2026-11-12: Collected only behind a map change fade, since the game collects in every scene transition itself
@@ -63,10 +65,28 @@ module Mod_Framework
         # @param moment [String] What covers the screen, such as "the map change to map 51".
         # @return [Boolean] Whether it collected.
         def self.collect_if_due(moment)
-          started = Time.now.to_f
-          since = since_collected(started)
+          since = since_collected(Time.now.to_f)
           return false if since && since < DUE
 
+          collect(moment)
+        end
+
+        # Collects at once and logs it, however long ago the last collection was, such as where
+        # play begins behind a covered screen; a block given runs first with the collections held.
+        #
+        # The block's bytes count toward Ruby's malloc limit, which would start collections on the
+        # way and one more at the first object after the hold; GC.start follows the hold with no
+        # object between, so its one collection frees what they would.
+        #
+        # @param moment [String] What covers the screen, such as "the start of play".
+        # @yield Runs the work whose garbage the collection frees, such as packing.
+        # @return [Boolean] true.
+        def self.collect(moment)
+          since = since_collected(Time.now.to_f)
+          started = hold do
+            yield if block_given?
+            Time.now.to_f
+          end
           GC.start
           @collected_at = Time.now.to_f
           @count = GC.count
@@ -84,14 +104,24 @@ module Mod_Framework
           since = since_collected(Time.now.to_f)
           return yield unless since && since < DUE
 
-          held = GC.disable
-          log(format("held the game's collection in a scene transition, %.0f s after the last collection", since))
-          begin
+          hold do
+            log(format("held the game's collection in a scene transition, %.0f s after the last collection", since))
             yield
-          ensure
-            GC.enable unless held
           end
         end
+
+        # Runs a block with the collections held, and lets them run again afterwards unless another
+        # script held them already.
+        #
+        # @yield Runs the work.
+        # @return [Object] What the block answers.
+        def self.hold
+          held = GC.disable
+          yield
+        ensure
+          GC.enable unless held
+        end
+        private_class_method :hold
 
         # Tells the seconds since the last collection, the game's own or the framework's, once a
         # collection the game ran is noted.

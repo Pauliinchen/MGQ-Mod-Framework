@@ -2,6 +2,10 @@
 #  game_packing.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-15: Added UI::Game.common_event_due, which tells the common event that starts by itself now from a short list, and left the game's search for it out while none is due
+#      Paulinchen  2026-12-10: Named the code that unpacked the most common events in a frame in the log, not the first
+#                            - Packed for a time each frame rather than a number of bytes, longer before play than in play
+#                            - Packed what is left at once as play begins, behind the covered screen, and collected the packing's garbage there
 #      Paulinchen  2026-12-02: Named the code that unpacked lists or read them before their turn, first in each frame, in the log
 #                            - Added UI::Game.common_event_size, which counts the commands of a common event without unpacking it
 #                            - Followed the reads of the database as the framework loads, so the read before the run is packed too
@@ -16,8 +20,12 @@ module Mod_Framework
   # bytes, so each garbage collection walks fewer live objects: each common event's commands, and
   # each character's battle lines and gifts.
   #
-  # Packing runs a part each frame, since packing everything at once would make the start of the
-  # game and the entering seconds longer.
+  # Packing runs a part each frame before play begins, since packing everything at once would make
+  # the start of the game longer; what is left as play begins packs at once behind the covered
+  # screen, so no packing and none of its collections come while the player plays.
+  #
+  # A frame's part is a time rather than a number of bytes, since a byte of a table packs faster
+  # than a byte of a common event.
   module Packing
     # Who the hooks are registered by.
     TAG = "Mod Framework packing"
@@ -25,11 +33,28 @@ module Mod_Framework
     # What starts this script's lines in the log.
     LOG_TAG = "packing"
 
-    # The bytes packed in one frame, after which the rest waits for the next frame.
-    FRAME_BYTES = 262_144
+    # The seconds a frame packs before play begins, on the title, the save list and the load's fade,
+    # which have little else to do in a frame; the rest waits for the next frame.
+    FRAME_SECONDS = 0.008
+
+    # The seconds a frame packs while the player plays, whose frames have less to spare.
+    PLAY_SECONDS = 0.004
 
     # The most ids a line of the log names.
     LOGGED_IDS = 10
+
+    # The end that packs everything that waits.
+    NO_END = 1.0 / 0
+
+    # What the collection as play begins names in the log.
+    PLAY_BEGINS = "the start of play"
+
+    # GC.count after the last frame that packed for the first time, so the start of play collects
+    # what that packing left; nil while no such frame came since play began.
+    @garbage_at = nil
+
+    # Whether play began since the title last showed or the player last left the game.
+    @playing = false
 
     extend Logging
 
@@ -45,20 +70,69 @@ module Mod_Framework
         Hooks.around(::Kernel, :save_data, TAG) { |_object, args, original| Mod_Framework::Packing.dumping(args, original) }
       end
       Hooks.after(::Graphics.singleton_class, :update, TAG) { Mod_Framework::Packing.frame }
+      Hooks.before(::Scene_Base, :main, TAG) { Mod_Framework::Packing.scene_starts(self) } if defined?(::Scene_Base)
     rescue => e
       log("packing could not start: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
     end
 
-    # Packs the next part, up to FRAME_BYTES: the tables read longest ago again, then what waits
-    # to be packed; and logs what was unpacked since the last frame.
+    # Packs the next part, for FRAME_SECONDS before play and PLAY_SECONDS in play: the tables read
+    # longest ago again, then what waits to be packed; and logs what was unpacked since the last
+    # frame.
     def self.frame
-      spent = Tables.trim(FRAME_BYTES)
-      spent += CommonEvents.pack(FRAME_BYTES - spent)
-      Tables.pack(FRAME_BYTES - spent)
+      if waiting? || Tables.too_many_unpacked?
+        ends = Time.now.to_f + (@playing ? PLAY_SECONDS : FRAME_SECONDS)
+        Tables.trim(ends)
+        packed = CommonEvents.pack(ends) + Tables.pack(ends)
+        @garbage_at = GC.count if packed > 0
+      end
       CommonEvents.log_unpacked
       Tables.log_changes
     rescue => e
       log_once([:frame, e.class], "packing failed in a frame: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+    end
+
+    # Begins play at the first map that starts once the player entered the game, such as after a
+    # load or New Game, see begin_play.
+    #
+    # Only the map: a way into the game that fails leaves the player entered on a visible screen,
+    # while every way that succeeds reaches the map behind the game's fadeout.
+    #
+    # @param scene [Scene_Base] The scene that starts.
+    def self.scene_starts(scene)
+      if !Mods.entered? || (defined?(::Scene_Title) && scene.is_a?(::Scene_Title))
+        @playing = false
+        return
+      end
+      return if @playing || !(defined?(::Scene_Map) && scene.is_a?(::Scene_Map))
+
+      @playing = true
+      begin_play
+    end
+
+    # Tells whether data of a database read or tables wait to be packed for the first time.
+    #
+    # @return [Boolean] Whether they do.
+    def self.waiting?
+      CommonEvents.waiting? || Tables.waiting?
+    end
+
+    # Packs at once what still waits and collects once what the packing left, as play begins behind
+    # the screen the last scene left covered.
+    def self.begin_play
+      waiting = waiting?
+      return unless waiting || @garbage_at == GC.count
+
+      @garbage_at = nil
+      UI::Engine::Collector.collect(PLAY_BEGINS) { pack_rest if waiting }
+    rescue => e
+      log("packing failed as play began: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+    end
+
+    # Packs everything that waits at once and logs it.
+    def self.pack_rest
+      started = Time.now
+      packed = CommonEvents.pack(NO_END) + Tables.pack(NO_END)
+      log("packed the #{(packed / 1048576.0).round(1)} MB left at once in #{((Time.now - started) * 1000).round} ms as play began")
     end
 
     # Writes data as Marshal.dump or save_data does, with every packed common event and table it
@@ -119,8 +193,21 @@ module Mod_Framework
       # The place in the code that read a list before its turn first in this frame, nil before one.
       @early_reader = nil
 
-      # The place in the code that unpacked a list first in this frame, nil before one.
-      @unpacker = nil
+      # The lists unpacked in this frame.
+      @unpacks = 0
+
+      # The count of unpacks at which the next one notes the place in the code that reads, doubling
+      # with each note.
+      @next_note = 1
+
+      # The count of unpacks at the last note.
+      @noted_at = 0
+
+      # The place in the code the last note found, nil before the first.
+      @last_unpacker = nil
+
+      # The unpacks of this frame put down to each place in the code the notes found, by the place.
+      @unpackers = {}
 
       # The command count of each common event packed, by its id, as it was packed.
       @sizes = []
@@ -158,6 +245,16 @@ module Mod_Framework
       # The game's own @id of a common event often differs from its place, which is the id the
       # game calls it by.
       @places = {}.compare_by_identity
+
+      # The ids of the common events that start by themselves, in the order the game looks for them;
+      # nil before the first look and after a common event's trigger changed.
+      @autoruns = nil
+
+      # The database's common events that @autoruns lists.
+      @autoruns_of = nil
+
+      # How many common events the database held as @autoruns was listed.
+      @autoruns_size = 0
 
       extend Logging
 
@@ -202,6 +299,32 @@ module Mod_Framework
         list.respond_to?(:size) ? list.size : nil
       end
 
+      # Tells the common event that starts by itself now, see UI::Game.common_event_due.
+      #
+      # @return [Integer, nil] The common event's id; nil while none is due.
+      def self.due
+        events = $data_common_events
+        return nil unless events.is_a?(Array)
+
+        list_autoruns(events) unless @autoruns && @autoruns_of.equal?(events) && @autoruns_size == events.size
+        @autoruns.find { |id| (event = events[id]) && event.autorun? && $game_switches[event.switch_id] }
+      end
+
+      # Lists the common events of a database that start by themselves, packed ones left as they are.
+      #
+      # @param events [Array] The database's common events.
+      def self.list_autoruns(events)
+        @autoruns_of = events
+        @autoruns_size = events.size
+        @autoruns = events.each_index.select { |id| events[id] && events[id].autorun? }
+        log("#{@autoruns.size} common event(s) start by themselves: #{Packing.ids_text(@autoruns)}")
+      end
+
+      # Has the next look for a common event that starts by itself list them anew.
+      def self.forget_autoruns
+        @autoruns = nil
+      end
+
       # Notes the id of every common event of a database and the list of each unpacked one, packed
       # ones left as they are.
       #
@@ -237,7 +360,8 @@ module Mod_Framework
 
       # Follows the reads of the database and of a common event's commands, and the lists mods give a
       # common event, as the framework loads: the game reads its database first in the setup of its
-      # Exit-EX plugin, before the run where the framework's other hooks install.
+      # Exit-EX plugin, before the run where the framework's other hooks install. Leaves the game's
+      # search for a common event that starts by itself out while none is due.
       def self.install
         @on = true
         manager = ::DataManager.singleton_class
@@ -245,6 +369,10 @@ module Mod_Framework
         Hooks.before(manager, :load_database, TAG) { Mod_Framework::Packing::CommonEvents.reading }
         Hooks.after(manager, :load_database, TAG) { Mod_Framework::Packing::CommonEvents.start($data_common_events) }
         Hooks.after(::RPG::CommonEvent, :list=, TAG) { |list| Mod_Framework::Packing::CommonEvents.noted(self, list) }
+        Hooks.after(::RPG::CommonEvent, :trigger=, TAG) { Mod_Framework::Packing::CommonEvents.forget_autoruns }
+        return unless defined?(::Game_Map) && ::Game_Map.method_defined?(:setup_autorun_common_event)
+
+        Hooks.around(::Game_Map, :setup_autorun_common_event, TAG, nil, :lend => true) { |_map, _args, original| Mod_Framework::Packing::CommonEvents.due ? original.call : nil }
       rescue => e
         @on = false
         log("the common events are not packed: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
@@ -255,6 +383,13 @@ module Mod_Framework
       # @return [Boolean] Whether they are.
       def self.on?
         @on
+      end
+
+      # Tells whether common events of a database read wait to be packed.
+      #
+      # @return [Boolean] Whether they do.
+      def self.waiting?
+        @events ? true : false
       end
 
       # Starts noting the common events whose list is read, as the database's read begins.
@@ -294,8 +429,28 @@ module Mod_Framework
         end
         return list unless list.is_a?(String)
 
-        @unpacker ||= reader
+        @unpacks += 1
+        note_unpacker if @unpacks == @next_note
         unpack(event, list)
+      end
+
+      # Notes the place in the code that unpacks a list and puts the unpacks since the last note
+      # down to it.
+      #
+      # Noted at the 1st, 2nd, 4th, 8th unpack of a frame and so on, since finding the place costs a
+      # backtrace and a scan may unpack thousands of lists in one frame.
+      def self.note_unpacker
+        @last_unpacker = reader
+        credit(@last_unpacker)
+        @next_note *= 2
+      end
+
+      # Puts the unpacks since the last note down to a place in the code.
+      #
+      # @param site [String] The place.
+      def self.credit(site)
+        @unpackers[site] = (@unpackers[site] || 0) + @unpacks - @noted_at
+        @noted_at = @unpacks
       end
 
       # Notes the place in the code that read a list before its turn, once a frame.
@@ -329,21 +484,23 @@ module Mod_Framework
         bytes
       end
 
-      # Packs common events until a number of bytes is reached or every one is packed.
+      # Packs common events until a time is reached or every one is packed.
       #
-      # @param budget [Integer] The bytes to pack at most, but for the one that passes it.
+      # @param ends [Float] The time, as Time#to_f, after which no other common event starts to pack.
       # @return [Integer] The bytes packed.
-      def self.pack(budget)
-        return 0 unless @events && budget > 0
+      def self.pack(ends)
+        return 0 unless @events
 
-        started = Time.now
+        started = Time.now.to_f
+        return 0 unless started < ends
+
         spent = 0
-        while spent < budget && @next < @events.size
+        while @next < @events.size && Time.now.to_f < ends
           spent += pack_one(@events[@next])
           @next += 1
         end
         @frames += 1
-        @milliseconds += (Time.now - started) * 1000
+        @milliseconds += (Time.now.to_f - started) * 1000
         finish if @next >= @events.size
         spent
       end
@@ -393,15 +550,18 @@ module Mod_Framework
       end
 
       # Logs the common events unpacked in the frame that ends in one line, with the place in the
-      # code that unpacked the first, and starts the next frame's notes of the first readers.
+      # code that unpacked the most, and starts the next frame's notes of the readers.
       def self.log_unpacked
         @early_reader = nil
-        unpacker = @unpacker
-        @unpacker = nil
-        return if @unpacked.empty?
+        return if @unpacks == 0
 
-        log("unpacked common events #{Packing.ids_text(@unpacked)} as their commands were read, first by #{unpacker}")
+        credit(@last_unpacker)
+        most = @unpackers.max_by { |_site, count| count }[0]
+        log("unpacked common events #{Packing.ids_text(@unpacked)} as their commands were read, #{@unpacks == 1 ? '' : 'most of them '}by #{most}") unless @unpacked.empty?
         @unpacked = []
+        @unpackers = {}
+        @unpacks = @noted_at = 0
+        @next_note = 1
       end
 
       # Tells whether data a dump writes may hold packed common events: a common event, or the
@@ -593,6 +753,13 @@ module Mod_Framework
         true
       end
 
+      # Tells whether tables wait to be packed for the first time.
+      #
+      # @return [Boolean] Whether they do.
+      def self.waiting?
+        !@pending.empty?
+      end
+
       # Finds a constant of the game.
       #
       # @param owner [String] The module that holds it, such as "NWConst::Actor".
@@ -605,19 +772,21 @@ module Mod_Framework
         nil
       end
 
-      # Packs the tables waiting until a number of bytes is reached or every one is packed.
+      # Packs the tables waiting until a time is reached or every one is packed.
       #
-      # @param budget [Integer] The bytes to pack at most, but for the one that passes it.
+      # @param ends [Float] The time, as Time#to_f, after which no other table starts to pack.
       # @return [Integer] The bytes packed.
-      def self.pack(budget)
-        return 0 if @pending.empty? || budget <= 0
+      def self.pack(ends)
+        return 0 if @pending.empty?
 
-        started = Time.now
+        started = Time.now.to_f
+        return 0 unless started < ends
+
         spent = 0
-        spent += pack_one(*@pending.shift) until @pending.empty? || spent >= budget
+        spent += pack_one(*@pending.shift) until @pending.empty? || Time.now.to_f >= ends
         @packed_bytes += spent
         @frames += 1
-        @milliseconds += (Time.now - started) * 1000
+        @milliseconds += (Time.now.to_f - started) * 1000
         return spent unless @pending.empty?
 
         log("packed #{@bytes.size} tables into #{(@packed_bytes / 1048576.0).round(1)} MB in #{@frames} frames (#{@milliseconds.round} ms, #{GC.count - @collections} collections meanwhile)")
@@ -682,24 +851,26 @@ module Mod_Framework
         @kept[table] = true
       end
 
-      # Packs the unpacked tables read longest ago again, until KEPT stay or a number of bytes is
-      # reached. Their bytes come anew, so what was changed in them stays.
+      # Tells whether more than KEPT tables are unpacked, so the frames pack some again.
       #
-      # @param budget [Integer] The bytes to pack at most, but for the one that passes it.
-      # @return [Integer] The bytes packed.
-      def self.trim(budget)
-        spent = 0
-        while @kept.size > KEPT && spent < budget
+      # @return [Boolean] Whether they are.
+      def self.too_many_unpacked?
+        @kept.size > KEPT
+      end
+
+      # Packs the unpacked tables read longest ago again, until KEPT stay or a time is reached.
+      # Their bytes come anew, so what was changed in them stays.
+      #
+      # @param ends [Float] The time, as Time#to_f, after which no other table starts to pack.
+      def self.trim(ends)
+        while too_many_unpacked? && Time.now.to_f < ends
           table = nil
           @kept.each_key { |each| table = each; break }
-          bytes = ::Marshal.dump({}.replace(table))
+          @bytes[table] = ::Marshal.dump({}.replace(table))
           CLEAR.bind(table).call
-          @bytes[table] = bytes
           @kept.delete(table)
           @packed_again << @names[table]
-          spent += bytes.bytesize
         end
-        spent
       end
 
       # Logs the tables unpacked and packed again since the last frame, a line each.
@@ -755,6 +926,15 @@ module Mod_Framework
       # @return [Integer, nil] How many; nil for an id without a common event or a list.
       def self.common_event_size(id)
         Mod_Framework::Packing::CommonEvents.size_of(id)
+      end
+
+      # Finds the common event that starts by itself now, the first autorun one whose switch is on,
+      # as the map looks for it every frame, without a search through every common event.
+      #
+      # @return [Integer, nil] The common event's id, its place in $data_common_events; nil while
+      #   none is due.
+      def self.common_event_due
+        Mod_Framework::Packing::CommonEvents.due
       end
     end
   end

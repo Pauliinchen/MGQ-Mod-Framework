@@ -2,6 +2,7 @@
 #  collector_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Checked that the work before the collection at the start of play runs held and the collections run again after it
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Loaded the instant menus, whose kept map sprites a run low on memory lets go of
 #                            - Checked that a menu transition holds the game's collection until one is due
@@ -115,3 +116,11 @@ check("a menu transition right after a collection runs held, answers what the en
       "the hold; once due the engine collects inside it; a hold of another script stays after it",
       [held, answered, held_lines.size, held_lines.first.to_s.include?("held the game's collection in a scene transition"), due_collects, other_hold],
       [false, :shown, 1, true, true, true])
+
+# Play begins: the packing given to the collection runs with the collections held, which run again
+# once it ends, since a hold left on lets the 32-bit game's memory grow until it ends.
+inside = nil
+collected = collects.call { collector.collect("the start of play") { inside = GC.disable } }
+check("the work before the collection at the start of play runs held, the collections run again after it, and it collects",
+      [inside, GC.disable, collected], [true, false, true])
+GC.enable
