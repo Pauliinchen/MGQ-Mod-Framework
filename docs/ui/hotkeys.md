@@ -103,7 +103,9 @@ Mod_Framework::Hotkeys.define(:mgq_online_emotes, key: "E", wasd_key: "G", name:
 `hotkey :name` in a component class, after the definition, opens that component with the keybind
 and closes its window by it again. `hotkey:` on a `button` presses it, and `show_key: true` draws
 the bound key before its text, "J: Journal". A [key help](key_help.md) names by itself the keybinds
-of the part in focus and of the parts it lies in, such as the window's.
+of the part in focus and of the parts it lies in, such as the window's. A press the window's `if:`
+refuses is logged with the gate's answer, in the log the keybind's `log:` names too, and with
+`buzz: true` in the definition it plays the buzzer.
 
 ```ruby
 module Camp_Journal
@@ -120,6 +122,38 @@ module Camp_Journal
       window "Camp journal", width: 320 do
         text "The party rests by the fire."
         key_help
+      end
+    end
+  end
+end
+```
+
+### A keybind another part reads
+
+A part that takes a keybind's presses itself, such as a bar whose button the keybind presses
+through `hotkey:` or that asks `pressed?`, claims them with `Hotkeys.claim(name, holder)` while it
+shows and gives them back with `Hotkeys.release(name, holder)`. While claimed, the keybind's block
+and the component its class opens do nothing, and that component's window leaves the keybind to
+the holder, so the key is read once. `Hotkeys.claimed_by(name)` tells the holder; the log names each claim and
+release. F12 gives every claimed keybind back, so a part claims again as it shows again.
+
+```ruby
+module Camp_Bar
+  UI = Mod_Framework::UI
+
+  # The bar with the journal's button: J goes to the bar while it shows.
+  class Bar < UI::Component
+    def mounted
+      Mod_Framework::Hotkeys.claim(:camp_journal_open, "the Camp Bar")
+    end
+
+    def unmounted
+      Mod_Framework::Hotkeys.release(:camp_journal_open, "the Camp Bar")
+    end
+
+    def render
+      hud anchor: :bottom do
+        button "Journal", hotkey: :camp_journal_open, on_click: -> { UI.open(Camp_Journal::JournalWindow) }
       end
     end
   end

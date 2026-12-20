@@ -3,6 +3,10 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Told a group named Hotkeys as Keybinds where the player reads it
+#      Paulinchen  2026-12-20: Let a part that reads a hotkey itself, such as a bar holding a window's button, claim its presses
+#                            - Let a hotkey buzz at a press the opener of its component class refuses, by buzz:, and logged why in the log
+#                              of the hotkey's mod too
+#                            - Gave every claimed hotkey back on F12
 #      Paulinchen  2026-12-02: Wrote the help of the jump keybind in plain words without a semicolon
 #                            - Said in the help of the jump keybind that it moves between the areas of a window
 #                            - Kept the keys of the hotkeys worked out until the keys' serial or the settings change
@@ -157,7 +161,8 @@ module Mod_Framework
     # @!attribute wasd_default [Integer] Windows' code of its key in WASD until the player binds
     #   another, UNBOUND for none.
     # @!attribute game [GameHotkeys::Use, nil] The game's use it moves, nil for a mod's hotkey.
-    Hotkey = Struct.new(:action, :default, :name, :help, :scenes, :store, :setting, :block, :logger, :mod, :row, :wasd_default, :game)
+    # @!attribute buzz [Boolean] Whether a press the opener of its component class refuses buzzes.
+    Hotkey = Struct.new(:action, :default, :name, :help, :scenes, :store, :setting, :block, :logger, :mod, :row, :wasd_default, :game, :buzz)
 
     # The Keybinds page's row that forgets the keys bound in the layout in use.
     RESET_ROW = :mf_reset_hotkeys
@@ -187,6 +192,9 @@ module Mod_Framework
 
     # The roots each hotkey opens and closes, by action.
     @roots = {}
+
+    # Who reads each claimed hotkey's presses itself, see claim, by action.
+    @claims = {}
 
     # Whether a key is one of the framework's own, by its code, as the DLL judged it.
     @framework_keys = {}
@@ -223,7 +231,9 @@ module Mod_Framework
     #   row's help), :scenes (the scene classes it fires on, every scene without), :store (an object
     #   with setting and store that keeps its key instead of the framework's settings), :setting (its
     #   key's name in the store, "key_<action>" without; WASD keeps it under the name with "_wasd"
-    #   added), :log (where its failures are logged, such as the mod's module).
+    #   added), :log (where its failures and refused presses are logged, such as the mod's module),
+    #   :buzz (true: a press the component its class opens refuses, such as by its window's if:,
+    #   plays the buzzer).
     # @yield Runs when its key goes down on one of its scenes and it is not quiet.
     # @return [Boolean] Whether it was defined; a second definition of an action is refused, and so
     #   are a :key that is one of the framework's own keys in Classic and a :setting another hotkey
@@ -246,7 +256,8 @@ module Mod_Framework
       return refuse(mod, "#{setting} is kept already by #{taken.action} of #{taken.mod}") if taken
 
       hotkey = Hotkey.new(action, key, (options[:name] || action).to_s, options[:help].to_s,
-                          options[:scenes] ? Array(options[:scenes]) : nil, store, setting, block, options[:log], mod, nil, UNBOUND, options[:game])
+                          options[:scenes] ? Array(options[:scenes]) : nil, store, setting, block, options[:log], mod, nil, UNBOUND, options[:game],
+                          options[:buzz] == true)
       hotkey.wasd_default = hotkey.game ? game_wasd_default(options[:wasd_key]) : wasd_default(hotkey, options[:wasd_key])
       @hotkeys[action] = hotkey
       forget_known
@@ -688,6 +699,50 @@ module Mod_Framework
       true
     end
 
+    # Hands the presses of a hotkey to a part that reads them itself with pressed?, such as a bar
+    # that holds the button of the window the hotkey opens: while it holds them, the hotkey's block
+    # and its root do nothing, and the window of the component whose class declares the hotkey leaves
+    # it to the holder. The last claim wins.
+    #
+    # @param action [Symbol] The hotkey.
+    # @param holder [String] Who holds it, for the log, such as "the Camp Bar".
+    def self.claim(action, holder)
+      action = action.to_sym
+      return if @claims[action] == holder
+
+      @claims[action] = holder
+      log("hotkey #{action} goes to #{holder}")
+    end
+
+    # Gives the presses of a hotkey back, unless another holder claimed them since.
+    #
+    # @param action [Symbol] The hotkey.
+    # @param holder [String] Who held it, as claim was told.
+    def self.release(action, holder)
+      action = action.to_sym
+      return unless @claims[action] == holder
+
+      @claims.delete(action)
+      log("hotkey #{action} back from #{holder}")
+    end
+
+    # Gives every claimed hotkey back as F12 starts the scenes again, which forgets the parts that
+    # claimed them without telling them.
+    def self.forget_claims
+      return if @claims.empty?
+
+      log("hotkeys given back on F12: #{@claims.keys.join(', ')}")
+      @claims.clear
+    end
+
+    # Tells who holds the presses of a hotkey, see claim.
+    #
+    # @param action [Symbol] The hotkey.
+    # @return [String, nil] The holder, nil while none does.
+    def self.claimed_by(action)
+      @claims[action.to_sym]
+    end
+
     # Names the key of a hotkey, for the texts that tell the player which key to press.
     #
     # @param action [Symbol] The hotkey.
@@ -831,7 +886,7 @@ module Mod_Framework
       @hotkeys.each_value do |hotkey|
         next unless (hotkey.block || @roots[hotkey.action]) && triggered?(wanted(hotkey, UI::Engine::Controls.layout))
 
-        (pressed ||= []) << hotkey if triggered?(code(hotkey.action))
+        (pressed ||= []) << hotkey if triggered?(code(hotkey.action)) && !@claims[hotkey.action]
       end
       return unless pressed
 
@@ -848,7 +903,7 @@ module Mod_Framework
     end
 
     # Opens the root of a hotkey, or closes it while it is open; a refusal is logged with why. A
-    # root that presses itself (a tab hotkey's opener) decides what the press does.
+    # root that presses itself (the opener of a component class) decides what the press does.
     #
     # @param hotkey [Hotkey] The hotkey.
     def self.toggle(hotkey)
@@ -865,14 +920,19 @@ module Mod_Framework
     end
     private_class_method :toggle
 
-    # Presses a root that presses itself, such as a tab hotkey's opener, and logs why it did
-    # nothing.
+    # Presses a root that presses itself, the opener of a component class, and logs why it refused
+    # a press, in the log of the hotkey's mod too, buzzing for a hotkey defined with buzz:.
     #
     # @param hotkey [Hotkey] The hotkey.
     # @param root [Object] Its root.
     def self.press_root(hotkey, root)
       why = root.press
-      log("hotkey #{label(hotkey.action)} did not reach #{root.describe}: #{why}") if why
+      return unless why
+
+      UI.buzz if hotkey.buzz
+      line = "hotkey #{label(hotkey.action)} did not reach #{root.describe}: #{why}"
+      log(line)
+      hotkey.logger.log(line) if hotkey.logger.respond_to?(:log)
     rescue => e
       log("the hotkey #{hotkey.action} could not press its root: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
     end
@@ -1420,5 +1480,6 @@ module Mod_Framework
                        :help => "Hold it with an arrow key to jump from a list to the box beside it, or between the sections of a window. On a gamepad, hold A with the d-pad.")
 
     Run.on_start("hotkeys", :dll => true) { Mod_Framework::Hotkeys.start }
+    Run.on_reset("hotkey claims") { Mod_Framework::Hotkeys.forget_claims }
   end
 end

@@ -2,6 +2,8 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Told why a component closed as it opened, such as its gate's answer, as why it did not open
+#                            - Left a window's class hotkey to the part that claimed it
 #      Paulinchen  2026-12-10: Counted the time of a mod's watches and live values for the mod
 #                            - Worked out the options of a live part again only once a live value or the look changed
 #      Paulinchen  2026-12-02: Worked out the keys of a key help only once the focus, the keys or the components changed
@@ -330,6 +332,10 @@ module Mod_Framework
           # @return [Boolean] Whether it draws a game scene, see UI.redraw_scene.
           attr_accessor :scene_view
 
+          # @return [Symbol, String, nil] Why it closed, a text such as its gate's answer when it
+          #   closed as it opened; nil while open.
+          attr_accessor :why
+
           # Tells the frames between two reads of its live values.
           #
           # @return [Integer] The frames.
@@ -426,7 +432,7 @@ module Mod_Framework
           end
           root.engine.open
           if top.closed
-            @refusal = "it closed as it opened"
+            @refusal = top.why.is_a?(String) ? top.why : "it closed as it opened"
             return nil
           end
 
@@ -932,6 +938,7 @@ module Mod_Framework
           return if top.nil? || top.closed || !top.root.equal?(part)
 
           top.closed = true
+          top.why = why
           log("#{part.node.type} #{top.id} closed: #{why}")
           call_handler(part.node.owner, part.node.params[:on_close], [why], false)
           teardown(top)
@@ -1390,7 +1397,8 @@ module Mod_Framework
         private_class_method :update_part
 
         # Gives the window or dialog at the top of a component the hotkey its class declares, unless
-        # its hotkey: names one, so C#'s tree closes it by that hotkey and the key help names it.
+        # its hotkey: names one or a part claimed the hotkey, so C#'s tree closes it by that hotkey
+        # and the key help names it.
         #
         # @param part [Part] The part.
         # @param options [Hash] Its engine options.
@@ -1399,7 +1407,7 @@ module Mod_Framework
           return options unless options[:declared_hotkey] == false && part.node.declaration.root == :open && part.top
 
           hotkey = part.top.mount.component.class.declared_hotkey
-          hotkey ? options.merge(:declared_hotkey => hotkey) : options
+          hotkey && !Hotkeys.claimed_by(hotkey) ? options.merge(:declared_hotkey => hotkey) : options
         end
         private_class_method :with_class_hotkey
 

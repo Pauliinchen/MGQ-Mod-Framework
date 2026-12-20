@@ -2,6 +2,7 @@
 #  layer_entry.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Told why a class hotkey did not open its component, such as its gate's answer
 #      Paulinchen  2026-12-15: Told where the root of UI.open and UI.show lies through their handles
 #      Paulinchen  2026-12-02: Read where the framework's scripts lie from Logging
 #      Paulinchen  2026-11-18: Logged once per cause why a component a mod opened or showed did not
@@ -22,7 +23,8 @@ module Mod_Framework
   module UI
     module Engine
       # What a hotkey a component class declares opens: the component, with UI.open, while it is
-      # not open. C#'s tree closes it by the same hotkey, so closing here does nothing.
+      # not open. C#'s tree closes a window or a dialog by the same hotkey, so press closes only a
+      # wheel.
       class HotkeyOpener
         # Makes the opener of a component class.
         #
@@ -45,9 +47,18 @@ module Mod_Framework
           UI.busy? ? Root::BUSY_REASON : nil
         end
 
-        # Opens the component; UI.open logs why when it does not.
-        def open
-          UI.open(@klass)
+        # Opens the component while it is not open, else closes its wheel. Hotkeys logs a refusal it
+        # answers.
+        #
+        # @return [String, nil] Why the press did nothing, such as the gate of its window, nil on
+        #   success.
+        def press
+          return close(:hotkey) if open?
+
+          why = refusal
+          return why if why
+
+          UI.open(@klass) ? nil : Layer.refusal || "it did not open"
         end
 
         # Closes the component's wheel; C#'s tree closes a window or a dialog by its own hotkey
@@ -96,7 +107,7 @@ module Mod_Framework
         end
 
         # Opens the component on its tab, turns to that tab while open, or closes the component while
-        # that tab shows. Hotkeys.toggle logs a refusal it answers.
+        # that tab shows. Hotkeys logs a refusal it answers.
         #
         # @return [String, nil] Why the press did nothing, nil on success.
         def press
