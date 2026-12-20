@@ -301,7 +301,7 @@ end
 ### Opening, closing and the answer
 
 `UI.open(Klass, params) { |result, why| }` answers a handle (`open?`, `close(value)`, `id`,
-`forward`), or nil when nothing opened; the log says why. When a root of the same id is open, that
+`forward`, `place`), or nil when nothing opened; the log says why. When a root of the same id is open, that
 one comes forward. `close(value)` hands the value to the block; every other close gives nil and the
 reason:
 
@@ -346,7 +346,7 @@ module Herb_Shop
 end
 ```
 
-`UI.show(Klass, params)` answers a handle with `shown?`, `hide` and `id`. A HUD stays across scene
+`UI.show(Klass, params)` answers a handle with `shown?`, `hide`, `id` and `place`. A HUD stays across scene
 changes until you hide it; `hide` lets it leave as its `leave:` says, `hide(at_once: true)` takes it
 off in the same frame, also one already leaving, such as a box whose battle ends. A window's `on_cancel:` is asked before cancel closes it; answering false
 keeps it open. `if: -> { ... }` on a root is asked every frame, and anything but true closes it.
@@ -435,12 +435,39 @@ shows now. While it hides, and after it closed, it tells where it lay last; it i
 root first had a place, and for a root of another mod. A window of yours that opens beside a bar the
 player moves to any edge reads it, such as `beside: UI.place(:camp_bar)[0, 4]`.
 
+The handle `UI.show` and `UI.open` answer tells the same through `place`, such as `@bar.place`, also
+while its root hides and after it closed. Ask the handle where your mod reads a place every frame:
+`UI.place` looks up which mod calls it each time, which costs time and memory.
+
 `UI.free_rect` tells `[x, y, width, height]` of the room the parts docked along the edges of the
 screen leave free: the screen less the band each claims, strips and bars docked at their own size
-alike, where the zones stack; the whole screen while none shows. A window whose default place keeps
-clear of every dock reads it as it opens, such as
-`at: [UI.free_rect[0] + 40, UI.free_rect[1] + 32]`. `UI.room(zone)` still tells what the parts of
+alike, where the zones stack; the whole screen while none shows. A window that opens clear of every
+dock takes `UI.default_place` below, which reads it. `UI.room(zone)` still tells what the parts of
 one zone take.
+
+`UI.default_place` tells where a window opens by default, the same place for every mod: near the
+top left corner, as large as the screen leaves, cut to `UI.free_rect`, kept clear of every dock and
+never smaller than its least size; a side the room cannot fit keeps that least size, centered in the
+room. Its defaults are `Mod_Framework::UI::Engine::Layout::DEFAULT_PLACE`. It
+answers `:at`, `:width`, `:height` and `:min_size`, the params of a window, so read it in a state as
+the window opens and hand it on; `:at`, `:room` (the room left beside and under the window on the
+whole screen), `:dock_room` and `:min_size` change one of its defaults.
+
+```ruby
+module Camp_Ledger
+  UI = Mod_Framework::UI
+
+  class LedgerWindow < UI::Component
+    state(:first_place) { UI.default_place }
+
+    def render
+      window "Ledger", first_place.merge(id: :camp_ledger, resizable: true) do
+        text "40 G spent at the inn."
+      end
+    end
+  end
+end
+```
 
 `UI.game_room` tells the same room in the places the game's own windows take, such as the
 message, for a mod that keeps them clear of its bar: `UI.game_room(rect)` turns a room of your own in

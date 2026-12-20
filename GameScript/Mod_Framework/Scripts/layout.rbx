@@ -2,6 +2,8 @@
 #  layout.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Added default_place, where a window opens by default
+#      Paulinchen  2026-12-15: Told the place of a root its caller already holds without looking through the roots
 #      Paulinchen  2026-12-02: Put Interface Positions on the Display tab of Settings
 #      Paulinchen  2026-11-16: Handed C# the sizes a box snaps to while the player resizes it
 #                            - Handed C# the edges a docked box may be moved to, kept the edge it lies along and tinted its band
@@ -79,6 +81,11 @@ module Mod_Framework
 
         # The least size of a box that names none: room for the grab on both sides.
         MIN_SIZE = [2 * GRAB, 2 * GRAB]
+
+        # Where a window opens by default, see default_place: its corner on the whole screen, the
+        # room it leaves beside and under it there, the room it keeps from the edges of the room the
+        # docks leave, and its least size.
+        DEFAULT_PLACE = { :at => [40, 32], :room => [80, 76], :dock_room => 8, :min_size => [560, 232] }.freeze
 
         # How a box resizes, by the :resizable option, as C# names it: both ways, in width alone, in
         # height alone, or not at all.
@@ -200,6 +207,29 @@ module Mod_Framework
         def self.free_rect
           free = Tree.free_rect
           free ? free.dup : [0, 0, screen_width, screen_height]
+        end
+
+        # Tells where a window opens by default: its place on the whole screen cut to free_rect less
+        # the dock room at each side; a side shorter than the least size keeps that size, centered in
+        # free_rect and kept on the screen.
+        #
+        # @param options [Hash] DEFAULT_PLACE's keys, each given one in place of its default.
+        # @return [Hash] :at, :width, :height and :min_size, as a window takes them.
+        def self.default_place(options)
+          place = DEFAULT_PLACE.merge(options)
+          free = free_rect
+          screen = [screen_width, screen_height]
+          sides = [0, 1].map do |axis|
+            whole_from = place[:at][axis]
+            whole_to = screen[axis] - place[:room][axis] + place[:at][axis]
+            from = [whole_from, free[axis] + place[:dock_room]].max
+            length = [whole_to, free[axis] + free[axis + 2] - place[:dock_room]].min - from
+            least = place[:min_size][axis]
+            next [from, length] if length >= least
+
+            [[[free[axis] + (free[axis + 2] - least) / 2, screen[axis] - least].min, 0].max, least]
+          end
+          { :at => [sides[0][0], sides[1][0]], :width => sides[0][1], :height => sides[1][1], :min_size => place[:min_size] }
         end
 
         # Tells the pixels the shown, unmoved parts of a zone take from the zone's edge, for a mod
@@ -328,10 +358,12 @@ module Mod_Framework
         # where it lay last; and the edge it is docked along.
         #
         # @param key [String] The root's place key, its mod and id, see place_key.
+        # @param root [Component, nil] The root, when the caller holds it; a closed one or nil looks
+        #   the open root of the key up.
         # @return [Array, nil] [x, y, width, height, edge (:top, :bottom, :left, :right or nil),
         #   whether it shows]; nil before it was first placed.
-        def self.place(key)
-          root = Tree.roots.find { |each| each.respond_to?(:place_key) && each.place_key.to_s == key && each.open? }
+        def self.place(key, root = nil)
+          root = Tree.roots.find { |each| each.respond_to?(:place_key) && each.place_key.to_s == key && each.open? } unless root && root.open?
           if root && root.rect
             edge = root.edge && (edge_of(key) || root.edge.to_sym)
             @places[key] = [root.rect.x, root.rect.y, root.rect.width, root.rect.height, edge]

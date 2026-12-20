@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Added UI.default_place, where a window opens by default
 #      Paulinchen  2026-12-14: Added UI.game_room, a room in the places the game's windows take
 #      Paulinchen  2026-12-11: Asked the game hotkeys also while a place of theirs runs with none active
 #      Paulinchen  2026-12-02: Told whether any watched key went down in the frame
@@ -1549,6 +1550,22 @@ module Mod_Framework
     # @return [Array<Integer>] [x, y, width, height], the whole screen while none shows.
     def self.free_rect
       Engine::Layout.free_rect
+    end
+
+    # Tells where a window opens by default, for a mod's window that keeps clear of every dock: near
+    # the top left corner, as large as the screen leaves, cut to free_rect; read it as the window
+    # opens, such as in a state, so the window stays where it opened.
+    #
+    # @param options [Hash] :at (its corner on the whole screen), :room (the room it leaves beside
+    #   and under it there), :dock_room (the room it keeps from the docks), :min_size (its least
+    #   size); each left out takes its default from Engine::Layout::DEFAULT_PLACE.
+    # @return [Hash] :at, :width, :height and :min_size, the params of a window.
+    # @raise [Engine::MarkupError] An option is none of these.
+    def self.default_place(options = {})
+      unknown = options.keys - Engine::Layout::DEFAULT_PLACE.keys
+      raise Engine::MarkupError, Engine::Errors.placed("UI.default_place takes #{Engine::Layout::DEFAULT_PLACE.keys.map { |key| ":#{key}" }.join(', ')}, not :#{unknown.first}", caller) unless unknown.empty?
+
+      Engine::Layout.default_place(options)
     end
 
     # Tells a room of the UI's pixels in the places the game's windows take, for a mod that places

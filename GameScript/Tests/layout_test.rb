@@ -2,6 +2,8 @@
 #  layout_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Checked UI.default_place of a window beside a bar at the left, at its least width and with a smaller one
+#      Paulinchen  2026-12-15: Checked that the handle of a shown bar tells its place as UI.place does, shown, hidden, closed and shown anew
 #      Paulinchen  2026-12-14: Checked that the game's message a mod puts on the room above a bar draws flush on the bar at a UI share below 1,
 #                              its name box joined to it
 #                            - Ran the map as the game's screen at the game's share while the room above the bar is told, and
@@ -267,7 +269,7 @@ in_game_folder do
     # new edge; hidden it keeps its place, not shown; another mod learns nothing of it.
     check("the bar's place before it shows", Camp_Sized.place(:camp_bar), nil)
     check("the room the docks leave before C# tells one", ui.free_rect, [0, 0, 640, 480])
-    ui.show(Camp_Sized::Bar)
+    handle = ui.show(Camp_Sized::Bar)
     shown.call
     bar = ui::Engine::Layer.tops.last.root.engine
     check("the bar docked along the bottom at its own length, its edges in C#'s tree, with no least size below its sizes",
@@ -278,10 +280,17 @@ in_game_folder do
     tree.rects[bar.node] = [0, 90, 66, 300]
     fake.post("ui.layout", "edges" => { "Camp_Sized/camp_bar" => "left" })
     shown.call
-    check("the bar's place once moved to the left edge", Camp_Sized.place(:camp_bar), [0, 90, 66, 300, :left, true])
+    check("the bar's place once moved to the left edge, as its handle tells it too", [Camp_Sized.place(:camp_bar), handle.place], [[0, 90, 66, 300, :left, true]] * 2)
     tree.post("free", [66, 0, 574, 480])
     shown.call
     check("the room the docks leave beside the bar at the left", ui.free_rect, [66, 0, 574, 480])
+
+    # A window of a mod opens by default beside the bar; the room is narrower than its least width,
+    # so it keeps that width, centered in the room; a smaller least size fills the room.
+    check("a window's default place beside the bar at the left, at its least width", ui.default_place,
+          { :at => [73, 32], :width => 560, :height => 404, :min_size => [560, 232] })
+    check("a window's default place with a smaller least size fills the room beside the bar", ui.default_place(:min_size => [400, 232]),
+          { :at => [74, 32], :width => 526, :height => 404, :min_size => [400, 232] })
 
     # At 640 x 480 the framework draws at a share below 1, its screen 709 x 532, and the game's
     # windows at its scale in the middle 640. A mod puts the game's message on the bottom of the
@@ -326,8 +335,17 @@ in_game_folder do
           [0, 50].map { |z| placement.depth(:hud, :z => z) < placement.depth(:hud, :at => :game_window) }, [true, true])
     $bar_hidden = true
     shown.call
-    check("the bar's place while it hides", Camp_Sized.place(:camp_bar), [0, 90, 66, 300, :left, false])
+    check("the bar's place while it hides, as its handle tells it too", [Camp_Sized.place(:camp_bar), handle.place], [[0, 90, 66, 300, :left, false]] * 2)
     load_mod("Patch/Other_Mod.rb", "module Other_Mod; def self.bar; Mod_Framework::UI.place(:camp_bar); end; end")
     check("the bar's place asked by another mod", Other_Mod.bar, nil)
+    handle.hide(:at_once => true)
+    shown.call
+    closed = [handle.shown?, Camp_Sized.place(:camp_bar), handle.place]
+    $bar_hidden = false
+    again = ui.show(Camp_Sized::Bar)
+    shown.call
+    check("closed, the handle tells where the bar lay last; shown anew, both handles tell where it lies",
+          [closed, again.place == Camp_Sized.place(:camp_bar), again.place[5], handle.place == again.place],
+          [[false, [0, 90, 66, 300, :left, false], [0, 90, 66, 300, :left, false]], true, true, true])
   end
 end

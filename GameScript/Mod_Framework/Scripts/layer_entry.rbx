@@ -2,6 +2,7 @@
 #  layer_entry.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-15: Told where the root of UI.open and UI.show lies through their handles
 #      Paulinchen  2026-12-02: Read where the framework's scripts lie from Logging
 #      Paulinchen  2026-11-18: Logged once per cause why a component a mod opened or showed did not
 #      Paulinchen  2026-11-15: Added the opener of a tab hotkey, which opens a component on a tab and turns to it
@@ -150,8 +151,25 @@ module Mod_Framework
         end
       end
 
+      # What the handles of UI.open and UI.show share: where their root lies.
+      module PlacedHandle
+        # Tells where its root lies, as UI.place tells by the root's id, while it hides and after it
+        # closed too.
+        #
+        # @remarks UI.place finds the calling mod in a backtrace at every call, which a handle asked
+        #   every frame does without.
+        # @return [Array, nil] [x, y, width, height, edge, shown], see UI.place; nil before it was first
+        #   placed and for a root that keeps no place, such as a wheel.
+        def place
+          root = @top.root.engine
+          root.respond_to?(:place_key) && root.place_key ? Layout.place(root.place_key.to_s, root) : nil
+        end
+      end
+
       # What UI.open hands back: a handle that offers only its documented methods.
       class OpenHandle
+        include PlacedHandle
+
         # Makes the handle of a top.
         #
         # @param top [Layer::Top] The top.
@@ -194,13 +212,15 @@ module Mod_Framework
         #
         # @return [String] The methods.
         def inspect
-          "#<UI.open handle #{@top.id}: open?, close(value), id, forward>"
+          "#<UI.open handle #{@top.id}: open?, close(value), id, forward, place>"
         end
         alias_method :to_s, :inspect
       end
 
       # What UI.show hands back: a handle that offers only its documented methods.
       class ShowHandle
+        include PlacedHandle
+
         # Makes the handle of a top.
         #
         # @param top [Layer::Top] The top.
@@ -236,7 +256,7 @@ module Mod_Framework
         #
         # @return [String] The methods.
         def inspect
-          "#<UI.show handle #{@top.id}: shown?, hide(at_once: false), id>"
+          "#<UI.show handle #{@top.id}: shown?, hide(at_once: false), id, place>"
         end
         alias_method :to_s, :inspect
       end
@@ -330,7 +350,7 @@ module Mod_Framework
     # @yieldparam result [Object] What close gave, a wheel's choice taken, nil for any other close.
     # @yieldparam why [Symbol, String] Why it closed: :cancel, :button, :script, :scene, :outside or
     #   the gate's answer.
-    # @return [Object, nil] Its handle (open?, close(value), id, forward), nil when it did not open;
+    # @return [Object, nil] Its handle (open?, close(value), id, forward, place), nil when it did not open;
     #   the log says why.
     def self.open(klass = nil, params = {}, &block)
       return start_component(:open, klass, params, block) unless klass.nil? && block
@@ -343,7 +363,7 @@ module Mod_Framework
     # @param klass [Class, nil] The component's class, nil for a block that is the render.
     # @param params [Hash] Its params.
     # @yield The render, without a class: markup such as a hud.
-    # @return [Object, nil] Its handle (shown?, hide(at_once:), id), nil when it did not show; the log says why.
+    # @return [Object, nil] Its handle (shown?, hide(at_once:), id, place), nil when it did not show; the log says why.
     # @raise [Engine::MarkupError] It was given a class and a block.
     def self.show(klass = nil, params = {}, &block)
       return start_component(:show, Engine::BlockForm.at(block), { :markup => block }, nil) if klass.nil? && block
