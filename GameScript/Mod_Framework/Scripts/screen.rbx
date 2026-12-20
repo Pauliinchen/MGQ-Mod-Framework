@@ -2,6 +2,7 @@
 #  screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Read the game's screens through UI.scene_stack
 #      Paulinchen  2026-12-03: Showed Borderless at the largest 4:3 size of its monitor and picked Display Mode from a list only
 #      Paulinchen  2026-12-02: Added the Display Mode row, Window or Borderless, and put the rows on the Display tab of Settings
 #                            - Counted the Resolution row reads by the framework frames, which also run on the title screen
@@ -228,7 +229,7 @@ module Mod_Framework
     #   that open anew.
     def self.follow_screen
       scene = ::SceneManager.scene
-      return unless scene && ::SceneManager.instance_variable_get(:@stack).empty? && Layer.screen_current?(scene) == false
+      return unless scene && UI.scene_stack.empty? && Layer.screen_current?(scene) == false
 
       focused = UI::Engine::Tree.focused
       @reopening = [scene, focused && focused.root]

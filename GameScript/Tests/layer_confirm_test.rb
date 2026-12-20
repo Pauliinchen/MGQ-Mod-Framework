@@ -2,6 +2,7 @@
 #  layer_confirm_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Covered UI.choose, its choices taking no keybind and cancel taking the choice given
 #      Paulinchen  2026-11-06: Checked that the key help names each choice once
 #                            - Checked that the keys reach the OK button of a message
 #                            - Called the engine's classes by their names under UI::Engine
@@ -10,12 +11,13 @@
 #
 #----------------------------------------------------------------
 
-# Covers UI.confirm and UI.message (design v2 sections 4.7 and 5.9), dialogs of the UI layer, in a
-# booted game against FakeTree, through a mod's camp: leaving the camp asked with No taking the focus
-# first, its choices taking the Accept and Decline hotkeys, answered by Leave in the frame after, one
-# question at a time; burning the old notes asked with Yes first under the mod's own place id and
-# taken back from outside; and a message that the notes were copied, its OK button holding the focus,
-# closed by its handle.
+# Covers UI.confirm, UI.choose and UI.message (design v2 sections 4.7 and 5.9), dialogs of the UI
+# layer, in a booted game against FakeTree, through a mod's camp: leaving the camp asked with No
+# taking the focus first, its choices taking the Accept and Decline hotkeys, answered by Leave in the
+# frame after, one question at a time; burning the old notes asked with Yes first under the mod's own
+# place id and taken back from outside; what to do as the fire went out, three choices one under
+# another taking no keybind, cancel taking Wait; and a message that the notes were copied, its OK
+# button holding the focus, closed by its handle.
 
 require_relative "layer_support"
 
@@ -55,6 +57,28 @@ in_game_folder do
     burn.close("the notes went away")
     2.times { frame; Graphics.update }
     check("a question taken back answers no", [answers.last, burn.open?], [[:burn, false], false])
+
+    # The fire went out: three choices one under another, Wait lit first and taken by cancel, no
+    # choice taking a keybind; a click takes Move on.
+    fire = ui.choose("The camp's fire went out.", ["Light it", "Move on", "Wait"], cancel: 2) { |index| answers << [:fire, index] }
+    frame
+    Graphics.update
+    asked = ui::Engine::Tree.roots.last
+    choices = (0..2).map { |index| asked.find(:"choose_box_#{index}") }
+    props = choices.map { |part| tree.nodes[part.node][:props] }
+    check("the choices, one under another, Wait lit first, none taking a keybind, and the key help",
+          [choices.map(&:text), tree.nodes[tree.nodes[choices[0].node][:parent]][:props]["layout"], props.map { |each| each["autofocus"] },
+           props.map { |each| each["hotkey"] }, asked.find(:choose_box_keys).line, fire.id],
+          [["Light it", "Move on", "Wait"], "column", [nil, nil, true], ["", "", ""], "X or Numpad 0: Wait", :choose_box])
+    tell(tree, [[asked.node, "cancel"]])
+    2.times { frame; Graphics.update }
+    check("cancel takes the cancel choice", [answers.last, fire.open?], [[:fire, 2], false])
+    ui.choose("The camp's fire went out.", ["Light it", "Move on", "Wait"], cancel: 2) { |index| answers << [:fire, index] }
+    frame
+    Graphics.update
+    tell(tree, [[ui::Engine::Tree.roots.last.find(:choose_box_1).node, "click"]])
+    2.times { frame; Graphics.update }
+    check("a click takes its choice", answers.last, [:fire, 1])
 
     # The notes copied: a message with the mod's button text, closed by its handle, which runs its block.
     closed = []

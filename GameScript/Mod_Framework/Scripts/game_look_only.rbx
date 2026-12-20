@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Let the framework redraw a window of the open scene as the scene's own code
+#      Paulinchen  2026-12-20: Read the game's screens through UI.scene_stack
 #      Paulinchen  2026-12-02: Lent the wraps of the party's readers and the game's frame methods their originals
 #                            - Counted the refusal buzz by the framework frames instead of the game frame count
 #                            - Followed the game's characters through a wrap that makes no object per call
@@ -166,7 +167,7 @@ module Mod_Framework
 
           install
           manager = ::SceneManager
-          stack = Array(manager.instance_variable_get(:@stack))
+          stack = UI.scene_stack
           @view = View.new(scene_class, actors, actors[index], options[:party] ? true : false, options[:look_only] ? true : false,
                            manager.scene, stack.size, block, mod, {}, nil)
           manager.call(scene_class)
@@ -291,7 +292,7 @@ module Mod_Framework
         #
         # @return [Boolean] Whether it does.
         def self.opener_kept?
-          stack = Array(::SceneManager.instance_variable_get(:@stack))
+          stack = UI.scene_stack
           stack.size > @view.depth && stack[@view.depth].equal?(@view.caller)
         end
         private_class_method :opener_kept?

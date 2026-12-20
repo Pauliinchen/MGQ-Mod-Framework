@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Opened a menu beside a row of a game window where the part that draws the window shows the row
+#      Paulinchen  2026-12-20: Asked the question of UI.choose in the question box, its choices taking no keybind and cancel
+#                              taking the choice given, and told its block why it closed
 #      Paulinchen  2026-12-11: Took the room of a menu's scrollbar from the list
 #                            - Laid a menu beside a map character as a dialog beside one lies
 #      Paulinchen  2026-12-08: Measured a menu's choices in the font its rows draw in, the game's in the look of its windows
@@ -28,14 +30,19 @@
 
 module Mod_Framework
   module UI
-    # The yes or no question of UI.confirm, a dialog of the UI layer over any scene: the question,
-    # the yes and the no choice side by side, the lit one taking the focus first, and a key line.
-    # Its parts take ids from its own (by default confirm_box): <id>_question, <id>_yes, <id>_no and
-    # <id>_keys, so UI.patch reaches them.
+    # The question of UI.confirm and UI.choose, a dialog of the UI layer over any scene: the
+    # question, its choices and a key line. UI.confirm's yes and no choice lie side by side and take
+    # the Accept and Decline hotkeys; UI.choose's take no keybind, lie side by side up to two and one
+    # under another from three on, and cancel takes the one given. The lit choice takes the focus
+    # first. Its parts take ids from its own (by default confirm_box, or choose_box): <id>_question,
+    # <id>_yes and <id>_no, or <id>_0, <id>_1 and on, and <id>_keys, so UI.patch reaches them.
     class QuestionBox < Component
       # Its width where it starts, and the least the player makes it.
       WIDTH = 400
       MIN_WIDTH = 240
+
+      # The most choices of UI.choose that lie side by side.
+      MOST_SIDE_BY_SIDE = 2
 
       # The question.
       param :question
@@ -47,11 +54,19 @@ module Mod_Framework
       # The choice lit first: :no or :yes.
       param :lit, :no
 
+      # The choices of UI.choose, nil for UI.confirm's yes and no.
+      param :choices, nil
+
+      # The place of the choice of UI.choose that cancel takes and that is lit first.
+      param :cancel, 0
+
       # Its id, which names its parts and keeps its place.
       param :box_id, :confirm_box
 
       # Describes the question.
       def render
+        return render_choices if choices
+
         dialog nil, id: box_id, width: WIDTH, resizable: :width, min_size: [MIN_WIDTH, 0] do
           text question, wrap: true, id: :"#{box_id}_question"
           stack row: true, spacing: 2 do
@@ -60,6 +75,22 @@ module Mod_Framework
           end
           key_help id: :"#{box_id}_keys", entries: [{ key: Hotkeys.label(:accept), text: yes_text },
                                                     { key: "#{Hotkeys.label(:decline)}, #{UI.cancel_keys}", text: no_text }]
+        end
+      end
+
+      private
+
+      # Describes the question of UI.choose.
+      def render_choices
+        side_by_side = choices.size <= MOST_SIDE_BY_SIDE
+        dialog nil, id: box_id, width: WIDTH, resizable: :width, min_size: [MIN_WIDTH, 0], on_cancel: -> { close(cancel); false } do
+          text question, wrap: true, id: :"#{box_id}_question"
+          stack row: side_by_side, spacing: 2 do
+            choices.each_with_index do |choice, index|
+              button choice, id: :"#{box_id}_#{index}", grow: side_by_side ? 1 : nil, autofocus: index == cancel, on_click: -> { close(index) }
+            end
+          end
+          key_help id: :"#{box_id}_keys", entries: [{ key: UI.cancel_keys, text: choices[cancel] }]
         end
       end
     end
@@ -209,10 +240,12 @@ module Mod_Framework
     end
 
     module Engine
-      # What UI.confirm asks with, one question at a time, now a QuestionBox of the UI layer. The block
-      # runs once in the frame after the answer, once the box gave the game's buttons back, so the press
-      # that answered reaches nothing under it: true for yes, false for no, for cancel, a change of the
-      # scene and a close from outside.
+      # What UI.confirm and UI.choose ask with, one question at a time, a QuestionBox of the UI layer.
+      # The block runs once in the frame after the answer, once the box gave the game's buttons back,
+      # so the press that answered reaches nothing under it: UI.confirm's true for yes, false for no,
+      # for cancel, a change of the scene and a close from outside; UI.choose's the place of the
+      # choice taken, the cancel choice's for cancel, a change of the scene and a close from outside,
+      # with why it closed.
       module Confirm
         # Why a box was answered no from outside unless the caller says.
         CLOSED_REASON = "closed from outside"
@@ -234,33 +267,55 @@ module Mod_Framework
         # What starts this script's lines in the log.
         LOG_TAG = "confirm"
 
-        # Asks a question. Refused while one is asked, for an empty question and without the DLL.
+        # Asks a question. Refused while one is asked, for an empty question or no choices and without
+        # the DLL.
         #
         # @param question [String] The question.
-        # @param choices [Array<String>] The yes and the no choice's texts.
-        # @param options [Hash] :index (0 lights yes first), :id (the box's id, :confirm_box).
-        # @yieldparam answer [Boolean] true for yes, false for anything else.
+        # @param choices [Array<String>] The choices' texts: UI.confirm's yes and no, or UI.choose's.
+        # @param options [Hash] :index (0 lights yes first), :cancel (the place of the choice cancel
+        #   takes, which asks the question of UI.choose), :id (the box's id, :confirm_box).
+        # @yieldparam answer [Boolean, Integer] UI.confirm's true for yes, false for anything else;
+        #   UI.choose's place of the choice taken, with why it closed.
         # @return [Boolean] Whether it opened.
         def self.ask(question, choices = ["Yes", "No"], options = {}, &answer)
           return refuse("one is open (#{@question})", caller) if open?
           return refuse("the question is empty", caller) if question.to_s.empty?
+          return refuse("it has no choices", caller) if choices.empty?
           return refuse("the framework runs without its DLL", caller) unless Mod_Framework.available?
 
           @question = question.to_s
-          yes = choices[0].to_s
-          no = choices[1].to_s
-          params = { :question => @question, :yes_text => yes, :no_text => no, :lit => options[:index] == 0 && options.key?(:index) ? :yes : :no,
-                     :box_id => options[:id] || :confirm_box }
-          handle = UI.open(QuestionBox, params) { |value, why| answered(value == true, why, yes, no, answer) }
+          texts = choices.map { |choice| choice.to_s }
+          cancel = options[:cancel]
+          params = { :question => @question, :box_id => options[:id] || :confirm_box }
+          if cancel
+            params.update(:choices => texts, :cancel => cancel)
+          else
+            params.update(:yes_text => texts[0], :no_text => texts[1], :lit => options[:index] == 0 && options.key?(:index) ? :yes : :no)
+          end
+          handle = UI.open(QuestionBox, params) { |value, why| answered(picked(value, cancel, texts.size), why, texts, cancel, answer) }
           return refuse("the box did not open", caller) unless handle
 
           @handle = handle
           @serial += 1
           @box_id = params[:box_id]
           @asking = true
-          log("asked: #{@question} (#{yes} / #{no})")
+          log("asked: #{@question} (#{texts.join(' / ')})")
           true
         end
+
+        # Tells the place of the choice a box closed with: the yes or the no choice of UI.confirm, the
+        # choice taken of UI.choose, else its cancel choice.
+        #
+        # @param value [Object] What the box closed with.
+        # @param cancel [Integer, nil] The place of the cancel choice of UI.choose, nil for UI.confirm.
+        # @param size [Integer] How many choices it has.
+        # @return [Integer] The place.
+        def self.picked(value, cancel, size)
+          return value == true ? 0 : 1 unless cancel
+
+          value.is_a?(Integer) && value >= 0 && value < size ? value : cancel
+        end
+        private_class_method :picked
 
         # Tells whether a question is asked: from ask until the frame its block runs in.
         #
@@ -307,20 +362,20 @@ module Mod_Framework
 
         # Takes the box's close: logs the answer and runs the block in the next frame.
         #
-        # @param yes [Boolean] Whether the player chose yes.
+        # @param index [Integer] The place of the choice taken.
         # @param why [Symbol, String] Why it closed.
-        # @param yes_text [String] The yes choice's text.
-        # @param no_text [String] The no choice's text.
+        # @param texts [Array<String>] The choices' texts.
+        # @param cancel [Integer, nil] The place of the cancel choice of UI.choose, nil for UI.confirm.
         # @param block [Proc, nil] The question's block.
-        def self.answered(yes, why, yes_text, no_text, block)
+        def self.answered(index, why, texts, cancel, block)
           return unless @asking
 
-          log("answered #{yes ? yes_text : no_text} (#{why}): #{@question}")
+          log("answered #{texts[index]} (#{why}): #{@question}")
           Layer.after_render do
             @asking = false
             @handle = nil
             begin
-              block.call(yes) if block
+              cancel ? block.call(index, why) : block.call(index == 0) if block
             rescue => e
               log("the block of a question failed: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
             end

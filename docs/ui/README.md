@@ -286,7 +286,7 @@ The calls beyond the parts, each on a page of its own:
 ## Services
 
 <!-- entries
-- [Confirm](confirm.md): `UI.confirm`, a yes or no question
+- [Confirm](confirm.md): `UI.confirm`, a yes or no question, and `UI.choose`, one of several choices
 - [Message](message.md): `UI.message`, a message with an OK button
 - [Number](numeric_field.md#the-number-box-uinumber): `UI.number`, the number box
 - [Task](task.md): `UI.task`, a wait on work that ends later

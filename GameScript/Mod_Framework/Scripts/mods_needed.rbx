@@ -2,6 +2,7 @@
 #  mods_needed.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Read whether turning the mods on was written through Mods
 #      Paulinchen  2026-11-15: Said that a changed copy gives way to the version needed instead of naming its version "?"
 #      Paulinchen  2026-11-08: Told the player to install a mod by hand from its page instead of installing it
 #      Paulinchen  2026-11-06: Said that a mod left out which runs already stays on
@@ -354,7 +355,7 @@ module Mod_Framework
           on = {}
           names.each { |name| on[name] = true }
           answer = Mods.set("on" => on)
-          NeededModsDialog.log("turning on #{names.join(', ')} was not kept: #{answer.inspect}") unless answer.is_a?(Hash) && answer["written"]
+          NeededModsDialog.log("turning on #{names.join(', ')} was not kept: #{answer.inspect}") unless Mods.written?(answer)
         end
         return close(:ready) unless restart
         if self.restart == :caller

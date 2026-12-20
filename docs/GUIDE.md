@@ -15,6 +15,7 @@ Everything the MGQ Paradox Mod Framework does, for players. To install it, see t
 - [Notices](#notices)
 - [Platforms](#platforms)
 - [4 GB for the game](#4-gb-for-the-game)
+- [Script errors](#script-errors)
 - [Logs](#logs)
 - [Troubleshooting](#troubleshooting)
 
@@ -240,6 +241,51 @@ Smart App Control is off, it sets the mark at the next start.
 To undo it, close the game, delete `Game.exe` and rename `Game.exe.before-4gb` to `Game.exe`. The
 framework leaves it that way from then on.
 
+## Script errors
+
+A script error that would close the game takes it back to the map instead:
+
+- **In a menu or another screen**, the screen closes and the map comes back.
+- **On the map**, the event whose script failed ends, and the dialog offers *End event* to stay as
+  you are or *Reload map* to set the map up anew where you stand.
+- **In a battle**, the battle ends as fleeing it would: as an escape, without a reward or a
+  defeat, and the event that started it goes on as after an escape. A battle that cannot be fled,
+  or whose party has fallen, counts as lost, as the game's own defeat has it: the event goes on as
+  after a defeat, or the defeat scene plays. An error while the battle is already being won counts
+  as won, and what was handed out stays; one while it is being lost counts as lost, without the
+  defeat scene.
+- **In a scene the Library replays**, the replay ends and the Library comes back, with your game as
+  you left it.
+
+A dialog then tells what stopped and where the crash report is. When the error came from a mod, it
+names the mod and offers *Turn off \<mod>* for the next start, beside *Keep it*. It says "likely" when
+the mod did not raise the error itself, such as when its code called the code that failed. When the
+error came in the game's own code that mods change, it says which mods "may be involved"; it offers
+to turn one off only when it names a single mod, else *OK*, and leaves the rest to the Mod List.
+When no mod could be named, it says so and offers *OK*. Cancel takes the choice that changes
+nothing: *End event*, *Keep it* or *OK*. An error while a message or a choice is drawn on the map
+ends the event that shows it, as for an error of the event itself, and drops the message.
+The dialog waits while the title, game over or a scene of the story shows. Nothing is saved for
+you, so save soon after.
+
+A second error within 10 seconds of the way back, or an error on the title, the save screen, the
+game over screen or a screen opened from the title, still closes the game. Its error window then
+tells in plain words what happened, which mod it came from and where the report is.
+
+### The crash report
+
+Every script error gets a report of its own in the `Logs\Crashes` folder of the game folder, named
+after the time it came, such as `Logs\Crashes\2026-12-20 18-30-12.txt`; the dialog or the error
+window names it. Send it to the mod's author. Its top sums the error up:
+
+- what failed, and the line of the mod's code and of the game's code it came through;
+- which mod it is put down to, in the dialog's words, and what the game did about it.
+
+Below follow the screens that were open, the map, the event (the map event and its page, or the
+common event with its name), the battle, the versions of the game, the framework and every mod as
+the Mod List shows them ("no version" for a mod no source knows) with whether it is on, the whole
+trace, and the last 30 lines of the log of the day before the error. `errors.txt` in the game folder still holds the game's own report.
+
 ## Logs
 
 The framework writes what it does into the `Logs` folder of the game folder, one log per day you played, named after the day, such as `Mod Framework 2026-11-07.log`, and `Mod Framework boot.log` when it could not start at all. Starting the game deletes the framework's logs of earlier days, so attach the log of the day something went wrong when you report a problem.
@@ -256,6 +302,8 @@ The framework writes what it does into the `Logs` folder of the game folder, one
 | "Nothing changed: \<why>" | An install, an upvote or a change in the Mod List did not go through, and the line says why. When the site could not be reached, your internet connection is down, or something such as a firewall keeps the game from reaching mgqonline.org. When your changes could not be saved, close programs that may hold files in `Patch\Mod_Framework` and try again. |
 | "Mod Framework: your settings cannot be saved. Restart the game." | The settings file could not be read, such as while another program held it. Start the game again. |
 | "The game closes now. Start it again to use your changed mods." | The game cannot start itself again here, such as on JoiPlay. Start it again yourself. |
+| "A script error in \<mod> stopped …" | A mod's script failed and the game went back to the map, see [Script errors](#script-errors). Turn the mod off if it happens again, and send its author the crash report the dialog names. |
+| "The game has to close because of a script error." | A second error came right after the way back to the map, or the error came where there is no way back. Start the game again; the window names the mod it came from, if any. |
 | "UI error in \<mod>. See the log." | A mod's window went wrong. Send that mod's author the log of the day. Turn the message off with *Show UI Errors*. |
 | Windows blocks `Game.exe`, or an antivirus removes it | Put back the program from before, as [4 GB for the game](#4-gb-for-the-game) tells. |
 | A save asks to turn on or install mods | It was made with mods that are off or missing now, see [A save's mods](#a-saves-mods). |

@@ -2,6 +2,7 @@
 #  mods_browser.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Read whether a change of the mods was written and named the mods of a question through Mods
 #      Paulinchen  2026-12-11: Marked an update in the info color through one map of the statuses' colors, the filters picked in the secondary color and the player's upvote in the tertiary color
 #      Paulinchen  2026-11-18: Asked Restart now or Later as the browser closes with a change that waits for the game to start again,
 #                              unless the browser asked about it already
@@ -545,8 +546,7 @@ module Mod_Framework
         :collection_on => "Turned on.",
         :ask_others => "%s on: %s. Turn them off so only this collection's mods run?",
         :others_off => "Turn them off",
-        :others_on => "Keep them on",
-        :more => "%d more"
+        :others_on => "Keep them on"
       }
 
       # The id of its window.
@@ -582,9 +582,6 @@ module Mod_Framework
 
       # The most characters a search takes.
       SEARCH_CHARS = 40
-
-      # The most names a question names before "N more".
-      SHOWN_NAMES = 3
 
       # What the bar says for each refusal of a vote, by the DLL's or the website's name.
       REFUSALS = { "NotDownloaded" => :refused_not_downloaded, "RatingsOff" => :refused_ratings_off, "KeyBlocked" => :refused_key_blocked,
@@ -1478,7 +1475,7 @@ module Mod_Framework
         on = {}
         folders.each { |folder| on[folder] = true }
         answer = Mods.set("on" => on)
-        Mods.log("turning on #{folders.join(', ')} was not kept: #{answer.inspect}") unless answer.is_a?(Hash) && answer["written"]
+        Mods.log("turning on #{folders.join(', ')} was not kept: #{answer.inspect}") unless Mods.written?(answer)
       end
 
       # Turns a mod off in Mods.ini, such as one installed turned off.
@@ -1486,7 +1483,7 @@ module Mod_Framework
       # @param folder [String] Its name.
       def turn_off(folder)
         answer = Mods.set("on" => { folder => false })
-        Mods.log("turning off #{folder} was not kept: #{answer.inspect}") unless answer.is_a?(Hash) && answer["written"]
+        Mods.log("turning off #{folder} was not kept: #{answer.inspect}") unless Mods.written?(answer)
       end
 
       # Removes a mod and says so; a mod that runs asks whether to start the game again.
@@ -1559,7 +1556,7 @@ module Mod_Framework
       #   collection's nor needed by them.
       def keep_collection_on(collection)
         answer = Mods.collection_on(collection["id"])
-        Mods.log("turning on the collection #{collection['id']} was not kept: #{answer.inspect}") unless answer.is_a?(Hash) && answer["written"]
+        Mods.log("turning on the collection #{collection['id']} was not kept: #{answer.inspect}") unless Mods.written?(answer)
         Browser.bump
         Array(answer.is_a?(Hash) ? answer["others"] : nil).map { |name, title| { "name" => name, "title" => title } }
       end
@@ -1571,8 +1568,7 @@ module Mod_Framework
         return if others.empty?
 
         names = others.map { |mod| mod["title"] }
-        shown = names.size > SHOWN_NAMES ? names.first(SHOWN_NAMES - 1) + [format(TEXTS[:more], names.size - SHOWN_NAMES + 1)] : names
-        question = format(TEXTS[:ask_others], UI.counted(others.size, "other mod", "other mods", "is", "are"), UI.listed(shown))
+        question = format(TEXTS[:ask_others], UI.counted(others.size, "other mod", "other mods", "is", "are"), Mods.named(names))
         UI.confirm(question, :yes => TEXTS[:others_off], :no => TEXTS[:others_on]) do |yes|
           next unless yes
 

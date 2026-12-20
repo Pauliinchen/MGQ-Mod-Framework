@@ -2,6 +2,7 @@
 #  dialogs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Added UI.choose, a question of any number of choices in the question box, its block told why it closed
 #      Paulinchen  2026-12-11: Opened UI.menu beside a map character given as beside:
 #      Paulinchen  2026-11-16: Let UI.menu open for the mouse alone, close once the pointer stays off it, open down from its spot and close
 #                              by a gate, and told its block why it closed without a choice
@@ -81,7 +82,7 @@ module Mod_Framework
         end
       end
 
-      # What UI.confirm hands back: a handle that offers only its documented methods.
+      # What UI.confirm and UI.choose hand back: a handle that offers only its documented methods.
       class ConfirmHandle
         # Makes the handle of a question.
         #
@@ -99,7 +100,8 @@ module Mod_Framework
           Confirm.asked_id == @asked
         end
 
-        # Answers the question no from outside, as when what it asks about went away.
+        # Answers the question from outside, as when what it asks about went away: no, or the cancel
+        # choice of UI.choose.
         #
         # @param reason [String] Why, for the log.
         # @return [nil] Always.
@@ -119,7 +121,7 @@ module Mod_Framework
         #
         # @return [String] The methods.
         def inspect
-          "#<UI.confirm handle #{@id}: open?, close(reason), id>"
+          "#<UI question handle #{@id}: open?, close(reason), id>"
         end
         alias_method :to_s, :inspect
       end
@@ -221,6 +223,9 @@ module Mod_Framework
     # The params UI.confirm takes.
     CONFIRM_PARAMS = [:yes, :no, :lit, :id]
 
+    # The params UI.choose takes.
+    CHOOSE_PARAMS = [:cancel, :id]
+
     # The params UI.message takes.
     MESSAGE_PARAMS = [:ok, :wrap, :title, :id]
 
@@ -252,6 +257,32 @@ module Mod_Framework
       options = { :id => id }
       options[:index] = 0 if params[:lit] == :yes
       asked = Engine::Confirm.ask(question, [(params[:yes] || "Yes").to_s, (params[:no] || "No").to_s], options, &block)
+      asked ? Engine::ConfirmHandle.new(Engine::Confirm.asked_id, id) : false
+    end
+
+    # Asks the player to pick one of some choices in the question box, above every root, one
+    # question at a time as UI.confirm asks: up to two choices side by side, more one under another.
+    # Up, Down, Left and Right move the light, confirm takes the lit choice, cancel takes the cancel:
+    # choice, which is lit first; no keybind takes a choice. A change of the scene takes the cancel:
+    # choice.
+    #
+    #   UI.choose("The camp's fire went out.", ["Light it", "Move on", "Wait"], cancel: 2) { |index| camp_choice(index) }
+    #
+    # @param question [String] The question, wrapped to the box's width.
+    # @param choices [Array<String>] The choices' texts.
+    # @param params [Hash] cancel: (the place of the choice cancel takes and that is lit first; the
+    #   last unless told), id: (the box's place id, :choose_box).
+    # @yieldparam index [Integer] The place of the choice taken; once, in the frame after the answer.
+    # @yieldparam why [Symbol, String] Why it closed: :scene for a change of the scene, the reason
+    #   given to the handle's close, else :script.
+    # @return [Object, false] The handle (open?, close(reason), id), or false while another question
+    #   is open, or the question or its choices are empty, logged.
+    def self.choose(question, choices, params = {}, &block)
+      Engine::Services.check("UI.choose", params, CHOOSE_PARAMS, caller)
+      id = params[:id] || :choose_box
+      choices = Array(choices)
+      cancel = params[:cancel].is_a?(Integer) && params[:cancel] >= 0 && params[:cancel] < choices.size ? params[:cancel] : choices.size - 1
+      asked = Engine::Confirm.ask(question, choices, { :cancel => cancel, :id => id }, &block)
       asked ? Engine::ConfirmHandle.new(Engine::Confirm.asked_id, id) : false
     end
 

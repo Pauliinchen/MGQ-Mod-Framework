@@ -2,6 +2,10 @@
 #  mods.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Named the mod of a backtrace's file and the mod nearest its raise for every caller
+#      Paulinchen  2026-12-20: Turned a mod off for every caller, asking first when other mods need it
+#                            - Found a mod and its title by name for every caller
+#                            - Told a mod's version as the Mod List shows it for every caller
 #      Paulinchen  2026-12-10: Found a mod's name in the names listed last, listing them again only for a name not among them
 #      Paulinchen  2026-12-02: Told the place of a mod in the order the mods load
 #      Paulinchen  2026-11-18: Loaded each mod without the DLL with the tag its code states, else as Regular
@@ -76,6 +80,17 @@ module Mod_Framework
     # The first word of a line of a mod that is off.
     OFF = "off"
 
+    # The most names a question names before "N more".
+    SHOWN_NAMES = 3
+
+    # What the player reads as a mod turns off.
+    TEXTS = {
+      :off_ask => "%s %s. Turn it off anyway?",
+      :off_yes => "Turn it off",
+      :off_no => "Keep it on",
+      :more => "%d more"
+    }
+
     # The plan last asked, nil before the first.
     @planned = nil
 
@@ -139,6 +154,92 @@ module Mod_Framework
       Mod_Framework.available? ? Mod_Framework.bridge.call(SET_TOPIC, changes) : nil
     end
 
+    # Tells whether Mods.ini kept a change.
+    #
+    # @param answer [Hash, nil] What set answered.
+    # @return [Boolean] Whether it was written.
+    def self.written?(answer)
+      answer.is_a?(Hash) && answer["written"] ? true : false
+    end
+
+    # Turns a mod off from the next start, as the player chose; first asks when mods that are on
+    # need it, Keep it on lit.
+    #
+    # @param mod [Hash] The mod, as listed gives it.
+    # @param who [String] Where the player chose it, for the log, such as "the Mod List".
+    # @yieldparam answer [Hash, nil] What set answered; nil when the player kept the mod on.
+    def self.turn_off(mod, who, &done)
+      needers = Array(mod["needed_by"])
+      return turned_off(mod, who, done) if needers.empty?
+
+      question = format(TEXTS[:off_ask], named(needers), needers.size == 1 ? "needs #{mod['title']}" : "need #{mod['title']}")
+      UI.confirm(question, :yes => TEXTS[:off_yes], :no => TEXTS[:off_no]) do |yes|
+        next turned_off(mod, who, done) if yes
+
+        log("#{mod['name']} stays on, as the player answered in #{who}")
+        done.call(nil)
+      end
+    end
+
+    # Turns a mod off in Mods.ini, logging a change it did not keep.
+    #
+    # @param mod [Hash] The mod.
+    # @param who [String] Where the player chose it.
+    # @param done [Proc] Gets what set answered.
+    def self.turned_off(mod, who, done)
+      log("#{who} turns #{mod['name']} off")
+      answer = set("on" => { mod["name"] => false })
+      log("turning off #{mod['name']} was not kept: #{answer.inspect}") unless written?(answer)
+      done.call(answer)
+    end
+    private_class_method :turned_off
+
+    # Names mods in a question, the first two and how many more past SHOWN_NAMES.
+    #
+    # @param names [Array<String>] The names.
+    # @return [String] Such as "Map Display, Party Sheet and 2 more".
+    def self.named(names)
+      names.size > SHOWN_NAMES ? UI.listed(names.first(SHOWN_NAMES - 1) + [format(TEXTS[:more], names.size - SHOWN_NAMES + 1)]) : UI.listed(names)
+    end
+
+    # Finds a mod by its name.
+    #
+    # @param name [String] The mod's name in Patch, any case.
+    # @param listed [Array<Hash>] The mods, as listed gives them.
+    # @return [Hash, nil] The mod, nil for none of them.
+    def self.find(name, listed = self.listed)
+      listed.find { |mod| mod["name"].to_s.casecmp(name.to_s).zero? }
+    end
+
+    # Names a mod as the Mod List shows it.
+    #
+    # @param name [String] The mod's name in Patch.
+    # @param listed [Array<Hash>] The mods, as listed gives them.
+    # @return [String] Its title, else its name.
+    def self.title_of(name, listed = self.listed)
+      found = find(name, listed)
+      found && !found["title"].to_s.empty? ? found["title"].to_s : name.to_s
+    end
+
+    # Tells a mod's version as the Mod List shows it.
+    #
+    # @param mod [Hash] The mod, as listed gives it.
+    # @return [String, nil] Its version, "?" for a changed copy, nil for a mod no source knows.
+    def self.version_text(mod)
+      return "?" if changed_copy?(mod)
+      return nil unless mod["framework"] || mod["id"]
+
+      mod["version"].to_s
+    end
+
+    # Tells whether a mod is a copy that matches no version its source knows.
+    #
+    # @param mod [Hash] The mod, as listed gives it.
+    # @return [Boolean] Whether it is.
+    def self.changed_copy?(mod)
+      mod["id"] && mod["version"] == "?" ? true : false
+    end
+
     # Lists the names of the installed mods that are on, read once and again after the player
     # turned mods on or off or removed one; without the DLL those of the plan last asked.
     #
@@ -185,6 +286,58 @@ module Mod_Framework
 
       name = inside.include?("/") ? inside.split("/").first : File.basename(inside, File.extname(inside))
       mod_name?(name) ? name : nil
+    end
+
+    # Names the mod a file of a backtrace belongs to.
+    #
+    # @param path [String] The file, with forward slashes, as Logging.frame_parts gives it.
+    # @return [String, nil] The mod's name, nil for a file outside Patch and for the framework's.
+    def self.mod_of(path)
+      return nil if path =~ Logging::OWN_FILES
+
+      inside = path[%r{(?:\A|/)(#{FOLDER}/.+)\z}i, 1]
+      inside ? name_of(inside) : nil
+    end
+
+    # Names the mod whose code is nearest the raise in a backtrace, see nearest_mod_frame.
+    #
+    # @param trace [Array<String>, nil] The backtrace, such as an error's or caller.
+    # @return [String, nil] The mod's name, nil for a trace of no mod's code.
+    def self.mod_in(trace)
+      parts = Array(trace).map { |frame| Logging.frame_parts(frame) }
+      index = nearest_mod_frame(parts)
+      index ? mod_of(parts[index][0]) : nil
+    end
+
+    # Finds the frame of a mod's code nearest the raise that does more than run a wrapped method
+    # on.
+    #
+    # @remarks A mod's wrap whose next frame toward the raise is the framework's call of the
+    #   wrapped method's code only passes the call on, so it is no caller of what failed there.
+    # @param parts [Array<Array>] The trace's frames, as Logging.frame_parts gives each.
+    # @return [Integer, nil] The frame's index, nil for none.
+    def self.nearest_mod_frame(parts)
+      (0...parts.size).find { |index| mod_of(parts[index][0]) && !passes_on?(parts, index) }
+    end
+
+    # Tells whether a frame only ran a wrapped method on: the frame toward the raise is the
+    # framework's call of the method's code.
+    #
+    # @param parts [Array<Array>] The trace's frames, as Logging.frame_parts gives each.
+    # @param index [Integer] The frame.
+    # @return [Boolean] Whether it did.
+    def self.passes_on?(parts, index)
+      return false if index.zero?
+
+      path, _line, name = parts[index - 1]
+      name == "call" && path == original_file
+    end
+
+    # Tells the file of the framework's call of a wrapped method's code, read once.
+    #
+    # @return [String] The file, with forward slashes.
+    def self.original_file
+      @original_file ||= Hooks::Original.instance_method(:call).source_location[0].tr("\\", "/")
     end
 
     # Tells whether a name can be a mod's.

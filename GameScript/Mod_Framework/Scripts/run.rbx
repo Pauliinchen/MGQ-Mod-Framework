@@ -2,6 +2,7 @@
 #  run.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Logged the whole report of the error the game closes after, through the crash guard
 #      Paulinchen  2026-12-02: Ran a registered block with what it is given, naming its moment in the log of its failure
 #      Paulinchen  2026-10-30: Ended the game on request, at an F12 reset before its scenes start again
 #                            - Ran a block before the others at the first run when asked
@@ -170,7 +171,11 @@ module Mod_Framework
       return if @closed_by && @closed_by[0].equal?(error)
 
       @closed_by = [error]
-      log(closing_text(error))
+      if error && !error.is_a?(SystemExit) && defined?(CrashGuard)
+        CrashGuard.report(error, "the game closes after an error")
+      else
+        log(closing_text(error))
+      end
       @closings.each { |entry| call(entry) }
       Log.flush
     end
@@ -184,16 +189,16 @@ module Mod_Framework
       defined?(RGSSReset) && error.is_a?(RGSSReset) ? true : false
     end
 
-    # Tells how the game closes, for the log's last line, without which a log that just stops
-    # cannot tell a game closed from one that crashed.
+    # Tells how the game closes without an error, for the log's last line, without which a log that
+    # just stops cannot tell a game closed from one that crashed; an error's whole report comes from
+    # the crash guard.
     #
-    # @param error [Exception, nil] What ends the game.
+    # @param error [SystemExit, nil] What ends the game.
     # @return [String] The line.
     def self.closing_text(error)
-      return "the game closes#{@quitting ? ": #{@quitting}" : ''}" if error.nil?
       return "the game closes: it was quit (exit status #{error.status})" if error.is_a?(SystemExit)
 
-      "the game closes after an error: #{error.class}: #{error.message.to_s[0, 200]} at #{Array(error.backtrace).first}"
+      "the game closes#{@quitting ? ": #{@quitting}" : ''}"
     end
 
     # Runs a registered block, logging its failure in its log.

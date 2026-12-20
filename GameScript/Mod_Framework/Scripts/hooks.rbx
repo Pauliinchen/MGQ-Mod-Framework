@@ -2,6 +2,8 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Listed the hooks that run before or around the methods of a name, with where their own code begins
+#                            - Told where a method's own code begins past its hooks
 #      Paulinchen  2026-12-15: Kept every wrap in its method while scripts load, whatever its gate, so a plugin that wraps the method then keeps it
 #                            - Logged what the scripts of one load hook as one line per tag
 #                            - Let a block turn a gate off without the method's other blocks missing a call
@@ -348,6 +350,9 @@ module Mod_Framework
       # @return [Symbol] The name the method's code before the wrap is kept under.
       attr_reader :original
 
+      # @return [Proc] The tag's block.
+      attr_reader :body
+
       # @return [String, nil] The gate the wrap runs behind, nil for none.
       attr_reader :gate
 
@@ -652,6 +657,36 @@ module Mod_Framework
       log("the gate #{name} is #{on ? 'on' : 'off'}: #{relinked.size} method(s) #{on ? 'wrapped again' : 'back to their originals or fewer wraps'}" \
           "#{relinked.empty? ? '' : ": #{relinked.map { |owner, method| named(owner, method) }.join(', ')}"}")
       true
+    end
+
+    # Tells where a method's own code begins, past every hook of it.
+    #
+    # @param owner [Module] The class that defines the method, as UnboundMethod#owner tells it.
+    # @param name [Symbol] The method.
+    # @return [Array(String, Integer), nil] The file and line; nil for a method of the engine or one
+    #   the class does not have.
+    def self.code_location(owner, name)
+      chain = @chains[[owner, name]]
+      owner.instance_method(chain ? chain[0].original : name).source_location
+    rescue NameError
+      nil
+    end
+
+    # Lists the hooks of the methods of a name that run before or around its own code: each
+    # method's class, where its own code past every hook begins, its before blocks and its wraps'
+    # blocks, those behind a gate that is off left out.
+    #
+    # @param name [Symbol] The method's name.
+    # @return [Array<Array>] Each [class, [file, line] (nil for a method of the engine), before
+    #   blocks, wraps' blocks].
+    def self.hooks_named(name)
+      @chains.select { |(_owner, method), _chain| method == name }.map do |(owner, method), _chain|
+        location = code_location(owner, method)
+        moments = @blocks[[owner, method]]
+        befores = moments ? moments[:before].values.select { |entry| gate_on?(entry[3]) }.map { |entry| entry[0] } : []
+        wraps = @bodies.select { |(each_owner, each_method, _tag), wrap| each_owner == owner && each_method == method && wrap.on? }.values.map { |wrap| wrap.body }
+        [owner, location, befores.compact, wraps.compact]
+      end
     end
 
     # Tells whether a gate is on.

@@ -2,6 +2,7 @@
 #  layer_ui_errors_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Expected the toast and the log of a script in a mod's folder to name the mod as the Mod List does
 #      Paulinchen  2026-11-09: Answered the toasts and the general stack's corner as C#'s queue does, and read the toast's id in
 #                              its log line
 #      Paulinchen  2026-11-07: Created
@@ -53,7 +54,8 @@ in_game_folder do
   boot_tree(dll, :game => ERRORS_GAME) do
     ui = Mod_Framework::UI
     errors = ui::Engine::Errors
-    load_mod("Patch/Broken_Camp.rb", BROKEN_CAMP)
+    # A script inside the mod's folder, which names the mod by its folder, not by the script.
+    load_mod("Patch/Broken_Camp/Scripts/camp.rbx", BROKEN_CAMP)
     frame
 
     row = Mod_Framework::Options.rows.find { |each| each[:key] == :mf_ui_show_errors }
@@ -71,7 +73,7 @@ in_game_folder do
     ui.open(Broken_Camp::Shop)
     frame
     check("on: the new error goes to the log and shows one toast naming the mod [log lines, toasts]",
-          [layer_lines.grep(/Shop's render failed/).size, toasts.call.map { |line| line[/UI error in .*/] }], [1, ["UI error in Broken Camp. See the log."]])
+          [layer_lines.grep(/\ABroken Camp .*Shop's render failed/).size, toasts.call.map { |line| line[/UI error in .*/] }], [1, ["UI error in Broken_Camp. See the log."]])
     check("the row keeps On in the settings", [errors.shown?, row[:value].call], [true, "On"])
   end
 end

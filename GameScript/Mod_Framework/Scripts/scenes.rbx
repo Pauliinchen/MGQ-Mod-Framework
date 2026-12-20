@@ -2,6 +2,7 @@
 #  scenes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Listed the game's screens under the one that runs
 #      Paulinchen  2026-11-18: Kept what a caller gives the replaced scene's prepare and passed it to params:
 #                            - Ran the game's scene where the stand-in's declared window is larger than 640x480 and the
 #                              scale layer cannot run
@@ -343,6 +344,16 @@ module Mod_Framework
         private_class_method :mod_file
       end
     end
+
+    # Lists the game's screens under the one that runs, the first one called first.
+    #
+    # @return [Array<Scene_Base>] The screens, the game's own list; none before the game runs.
+    def self.scene_stack
+      defined?(::SceneManager) ? Array(::SceneManager.instance_variable_get(:@stack)) : NO_SCENES
+    end
+
+    # The screens under none.
+    NO_SCENES = [].freeze
 
     # Tells whether a scene is the framework's own menu scene of a mod's screen opened with :menu,
     # which cannot be left for another screen and come back, so a part of a mod waits it out.

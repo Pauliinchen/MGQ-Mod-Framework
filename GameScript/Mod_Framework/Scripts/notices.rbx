@@ -2,6 +2,7 @@
 #  notices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Told every caller whether the notices hide on a scene
 #      Paulinchen  2026-12-02: Put Notice Corner on the Display tab of Settings
 #      Paulinchen  2026-11-18: Placed the notices in the UI's space
 #      Paulinchen  2026-11-15: Faded an answered offer's row over the look's fade frames as it starts
@@ -532,7 +533,8 @@ module Mod_Framework
         end
         private_class_method :root_of
 
-        # Tells whether a scene is one the stack hides in, worked out once per scene class.
+        # Tells whether a scene is one the stack hides in, worked out once per scene class: the title,
+        # game over and a novel scene, where the crash guard's dialog waits too.
         #
         # @param scene [Scene_Base] The scene.
         # @return [Boolean] Whether it is.
@@ -542,7 +544,6 @@ module Mod_Framework
           @hidden_class = scene.class
           @hidden_answer = scene.class.name.to_s =~ NOVEL || HIDDEN_SCENES.any? { |name| Object.const_defined?(name) && scene.is_a?(Object.const_get(name)) } ? true : false
         end
-        private_class_method :hidden_scene?
 
         # Asks a hide_while block, a failing one logged once and taken as false.
         #

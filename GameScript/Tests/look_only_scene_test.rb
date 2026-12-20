@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Checked that the party list the framework redraws in a frame method lists the shown characters
+#      Paulinchen  2026-12-20: Loaded the scenes, whose list of the open screens the look-only scene reads
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Stepped the framework frames with every game frame, as in the game
 #      Paulinchen  2026-11-16: Dropped the owner's companions, which nothing gives any more
@@ -206,7 +207,7 @@ class Scene_Ability < Scene_MenuBase
   def show_key_text; [ShowKey_Help.ability_shift_all, ShowKey_Help.ability_form_call, ShowKey_Help.lr_actor]; end
 end
 
-load_scripts "logging", "hooks", "frame_times", "run", "bridge", "engine", "input", "roots", "game", "game_look_only"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "engine", "input", "roots", "game", "game_look_only", "scenes"
 Mod_Framework::Log.define_singleton_method(:write) { |line| $log << line }
 # The keybinds' wrap of the key help entries, as the framework's game hotkeys put it on them, which
 # hides how many arguments each takes.

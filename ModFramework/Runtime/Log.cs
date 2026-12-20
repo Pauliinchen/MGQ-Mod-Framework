@@ -2,6 +2,7 @@
 //  Log.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-20: Told the log's file relative to the game's folder
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //                            - Named the log Mod Framework alone and deleted only its logs of other days
 //      Paulinchen  2026-10-30: Named the log's path with the separator of the system it runs on
@@ -115,7 +116,12 @@ public static partial class Log
     /// <summary>
     /// Full path of the log file.
     /// </summary>
-    public static string FilePath => ModFolder.GamePathOf(FileNameOf(StartDay));
+    public static string FilePath => ModFolder.GamePathOf(FileName);
+
+    /// <summary>
+    /// The log's file relative to the game's folder, named after the day the game started.
+    /// </summary>
+    public static string FileName => FileNameOf(StartDay);
 
     /// <summary>
     /// Names the log of the day a game started on.

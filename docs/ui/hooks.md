@@ -98,6 +98,56 @@ end
   lines.
 - Each takes `log:`, where a failing block is logged.
 
+## Script errors
+
+A script error that would close the game takes it back to the map instead, once (see
+[Script errors](../GUIDE.md#script-errors) in the player guide). A mod that keeps work of its own
+across a screen, an event or a battle hears of it first, before the guard ends the battle or the
+event, and puts its work back:
+
+```ruby
+module Camp_Timer
+  # Stops the camp's timer when the crash guard ends the event or battle that ran it.
+  Mod_Framework::CrashGuard.on_rescue("Camp Timer") { |rescued| Camp_Timer.stop unless rescued.screen == :menu }
+end
+```
+
+- `CrashGuard.on_rescue(tag) { |rescued| }` runs as the guard rescues the game. `rescued.error` is
+  the error, `rescued.scene` the screen it came in, `rescued.screen` is `:battle`, `:map` or
+  `:menu`, and `rescued.ended` lists the `Game_Interpreter`s of the events the guard ends.
+  `rescued.battle` is the battle the guard ends (the screen, or the battle under the screen it
+  opened; nil for none), and `rescued.ending` the end the game had begun as the error came
+  (`:victory`, `:defeat` or `:abort`; nil for none), or the end fleeing gives a battle whose screen
+  is gone, which the guard finished before the blocks run, so a mod follows it as after the game's
+  own end. An event that end stopped is in `rescued.ended`.
+  `rescued.mod` names the mod the error is put down to first (nil for none), and `rescued.blame`
+  tells every mod named (`mods`) and the evidence (`evidence`, see below).
+- `rescued.note(name, line)` adds a line to the crash report's context, such as the mod's own state.
+  Never put in player names, addresses or other private data. `rescued.report_file` names the
+  report once it is written.
+- A block may end the battle itself by its mod's own rules, such as an online mod's rule for
+  leaving a battle; the guard then leaves that end as it is, and the block may set `rescued.outcome`
+  to what the dialog names in the player's words, such as "the duel, which you forfeited". Otherwise the guard ends it as fleeing
+  would: as an escape when the battle can be fled, else through the game's own defeat.
+- A block that raises is logged, and the error then closes the game as it would without the guard.
+- `CrashGuard.rescuing?` tells whether the guard's own steps run, such as the battle's end.
+- `CrashGuard.fleeable?` tells whether the battle can be fled by the guard's rule: the game's
+  Escape command allows it and the party has not fallen. A mod that ends a battle by its own rules
+  asks it rather than repeating the rule.
+- The error is put down to a mod by the best evidence there is, which the log line names: the
+  nearest frame of the trace in a mod's file (`raised` when that frame raised it or called the
+  framework's code that did, `called` when it called the code that raised it; a hook's frame that
+  only passes the call on to the game's method does not count), then the framework when its own
+  code raised it (never for its call of a wrapped method, which only passes the run on), then the
+  mod whose screen it came in (`screen`), then the mods whose hooks run before or around the
+  nearest method of the trace any mod hooks so (`hooked`): its before blocks and the wraps whose
+  blocks are on the trace around it, never its after blocks, which did not run. A stack overflow
+  whose trace names no method goes by the hooks of the screen's frame (`update` of its classes)
+  instead. Only `raised` is sure; the dialog says "likely" for `called` and `screen`, and "may
+  involve" for `hooked`.
+- A second registration with the same tag replaces the first; `log:` is where a failing block is
+  logged.
+
 ## The map behind the menus
 
 The menus open over the map at once, and the map's sprites stay alive behind them, hidden, and show

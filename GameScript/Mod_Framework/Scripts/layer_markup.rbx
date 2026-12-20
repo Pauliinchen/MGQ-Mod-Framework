@@ -2,6 +2,7 @@
 #  layer_markup.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Named the mod of a backtrace through the lookup the crash guard uses, titled in the toast of a UI error
 #      Paulinchen  2026-12-10: Kept the account of the time of each live param's lambda on its node
 #      Paulinchen  2026-12-02: Told the place in a mod's code through Logging.site
 #      Paulinchen  2026-11-18: Filled a built-in given no block with the parts its declaration makes, such as the tabs of a game command window
@@ -502,14 +503,16 @@ module Mod_Framework
           Logging.site(trace)
         end
 
-        # Tells the mod a backtrace's first frame outside the framework belongs to.
+        # Tells the mod whose code in a backtrace is nearest the call, as the crash guard names one,
+        # else the file of the first frame outside the framework.
         #
+        # @remarks It gives the mod's name, not its title, since components, places and patches are
+        #   kept under it, and a title can change with the Mod List.
         # @param trace [Array<String>] The backtrace.
         # @return [String] Its name, as the mod's script or folder names it with spaces.
         def self.mod(trace)
-          frame = Array(trace).find { |line| line !~ Logging::OWN_FILES }.to_s
-          path = frame[/\A(.+?):\d+/, 1].to_s.tr("\\", "/")
-          name = path =~ %r{(?:\A|/)Patch/([^/]+?)(?:\.rb)?(?:/|\z)} ? $1 : File.basename(path, ".*")
+          name = Mod_Framework::Mods.mod_in(trace)
+          name ||= File.basename(Logging.frame_parts(Array(trace).find { |line| line !~ Logging::OWN_FILES }.to_s)[0], ".*")
           name.tr("_", " ")
         end
 
@@ -539,7 +542,8 @@ module Mod_Framework
           return unless Mod_Framework::Logging.first_time?(self, [place, error.class, message])
 
           log("#{name}#{place ? " (#{place})" : ''}: #{what} failed: #{message}#{hint ? "; #{hint}" : ''}")
-          Mod_Framework.toast("UI error in #{name}. See the log.", :severity => :error) if shown?
+          titled = Mod_Framework::Mods.mod_in(trace)
+          Mod_Framework.toast("UI error in #{titled ? Mod_Framework::Mods.title_of(titled) : name}. See the log.", :severity => :error) if shown?
         end
 
         # Logs once per cause why a component of a mod did not open, naming the mod, the file and the

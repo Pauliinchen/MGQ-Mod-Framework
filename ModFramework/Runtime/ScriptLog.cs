@@ -2,6 +2,7 @@
 //  ScriptLog.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-20: Told the scripts the file of the log
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
 //      Paulinchen  2026-10-23: Created
@@ -30,6 +31,11 @@ public static class ScriptLog
     public const string FlushTopic = "log.flush";
 
     /// <summary>
+    /// The topic that tells the log's file, relative to the game's folder, such as <c>Logs\Mod Framework 2026-12-20.log</c>.
+    /// </summary>
+    public const string FileTopic = "log.file";
+
+    /// <summary>
     /// What starts each of the scripts' lines, which tells them from the DLL's in the one timeline.
     /// </summary>
     public const string Mark = "[script] ";
@@ -46,6 +52,7 @@ public static class ScriptLog
             Log.FlushAtClose();
             return null;
         });
+        context.Register(FileTopic, (_, _) => Log.FileName);
     }
 
     /// <summary>

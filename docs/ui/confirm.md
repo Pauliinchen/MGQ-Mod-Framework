@@ -46,6 +46,24 @@ for.
 `UI.confirm` answers a handle: `open?` tells whether the question still waits, `close(reason)`
 answers it no from outside and logs the reason, and `id` tells the box's place id.
 
+### Several choices: UI.choose
+
+```ruby
+UI.choose("The camp's fire went out.", ["Light it", "Move on", "Wait"], cancel: 2) do |index|
+  light_fire if index == 0
+  break_camp if index == 1
+end
+```
+
+`UI.choose` asks in the same box, one question at a time with `UI.confirm`: up to two choices side
+by side, more one under another. No keybind takes a choice, so only a choice the player lights and
+confirms counts. Cancel takes the `cancel:` choice, which is lit first, so give it the choice that
+changes nothing; so does a change of the scene and `close(reason)` on the handle it answers. The
+block runs once, in the frame after the answer, with the place of the choice taken and why the box
+closed: `:scene` for a change of the scene, the reason given to `close(reason)`, else `:script`, so
+a question the player must see can be asked again on the next scene. The box's parts
+are `#choose_box_question`, `#choose_box_0`, `#choose_box_1` and on, and `#choose_box_keys`.
+
 ### Changing the box: UI.patch
 
 The question box is a dialog of the UI layer, so [UI.patch](patch.md)
@@ -74,10 +92,19 @@ end
 | `lit:` | `:no`, `:yes` | `:no` | the choice lit as the box opens |
 | `id:` | a Symbol | `:confirm_box` | the box's place id, under which the player's Alt-moved place is kept |
 
-**Keys:** Left and Right move the light; confirm answers the lit choice; the Accept keybind answers
-yes; the Decline keybind, cancel and Numpad 0 answer no; every other keybind is quiet while it is open
+### UI.choose
 
-**Pad:** the d-pad moves the light; A answers it; B answers no
+| Param | Takes | Default | About |
+|---|---|---|---|
+| `cancel:` | a choice's place | the last | the choice cancel takes, lit as the box opens |
+| `id:` | a Symbol | `:choose_box` | the box's place id, under which the player's Alt-moved place is kept |
+
+**Keys:** Left and Right (Up and Down for choices one under another) move the light; confirm
+answers the lit choice; in `UI.confirm` the Accept keybind answers yes and the Decline keybind,
+cancel and Numpad 0 answer no; in `UI.choose` cancel and Numpad 0 take the `cancel:` choice; every
+other keybind is quiet while it is open
+
+**Pad:** the d-pad moves the light; A answers it; B answers no, or takes the `cancel:` choice
 
 **Mouse:** the pointer lights a choice and a click answers it; Alt-drag moves the box and changes
 its width

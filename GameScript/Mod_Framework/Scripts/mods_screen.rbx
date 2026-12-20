@@ -2,6 +2,9 @@
 #  mods_screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Turned a mod off and found it by name through Mods, which the crash guard shares
+#                            - Read whether a change was written through Mods
+#                            - Read a mod's version and whether it is a changed copy through Mods
 #      Paulinchen  2026-12-11: Noted an update in its status's color, the info color, as the browser marks it
 #      Paulinchen  2026-12-02: Removed the title's Mod Configuration and Keybinds window, now pages of Settings
 #      Paulinchen  2026-11-18: Asked Restart now or Later as the screen closes with a change that waits for the game to start again
@@ -159,9 +162,6 @@ module Mod_Framework
         :need_off => "%s: off",
         :need_missing => "%s: not installed",
         :need_version => "%s %s: you have %s",
-        :off_ask => "%s %s. Turn it off anyway?",
-        :off_yes => "Turn it off",
-        :off_no => "Keep it on",
         :conflict_ask => "%s does not work with %s, %s%s Turn it on anyway?",
         :which_is_on => "which is on",
         :which_are_on => "which are on",
@@ -178,7 +178,6 @@ module Mod_Framework
         :restart_now => "Restart now",
         :not_kept => "Nothing changed: %s",
         :ini_unwritable => "Your changes could not be saved.",
-        :more => "%d more",
         :help_toggle => "On / off",
         :help_close => "Close",
         :help_back => "Back"
@@ -203,9 +202,6 @@ module Mod_Framework
       # The most lines of what a mod needs the side shows, the last of them "+N more" once more
       # are left out.
       SHOWN_NEEDS = 3
-
-      # The most names a question names before "N more".
-      SHOWN_NAMES = 3
 
       # The name a requirement gives the framework by.
       FRAMEWORK_NAME = "Mod_Framework"
@@ -351,7 +347,7 @@ module Mod_Framework
       # @param all [Array<Hash>] Every mod.
       # @return [Hash, nil] The mod, nil for a heading.
       def mod_named(name, all)
-        all.find { |mod| mod["name"] == name }
+        name.is_a?(String) ? Mods.find(name, all) : nil
       end
 
       # Describes an item's row: a heading as it is; a mod's box (none for the framework), its name
@@ -409,7 +405,7 @@ module Mod_Framework
         return [format(later[0] == "loads_after" ? TEXTS[:note_after] : TEXTS[:note_order], title_of(later[1], all)), :warning] if later
         return [TEXTS[:note_off_after], :warning] if Mods.off_after_restart?(mod)
         return [format(TEXTS[:note_update], mod["latest"]), ModBrowser::STATUS_COLORS[ModBrowser::UPDATE]] if mod["update"]
-        return [TEXTS[:note_changed], :warning] if changed_copy?(mod)
+        return [TEXTS[:note_changed], :warning] if Mods.changed_copy?(mod)
         return [TEXTS[:note_unknown], :dim] unless mod["id"]
 
         [nil, nil]
@@ -429,8 +425,7 @@ module Mod_Framework
       # @param all [Array<Hash>] Every mod.
       # @return [String] Its title, else the name.
       def title_of(name, all)
-        found = mod_named(name, all)
-        found ? found["title"].to_s : name.to_s
+        Mods.title_of(name, all)
       end
 
       # Tells the version beside the mod's name: the installed one, "?" for a changed copy.
@@ -438,10 +433,8 @@ module Mod_Framework
       # @param mod [Hash] The mod.
       # @return [Array] The text and its color; nil for a mod no source knows.
       def version_of(mod)
-        return ["?", :warning] if changed_copy?(mod)
-        return [nil, nil] unless mod["framework"] || mod["id"]
-
-        [mod["version"].to_s, :dim]
+        version = Mods.version_text(mod)
+        [version, Mods.changed_copy?(mod) ? :warning : (version ? :dim : nil)]
       end
 
       # Tells the lines of a mod's description: the website's for a mod of the website, asked of
@@ -506,11 +499,7 @@ module Mod_Framework
       #
       # @param mod [Hash] The mod.
       def turn_off(mod)
-        needers = Array(mod["needed_by"])
-        return set_on(mod, false) if needers.empty?
-
-        question = format(TEXTS[:off_ask], named(needers), needers.size == 1 ? "needs #{mod['title']}" : "need #{mod['title']}")
-        UI.confirm(question, yes: TEXTS[:off_yes], no: TEXTS[:off_no]) { |yes| yes ? set_on(mod, false) : kept(mod, "on") }
+        Mods.turn_off(mod, Screen::ID) { |answer| Sound.play_cursor if answer && take_answer(answer, mod["name"]) }
       end
 
       # Turns a mod on; first asks whether to turn it on beside the mods that are on it does not
@@ -547,14 +536,6 @@ module Mod_Framework
       # @param how [String] "on" or "off".
       def kept(mod, how)
         Screen.log("#{mod['name']} stays #{how}, as the player answered in #{Screen::ID}")
-      end
-
-      # Names mods in a question, the first two and how many more past SHOWN_NAMES.
-      #
-      # @param names [Array<String>] The names.
-      # @return [String] Such as "Map Display, Party Sheet and 2 more".
-      def named(names)
-        names.size > SHOWN_NAMES ? UI.listed(names.first(SHOWN_NAMES - 1) + [format(TEXTS[:more], names.size - SHOWN_NAMES + 1)]) : UI.listed(names)
       end
 
       # Turns mods on or off in Mods.ini with the cursor's sound.
@@ -595,7 +576,7 @@ module Mod_Framework
       # @param name [String] The name of the mod the change was for.
       # @return [Boolean] Whether the whole change was made.
       def take_answer(answer, name)
-        written = answer.is_a?(Hash) && answer["written"]
+        written = Mods.written?(answer)
         self.listed = answer if written
         refused = answer.is_a?(Hash) ? answer["refused"] : nil
         why = refused.is_a?(String) ? refused : Array(refused).map { |_name, reason| reason }.first
@@ -617,14 +598,6 @@ module Mod_Framework
       # @return [Boolean] Whether it is.
       def fixed?(mod)
         mod["framework"] ? true : false
-      end
-
-      # Tells whether a mod is a copy that matches no version its source knows.
-      #
-      # @param mod [Hash] The mod.
-      # @return [Boolean] Whether it is.
-      def changed_copy?(mod)
-        mod["id"] && mod["version"] == "?" ? true : false
       end
 
       # Tells why a mod failed to load in this game session or the last one.

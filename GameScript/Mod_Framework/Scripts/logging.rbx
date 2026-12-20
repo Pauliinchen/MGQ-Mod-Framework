@@ -2,6 +2,9 @@
 #  logging.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Told the file the lines go into
+#                            - Wrote a crash report into a file of its own and read the last lines of the log
+#                            - Split a frame of a backtrace into its file, its line and its method, which site reads
 #      Paulinchen  2026-12-02: Added site, which tells the place in a mod's code a backtrace starts from
 #      Paulinchen  2026-10-29: Let a mod write a line into the framework's log
 #      Paulinchen  2026-10-28: Moved into the Mod Framework from core_log.rbx, with the log writer of Multiplayer.rb
@@ -36,6 +39,9 @@ module Mod_Framework
     # The topic that writes every line handed over at once.
     FLUSH_TOPIC = "log.flush"
 
+    # The topic that tells the DLL's log file, see ScriptLog.cs.
+    FILE_TOPIC = "log.file"
+
     # How the time of day starts each line.
     TIME = "%H:%M:%S"
 
@@ -50,6 +56,15 @@ module Mod_Framework
 
     # The folder in the game folder that holds the logs of every mod.
     FOLDER = "Logs"
+
+    # The folder in FOLDER that holds a file of each crash report.
+    CRASHES = "Crashes"
+
+    # How the time a crash report was written names its file.
+    CRASH_STAMP = "%Y-%m-%d %H-%M-%S"
+
+    # How much of the end of the log tail reads, in bytes.
+    TAIL_BYTES = 16384
 
     # What starts each line in OWN_FILE, as the DLL starts the scripts' lines (ScriptLog.Mark).
     MARK = "[script] "
@@ -113,6 +128,55 @@ module Mod_Framework
       nil
     rescue
       nil
+    end
+
+    # Tells the file the lines go into, relative to the game folder: OWN_FILE without the DLL, else
+    # the DLL's.
+    #
+    # @return [String, nil] Such as "Logs/Mod Framework 2026-12-20.log"; nil before the start decided
+    #   or when the DLL does not tell.
+    def self.file
+      return @own_file if @own_file || @early
+
+      Mod_Framework.bridge.call(FILE_TOPIC)
+    rescue StandardError
+      nil
+    end
+
+    # Writes a crash report into a file of its own in FOLDER/CRASHES, named after the time; a
+    # second report of the same second gets a number.
+    #
+    # @param lines [Array<String>] The report's lines, each written as its bytes.
+    # @return [String, nil] The file, relative to the game folder; nil when it could not be written.
+    def self.write_crash(lines)
+      folder = "#{FOLDER}/#{CRASHES}"
+      [FOLDER, folder].each { |each| Dir.mkdir(each) unless File.directory?(each) }
+      base = "#{folder}/#{Time.now.strftime(CRASH_STAMP)}"
+      path = "#{base}.txt"
+      number = 1
+      path = "#{base} #{number += 1}.txt" while File.exist?(path)
+      File.open(path, "wb") { |file| lines.each { |line| file.write(line.to_s.dup.force_encoding("ASCII-8BIT")); file.write("\r\n") } }
+      path
+    rescue StandardError
+      nil
+    end
+
+    # Reads the last lines of the log, once every line handed over was written.
+    #
+    # @param count [Integer] How many.
+    # @return [Array<String>] The lines, as bytes; none when the log cannot be read.
+    def self.tail(count)
+      flush
+      path = file
+      return [] unless path && File.file?(path)
+
+      text = File.open(path, "rb") do |log|
+        log.seek([log.size - TAIL_BYTES, 0].max)
+        log.read
+      end
+      text.split(/\r*\n/).last(count)
+    rescue StandardError
+      []
     end
 
     # Appends a line to OWN_FILE.
@@ -186,9 +250,19 @@ module Mod_Framework
     # @return [String, nil] Such as "Camp_Notes.rb:20", nil when every frame is the framework's.
     def self.site(trace)
       frame = Array(trace).find { |line| line !~ OWN_FILES }
-      return nil unless frame && frame =~ /\A(.+?):(\d+)/
+      file, line = frame && frame_parts(frame)
+      line && line > 0 ? "#{File.basename(file)}:#{line}" : nil
+    end
 
-      "#{File.basename($1)}:#{$2}"
+    # Splits a frame of a backtrace into its file, its line and its method.
+    #
+    # @param frame [String] The frame, such as "Patch/Camp_Notes.rb:12:in `block in update'".
+    # @return [Array(String, Integer, String)] The file with forward slashes, the line and the
+    #   method's name (nil for none), such as ["Patch/Camp_Notes.rb", 12, "update"]; the frame, 0 and
+    #   nil for a frame of no file and line.
+    def self.frame_parts(frame)
+      found = frame.to_s.match(/\A(.+?):(\d+)(?::in `(?:block (?:\(\d+ levels\) )?in )?([^']+)'|:|\z)/)
+      found ? [found[1].tr("\\", "/"), found[2].to_i, found[3]] : [frame.to_s, 0, nil]
     end
 
     # Describes an error for a line of the log, adding the pictures in memory to an RGSSError.

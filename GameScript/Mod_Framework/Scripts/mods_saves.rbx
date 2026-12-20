@@ -2,6 +2,7 @@
 #  mods_saves.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-20: Read whether turning the mods on was written through Mods
 #      Paulinchen  2026-11-08: Told the player to install a mod by hand from its page instead of installing it
 #      Paulinchen  2026-11-06: Drew the save's mods dialog as a component of the UI layer, its mods as rows to read and a
 #                              line naming the mods to get from their authors
@@ -391,7 +392,7 @@ module Mod_Framework
           on = {}
           names.each { |name| on[name] = true }
           answer = Mods.set("on" => on)
-          Saves.log("turning on #{names.join(', ')} was not kept: #{answer.inspect}") unless answer.is_a?(Hash) && answer["written"]
+          Saves.log("turning on #{names.join(', ')} was not kept: #{answer.inspect}") unless Mods.written?(answer)
         end
         decided(in_game ? :restart : :load)
       end
