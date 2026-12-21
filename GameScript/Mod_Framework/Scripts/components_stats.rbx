@@ -2,6 +2,7 @@
 #  components_stats.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Drew a bar's box on whole real pixels, so bars of one size draw equally thick, and filled a bar from the bottom by :fill_from
 #      Paulinchen  2026-12-11: Measured a bar's fill inside its border as deep as the border draws, the theme's rim included
 #      Paulinchen  2026-11-09: Let a bar draw its border in a color of its own, or in a shade of its fill
 #                            - Drew a bar's border and well by its border and background, and dropped :framed for a border two pixels wide
@@ -46,7 +47,7 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:rate => 0, :colors => nil, :text => nil, :label => nil, :value => nil, :font_size => :small, :trail => false, :vertical => false,
-                      :indeterminate => false)
+                      :indeterminate => false, :fill_from => :left)
         end
 
         # The frames the stripe of an indeterminate gauge takes to sweep along it.
@@ -77,7 +78,7 @@ module Mod_Framework
           super.merge(:text => ["measured"], :label => ["measured"], :value => ["measured"], :font_size => ["measured"])
         end
 
-        options :colors, :text, :label, :value, :font_size, :trail, :vertical, :indeterminate
+        options :colors, :text, :label, :value, :font_size, :trail, :vertical, :indeterminate, :fill_from
 
         # Tells how full it is.
         #
@@ -155,13 +156,13 @@ module Mod_Framework
           height = [canvas.height - top - bottom, 2].max
           rate = @options[:indeterminate] ? 0.0 : (@fill || @options[:rate]).to_f
           canvas.gauge(left, top, width, height, rate, :colors => @options[:colors], :trail => @trail, :vertical => @options[:vertical], :border => border_look,
-                                                       :border_width => border_px, :well => @options[:background])
+                                                       :border_width => border_px, :well => @options[:background], :fill_from => @options[:fill_from])
           draw_stripe(canvas, left, top, width, height) if @options[:indeterminate]
           size = UI.font_px(@options[:font_size])
           inset = Style::PAD
           label = @options[:label].to_s
           value = @options[:value].to_s
-          edge = fill_edge(canvas, left, width, height, rate)
+          edge = fill_edge(canvas, [left, top, width, height], rate)
           unless label.empty?
             spot = (inset + canvas.text_width(label, size) / 2).to_f / width
             bar_text(canvas, [left + inset, top, width - 2 * inset, height], label, { :size => size }, rate, spot, edge)
@@ -181,19 +182,17 @@ module Mod_Framework
         # Tells where the fill ends, as Canvas#gauge fills it inside its frame.
         #
         # @param canvas [Canvas] Where it draws.
-        # @param left [Integer] The bar's left in the component.
-        # @param width [Integer] Its width.
-        # @param height [Integer] Its height.
+        # @param box [Array<Integer>] The bar's left, top, width and height in the component.
         # @param rate [Float] How full it is drawn, from 0 to 1.
-        # @return [Integer] The column of the component the fill ends at.
-        def fill_edge(canvas, left, width, height, rate)
-          rim = canvas.border_depth(border_look, border_px, [width, height].min)
-          left + rim + (UI.within(rate.to_f, 0.0, 1.0) * (width - 2 * rim)).round
+        # @return [Integer] The column of the component the fill ends at, to the nearest pixel.
+        def fill_edge(canvas, box, rate)
+          filled = canvas.gauge_fill(canvas.gauge_boxes(*(box + [border_look, border_px]))[1], rate, :left)
+          (filled[0] + filled[2]).round
         end
 
         # Draws a text on the bar, cut to its box: the part over the fill in the text on the fill and
         # the rest in the text on the well; on a vertical bar all of it in the text on what lies under
-        # a spot.
+        # a spot, and on a bar filled from the bottom in the text on what lies under its middle.
         #
         # @param canvas [Canvas] Where it draws.
         # @param box [Array<Integer>] The text's box: left, top, width and height in the component.
@@ -205,6 +204,7 @@ module Mod_Framework
         def bar_text(canvas, box, text, look, rate, spot, edge)
           x, y, width, height = box
           look = look.merge(:cut => true)
+          return canvas.text(x, y, width, height, text, look.merge(:color => text_over(rate, 0.5))) if @options[:fill_from] == :bottom
           return canvas.text(x, y, width, height, text, look.merge(:color => text_over(rate, spot))) if @options[:vertical]
 
           canvas.text(x, y, width, height, text, look.merge(:color => text_over(rate, 0.0), :span => [0, edge]))
@@ -232,12 +232,11 @@ module Mod_Framework
         def draw_stripe(canvas, left, top, width, height)
           moving = Animations.on?
           Tree.ticking(self, true) if moving
-          rim = canvas.border_depth(border_look, border_px, [width, height].min)
-          room = width - 2 * rim
+          inside = canvas.gauge_boxes(left, top, width, height, border_look, border_px)[1]
           start = moving ? (Key.frame % SWEEP).to_f / SWEEP * (1 + STRIPE) - STRIPE : STRIPE_AT_REST
-          from = (UI.within(start, 0.0, 1.0) * room).round
-          to = (UI.within(start + STRIPE, 0.0, 1.0) * room).round
-          canvas.fill(left + rim + from, top + rim, to - from, height - 2 * rim, Array(@options[:colors] || [:primary]).first) if to > from
+          from = canvas.gauge_fill(inside, start, :left)
+          to = canvas.gauge_fill(inside, start + STRIPE, :left)
+          canvas.fill(from[0] + from[2], inside[1], to[2] - from[2], inside[3], Array(@options[:colors] || [:primary]).first) if to[2] > from[2]
         end
 
         # Draws the stripe of an indeterminate gauge anew every SWEEP_STEP frames while animations

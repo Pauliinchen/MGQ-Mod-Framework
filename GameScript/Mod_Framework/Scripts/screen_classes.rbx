@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
 #      Paulinchen  2026-12-21: Kept the game's window where it is as the game's scripts resize the screen
+#                            - Rounded the edges a spare picture draws where they lie on the picture it is copied into
 #                            - Drew the freeze and the transitions above 640x480 over the whole canvas, through a picture too
 #                            - Let Fullscreen++'s ratio and its key size the window while the canvas follows it
 #                            - Enlarged the parts of the iconset by whole pixels, each copy kept
@@ -528,6 +529,14 @@ class Bitmap
 
   alias_method :mf_native_dispose, :dispose unless method_defined?(:mf_native_dispose)
 
+  # Where the bitmap's top left lies on the picture it is copied into, in the game's pixels: x and
+  # y for the spare picture of a part drawn anew (see Engine::Scratch), nil for any other.
+  #
+  # @remarks A box rounds its edges to the canvas' pixels where it lies, so a part drawn anew on a
+  #   spare picture rounded from the spare's top left and landed a pixel off the same part drawn
+  #   whole.
+  attr_accessor :mf_away
+
   # Whether the bitmap made now is made by edges, see mf_by_edges.
   @mf_making_by_edges = false
 
@@ -636,7 +645,7 @@ class Bitmap
   # @param height [Numeric] Its height.
   # @return [Array<Integer>] x, y, width and height.
   def mf_box(x, y, width, height)
-    box = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
+    box = mf_edges(x, y, width, height)
     right, bottom = mf_far_sides(x, y, width, height)
     box[2] = mf_native_width - box[0] if right
     box[3] = mf_native_height - box[1] if bottom
@@ -681,7 +690,7 @@ class Bitmap
   # @return [Integer] The row; the top's own row without a scale.
   def mf_drawn_top(y, height, text)
     top = mf_line_top(y, height, text)
-    @scale ? (top * @scale).round : top
+    @scale ? mf_edges(0, top, 0, 0)[1] : top
   end
 
   # Tells the bitmap's scale, the canvas' pixels per pixel of the game's.
@@ -754,10 +763,10 @@ class Bitmap
     layer = Mod_Framework::Screen::Layer
     from_box = layer.box(source_rect.x, source_rect.y, source_rect.width, source_rect.height, from)
     if to == from
-      to_box = [layer.real(x, to), layer.real(y, to), from_box[2], from_box[3]]
+      to_box = mf_edges(x, y, 0, 0)[0, 2] + from_box[2, 2]
       mf_native_blt(to_box[0], to_box[1], source, Rect.new(*from_box), opacity)
     else
-      to_box = to == 1 ? [x, y, source_rect.width, source_rect.height] : layer.box(x, y, source_rect.width, source_rect.height, to)
+      to_box = to == 1 ? [x, y, source_rect.width, source_rect.height] : mf_edges(x, y, source_rect.width, source_rect.height)
       mf_enlarged_blt(to_box, source, Rect.new(*from_box), opacity)
     end
     mf_fill_spare(x, y, source_rect.width, source_rect.height, to_box)
@@ -775,7 +784,7 @@ class Bitmap
   def mf_cover(x, y, width, height, source)
     return blt(x, y, source, Rect.new(0, 0, width, height)) unless @scale && source.mf_scale_value == @scale
 
-    box = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
+    box = mf_edges(x, y, width, height)
     mf_native_blt(box[0], box[1], source, Rect.new(0, 0, box[2], box[3]))
     mf_fill_spare(x, y, width, height, box)
   end
@@ -789,7 +798,7 @@ class Bitmap
   def stretch_blt(dest_rect, source, source_rect, opacity = 255)
     return mf_native_stretch_blt(dest_rect, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity) unless @scale
 
-    box = Mod_Framework::Screen::Layer.box(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height, @scale)
+    box = mf_edges(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height)
     mf_enlarged_blt(box, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity)
     mf_fill_spare(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height, box)
   end
@@ -853,7 +862,7 @@ class Bitmap
   def set_pixel(x, y, color)
     return mf_native_set_pixel(x, y, color) unless @scale
 
-    mf_native_fill_rect(*(Mod_Framework::Screen::Layer.box(x, y, 1, 1, @scale) + [color]))
+    mf_native_fill_rect(*(mf_edges(x, y, 1, 1) + [color]))
   end
 
   # Tells, for each of the game's pixels along a side of a bitmap at a scale, the canvas' line
@@ -888,7 +897,7 @@ class Bitmap
 
     x, y, width, height, text, align = mf_unpacked(args)
     align ||= 0
-    left, top, real_width, real_height = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
+    left, top, real_width, real_height = mf_edges(x, y, width, height)
     room = @scale.ceil + MF_TEXT_ROOM
     left -= align == 2 ? room : (align == 1 ? room / 2 : 0)
     real_width += room
@@ -921,6 +930,25 @@ class Bitmap
   # @return [Numeric] The line's top.
   def mf_line_top(top, height, text)
     top + (height - text_size(text.to_s).height) / 2
+  end
+
+  # Turns a box into the canvas' pixels by its edges (Layer.box) where they lie on the picture the
+  # bitmap is copied into (mf_away), counted from the bitmap's top left.
+  #
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Integer>] x, y, width and height.
+  def mf_edges(x, y, width, height)
+    layer = Mod_Framework::Screen::Layer
+    return layer.box(x, y, width, height, @scale) unless @mf_away
+
+    away_x, away_y = @mf_away
+    box = layer.box(x + away_x, y + away_y, width, height, @scale)
+    box[0] -= layer.real(away_x, @scale)
+    box[1] -= layer.real(away_y, @scale)
+    box
   end
 
   # Spreads a Rect that leads the arguments into x, y, width and height.

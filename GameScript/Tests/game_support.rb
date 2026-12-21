@@ -2,6 +2,7 @@
 #  game_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Let a picture be told where it lies on the picture it is copied into, as the framework tells a spare picture
 #      Paulinchen  2026-12-10: Let a color take new values, as RGSS does
 #      Paulinchen  2026-11-19: Gave a window its scroll and its arrows shown, as RGSS has them
 #                            - Made a new viewport visible, as RGSS makes it
@@ -143,6 +144,10 @@ class Bitmap
   prepend LeadingBlanks
 
   attr_reader :width, :height, :font, :fills, :texts, :copies
+
+  # Where its top left lies on the picture it is copied into, nil for none, as the framework's
+  # Bitmap keeps it.
+  attr_accessor :mf_away
 
   # Makes an empty picture in a white font of 24.
   #

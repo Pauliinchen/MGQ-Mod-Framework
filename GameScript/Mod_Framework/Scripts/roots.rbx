@@ -2,7 +2,10 @@
 #  roots.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Handed the layout a root's neighbor gap
+#      Paulinchen  2026-12-21: Drew a part anew with a pixel of margin all round, so a bar that reaches a real pixel past its box leaves no line
+#                            - Handed the layout a root's neighbor gap
+#                            - Drew a part anew with the edges of its boxes where they lie drawn whole
+#                            - Told a part drawn anew where the picture it is copied into stands, so its bars land where they land drawn whole
 #      Paulinchen  2026-12-11: Told whether a root lies on the map a scene draws behind its windows
 #      Paulinchen  2026-12-10: Gave roots :cancel_home, cancel moving the focus back to the part a root opened on before it closes
 #      Paulinchen  2026-11-19: Copied a part drawn anew over all the pixels its place was cleared on, also at a scale
@@ -1480,9 +1483,10 @@ module Mod_Framework
           surface.dirty = false
         end
 
-        # Draws one part of a picture anew: the components that reach into it draw on the spare
-        # picture, which then takes the part's place, every pixel of it cleared on a picture at a
-        # scale.
+        # Draws one part of a picture anew with a pixel of margin all round at a scale: the components
+        # that reach into it draw on the spare picture, which then takes its place, every pixel of it
+        # cleared. A bar's thickness rounds to the nearest real pixel and can reach one past its box
+        # (Canvas#bar_box), which the margin clears and draws anew.
         #
         # @remarks At a scale the part's edges can lie a pixel further apart on the picture than its
         #   size there, so the spare picture holds a pixel more each way; copied by its own size, the
@@ -1491,13 +1495,12 @@ module Mod_Framework
         # @param spot [Rect] The part on the picture.
         def paint_spot(surface, spot)
           picture = surface.bitmap
-          spot = UI.overlap(spot, picture.rect)
-          return if spot.width <= 0 || spot.height <= 0
-
           scale = picture.respond_to?(:mf_scale_value) ? picture.mf_scale_value : 1
           room = scale == 1 ? 0 : (1.0 / scale).ceil
+          spot = UI.overlap(Rect.new(spot.x - room, spot.y - room, spot.width + 2 * room, spot.height + 2 * room), picture.rect)
+          return if spot.width <= 0 || spot.height <= 0
           scratch = Scratch.bitmap(spot.width + room, spot.height + room)
-          area = ClipSurface.new(scratch, surface.x + spot.x, surface.y + spot.y)
+          area = Scratch.surface(scratch, surface.x + spot.x, surface.y + spot.y, surface.x, surface.y)
           paint_area(surface, area, Rect.new(area.x, area.y, spot.width + room, spot.height + room))
           picture.clear_rect(spot)
           return picture.blt(spot.x, spot.y, scratch, Rect.new(0, 0, spot.width, spot.height)) if room == 0
@@ -1569,7 +1572,8 @@ module Mod_Framework
           return if shown.width <= 0 || shown.height <= 0
 
           spare = Scratch.bitmap(shown.width, shown.height, Scratch::CLIP)
-          component.draw_whole(Canvas.new(component, ClipSurface.new(spare, shown.x, shown.y)))
+          away_x, away_y = target.bitmap.mf_away || [0, 0]
+          component.draw_whole(Canvas.new(component, Scratch.surface(spare, shown.x, shown.y, target.x - away_x, target.y - away_y)))
           target.bitmap.blt(shown.x - target.x, shown.y - target.y, spare, Rect.new(0, 0, shown.width, shown.height))
         end
 

@@ -2,6 +2,9 @@
 #  layer_progress_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Covered a bar's thickness rounded to the nearest real pixel
+#                            - Covered bars drawn on whole real pixels at a UI factor of 1.82, drawn whole or anew in part, and a bar
+#                              filled from the bottom
 #      Paulinchen  2026-12-10: Covered the options of a live bar worked out only once its live values change, and a value text
 #                              that turns from live to plain on a render
 #      Paulinchen  2026-11-09: Covered a bar whose border is a shade of its live fill color
@@ -18,7 +21,8 @@
 # label and its value, whose fill drains as it falls and whose loss stays as a trail, a thin bar of a wait whose length nobody knows, whose stripe sweeps along it,
 # a line of the party's gold that shows the first of its ever shorter texts that fits its room,
 # and a thin MP bar whose border is a darker shade of its live fill color; framed: is refused,
-# naming border:.
+# naming border:. At a UI factor of 1.82 the MP bar draws equally thick wherever it lies, on the
+# same real pixels drawn whole or anew in part, and a narrow bar fills from the bottom.
 
 require_relative "layer_support"
 
@@ -33,6 +37,7 @@ CAMP_BARS = <<-RUBY
           progress indeterminate: true, size: :small, id: :camp_wait, width: 200
           text -> { ["Gold: \#{$camp_gold} G", "\#{$camp_gold} G", "\#{$camp_gold / 1000}k"] }, id: :camp_gold
           progress value: 40, color: -> { $camp_mp_color }, border: :shade, size: :small, id: :camp_mp, width: 200
+          progress value: 25, fill_from: :bottom, border: false, id: :camp_side, width: 6
         end
       end
     end
@@ -131,6 +136,63 @@ in_game_folder do
     red = mp_drawn.call
     check("the MP bar's [fill, border] in green and once its color turned red", [green, red],
           [[[64, 192, 128, 255], [32, 96, 64, 255]], [[192, 64, 64, 255], [96, 32, 32, 255]]])
+
+    # At a UI factor of 1.82 the bars land on the screen's real pixels by their own sizes: the MP bar
+    # 4 px high is 7 real pixels high at ten places a pixel apart, and the narrow bar filled from the
+    # bottom fills the lowest quarter of its track, inside it. At 1.5 the MP bar's fill meets its
+    # border of one pixel, with no line of the well between. Every picture stands in for one at the
+    # factor, taking boxes in the game's pixels, and the root's picture is read after each draw.
+    $factor = 1.82
+    Bitmap.send(:define_method, :mf_scale_value) { $factor }
+    Bitmap.send(:define_method, :mf_cover) { |x, y, width, height, source| blt(x, y, source, Rect.new(0, 0, width, height)) }
+    real_boxes = lambda do |part, x, y, width, height|
+      root.base_surface.bitmap.clear
+      tree.rects[part.node] = [x, y, width, height]
+      2.times { frame }
+      Graphics.update
+      bitmap = root.base_surface.bitmap
+      left = x - root.base_surface.x
+      top = y - root.base_surface.y
+      inside = bitmap.fills.select { |fill| fill[0] > left - 1 && fill[0] < left + width && fill[1] > top - 1 && fill[1] < top + height }
+      inside.map { |fill| Mod_Framework::Screen::Layer.box(fill[0], fill[1], fill[2], fill[3], $factor) + [fill[4]] }
+    end
+    thick = (100...110).map { |y| real_boxes.call(mp, root.content_rect.x, y, 200, 4).max_by { |box| box[2] * box[3] }[3] }.uniq
+    side = real_boxes.call(root.find(:camp_side), root.content_rect.x + 150, 60, 6, 30)
+    track, filled = side.max_by { |box| box[3] }, side.min_by { |box| box[3] }
+    check("the MP bar's real height at ten places at a factor of 1.82", thick, [7])
+    thin = (100...110).map { |y| real_boxes.call(mp, root.content_rect.x, y, 200, 2).max_by { |box| box[2] * box[3] }[3] }.uniq
+    check("the MP bar 2 px high at ten places at a factor of 1.82: 3.64 real pixels rounded to the nearest", thin, [4])
+    check("the narrow bar's fill from the bottom [same bottom, quarter of the track, inside it]",
+          [filled[1] + filled[3] == track[1] + track[3], filled[3] == (track[3] * 0.25).round, filled[0] >= track[0] && filled[0] + filled[2] <= track[0] + track[2]],
+          [true, true, true])
+
+    # Drawn anew on a spare picture of a part of the root's picture, which is copied in at the part's
+    # rounded place, the MP bar's track lands on the same real pixels as drawn whole, wherever the
+    # part starts.
+    tree.rects[mp.node] = [root.content_rect.x, 100, 200, 4]
+    2.times { frame }
+    surface = root.base_surface
+    track_of = lambda do |picture, x, y|
+      mp.draw(Mod_Framework::UI::Engine::Canvas.new(mp, Mod_Framework::UI::Engine::Scratch.surface(picture, surface.x + x, surface.y + y, surface.x, surface.y)))
+      box = picture.fills.map { |fill| Mod_Framework::Screen::Layer.box(fill[0], fill[1], fill[2], fill[3], $factor) }.max_by { |each| each[2] * each[3] }
+      [box[0] + (x * $factor).round, box[1] + (y * $factor).round, box[2], box[3]]
+    end
+    whole = track_of.call(Bitmap.new(400, 300), 0, 0)
+    spots = (1..9).map { |away| track_of.call(Bitmap.new(400, 300), away, away) }.uniq
+    check("the MP bar's real track drawn anew from nine places, as drawn whole", spots, [whole])
+    $factor = 1.5
+    meeting = (100...104).map do |y|
+      boxes = real_boxes.call(mp, root.content_rect.x, y, 200, 8)
+      fill = boxes.find { |box| box[4] == [192, 64, 64, 255] }
+      ring = boxes.select { |box| box[4] == [96, 32, 32, 255] }
+      track = boxes.max_by { |box| box[2] * box[3] }
+      inner_top = ring.select { |box| box[1] == track[1] }.map { |box| box[1] + box[3] }.max
+      inner_bottom = ring.select { |box| box[1] + box[3] == track[1] + track[3] }.map { |box| box[1] }.min
+      inner_left = ring.select { |box| box[0] == track[0] && box[3] > box[2] }.map { |box| box[0] + box[2] }.max
+      fill[1] <= inner_top && fill[1] + fill[3] >= inner_bottom && fill[0] <= inner_left
+    end
+    check("the MP bar's fill reaches its border at four places at a factor of 1.5", meeting.uniq, [true])
+    [:mf_scale_value, :mf_cover].each { |name| Bitmap.send(:remove_method, name) }
 
     # The HP bar's options are worked out once while its live values answer as before, and anew the
     # frame the HP changes.

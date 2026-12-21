@@ -122,6 +122,7 @@ Written `progress ...`.
 | `text:` | a text, or an Array of ever shorter texts |  | yes | a text in its middle, or an Array of ever shorter texts of which the first that fits shows |
 | `trail:` | true, false | `false` |  | what the value lost in the last two seconds stays in a darker shade, then drains away; a rise shows at once |
 | `vertical:` | true, false | `false` |  | its colors: run from top to bottom |
+| `fill_from:` | `:left`, `:bottom` | `:left` |  | where its fill starts: :left fills it rightward, :bottom upward, such as a narrow bar beside a face |
 | `indeterminate:` | true, false | `false` |  | a stripe sweeps along it in place of a value, for a wait whose length nobody knows |
 
 **Keys:** none

@@ -2,7 +2,8 @@
 #  screen_classes_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Stood in for the engine's freeze, which the framework now wraps
+#      Paulinchen  2026-12-21: Checked that a box drawn anew on a spare picture lands on the canvas columns it takes drawn whole
+#                            - Stood in for the engine's freeze, which the framework now wraps
 #      Paulinchen  2026-12-14: Checked that a Bar slot's key at the share of 640x480 starts where it starts at scale 1
 #                            - Checked the font sizes of a small and a normal text at the share of 640x480
 #                            - Checked a box in the screen's corner at the UI's share reaching the canvas' edges
@@ -15,7 +16,8 @@
 # skin, and the copies made to draw them are freed. And a box's picture at the UI's share of 640x480
 # in the screen's bottom right corner, drawn whole, reaches the canvas' right edge; at that share a
 # text smaller than the framework's normal text draws at the nearest font size, and its line starts
-# where it starts at scale 1, not a pixel above it on the edge over its box.
+# where it starts at scale 1, not a pixel above it on the edge over its box. A box drawn anew on the
+# spare picture of a part of its picture lands on the canvas columns it takes drawn whole.
 
 require_relative "support"
 
@@ -278,3 +280,24 @@ row = layer.in_space(true) { Bitmap.new(100, 60) }
 row.font.size = 18
 row.draw_text(0, 3, 100, 24, "Herbs")
 check("the canvas rows the lines start at at the share of 640x480 [the slot's key, a normal row's text]", lines, [4, 6])
+
+# A Bar button's box, 20 wide at x 331 of the Bar's picture, at the UI factor of an 800x600 canvas.
+# Drawn anew on the spare picture of a part that starts left of it, then copied in, it rounded its
+# edges from the spare's top left and took 22 canvas columns where drawn whole it takes 23.
+layer.instance_variable_set(:@share, 1.1278195488721803)
+box_columns = lambda do |picture|
+  row = (10 * 1.1278195488721803).round
+  (0...picture.mf_native_width).select { |x| picture.read(x, row) == :box }
+end
+whole = layer.in_space(true) { Bitmap.new(400, 30) }
+whole.fill_rect(331, 3, 20, 20, :box)
+anew = (322..330).map do |spot|
+  spare = layer.in_space(true) { Bitmap.new(40, 30) }
+  spare.mf_away = [spot, 0]
+  spare.fill_rect(331 - spot, 3, 20, 20, :box)
+  picture = layer.in_space(true) { Bitmap.new(400, 30) }
+  picture.mf_cover(spot, 0, 40, 30, spare)
+  box_columns.call(picture)
+end
+check("a box drawn anew on the spare picture of a part from nine places lands on the canvas columns it takes drawn whole",
+      anew.uniq, [box_columns.call(whole)])

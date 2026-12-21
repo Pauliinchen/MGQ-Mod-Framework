@@ -2,6 +2,10 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Rounded a bar's thickness to the nearest whole real pixel
+#                            - Laid a gauge's box onto the real pixels once and filled it inside, so bars of one size draw equally thick inside their boxes and
+#                              line up with the boxes beside them, drawn whole or anew in part, and filled one from the bottom
+#                            - Read where a spare picture lies on the picture it is copied into from the spare picture itself
 #      Paulinchen  2026-12-14: Lined a text at the right or in the middle of its box up by the width it draws at the picture's scale,
 #                              in its place and in the place told for marks around it, and squeezed a text that draws wider than its box
 #      Paulinchen  2026-12-12: Read a text color of the window skin where the theme says the skin keeps it
@@ -440,6 +444,7 @@ module Mod_Framework
           @bitmap = surface.bitmap
           @left = rect.x - surface.x
           @top = rect.y - surface.y
+          @away = @bitmap.mf_away || [0, 0]
           @width = rect.width
           @height = rect.height
           @colors = component.palette
@@ -1036,21 +1041,104 @@ module Mod_Framework
         #   bottom; see color), :trail (a rate above the fill drawn in a darker shade of it), :border
         #   (see border, :shade a darker shade of its first color; the theme's edge by default, false
         #   for none), :border_width (its pixels, 1 by default), :well (its well as background takes
-        #   it, false for none; the theme's well by default).
+        #   it, false for none; the theme's well by default), :fill_from (:left, by default, or
+        #   :bottom, where its fill starts).
         def gauge(x, y, width, height, rate, options = {})
           given = Array(options[:colors] || [:primary])
-          moving = given.size == 1 ? animated(given[0], x, y, width, height) : nil
           colors = given.map { |each| color(each) }
           look = options.key?(:border) ? options[:border] : :theme
           thick = look.nil? || look == false ? 0 : (options[:border_width] || 1)
-          rim = border_depth(look, thick, [width, height].min)
-          room = width - 2 * rim
-          filled = (UI.within(rate.to_f, 0.0, 1.0) * room).round
-          options[:well].nil? ? @bitmap.fill_rect(@left + x, @top + y, width, height, @palette.well) : background(x, y, width, height, options[:well])
-          trail = options[:trail] ? (UI.within(options[:trail].to_f, 0.0, 1.0) * room).round : 0
-          @bitmap.fill_rect(@left + x + rim + filled, @top + y + rim, trail - filled, height - 2 * rim, darker(colors.last)) if trail > filled
-          moving ? paint(x + rim, y + rim, filled, height - 2 * rim, moving) : fill_gauge(x + rim, y + rim, filled, height - 2 * rim, colors, options[:vertical])
-          border(x, y, width, height, look, thick, :of => given.first)
+          track, inside = gauge_boxes(x, y, width, height, look, thick)
+          from = options[:fill_from]
+          filled = gauge_fill(inside, rate, from)
+          moving = given.size == 1 ? animated(given[0], *filled) : nil
+          options[:well].nil? ? @bitmap.fill_rect(@left + track[0], @top + track[1], track[2], track[3], @palette.well) : background(*(track + [options[:well]]))
+          draw_trail(gauge_fill(inside, options[:trail], from), filled, from, darker(colors.last)) if options[:trail]
+          moving ? paint(*(filled + [moving])) : fill_gauge(*(filled + [colors, options[:vertical]]))
+          border(*(track + [look, thick, { :of => given.first }]))
+        end
+
+        # Tells a gauge's track, laid onto the real pixels by bar_box, and the inside its fill takes
+        # within its border, the border as deep as it draws on that track.
+        #
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param look [Object] Its border, see border.
+        # @param thick [Integer] The border's pixels.
+        # @return [Array<Array<Numeric>>] The track and the inside, each left, top, width and height.
+        def gauge_boxes(x, y, width, height, look, thick)
+          track = bar_box(x, y, width, height)
+          [track, bar_box(x, y, width, height, border_depth(look, thick, [track[2], track[3]].min))]
+        end
+
+        # Lays a bar's box onto the screen's real pixels once: its thickness (the shorter side) its own
+        # length rounded to the nearest whole real pixel, so bars of one size draw equally thick
+        # wherever they lie, ending on the real pixel of the box's far edge, and its length from edge to
+        # edge on their nearest real pixels, so it lines up with the boxes beside it and under it.
+        #
+        # @remarks A box filled by its edges (Screen::Layer.box) takes a pixel more or less by where
+        #   it lies, so two bars 2 px high at a UI factor of 1.82 would draw 3 and 4 real pixels high.
+        #   The thickness can reach a real pixel past the box, which a part drawn anew clears with the
+        #   margin Roots#paint_spot redraws around it. The inset is rounded down, since the border drawn
+        #   over it afterwards is rounded by its edges, so the fill reaches under the border instead of
+        #   leaving a line of the well.
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param inset [Integer] The pixels it shrinks by on every side, such as its border's.
+        # @return [Array<Numeric>] Its left, top, width and height in the component's pixels, which
+        #   land on whole real pixels.
+        def bar_box(x, y, width, height, inset = 0)
+          scale = real_scale
+          return [x + inset, y + inset, width - 2 * inset, height - 2 * inset] if scale == 1
+
+          edge = (inset * scale).floor
+          left, wide = bar_span(@left + x, width, width <= height, scale, @away[0])
+          top, high = bar_span(@top + y, height, height < width, scale, @away[1])
+          left += edge
+          top += edge
+          wide -= 2 * edge
+          high -= 2 * edge
+          [left / scale.to_f - @left, top / scale.to_f - @top, wide / scale.to_f, high / scale.to_f]
+        end
+
+        # Tells where a side of a bar's box lies in real pixels: across the bar its own length rounded
+        # to the nearest whole real pixel, ending on its far edge's real pixel, along it from edge to
+        # edge, each edge rounded where it lies on the picture the drawing ends up on.
+        #
+        # @remarks A part drawn anew draws on a spare picture copied in at its own rounded place, so
+        #   edges rounded on the spare landed a pixel off the same bar drawn whole.
+        # @param start [Numeric] The side's start in the picture drawn on.
+        # @param length [Numeric] Its length.
+        # @param across [Boolean] Whether it is the bar's thickness.
+        # @param scale [Numeric] The real pixels per pixel.
+        # @param away [Numeric] How far the picture drawn on lies from the one it ends up on.
+        # @return [Array<Integer>] Its start and its length in real pixels, at least one.
+        def bar_span(start, length, across, scale, away)
+          origin = (away * scale).round
+          far = ((away + start + length) * scale).round - origin
+          near = across ? far - [(length * scale).round, 1].max : ((away + start) * scale).round - origin
+          [near, [far - near, 1].max]
+        end
+
+        # Tells the part of a bar's inside a rate fills, whole real pixels long, never past the inside.
+        #
+        # @param inside [Array<Numeric>] The inside, see gauge_boxes.
+        # @param rate [Numeric] How full it is, from 0 to 1.
+        # @param from [Symbol, nil] :bottom fills it upward, anything else rightward.
+        # @return [Array<Numeric>] The part's left, top, width and height.
+        def gauge_fill(inside, rate, from)
+          x, y, width, height = inside
+          share = UI.within(rate.to_f, 0.0, 1.0)
+          scale = real_scale
+          whole = lambda { |length| scale == 1 ? (length * share).round : (length * scale * share).round / scale.to_f }
+          return [x, y, whole.call(width), height] unless from == :bottom
+
+          filled = whole.call(height)
+          [x, y + height - filled, width, filled]
         end
 
         # Tells how many pixels deep a border draws: thick, a border of the theme as deep as
@@ -1328,8 +1416,8 @@ module Mod_Framework
         def paint(x, y, width, height, moving, options = {})
           return if width <= 0 || height <= 0
 
-          first = [x, 0].max / Colors::BAND
-          last = [x + width - 1, 0].max / Colors::BAND
+          first = [x, 0].max.to_i / Colors::BAND
+          last = [x + width - 1, 0].max.to_i / Colors::BAND
           colors = moving.colors(last + 2)
           colors = Theme.focused(colors) if moving.darkened
           colors = colors.map { |each| fill_color(moving.lift > 0 ? mixed(each, WHITE, moving.lift / 100.0) : each, options) }
@@ -1457,6 +1545,20 @@ module Mod_Framework
             half = height / 2
             @bitmap.gradient_fill_rect(@left + x, @top + y, width, half, colors[0], colors[1], true)
             @bitmap.gradient_fill_rect(@left + x, @top + y + half, width, height - half, colors[1], colors[2], true)
+          end
+        end
+
+        # Fills what a trail holds above a gauge's fill, in a darker shade of the fill.
+        #
+        # @param trail [Array<Numeric>] The part the trail's rate fills, see gauge_fill.
+        # @param filled [Array<Numeric>] The part the fill takes.
+        # @param from [Symbol, nil] Where the fill starts, see gauge_fill.
+        # @param shade [Color] The shade.
+        def draw_trail(trail, filled, from, shade)
+          if from == :bottom
+            @bitmap.fill_rect(@left + trail[0], @top + trail[1], trail[2], filled[1] - trail[1], shade) if trail[1] < filled[1]
+          elsif trail[2] > filled[2]
+            @bitmap.fill_rect(@left + filled[0] + filled[2], @top + trail[1], trail[2] - filled[2], trail[3], shade)
           end
         end
 

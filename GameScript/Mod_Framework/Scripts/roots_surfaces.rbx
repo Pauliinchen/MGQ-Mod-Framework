@@ -2,6 +2,8 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Told a spare picture where the picture it is copied into stands
+#                            - Told the spare picture itself where it lies on that picture, which every box drawn on it rounds by
 #      Paulinchen  2026-12-14: Made and showed a box's picture by the edges of its box on the canvas
 #      Paulinchen  2026-12-12: Placed a sprite over a scrolled viewport in its own pixels
 #      Paulinchen  2026-12-09: Found what lies on a viewport by its id through UI.living
@@ -129,8 +131,24 @@ module Mod_Framework
             return @bitmaps[use] = Bitmap.new(wide, high)
           end
 
+          picture.mf_away = nil
           picture.clear_rect(0, 0, width, height)
           picture
+        end
+
+        # Tells where a part drawn anew draws: a spare picture standing at the part's place on the
+        # screen, told where it lies on the picture it is copied into, so what it draws rounds its
+        # edges as drawn there.
+        #
+        # @param picture [Bitmap] The spare picture.
+        # @param x [Integer] The part's left on the screen.
+        # @param y [Integer] Its top.
+        # @param home_x [Integer] The left of the picture it is copied into, on the screen.
+        # @param home_y [Integer] Its top.
+        # @return [ClipSurface] Where the part draws.
+        def self.surface(picture, x, y, home_x, home_y)
+          picture.mf_away = [x - home_x, y - home_y]
+          ClipSurface.new(picture, x, y)
         end
 
         # Frees the spare pictures.
@@ -142,7 +160,7 @@ module Mod_Framework
     end
 
     # Where a part of a picture that draws anew draws: the spare picture, standing at the part's
-    # place on the screen.
+    # place on the screen (see Engine::Scratch.surface).
     ClipSurface = Struct.new(:bitmap, :x, :y)
 
     module Engine

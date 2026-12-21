@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Added unit_frame, a character in a frame of six steps whose look follows its width
+#                            - Gave progress fill_from:, :bottom filling it upward
 #      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
 #                            - Took a progress bar's border: from the params every built-in takes and removed framed:, which border: :theme,
@@ -48,7 +49,7 @@ module Mod_Framework
         # @return [Hash] The options.
         def self.progress(params)
           options = common(params).merge(:rate => progress_rate(params), :trail => params[:trail] == true, :vertical => params[:vertical] == true,
-                                         :indeterminate => params[:indeterminate] == true)
+                                         :indeterminate => params[:indeterminate] == true, :fill_from => params[:fill_from] == :bottom ? :bottom : :left)
           colors = params[:colors] || (params[:color] && [params[:color]])
           options[:colors] = colors.map { |each| color(each) } if colors
           options[:label] = params[:label].to_s unless params[:label].nil?
@@ -81,6 +82,8 @@ module Mod_Framework
                                          :trail => { :type => :bool, :default => false,
                                                      :doc => "what the value lost in the last two seconds stays in a darker shade, then drains away; a rise shows at once" },
                                          :vertical => { :type => :bool, :default => false, :doc => "its colors: run from top to bottom" },
+                                         :fill_from => { :values => [:left, :bottom], :default => :left,
+                                                         :doc => "where its fill starts: :left fills it rightward, :bottom upward, such as a narrow bar beside a face" },
                                          :indeterminate => { :type => :bool, :default => false,
                                                              :doc => "a stripe sweeps along it in place of a value, for a wait whose length nobody knows" } },
                             :keys => "none", :mouse => "none; its tooltip: shows on hover",
