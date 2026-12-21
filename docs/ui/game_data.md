@@ -186,6 +186,8 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `members`, `leader` | the party's members and its leader |
 | `gold`, `count(item)` | the party's gold, how many of an item it holds |
 | `level(actor)`, `states(battler)`, `equips(actor)` | a character's level, a battler's states, a character's gear |
+| `level_progress(actor, kind)` | how far a character is from a level to the next, from 0.0 to 1.0, for `:base`, `:class` (the job) or `:tribe` (the race); full at the highest level and for a kind the game lacks |
+| `level_text(level)`, `points_text(now, most)` | a level and HP or MP numbers as the framework's boxes write them, such as `"Lv 42"` and `"189 / 252"` |
 | `hp_rate(battler)`, `mp_rate(battler)`, `tp_rate(battler)` | HP, MP and TP as a share from 0.0 to 1.0, for a `progress` |
 | `mhp(battler)`, `mmp(battler)` | max HP and max MP |
 | `variable(id)`, `switch(id)` | a game variable and a game switch |

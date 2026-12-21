@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Rounded a bar's thickness to the nearest whole real pixel
+#                            - Laid the bars a box splits into side by side, equally thick and touching
 #                            - Laid a gauge's box onto the real pixels once and filled it inside, so bars of one size draw equally thick inside their boxes and
 #                              line up with the boxes beside them, drawn whole or anew in part, and filled one from the bottom
 #                            - Read where a spare picture lies on the picture it is copied into from the spare picture itself
@@ -1042,13 +1043,13 @@ module Mod_Framework
         #   (see border, :shade a darker shade of its first color; the theme's edge by default, false
         #   for none), :border_width (its pixels, 1 by default), :well (its well as background takes
         #   it, false for none; the theme's well by default), :fill_from (:left, by default, or
-        #   :bottom, where its fill starts).
+        #   :bottom, where its fill starts), :split (see bar_span).
         def gauge(x, y, width, height, rate, options = {})
           given = Array(options[:colors] || [:primary])
           colors = given.map { |each| color(each) }
           look = options.key?(:border) ? options[:border] : :theme
           thick = look.nil? || look == false ? 0 : (options[:border_width] || 1)
-          track, inside = gauge_boxes(x, y, width, height, look, thick)
+          track, inside = gauge_boxes(x, y, width, height, look, thick, options[:split])
           from = options[:fill_from]
           filled = gauge_fill(inside, rate, from)
           moving = given.size == 1 ? animated(given[0], *filled) : nil
@@ -1067,10 +1068,11 @@ module Mod_Framework
         # @param height [Integer] Its height.
         # @param look [Object] Its border, see border.
         # @param thick [Integer] The border's pixels.
+        # @param split [Array<Integer>, nil] The bar's place among the bars its box splits into, see bar_span.
         # @return [Array<Array<Numeric>>] The track and the inside, each left, top, width and height.
-        def gauge_boxes(x, y, width, height, look, thick)
-          track = bar_box(x, y, width, height)
-          [track, bar_box(x, y, width, height, border_depth(look, thick, [track[2], track[3]].min))]
+        def gauge_boxes(x, y, width, height, look, thick, split = nil)
+          track = bar_box(x, y, width, height, 0, split)
+          [track, bar_box(x, y, width, height, border_depth(look, thick, [track[2], track[3]].min), split)]
         end
 
         # Lays a bar's box onto the screen's real pixels once: its thickness (the shorter side) its own
@@ -1089,15 +1091,16 @@ module Mod_Framework
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param inset [Integer] The pixels it shrinks by on every side, such as its border's.
+        # @param split [Array<Integer>, nil] The bar's place among the bars the box splits into, see bar_span.
         # @return [Array<Numeric>] Its left, top, width and height in the component's pixels, which
         #   land on whole real pixels.
-        def bar_box(x, y, width, height, inset = 0)
+        def bar_box(x, y, width, height, inset = 0, split = nil)
           scale = real_scale
-          return [x + inset, y + inset, width - 2 * inset, height - 2 * inset] if scale == 1
+          return [x + inset, y + inset, width - 2 * inset, height - 2 * inset] if scale == 1 && split.nil?
 
           edge = (inset * scale).floor
-          left, wide = bar_span(@left + x, width, width <= height, scale, @away[0])
-          top, high = bar_span(@top + y, height, height < width, scale, @away[1])
+          left, wide = bar_span(@left + x, width, width <= height, scale, @away[0], split)
+          top, high = bar_span(@top + y, height, height < width, scale, @away[1], split)
           left += edge
           top += edge
           wide -= 2 * edge
@@ -1107,21 +1110,32 @@ module Mod_Framework
 
         # Tells where a side of a bar's box lies in real pixels: across the bar its own length rounded
         # to the nearest whole real pixel, ending on its far edge's real pixel, along it from edge to
-        # edge, each edge rounded where it lies on the picture the drawing ends up on.
+        # edge, each edge rounded where it lies on the picture the drawing ends up on. A box split into
+        # bars lays them side by side across it, each as thick as its share rounded, together ending on
+        # the far edge, or starting on the near edge where that would leave a pixel free there, so they
+        # touch each other and what lies before the box.
         #
         # @remarks A part drawn anew draws on a spare picture copied in at its own rounded place, so
-        #   edges rounded on the spare landed a pixel off the same bar drawn whole.
+        #   edges rounded on the spare landed a pixel off the same bar drawn whole. Bars rounded each
+        #   in its own box left a gap of 0 to 2 real pixels between them by where they lay.
         # @param start [Numeric] The side's start in the picture drawn on.
         # @param length [Numeric] Its length.
         # @param across [Boolean] Whether it is the bar's thickness.
         # @param scale [Numeric] The real pixels per pixel.
         # @param away [Numeric] How far the picture drawn on lies from the one it ends up on.
+        # @param split [Array<Integer>, nil] The bar's place among the bars the box splits into and
+        #   their count, such as [1, 2], or nil for a box of one bar.
         # @return [Array<Integer>] Its start and its length in real pixels, at least one.
-        def bar_span(start, length, across, scale, away)
+        def bar_span(start, length, across, scale, away, split = nil)
           origin = (away * scale).round
           far = ((away + start + length) * scale).round - origin
-          near = across ? far - [(length * scale).round, 1].max : ((away + start) * scale).round - origin
-          [near, [far - near, 1].max]
+          near = ((away + start) * scale).round - origin
+          return [near, [far - near, 1].max] unless across
+
+          place, count = split || [0, 1]
+          thick = [(length.to_f / count * scale).round, 1].max
+          first = count > 1 && count * thick < far - near ? near : far - count * thick
+          [first + place * thick, thick]
         end
 
         # Tells the part of a bar's inside a rate fills, whole real pixels long, never past the inside.

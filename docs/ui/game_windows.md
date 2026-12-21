@@ -78,6 +78,18 @@ the framework's.
 | `z:` | a whole number | the view's depth among the views of its screen |
 | `tabs:` | a lambda of the window, or its method's name, answering names | a [screen frame](redraw_scene.md#the-games-menu-screens-in-the-screen-frame) draws a window that lays its items in one row and is no command window as [tabs](tabs.md#a-game-windows-commands), one per name, such as the newest translation's tab row of Config |
 
+## The room of the game's message
+
+A box docked along an edge with `dock:` and `edges:` (see [HUD](hud.md#a-bar-docked-at-its-own-size)),
+such as the [Bar](ui_additions.md) of UI Additions, claims the band along its whole edge. The game's
+message, its name box, its choices, its number input and its gold window keep out of that band, in
+both looks: each takes its place by the game's own rule in the room the bands leave, so a message
+along the bottom stands on a bar at the bottom, and one in the middle moves aside from a bar at the
+left. A message that shows never moves when a box moves; the next one takes the new room. With no
+docked box the room is the whole screen and every window stands where the game puts it.
+
+[`UI.free_rect`](component.md) tells that room, so a box of your own can keep to it too.
+
 ## The framework's own rows
 
 The framework sets these itself, so mods can patch the views by their ids:

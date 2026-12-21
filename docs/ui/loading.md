@@ -75,5 +75,5 @@ first unit runs beside the others' units. One that waits longer than 30 seconds 
 <!-- nav -->
 ---
 
-← [Pictures](pictures.md) · [All components](README.md) · [Window](window.md) →
+← [Pictures](pictures.md) · [All components](README.md) · [UI Additions](ui_additions.md) →
 <!-- /nav -->

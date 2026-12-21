@@ -10,6 +10,7 @@ Everything the MGQ Paradox Mod Framework does, for players. To install it, see t
 - [The mod browser](#the-mod-browser)
 - [Updates](#updates)
 - [A save's mods](#a-saves-mods)
+- [UI Additions](#ui-additions)
 - [Interface](#interface)
 - [Screen size](#screen-size)
 - [Notices](#notices)
@@ -25,11 +26,12 @@ Everything the MGQ Paradox Mod Framework does, for players. To install it, see t
 |---|---|
 | **Y** / **N** | Accepts / declines the first offer of the notices, and answers a question box (see [Notices](#notices)). |
 | **I** / **K** | Moves the mod under the cursor in the Mod List one place up / down within its tag, so it loads earlier / later. |
+| **1** to **0** | Uses the quickslot of the Bar with that number (see [UI Additions](#ui-additions)). |
 | **Ctrl** | Held with an arrow, moves from a list to the part beside it that way, such as from the Mod List to the bar at its foot. On a gamepad, hold A with the d-pad. |
 
-This guide names the default keybinds. To bind others, open the *Keybinds* tab of [Settings](#settings), at the title or in a game, confirm the keybind's row (*Accept Notification*, *Decline Notification*, *Move Up*, *Move Down* or *Jump Out of a List* under *Mod Framework*) and press the new key; **Esc** keeps the old one. The new key shows yellow and counts nowhere yet: as you leave the page, the question *Save the keybinds you changed?* saves every change with *Save* or drops them all with *Cancel*. Pressing a row's old key again before that undoes its change.
+This guide names the default keybinds. To bind others, open the *Keybinds* tab of [Settings](#settings), at the title or in a game, confirm the keybind's row (*Accept Notification*, *Decline Notification*, *Move Up*, *Move Down* or *Jump Out of a List* under *Mod Framework*, or *Quickslot 1* to *Quickslot 10* under *UI Additions*) and press the new key; **Esc** keeps the old one. The new key shows yellow and counts nowhere yet: as you leave the page, the question *Save the keybinds you changed?* saves every change with *Save* or drops them all with *Cancel*. Pressing a row's old key again before that undoes its change.
 
-The Keybinds page lists every keybind on one page: *Layout* and *Reset Keybinds* first, then the game's own, then the framework's under *Mod Framework*, then each mod's under the mod's name.
+The Keybinds page lists every keybind on one page: *Layout* and *Reset Keybinds* first, then the game's own, then the framework's under *Mod Framework*, then each mod's under the mod's name, then the quickslots under *UI Additions*.
 
 The game's own keybinds are rows by kind of job: one row does its job in every screen that has it, so one key moves it everywhere. Under *Menu*, *Previous* and *Next* (**S** and **D**) sort in Job Change and scroll the Library's text, *Use* (**Shift**) heals the party in the main menu and uses EXP items in Job Change, *Open* (**S**) opens the gems of an equipment slot, the ability sets in Abilities and the poker rules, and *Remove* (**Shift**) takes things off and hides a skill type.
 
@@ -93,7 +95,7 @@ The Mods box stands left of the title's commands with *Browser* and *Mods*. **Le
 
 A mod's tag says when it loads, and only its author sets it, in the mod itself, so it loads the same without an internet connection: *Framework* mods load as the game starts, *Title* mods add to the title screen, *Default* mods load as you start a new game or load a save, and *Data* mods, which change the game's data, load right after them. A mod that names no tag is Default.
 
-The Equipment Window, which replaces the game's equip screen, comes with the framework as a Default mod of its own and is on from the start. It opens where the game's equip screen would. Turn it off here like any mod, or set *Equip Command* under *Equipment Window* on the *Mods* tab of [Settings](#settings) to the game's screen.
+The Equipment Window is part of the framework, so it has no row here: see [UI Additions](#ui-additions).
 
 ## The mod browser
 
@@ -118,7 +120,7 @@ The browser never removes the framework itself; see [Uninstall](../README.md#ins
 The framework looks for updates of itself and of your mods as the game starts and at the title; the number on *Browser* counts them, and *Update all* installs them.
 
 - A mod that is not running updates at once.
-- The framework's update brings only the framework's own files. The Equipment Window that came with it updates as a mod of its own, so a newer copy you installed stays.
+- The framework's update brings the framework's own files, the [UI Additions](#ui-additions) with them. A released `Equipment_Window.rb` from the time the Equipment Window was a mod of its own is removed once, and a notice says so; a copy you changed stays but no longer loads.
 - An update of the framework, or of a mod that runs already, downloads into `Patch\Mod_Framework\Waiting` and takes its place as the game starts again. The framework's own update asks first, then starts the game again for you; for a mod, *Restart now* does, or the next start.
 - A mod may need another mod at a newer version, such as an online mod whose server asks for its latest release. The game then names the update, and *Update and restart* installs it and starts the game again.
 - Going back to the title (*To Title*, a game over, F12) keeps the game and its mods running; a mod you turn on there loads as you start or load the next game. A mod you turn off or update while it runs counts once the game starts again: as the Mod List or the browser closes with such a change, it asks *Restart now* or *Later*, with *Later* lit.
@@ -168,9 +170,22 @@ Your mods with options on the left, the options of the mod under the cursor on t
 
 - **At the title** a mod that loads only in a game shows the options it had when it last ran, while it is on in the Mod List; the list's last line says so. What you pick there counts once a game starts or loads. A mod's rule of one playthrough, such as a level cap, is greyed out at the title and says it can be changed only in a game; it stays as each save has it.
 - **Mod Framework:** **Quick Gear Previews**, **Picture Cache**, **Long Item Lists** and **Quick Party List**, the fixes of the lag in the game's own menus, each On until you turn it off; **Show UI Errors**, Off unless you turn it on, while On a mistake in a mod's windows also shows "UI error in <mod>. See the log."; **Upvotes**, whether the mod browser can upvote mods.
+- **UI Additions:** the rows of the [UI Additions](#ui-additions).
 - Mods made for Mod Config Remake show their rows here too; the Remake is no longer needed.
 
 The framework's settings are kept in the same file, the same in every save.
+
+## UI Additions
+
+The framework adds to the game's own screens. Each addition is on from the start and has a row under *UI Additions* on the *Mods* tab of [Settings](#settings); a change counts at once and is the same in every save.
+
+- **UI Additions:** *Off* hides every addition below, whatever its row says, and the game keeps its own screens.
+- **Equip Command:** *Equipment Window* makes the menu's *Equip* open one window with the equipment slots, the items for each and how they would change the stats; *Game's Screen* keeps the game's.
+- **Leader HUD:** a frame at the top left of the map with the party leader's picture, name, level, HP, MP and how far they are to their next base, job and race level. Hold **Alt** and drag it to move it, or its side to make it wider or narrower in six steps.
+- **Leader HUD Look:** *Auto* shows the leader's map sprite while the frame is narrow and their face once it is wide; *Small* and *Large* keep one of them at every width.
+- **Bar:** a bar along an edge of the map, at first in the middle of the bottom, with ten quickslots, a button for each window your mods put on it and the faces of the party's frontline, each with HP and MP: the second to fourth character while the Leader HUD shows the leader, the first to third while it is off. A click on a quickslot, or its keybind **1** to **0**, uses the item or skill it holds, as the game's menus would; a right click on a slot, or a click on an empty one, lists what it can hold. A button, or its keybind shown at its corner, opens its window and closes it again; one window of the Bar is open at a time. Hold **Alt** and drag the Bar to another edge, or drag its edge or corner to reshape it into one row, two rows or a column. The game's message keeps out of the band the Bar takes. While the Bar is off, the windows' keybinds still open them.
+
+The quickslots are kept in each save.
 
 ## Interface
 

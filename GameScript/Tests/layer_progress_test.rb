@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Covered a bar's thickness rounded to the nearest real pixel
+#                            - Covered two bars split from one box touching each other with no seam wherever they lie
 #                            - Covered bars drawn on whole real pixels at a UI factor of 1.82, drawn whole or anew in part, and a bar
 #                              filled from the bottom
 #      Paulinchen  2026-12-10: Covered the options of a live bar worked out only once its live values change, and a value text
@@ -38,6 +39,8 @@ CAMP_BARS = <<-RUBY
           text -> { ["Gold: \#{$camp_gold} G", "\#{$camp_gold} G", "\#{$camp_gold / 1000}k"] }, id: :camp_gold
           progress value: 40, color: -> { $camp_mp_color }, border: :shade, size: :small, id: :camp_mp, width: 200
           progress value: 25, fill_from: :bottom, border: false, id: :camp_side, width: 6
+          progress value: 100, color: "#C04040", fill_from: :bottom, border: false, id: :camp_hp_half, width: 4, split: [0, 2]
+          progress value: 100, color: "#4040C0", fill_from: :bottom, border: false, id: :camp_mp_half, width: 4, split: [1, 2]
         end
       end
     end
@@ -165,6 +168,26 @@ in_game_folder do
     check("the narrow bar's fill from the bottom [same bottom, quarter of the track, inside it]",
           [filled[1] + filled[3] == track[1] + track[3], filled[3] == (track[3] * 0.25).round, filled[0] >= track[0] && filled[0] + filled[2] <= track[0] + track[2]],
           [true, true, true])
+
+    # Two bars split from one box 4 px wide, as the HP and MP bars of a party frame, touch each other
+    # with no seam, equally thick, and the first touches what lies before the box, at ten places at
+    # each factor, also at 1.2, where each rounded in its own box would leave a gap.
+    halves = [root.find(:camp_hp_half), root.find(:camp_mp_half)]
+    split = [0.9, 1.2, 1.82].map do |factor|
+      $factor = factor
+      (150...160).map do |x|
+        first, second = halves.zip([[192, 64, 64, 255], [64, 64, 192, 255]]).map do |part, color|
+          real_boxes.call(part, root.content_rect.x + x, 60, 4, 30)
+          fill = root.base_surface.bitmap.fills.select { |each| each[4].map { |value| value.to_i } == color }.last
+          Mod_Framework::Screen::Layer.box(fill[0], fill[1], fill[2], fill[3], factor)
+        end
+        before = Mod_Framework::Screen::Layer.box(root.content_rect.x + x - root.base_surface.x, 0, 4, 1, factor)[0]
+        [second[0] - first[0] - first[2], first[2] == second[2], first[0] <= before]
+      end.uniq
+    end
+    $factor = 1.82
+    check("two split bars at ten places at factors of 0.9, 1.2 and 1.82 [the gap between them, equally thick, touching what lies before]",
+          split, [[[0, true, true]]] * 3)
 
     # Drawn anew on a spare picture of a part of the root's picture, which is copied in at the part's
     # rounded place, the MP bar's track lands on the same real pixels as drawn whole, wherever the

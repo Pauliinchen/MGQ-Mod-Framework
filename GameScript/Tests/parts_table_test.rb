@@ -2,6 +2,7 @@
 #  parts_table_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Noted the parts of the Equipment Window, the Leader HUD and the Bar
 #      Paulinchen  2026-12-02: Noted the Display tab of Settings and no longer the title's Mod Configuration and Keybinds window
 #      Paulinchen  2026-11-15: Noted the parts of the Keybinds window
 #                            - Named the page Options > Keybinds
@@ -20,7 +21,8 @@
 #----------------------------------------------------------------
 
 # Writes the table of the parts you can patch (design v2 section 7.9) by opening each of the
-# framework's screens and its title's Mods box in a booted game against FakeTree, with the commands
+# framework's screens, its title's Mods box and the parts of UI Additions in a booted game against
+# FakeTree, with the commands
 # of the game's title and menu as the stand-ins of the game make them, and fails while the PARTS.md
 # the framework ships differs, so the table never drifts from the screens. After a screen changed,
 # write it anew:
@@ -28,6 +30,8 @@
 #   ruby GameScript/Tests/parts_table_test.rb --write
 
 require_relative "mods_support"
+require_relative "equip_support"
+require_relative "bar_support"
 
 # The table the framework ships.
 PARTS = File.join(FRAMEWORK_DIR, "PARTS.md")
@@ -147,6 +151,34 @@ in_game_folder do
     frame
     note_screen("The save's mods dialog", Mod_Framework::UI::Engine::Layer.tops.last)
     dialog.close
+  end
+end
+
+in_game_folder do
+  boot_tree(tree_dll(FakeTree.new), :game => lambda { define_game_lists }) do
+    [:Scene_Map, :Scene_Equip].each { |name| Object.const_set(name, Class.new(Scene_Base)) unless Object.const_defined?(name) }
+    luka = equip_party
+    load_mod(EQUIPMENT_WINDOW_FILE, equipment_window_source)
+    frame
+    window = Mod_Framework::UI.open(Equipment_Window::EquipWindow, actor: luka)
+    frame
+    note_screen("Equipment Window", Mod_Framework::UI::Engine::Layer.tops.last)
+    window.close
+  end
+end
+
+in_game_folder do
+  fake = bar_dll(FakeTree.new)
+  fake.answer("quickslots.read") { |_request| Array.new(10) }
+  fake.answer("quickslots.look") { |_request| Array.new(10) { [nil, nil, []] } }
+  boot_tree(fake, :game => BAR_GAME) do
+    party = %w[Alice Tamamo Alma Erubetie].each_with_index.map { |name, place| BarActor.new(place + 1, name) }
+    $game_party = Struct.new(:leader, :all_members).new(party[0], party)
+    $game_system = Object.new
+    open_bar_map.call
+    tops = Mod_Framework::UI::Engine::Layer.tops
+    note_screen("Leader HUD", tops.find { |top| top.id.to_s == Mod_Framework::Additions::LeaderHud::ID.to_s })
+    note_screen("Bar", tops.find { |top| top.id.to_s == Mod_Framework::Additions::Bar::ID.to_s })
   end
 end
 

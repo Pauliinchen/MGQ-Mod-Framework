@@ -142,6 +142,9 @@ which leave the height to what the box holds, and with `resizable: :height` plai
   the nearest.
 - A lambda is read at each render, so the list may follow what the mod knows, such as
   `sizes: -> { party_box_shown? ? [170, 204] : [170, 204, 240] }`; a changed list counts at once.
+- `neighbor_gap: 8` leaves out the sizes that would come nearer than 8 px to a box of another zone
+  in its row, such as a box at the top left that must not grow into one at the top middle; its
+  smallest size always stays.
 
 ### A height that eases
 
@@ -398,6 +401,7 @@ Opened by `UI.show`.
 | `layer:` | `:hud`, `:over`, `:notices` | `:hud` |  | :hud lies under the game's windows, :over above them, :notices above every window and dialog with the notices, such as a notice of your own; in a zone too full for its parts, a hud in :notices shrinks to its min_size: first |
 | `resizable:` | `false`, `true`, `:width`, `:height` | `false` |  | the player resizes it with Alt |
 | `sizes:` | an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock: |  |  | with resizable:, the only sizes the player's Alt drag shows, each [width, height] or [width, height, :name], or plain widths with resizable: :width and heights with :height; the drag jumps live to the one nearest the pointer, and a kept size snaps to them as the list changes; a lambda is read at each render, and with dock: and edges: it is asked once for each edge, which it takes |
+| `neighbor_gap:` | a whole number |  |  | with sizes: and anchor:, the least pixels it keeps from a hud of another zone in its row whose rows it shares: a size that would end nearer is not offered, the first always is, while both lie in their zones; a kept size shows as the widest offered and comes back once it is offered again |
 | `hide_while:` | a lambda answering true while it hides, true, false, or :top_message |  |  | asked every frame: while it answers true it fades out without closing, keeps its place and frees its room in its zone; :top_message hides it while the game's message shows at the top of the screen |
 | `mouse:` | `:parts`, `:all`, `:none` | `:parts` |  | :parts takes the pointer only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel, such as a long text, and lets it through elsewhere, :all on all of it, :none nowhere, such as a line of info |
 | `fade:` | true, false | `true` |  | it comes and goes by enter: and leave: as it shows and hides; false shows and hides it at once |

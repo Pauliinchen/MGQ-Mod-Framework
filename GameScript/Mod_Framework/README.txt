@@ -5,7 +5,9 @@ The mod other mods of Monster Girl Quest! Paradox RPG run on.
 Install, update and turn your mods on and off from the title screen,
 set their options and keybinds in one place, and play every mod built on
 the framework in the look you pick. It also lets the mouse work the
-game's own menus and takes lag out of them.
+game's own menus, takes lag out of them, and adds the Equipment
+Window, the Leader HUD and the Bar with its quickslots to the game's
+screens.
 
 The player guide explains everything the framework does:
 
@@ -43,17 +45,17 @@ It should then look like this:
    Game.exe
    Patch\!Mod_Framework.rb       (sorts first, so it loads before every mod)
    Patch\Mod_Framework\          (the framework's files and ModFramework.dll)
-   Patch\Equipment_Window.rb     (the Equipment Window, a mod of its own)
 
 Your mods stay in the Patch folder as before, and the framework loads
 them itself. Your settings go into Patch\Mod_Framework, the logs into
 the Logs folder of the game folder.
 
-The Equipment Window replaces the game's equip screen. It comes with
-the framework as a mod of its own and is on from the start: turn it off
-in the Mod List, or set its "Equip Command" on the "Mods" tab of
-"Settings" to the game's screen. "Browser" updates and removes it
-like any other mod.
+The Equipment Window, the Leader HUD and the Bar are part of the
+framework as its UI Additions and are on from the start: turn each off
+under "UI Additions" on the "Mods" tab of "Settings", or all of them
+with its first row. A released Equipment_Window.rb left in Patch from
+before is removed once as the game starts, and a notice says so; a copy
+you changed stays but no longer loads.
 
 On Windows and Linux, the first time the game starts with the
 framework, it sets a mark in Game.exe that lets the game use up to
@@ -76,19 +78,16 @@ game folder by hand.
 If the game cannot start, download the framework again from the website
 and extract it into the game folder. The website keeps every version,
 so you can also take the one before. Your settings, the mods you turned
-on and their order are kept. The zip brings Equipment_Window.rb too:
-leave it out if you removed it or updated it in the Browser.
+on and their order are kept.
 
 
 UNINSTALL
 ---------
 Close the game and delete !Mod_Framework.rb and the Mod_Framework folder
 in Patch. Keep Patch\Mod_Framework\Mod_Framework.ini if you want your
-settings back after a later install. Equipment_Window.rb is a mod of
-its own: delete it as well, and keep a copy outside Patch if you want it
-back after a later install. Mods built on the framework, the Equipment
-Window too, cannot run without it: left in Patch, each shows an error
-as the game starts.
+settings back after a later install. Mods built on the framework
+cannot run without it: left in Patch, each shows an error as the game
+starts.
 
 Game.exe keeps its 4 GB mark. To put the old program back, delete
 Game.exe and rename Game.exe.before-4gb to Game.exe, as "4 GB for the
@@ -114,6 +113,7 @@ KEYBINDS
                   or answer a question box
    I / K          move the mod under the cursor up / down within its
                   tag in the Mod List
+   1 to 0         use the quickslot of the Bar with that number
    Ctrl + arrow   jump out of a list to the part beside it
                   (on a gamepad, hold A with the d-pad)
 

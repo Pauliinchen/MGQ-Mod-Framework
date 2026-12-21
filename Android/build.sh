@@ -46,7 +46,7 @@ fail() {
     exit 1
 }
 
-# Checks a package: the scripts, the bundled mods, the library for arm64 with the framework's
+# Checks a package: the scripts, those of UI Additions, the library for arm64 with the framework's
 # exports and nothing needed beyond Android's own libraries, the stand-in named libssl.so that needs
 # the engine, no Windows file, and a Manifest.txt that names only the framework's own files.
 check() {

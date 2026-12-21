@@ -22,15 +22,16 @@ dotnet publish ModFramework -c Release -r win-x86 -p:Version=0.1.0
 The DLL is 32-bit, because the game is a 32-bit process; players need no .NET installed. Without `-p:Version` the version is the csproj's `x.y.z-dev`. A publish writes `Version.txt` beside the DLL and assembles the release layout in `Shipping/` (replaced every time), with a `Manifest.txt` of every file of the framework it ships; a Release publish also writes `ModFramework/bin/Release/MGQ-Mod-Framework-<version>.zip`.
 
 ```
-Patch/                      !Mod_Framework.rb  Equipment_Window.rb
+Patch/                      !Mod_Framework.rb
 Patch/Mod_Framework/        ModFramework.dll  Version.txt  Manifest.txt  README.txt  PARTS.md  boot.rbx  loader.rbx
 Patch/Mod_Framework/Scripts/   *.rbx
+Patch/Mod_Framework/Additions/ Equipment_Window.rbx
 Patch/Mod_Framework/Graphics/  *.png
 ```
 
 - **The framework ships no program.** The game starts again by starting its own `Game.exe` with only the engine's options it got (`test`, `btest`, `console`): a launcher's link on the command line would act again on every restart. The stub moves the waiting updates into place as it starts (see [The boot and the copies](#the-boot-and-the-copies)). A game that cannot start gets the framework from the website again by hand.
 - **No other mod's zip carries the framework.** Players install it on their own, from the website or the release zip; the stub still looks for copies inside mod folders.
-- **The zip brings the Equipment Window's first copy.** `Patch/Equipment_Window.rb`, the Mod Collection's latest released copy put in `Bundled/`, is the website's mod `equipment-window`, which owns its updates. `Manifest.txt` leaves it out, and the framework's package (slug `mod-framework`) owns only `!Mod_Framework.rb` and `Mod_Framework/` (`ModMerge.FilesOf`), so the framework's update never touches the file and the browser updates and removes it like any mod. **Trap:** each release's copy must be a version the website lists, or the browser shows it as a changed copy: it asks whether to lose that copy before an update and cannot remove it.
+- **UI Additions ship inside the framework.** The Equipment Window, once a mod of its own, is `Patch/Mod_Framework/Additions/Equipment_Window.rbx`, written like a mod on the public calls only, so it stays the example of a whole mod; the Leader HUD, the Bar and its quickslots and party frames are scripts like the others (`additions*.rbx`). `FoldedMods` holds the scripts of the Equipment Window's released versions (1.6.0, 1.6.1, 1.6.1.1): a released copy left in `Patch` is removed once with a log line and a notice, a changed copy is kept but never loads, and a save or world that lists the mod counts it as the framework's.
 
 The Android package builds the same C# for JoiPlay (NativeAOT linux-bionic-arm64, `ModFramework.so`) in a copy of the sources outside the repository, zips it with the scripts and the libssl stand-in as `MGQ-Mod-Framework-<version>-android.zip` and checks the zip:
 
@@ -60,9 +61,9 @@ bash Android/build.sh check <zip>      # check a zip built before
 
 ### Releasing
 
-1. Push your changes. When the Equipment Window changed, the Mod Collection releases first and its `Equipment_Window.rb` is imported on the website as a new version of `equipment-window`, its requirement of the framework set to this release's version.
+1. Push your changes.
 2. On GitHub, draft a release with a tag like `v0.1.0` and publish it. Players read the notes as they update, so write them for players, not as a commit log.
-3. The *Release* workflow (`.github/workflows/release.yml`) takes the Equipment Window from the Mod Collection's latest release into `Bundled/`, fails while no `equipment-window` version on the website holds it, runs the script tests, publishes at that version, runs the C# tests against the published DLL and attaches `MGQ-Mod-Framework-0.1.0.zip`; then `Android/build.sh` on Linux attaches the Android zip. Keep the zip names: the website takes a zip whose name says android as the package for Android. If the run failed, fix the cause, then run it by hand from **Actions → Release** with the release's tag.
+3. The *Release* workflow (`.github/workflows/release.yml`) runs the script tests, publishes at that version, runs the C# tests against the published DLL and attaches `MGQ-Mod-Framework-0.1.0.zip`; then `Android/build.sh` on Linux attaches the Android zip. Keep the zip names: the website takes a zip whose name says android as the package for Android. If the run failed, fix the cause, then run it by hand from **Actions → Release** with the release's tag.
 4. Import the release on the website as a new version of the mod `mod-framework`, which the framework updates itself from.
 
 Before a release, check the hooks against the newest translation. Within 0.x a release may change the Ruby API and the bridge topics, never their conventions; its notes name each change and how a mod adapts, and the Mod Collection and MGQ Online change in the same release.
@@ -82,12 +83,11 @@ Before a release, check the hooks against the newest translation. Within 0.x a r
 | Path | What it is |
 |---|---|
 | `GameScript/!Mod_Framework.rb` | The stub, shipped as `Patch/!Mod_Framework.rb`: picks the newest copy, moves the waiting updates, boots its loader |
-| `GameScript/Mod_Framework/` | A copy's files, shipped in `Patch/Mod_Framework/`: `boot.rbx`, `loader.rbx`, `Scripts/*.rbx` (Ruby 1.9.2 in RGSS3), `Graphics/*.png`, the player's `README.txt` and the generated `PARTS.md` |
+| `GameScript/Mod_Framework/` | A copy's files, shipped in `Patch/Mod_Framework/`: `boot.rbx`, `loader.rbx`, `Scripts/*.rbx` (Ruby 1.9.2 in RGSS3), `Additions/*.rbx` (the scripts of UI Additions written like mods), `Graphics/*.png`, the player's `README.txt` and the generated `PARTS.md` |
 | `GameScript/Tests/` | Script tests outside the game |
 | `ModFramework/` | NativeAOT project -> `ModFramework.dll` (win-x86): the bridge host (`Bridge/`), the topics (`Topics/`), the game window's hook (`Windows/`), input (`Input/`), the tree, the places, the text measuring, the notices, the markers, the wheels and the theme (`Ui/`), the options' groups and key names (`Options/`), mod management (`Mods/`), the log, ini files and threads (`Runtime/`) |
 | `ModFramework.Tests/` | xUnit tests of the DLL, 32-bit like the game |
 | `Android/` | `build.sh`, the package for JoiPlay, and the libssl stand-in it links |
-| `Bundled/` | the Equipment Window, `Equipment_Window.rb`, the one tracked file of a gitignored folder: a publish without it fails and names the file, the release zips bring it as a mod of its own, and the *Release* workflow puts the Mod Collection's latest release in its place |
 | `docs/` | This file, the player guide and the modders' pages of the UI layer (`ui/`, with its pictures in `ui/images/`) |
 
 ### How the parts connect

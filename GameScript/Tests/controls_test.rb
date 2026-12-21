@@ -2,6 +2,7 @@
 #  controls_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Expected UI Additions' quickslots on the Keybinds page on JoiPlay
 #      Paulinchen  2026-11-15: Walked up with I once the WASD row Up holds it, W walking no more
 #                            - Picked the layout in the row Layout of the Keybinds page, which Options > Mods no longer holds
 #                            - Read the page as the Keybinds page
@@ -148,8 +149,8 @@ JOIPLAY_GAME = lambda do
 end
 
 # On JoiPlay the framework's library runs, but the game's own key uses keep their buttons: the
-# Keybinds page shows the framework's own hotkeys alone, without Layout, Reset Keybinds or a game
-# hotkey row, and nothing is wrapped, logged.
+# Keybinds page shows the framework's own hotkeys and UI Additions' quickslots, without Layout, Reset
+# Keybinds or a game hotkey row, and nothing is wrapped, logged.
 in_game_folder do
   tree = FakeTree.new
   dll = tree_dll(tree)
@@ -157,9 +158,10 @@ in_game_folder do
   boot_tree(dll, :game => JOIPLAY_GAME, :platform => "joiplay") do
     frame
     page = Mod_Framework::HotkeysPage.rows(false)
-    check("on JoiPlay the Keybinds page shows the framework's keybinds under its title alone, no Layout or Reset Keybinds row, and nothing is wrapped, logged",
+    check("on JoiPlay the Keybinds page shows the framework's keybinds under its title and UI Additions' under theirs, no Layout or Reset Keybinds row, " \
+          "and nothing is wrapped, logged",
           [page.first[:heading], page.drop(1).map { |row| row[:name].to_s[/\A\[[^\]]+\]/] }.uniq, page.any? { |row| row[:key] == :mf_reset_hotkeys },
            page.any? { |row| row[:name] == "Layout" }, $logged.grep(/the game's own key uses keep their buttons on JoiPlay/).size],
-          ["Mod Framework", ["[Mod Framework Hotkeys]"], false, false, 1])
+          ["Mod Framework", ["[Mod Framework Hotkeys]", nil, "[UI Additions]"], false, false, 1])
   end
 end

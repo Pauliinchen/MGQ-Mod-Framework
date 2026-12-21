@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Drew a bar's box on whole real pixels, so bars of one size draw equally thick, and filled a bar from the bottom by :fill_from
+#                            - Drew a bar as one of the bars its box splits into by :split
 #      Paulinchen  2026-12-11: Measured a bar's fill inside its border as deep as the border draws, the theme's rim included
 #      Paulinchen  2026-11-09: Let a bar draw its border in a color of its own, or in a shade of its fill
 #                            - Drew a bar's border and well by its border and background, and dropped :framed for a border two pixels wide
@@ -29,7 +30,7 @@ module Mod_Framework
       # :border is the bar's edge, the theme's by default, :shade a darker shade of its first color as
       # it stands, and its :background the bar's well. :indeterminate shows no rate but a stripe that
       # sweeps along it, for a wait whose length nobody knows; it stands still in the middle while
-      # animations are off.
+      # animations are off. :split draws it as one of the bars its box splits into side by side.
       class Gauge < Component
         include StateBlind
 
@@ -47,7 +48,7 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:rate => 0, :colors => nil, :text => nil, :label => nil, :value => nil, :font_size => :small, :trail => false, :vertical => false,
-                      :indeterminate => false, :fill_from => :left)
+                      :indeterminate => false, :fill_from => :left, :split => nil)
         end
 
         # The frames the stripe of an indeterminate gauge takes to sweep along it.
@@ -78,7 +79,7 @@ module Mod_Framework
           super.merge(:text => ["measured"], :label => ["measured"], :value => ["measured"], :font_size => ["measured"])
         end
 
-        options :colors, :text, :label, :value, :font_size, :trail, :vertical, :indeterminate, :fill_from
+        options :colors, :text, :label, :value, :font_size, :trail, :vertical, :indeterminate, :fill_from, :split
 
         # Tells how full it is.
         #
@@ -156,7 +157,8 @@ module Mod_Framework
           height = [canvas.height - top - bottom, 2].max
           rate = @options[:indeterminate] ? 0.0 : (@fill || @options[:rate]).to_f
           canvas.gauge(left, top, width, height, rate, :colors => @options[:colors], :trail => @trail, :vertical => @options[:vertical], :border => border_look,
-                                                       :border_width => border_px, :well => @options[:background], :fill_from => @options[:fill_from])
+                                                       :border_width => border_px, :well => @options[:background], :fill_from => @options[:fill_from],
+                                                       :split => @options[:split])
           draw_stripe(canvas, left, top, width, height) if @options[:indeterminate]
           size = UI.font_px(@options[:font_size])
           inset = Style::PAD
@@ -186,7 +188,7 @@ module Mod_Framework
         # @param rate [Float] How full it is drawn, from 0 to 1.
         # @return [Integer] The column of the component the fill ends at, to the nearest pixel.
         def fill_edge(canvas, box, rate)
-          filled = canvas.gauge_fill(canvas.gauge_boxes(*(box + [border_look, border_px]))[1], rate, :left)
+          filled = canvas.gauge_fill(canvas.gauge_boxes(*(box + [border_look, border_px, @options[:split]]))[1], rate, :left)
           (filled[0] + filled[2]).round
         end
 

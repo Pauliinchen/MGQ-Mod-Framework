@@ -53,6 +53,7 @@ The calls beyond the parts, each on a page of its own:
 - [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
 - [Pictures](pictures.md): `UI::Pictures.grey`, a picture greyed as a part that takes no input, and a picture's pixels for a DLL of your own
 - [Loading](loading.md): `Loading.add`, the work of the start run on the title behind its bar
+- [UI Additions](ui_additions.md): `Additions.on?`, the Bar's buttons and party source, and the room the game's message takes
 -->
 <!-- grid -->
 - [Component](component.md): `UI::Component`, `UI.open`, `UI.show`, params, state, events and when a component renders again
@@ -64,6 +65,7 @@ The calls beyond the parts, each on a page of its own:
 - [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
 - [Pictures](pictures.md): `UI::Pictures.grey`, a picture greyed as a part that takes no input, and a picture's pixels for a DLL of your own
 - [Loading](loading.md): `Loading.add`, the work of the start run on the title behind its bar
+- [UI Additions](ui_additions.md): `Additions.on?`, the Bar's buttons and party source, and the room the game's message takes
 <!-- /grid -->
 
 ## Roots
@@ -213,6 +215,7 @@ The calls beyond the parts, each on a page of its own:
 - [Timeline](timeline.md): `timeline`, `timeline_item`, entries in the order things happened, such as story points
 - [Alert](alert.md): `alert`
 - [Progress](progress.md): `progress`
+- [Unit frame](unit_frame.md): `unit_frame`, a character with HP, MP and level bars in a frame of six steps
 - [Arrow](arrow.md): `arrow`
 - [Tooltip](tooltip.md): `tooltip`
 - [Key help](key_help.md): `key_help`
@@ -242,20 +245,21 @@ The calls beyond the parts, each on a page of its own:
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="progress.md"><img src="images/progress-value.png" width="200" height="23" alt="Progress"></a><br><a href="progress.md"><b>Progress</b></a><br><code>progress</code></td>
+<td align="center" valign="top" width="33%"><a href="unit_frame.md"><b>Unit frame</b></a><br><code>unit_frame</code>, a character with HP, MP and level bars in a frame of six steps</td>
 <td align="center" valign="top" width="33%"><a href="arrow.md"><img src="images/arrow-colors.png" width="93" height="31" alt="Arrow"></a><br><a href="arrow.md"><b>Arrow</b></a><br><code>arrow</code></td>
-<td align="center" valign="top" width="33%"><a href="tooltip.md"><img src="images/tooltip-text.gif" width="200" height="57" alt="Tooltip"></a><br><a href="tooltip.md"><b>Tooltip</b></a><br><code>tooltip</code></td>
 </tr>
 <tr>
+<td align="center" valign="top" width="33%"><a href="tooltip.md"><img src="images/tooltip-text.gif" width="200" height="57" alt="Tooltip"></a><br><a href="tooltip.md"><b>Tooltip</b></a><br><code>tooltip</code></td>
 <td align="center" valign="top" width="33%"><a href="key_help.md"><img src="images/key_help-close.png" width="156" height="28" alt="Key help"></a><br><a href="key_help.md"><b>Key help</b></a><br><code>key_help</code></td>
 <td align="center" valign="top" width="33%"><a href="help_line.md"><img src="images/help_line-focus.png" width="200" height="78" alt="Help line"></a><br><a href="help_line.md"><b>Help line</b></a><br><code>help_line</code>, what the part the player is on does</td>
-<td align="center" valign="top" width="33%"><a href="header.md"><img src="images/header-member.png" width="200" height="53" alt="Header"></a><br><a href="header.md"><b>Header</b></a><br><code>header</code>, an icon, a title, marks after it and a line under it</td>
 </tr>
 <tr>
+<td align="center" valign="top" width="33%"><a href="header.md"><img src="images/header-member.png" width="200" height="53" alt="Header"></a><br><a href="header.md"><b>Header</b></a><br><code>header</code>, an icon, a title, marks after it and a line under it</td>
 <td align="center" valign="top" width="33%"><a href="slot_row.md"><img src="images/slot_row-skills.png" width="174" height="34" alt="Slot row"></a><br><a href="slot_row.md"><b>Slot row</b></a><br><code>slot_row</code>, a row of icon slots to pick, such as skills or gems</td>
 <td align="center" valign="top" width="33%"><a href="stat_grid.md"><img src="images/stat_grid-member.png" width="200" height="87" alt="Stat grid"></a><br><a href="stat_grid.md"><b>Stat grid</b></a><br><code>stat_grid</code>, name and value rows that color what rose or fell</td>
-<td align="center" valign="top" width="33%"><a href="lines.md"><img src="images/lines-party.png" width="135" height="120" alt="Lines"></a><br><a href="lines.md"><b>Lines</b></a><br><code>lines</code>, lines that show as many as their room holds, alone or in groups</td>
 </tr>
 <tr>
+<td align="center" valign="top" width="33%"><a href="lines.md"><img src="images/lines-party.png" width="135" height="120" alt="Lines"></a><br><a href="lines.md"><b>Lines</b></a><br><code>lines</code>, lines that show as many as their room holds, alone or in groups</td>
 <td align="center" valign="top" width="33%"><a href="contents.md"><b>Contents</b></a><br><code>contents</code>, what a game window draws, as the game lays it out</td>
 </tr>
 </table>
@@ -302,7 +306,7 @@ The calls beyond the parts, each on a page of its own:
 <!-- grid -->
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><a href="confirm.md"><img src="images/confirm-ask.png" width="200" height="56" alt="Confirm"></a><br><a href="confirm.md"><b>Confirm</b></a><br><code>UI.confirm</code>, a yes or no question</td>
+<td align="center" valign="top" width="33%"><a href="confirm.md"><img src="images/confirm-ask.png" width="200" height="56" alt="Confirm"></a><br><a href="confirm.md"><b>Confirm</b></a><br><code>UI.confirm</code>, a yes or no question, and <code>UI.choose</code>, one of several choices</td>
 <td align="center" valign="top" width="33%"><a href="message.md"><img src="images/message-plain.png" width="200" height="37" alt="Message"></a><br><a href="message.md"><b>Message</b></a><br><code>UI.message</code>, a message with an OK button</td>
 <td align="center" valign="top" width="33%"><a href="numeric_field.md#the-number-box-uinumber"><img src="images/numeric_field-ask.png" width="200" height="67" alt="Number"></a><br><a href="numeric_field.md#the-number-box-uinumber"><b>Number</b></a><br><code>UI.number</code>, the number box</td>
 </tr>
@@ -459,7 +463,7 @@ on your component as on a built-in.
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="colors.md"><img src="images/colors-named.png" width="80" height="32" alt="Colors"></a><br><a href="colors.md"><b>Colors</b></a><br><code>UI.color</code>, the colors every color param and text code takes, plain or moving</td>
-<td align="center" valign="top" width="33%"><a href="themes.md"><img src="images/themes-monarch.png" width="200" height="108" alt="Themes"></a><br><a href="themes.md"><b>Themes</b></a><br>The looks, <code>UI.preset</code> and what a look sets, its motion and its shadows, <code>UI.icon</code>, <code>UI.defaults</code>, the text on fills and a look pinned with <code>theme:</code></td>
+<td align="center" valign="top" width="33%"><a href="themes.md"><img src="images/themes-monarch.png" width="200" height="108" alt="Themes"></a><br><a href="themes.md"><b>Themes</b></a><br>the looks, <code>UI.preset</code> and what a look sets, its motion and its shadows, <code>UI.icon</code>, <code>UI.defaults</code>, the text on fills and a look pinned with <code>theme:</code></td>
 <td align="center" valign="top" width="33%"><a href="theme_window.md"><b>Theme window</b></a><br>the player's own colors of every part of a look, new themes and Reset</td>
 </tr>
 </table>

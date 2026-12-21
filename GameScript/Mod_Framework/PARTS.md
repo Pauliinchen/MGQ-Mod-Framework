@@ -114,6 +114,61 @@ Types: `Mod_Framework::Mods::SaveModsDialog`, `button`, `dialog`, `list`, `progr
 
 Exposed values: none.
 
+## Equipment Window
+
+`UI.patch "#ew_equipment_window"`
+
+| Id | Type |
+|---|---|
+| `#ew_equipment_window` | window |
+| `#ew_pages` | slides |
+| `#ew_character` | slide |
+| `#ew_buttons` | stack |
+| `#ew_stats` | paper |
+| `#ew_gear` | slide |
+| `#ew_name` | text |
+| `#ew_slots` | list |
+| `#ew_summary` | aside |
+| `#ew_summary_gems` | slot_row |
+| `#ew_details` | slide |
+| `#ew_detail_tabs` | tabs |
+| `#ew_info` | tab |
+| `#ew_gems` | tab |
+| `#ew_tab_gems` | lines |
+| `#ew_keys` | key_help |
+
+Types: `Equipment_Window::EquipWindow`, `aside`, `button`, `divider`, `group`, `header`, `icon`, `image`, `key_help`, `lines`, `list`, `paper`, `slide`, `slides`, `slot`, `slot_row`, `stack`, `stat_grid`, `tab`, `tabs`, `tabs_header`, `tabs_subheader`, `text`, `window`.
+
+Exposed values: `actor`, `item`.
+
+## Leader HUD
+
+`UI.patch "#lh_leader_hud"`
+
+| Id | Type |
+|---|---|
+| `#lh_leader_hud` | hud |
+
+Types: `Mod_Framework::Additions::LeaderHud::Frame`, `avatar`, `hud`, `paper`, `progress`, `stack`, `text`, `unit_frame`.
+
+Exposed values: none.
+
+## Bar
+
+`UI.patch "#bar"`
+
+| Id | Type |
+|---|---|
+| `#bar` | hud |
+| `#bar_box` | paper |
+| `#bar_slots` | stack |
+| `#bar_buttons` | stack |
+| `#bar_party` | stack |
+
+Types: `Mod_Framework::Additions::Bar::View`, `Mod_Framework::Additions::PartyFrames::FrameRow`, `Mod_Framework::Additions::PartyFrames::PartyFrame`, `Mod_Framework::Additions::Quickslots::Quickslot`, `Mod_Framework::Additions::Quickslots::QuickslotFace`, `avatar`, `divider`, `drawn_part`, `hud`, `paper`, `progress`, `slot`, `stack`, `text`, `tooltip`.
+
+Exposed values: none.
+
 ## The game's windows
 
 A game window is named by its class, and a command of a command window by its symbol inside it, such as `"Window_MenuCommand #equip"`. Any game window takes `set` with `opacity:`, `anchor:`, `at:`, `width:`, `height:`, `theme:` and `movable:`; the rows of a list window take `name_color:`, `name:`, `grey:` and `line_above:` through `rows`.

@@ -7,7 +7,7 @@
 The Equipment Window is a whole mod built on the framework. It replaces the game's equip screen
 with one window that shows a character's stats, their gear and the details of the picked item, and
 it changes the gear through the game's own methods. This tutorial walks through its source,
-`Equipment_Window.rb` of the Mod Collection, in the order you would build it. You need a little
+`Equipment_Window.rbx` of the framework's [UI Additions](ui_additions.md), in the order you would build it. You need a little
 Ruby; every part it uses has a page of its own, linked where the part first shows.
 
 The code blocks are excerpts of the real file. `# ...` marks lines left out, and a comment at the
@@ -74,7 +74,9 @@ The file is built from four components and one module of shared helpers:
 
 ## The mod's file
 
-The mod is one script, `Patch/Equipment_Window.rb`. It starts with its header comment and puts
+The mod is one script. Yours goes into `Patch`, such as `Patch/Camp_Journal.rb`; the Equipment
+Window ships inside the framework as `Patch/Mod_Framework/Additions/Equipment_Window.rbx` and is
+written the same way, on the calls every mod has. It starts with its header comment and puts
 everything into one module named after the mod, so none of its names clash with the game's or
 another mod's:
 
@@ -121,15 +123,6 @@ as "Tab" in the key help, stand where the key help names them.
     gems_tab: "Gems %s",
     # ...
   }
-
-  # The name of the row of Options > Mods that picks which screen the menu's Equip opens.
-  OPTION_NAME = "[Equipment Window] Equip Command"     # the name in brackets joins the row to the mod
-
-  # The help of that row.
-  OPTION_HELP = "Which screen the menu's Equip opens."
-
-  # The screens that row picks from, by their values.
-  OPTION_SCREENS = { 1 => "Equipment Window", 0 => "Game's Screen" }
 ```
 
 The code then names a text by its key, such as `text TEXTS[:basic]`, and fills the ones with a
@@ -172,25 +165,16 @@ The last lines of the file hook the window into the game. They run once, as the 
 the classes above them exist:
 
 ```ruby
-  # The row of the framework's options that picks which screen the menu's Equip opens.
-  Mod_Framework::Options.add(:equipment_window_screen, OPTION_NAME, OPTION_HELP, OPTION_SCREENS, 1)   # this window by default
-
-  # The oldest framework whose names the window uses.
-  FRAMEWORK_NEEDED = "0.2.0"
-
-  if Mod_Framework.at_least?(FRAMEWORK_NEEDED)
-    UI.replace_scene Scene_Equip, EquipWindow,
-                     if: -> { Mod_Framework::Options.value(:equipment_window_screen) != 0 },
-                     params: ->(_scene) { { actor: $game_party.menu_actor } }
-  else
-    log("the Mod Framework is older than #{FRAMEWORK_NEEDED}; the game's equip screen stays")
-  end
+  # The window takes the game's equip screen's place while UI Additions and its Equip Command row
+  # say so.
+  UI.replace_scene Scene_Equip, EquipWindow,
+                   if: -> { Mod_Framework::Additions.equipment_window? },
+                   params: ->(_scene) { { actor: $game_party.menu_actor } }
 ```
 
-- [`Options.add`](options.md) adds a row to Options > Mods, so a player who wants the game's screen
-  back picks it there. Its name, help and screens are the constants of
-  [Texts in constants](#texts-in-constants). The key `:equipment_window_screen` starts with the mod's name, as every name
-  a mod shares does.
+- `Additions.equipment_window?` answers the Equip Command row of UI Additions on the Mods tab of
+  Settings, so a player who wants the game's screen back picks it there. A mod of your own adds a
+  row like it with [`Options.add`](options.md) and reads it with `Options.value`.
 - [`UI.replace_scene`](replace_scene.md) opens `EquipWindow` each time the game calls its equip
   screen, over the map as it stood, plain, with the HUDs hidden, while the framework's Game Screens
   row says New Look, and over the game's blurred background under Old Look. `if:` is asked at each
@@ -198,9 +182,10 @@ the classes above them exist:
   screen runs.
 - `params:` answers the window's params. The game's menu keeps the character it picked in
   `$game_party.menu_actor`, which the game's own equip screen reads too.
-- [`Mod_Framework.at_least?`](mod.md#versions-and-platforms) guards the replacement. The framework
-  only warns about a mod that needs a newer one, so on an older framework the window keeps the
-  game's screen and logs why, instead of failing on a name that framework does not know.
+- The Equipment Window ships with the framework, so it needs no guard for the framework's version.
+  A mod of your own that uses a newer name guards it with
+  [`Mod_Framework.at_least?`](mod.md#versions-and-platforms) and keeps the game's screen, logging
+  why, on an older framework.
 
 ## The window component
 
@@ -1291,19 +1276,16 @@ What the Equipment Window does, and where you see it:
 - **The message skip and the mouse work.** A framework window ignores a press that began before it
   opened, so a held message skip never answers it; every part works with the mouse, and the
   summary is for the mouse alone.
-- **A guard for the framework's version.** `Mod_Framework.at_least?` keeps the game's screen on an
-  older framework. See [Opening in place of the game's screen](#opening-in-place-of-the-games-screen).
-- **A way back to the game's screen.** The row of Options > Mods picks either screen, at the
-  next call.
+- **A way back to the game's screen.** The Equip Command row of UI Additions picks either screen,
+  at the next call. See [Opening in place of the game's screen](#opening-in-place-of-the-games-screen).
 - **The game's own Ruby.** The game runs Ruby 1.9.2, so the file uses options Hashes, never keyword
   arguments of its own ([Rules for game scripts](mod.md#rules-for-game-scripts)).
 
 ## Where to go next
 
 - The whole source:
-  [`Equipment_Window.rb`](https://github.com/Pauliinchen/MGQ-Paradox-Mod-Collection/blob/main/Equipment_Window/Equipment_Window.rb)
-  of the Mod Collection, and its
-  [player README](https://github.com/Pauliinchen/MGQ-Paradox-Mod-Collection/blob/main/Equipment_Window/README.md).
+  [`Equipment_Window.rbx`](../../GameScript/Mod_Framework/Additions/Equipment_Window.rbx), and what
+  players read of it in the [player guide](../GUIDE.md#ui-additions).
 - [Component](component.md): params, state, events and when a component renders again.
 - [Mod](mod.md): your files, tags and logs; [Options](options.md) and [Hotkeys](hotkeys.md).
 - The parts the window is made of: [Window](window.md), [Dialog](dialog.md), [Slides](slides.md),

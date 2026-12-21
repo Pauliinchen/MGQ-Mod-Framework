@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-21: Added unit_frame, a character in a frame of six steps whose look follows its width, its picture filling its square
 #                            - Gave progress fill_from:, :bottom filling it upward
+#                            - Gave progress split:, one of the equally thick bars its size splits into side by side
 #                            - Left the colors of its bars to the Leader HUD of UI Additions
 #      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
@@ -51,6 +52,7 @@ module Mod_Framework
         def self.progress(params)
           options = common(params).merge(:rate => progress_rate(params), :trail => params[:trail] == true, :vertical => params[:vertical] == true,
                                          :indeterminate => params[:indeterminate] == true, :fill_from => params[:fill_from] == :bottom ? :bottom : :left)
+          options[:split] = params[:split].map { |each| each.to_i } if params[:split]
           colors = params[:colors] || (params[:color] && [params[:color]])
           options[:colors] = colors.map { |each| color(each) } if colors
           options[:label] = params[:label].to_s unless params[:label].nil?
@@ -85,6 +87,10 @@ module Mod_Framework
                                          :vertical => { :type => :bool, :default => false, :doc => "its colors: run from top to bottom" },
                                          :fill_from => { :values => [:left, :bottom], :default => :left,
                                                          :doc => "where its fill starts: :left fills it rightward, :bottom upward, such as a narrow bar beside a face" },
+                                         :split => { :type => :array,
+                                                     :doc => "[its place, the bars] such as [1, 2]: its size holds that many equally thick bars side by side across it, and it draws the one at its place (0 first), " \
+                                                             "laid out together so they touch with no seam wherever the screen's pixels fall; give each bar the same size in a layered stack, " \
+                                                             "such as the HP and MP bars of a party frame" },
                                          :indeterminate => { :type => :bool, :default => false,
                                                              :doc => "a stripe sweeps along it in place of a value, for a wait whose length nobody knows" } },
                             :keys => "none", :mouse => "none; its tooltip: shows on hover",
@@ -338,7 +344,7 @@ module Mod_Framework
                                                                "or { face: [file, index], sprite: [file, index] } for one without an actor, either nil for an empty plate; nil an empty plate" },
                                          :name => { :kind => :live, :type => :text, :doc => "the name beside the picture" },
                                          :name_color => { :type => :color, :doc => "the name's color; the text color by default" },
-                                         :level => { :kind => :live, :doc => "the level written after the name, such as \"Lv 42\"; nil writes none" },
+                                         :level => { :kind => :live, :doc => "the level as a number, which it writes after the name as \"Lv 42\"; nil writes none" },
                                          :hp => { :kind => :live, :doc => "the HP as [value, max], such as [189, 252]; nil leaves the bar empty" },
                                          :mp => { :kind => :live, :doc => "the MP as [value, max]; nil leaves the bar empty" },
                                          :texts => { :values => UNIT_FRAME_TEXTS, :default => :numbers,

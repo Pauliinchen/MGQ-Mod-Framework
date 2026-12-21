@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Opened a scene through SceneManager's call and goto, which a replaced scene wraps, unless the test's game has its own
+#                            - Noted the sounds of an item's and a skill's use
 #      Paulinchen  2026-12-12: Moved a node among its siblings, as C# does
 #      Paulinchen  2026-12-10: Answered the greys of colors and the outline of a text, which C# tells now
 #      Paulinchen  2026-12-02: Sorted rows' names by mod as C# does, for every test of Options > Mods
@@ -278,6 +279,16 @@ module Sound
   # Notes the equip sound.
   def self.play_equip
     ($sounds ||= []) << :equip
+  end
+
+  # Notes the sound of an item's use.
+  def self.play_use_item
+    ($sounds ||= []) << :use_item
+  end
+
+  # Notes the sound of a skill's use.
+  def self.play_use_skill
+    ($sounds ||= []) << :use_skill
   end
 end
 

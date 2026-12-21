@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Added the Leader HUD and Leader HUD Look rows and told whether the Leader HUD shows and its look
+#                            - Added the Bar row and told whether the Bar shows
 #                            - Read the rows and the look without making an object, as the map asks them every frame
 #                            - Created
 #
@@ -66,6 +67,16 @@ module Mod_Framework
                 "Small or Large: it keeps the map sprite or the face at every size."
     LOOKS = Hash[UI::Engine::Builtins::UNIT_FRAME_LOOKS.map { |look| [look.to_s.capitalize, look] }]
 
+    # The setting that keeps whether the Bar shows, 1 or 0.
+    BAR_SETTING = "ui_additions_bar"
+
+    # The Bar row's key, name and help.
+    BAR_OPTION = :mf_ui_additions_bar
+    BAR_NAME = "Bar"
+    BAR_HELP = "On: a bar along an edge of the map holds ten quickslots for items and skills, a button for each window " \
+               "mods put on it and the party's faces. Alt and drag moves or reshapes it.\nOff: the map shows no such bar; " \
+               "the keybinds of its windows still open them."
+
     # The look the Leader HUD Look row picked as read last, and the Settings.serial it was read at.
     @look = nil
     @look_serial = nil
@@ -104,6 +115,13 @@ module Mod_Framework
     # @return [Boolean] Whether it does.
     def self.leader_hud?
       on? && kept_on?(LEADER_HUD_SETTING)
+    end
+
+    # Tells whether the Bar shows: while UI Additions and its Bar row are on.
+    #
+    # @return [Boolean] Whether it does.
+    def self.bar?
+      on? && kept_on?(BAR_SETTING)
     end
 
     # Tells the look the Leader HUD Look row picked, which a box that takes the Leader HUD's steps
@@ -148,7 +166,9 @@ module Mod_Framework
                            lambda { kept_on?(LEADER_HUD_SETTING) ? ON : OFF },
                            lambda { |value| turn(LEADER_HUD_SETTING, value == ON, ["Leader HUD on", "Leader HUD off"]) }),
               Options.keep(LOOK_OPTION, GROUP + LOOK_NAME, LOOK_HELP, lambda { LOOKS.keys },
-                           lambda { LOOKS.key(leader_hud_look) }, lambda { |value| pick_look(value) })]
+                           lambda { LOOKS.key(leader_hud_look) }, lambda { |value| pick_look(value) }),
+              Options.keep(BAR_OPTION, GROUP + BAR_NAME, BAR_HELP, on_off, lambda { kept_on?(BAR_SETTING) ? ON : OFF },
+                           lambda { |value| turn(BAR_SETTING, value == ON, ["Bar on", "Bar off"]) })]
       log("no rows of UI Additions in Settings > Mods, see the options lines") unless rows.all?
     end
 

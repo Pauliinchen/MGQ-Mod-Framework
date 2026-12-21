@@ -1,0 +1,213 @@
+#----------------------------------------------------------------
+#  bar_test.rb
+#
+#  Changelog:
+#      Paulinchen  2026-12-21: Checked that a frame of the Bar and the Leader HUD where nothing changed makes no object
+#                            - Created
+#
+#----------------------------------------------------------------
+
+# Covers the Bar of UI Additions, additions_bar.rbx, in one player's way: with no mod filling it the
+# Bar shows on the map with the ten quickslots, one empty button cell and the own party, the second
+# to fourth character while the Leader HUD shows the lead, the first to third while it is off; a mod
+# puts two window buttons on it, each named with its keybind in its tooltip and on its cell, a
+# rebound key at once, opened and closed by a press and by its keybind, one press switching to the
+# other; a frame where nothing changed makes no object in the Bar, the Leader HUD and what they
+# read; its badge? shows the dot, a click on which presses the button, and a window whose on_bar?
+# says false leaves the Bar and its cell; the mod's party source of four players puts the own lead
+# third, left out while the Leader HUD shows and first while it is off; the Bar row Off hides the
+# Bar and gives the keybinds back, so the window's own opener opens it, which the Bar still tells and
+# closes; after F12 the Bar forgets the window it opened. How the Bar looks is the in-game suite's;
+# its shapes are C#'s (BarShapesTests).
+
+require "objspace"
+require_relative "bar_support"
+
+# A mod that puts two windows on the Bar, each opened by its own keybind, and hands the Bar the
+# frontline of a party of four players.
+BAR_TEST_MOD = <<-RUBY
+  module Bar_Test
+    UI = Mod_Framework::UI
+    Mod_Framework::Hotkeys.define(:bar_test_notes, :key => "K", :name => "[Bar Test] Notes", :help => "Opens the notes.")
+    Mod_Framework::Hotkeys.define(:bar_test_map, :key => "J", :name => "[Bar Test] Map", :help => "Opens the map.")
+
+    class Notes < UI::Component
+      hotkey :bar_test_notes
+      def self.on_bar?; $notes_on_bar; end
+      def self.badge?; $notes_badge; end
+      def render; dialog("Notes", id: :bar_test_notes) { text "A note." }; end
+    end
+
+    class Map < UI::Component
+      hotkey :bar_test_map
+      def render; dialog("Map", id: :bar_test_map) { text "A map." }; end
+    end
+
+    Mod_Framework::Additions::Bar.button(:bar_test_notes_button, "Notes", 100, Notes, :bar_test_notes)
+    Mod_Framework::Additions::Bar.button(:bar_test_map_button, "Map", 101, Map, :bar_test_map)
+    Mod_Framework::Additions::Bar.party_source do
+      ["Ilias", "Tamamo", "Me", "Alma"].each_with_index.map do |player, place|
+        { :key => "\#{player}/0", :player => player, :name => "\#{player}'s lead", :face => ["face", place], :level => 10 + place, :hp => 50, :mp => 25,
+          :own_lead => player == "Me" }
+      end
+    end
+  end
+RUBY
+
+# The scripts a frame of the Bar where nothing changed makes no object in: the Bar, the Leader HUD
+# beside it, the rows they read and the places the framework tells. The party frames and the slots
+# read their facts every 15 frames.
+STEADY_SCRIPTS = %w[additions.rbx additions_bar.rbx additions_leader_hud.rbx layout.rbx]
+
+# The frames a steady Bar is counted over.
+STEADY_FRAMES = 30
+
+# Counts the objects STEADY_SCRIPTS make while a block runs.
+#
+# @yield The block.
+# @return [Integer] The objects.
+def steady_objects
+  ObjectSpace.trace_object_allocations_clear
+  counting = lambda do
+    count = 0
+    ObjectSpace.each_object { |object| count += 1 if STEADY_SCRIPTS.include?(File.basename(ObjectSpace.allocation_sourcefile(object).to_s)) }
+    count
+  end
+  without_collector(counting) { ObjectSpace.trace_object_allocations { yield } }
+end
+
+# Finds a row of Settings > Mods by its key.
+#
+# @param key [Symbol] The row's key.
+# @return [Hash] The row.
+def bar_row(key)
+  Mod_Framework::ModOptions.rows.find { |row| row[:key] == key }
+end
+
+# Lists the names of the frames the Bar shows, read anew.
+#
+# @return [Array<String>] Each frame's character.
+def frame_names
+  Mod_Framework::Additions::PartyFrames.instance_variable_set(:@read_at, nil)
+  Mod_Framework::Additions::PartyFrames.frames.map { |frame| frame.name }
+end
+
+in_game_folder do
+  tree = FakeTree.new
+  shapes_asked = []
+  fake = bar_dll(tree, shapes_asked)
+  fake.answer("quickslots.read") { |_request| Array.new(10) }
+  fake.answer("quickslots.look") { |_request| Array.new(10) { [nil, nil, []] } }
+  boot_tree(fake, :game => BAR_GAME) do
+    ui = Mod_Framework::UI
+    bar = Mod_Framework::Additions::Bar
+    options = Mod_Framework::Options
+    additions = Mod_Framework::Additions
+    party = %w[Alice Tamamo Alma Erubetie].each_with_index.map { |name, place| BarActor.new(place + 1, name) }
+    $game_party = Struct.new(:leader, :all_members).new(party[0], party)
+    $game_system = Object.new
+    step = open_bar_map
+    step.call
+    top = lambda { ui::Engine::Layer.tops.find { |each| each.id.to_s == "bar" } }
+    props = lambda { tree.nodes[top.call.root.engine.node][:props] }
+    drawn = lambda { |kind| tree.nodes.keys.map { |node| ui::Engine::Tree.component(node) }.grep(ui::Engine::DrawnPart).map { |part| part.drawn }.grep(kind) }
+    quickslots = Mod_Framework::Additions::Quickslots
+    texts = lambda { drawn.call(quickslots::QuickslotFace).map { |face| face.key_label } + drawn.call(quickslots::KeyLabel).map { |label| label.key_name } }
+    registered = $registered.find { |request| request[0].to_s.include?("/bar") }
+    check("with no mod filling it the Bar shows on the map along the bottom edge, its place kept under UI Additions, " \
+          "its shapes asked for the ten slots, one empty button cell and three frames, and the slots' keys 1 to 0 written",
+          [props.call.values_at("layout_id", "visible"), shapes_asked.last.values_at("slots", "icons", "frames"), texts.call & %w[1 5 0]],
+          [["UI_Additions/bar", true], [10, [22], 3], %w[1 5 0]])
+    off = lambda { |row| options.step(bar_row(row), 1) }
+    hud_on = frame_names
+    off.call(additions::LEADER_HUD_OPTION)
+    hud_off = frame_names
+    off.call(additions::LEADER_HUD_OPTION)
+    check("its frames show the own party's second to fourth while the Leader HUD shows the lead, and the first to third while it is off",
+          [hud_on, hud_off], [%w[Tamamo Alma Erubetie], %w[Alice Tamamo Alma]])
+
+    # A mod puts its two windows on the Bar and hands it the frontline of its party.
+    $notes_on_bar = true
+    load_mod("Patch/Bar_Test.rb", BAR_TEST_MOD)
+    3.times { step.call }
+    check("the mod's buttons widen the Bar's cells, each named with its keybind, the key written on its cell",
+          [shapes_asked.last["icons"], bar.tooltip(Bar_Test::Notes), bar.tooltip(Bar_Test::Map), texts.call & %w[K J]],
+          [[29, 22], "Notes (K)", "Map (J)", %w[K J]])
+    Mod_Framework::Hotkeys.bind(:bar_test_notes, 0x76)
+    Mod_Framework::Hotkeys.unbind(:bar_test_map)
+    step.call
+    check("a rebound key shows on its cell and in its tooltip at once, and a keybind without a key shows none",
+          [texts.call & %w[F7 K J], bar.tooltip(Bar_Test::Notes), bar.tooltip(Bar_Test::Map)], [["F7"], "Notes (F7)", "Map"])
+    Mod_Framework::Hotkeys.bind(:bar_test_notes, 0x4B)
+    Mod_Framework::Hotkeys.bind(:bar_test_map, 0x4A)
+    bar.press(Bar_Test::Notes, "click")
+    opened = bar.open_window
+    bar.press(Bar_Test::Map, "click")
+    switched = [bar.open_window, ui::Engine::Layer.tops.map { |each| each.id.to_s } & %w[bar_test_notes bar_test_map]]
+    bar.press(Bar_Test::Map, "click")
+    closed = bar.open_window
+    $keys = { 0x4B => 3 }
+    step.call
+    $keys = nil
+    step.call
+    by_key = bar.open_window
+    check("a press opens a window, a press on another switches in one, a press on the open one closes it, and the keybind opens it too",
+          [opened, switched, closed, by_key], [Bar_Test::Notes, [Bar_Test::Map, ["bar_test_map"]], nil, Bar_Test::Notes])
+    bar.close("the test")
+    # The party frames read the mod's frontline only every READ_FRAMES frames, so the count starts after.
+    additions::PartyFrames::READ_FRAMES.times { step.call }
+    check("#{STEADY_FRAMES} frames of the Bar with its two buttons and of the Leader HUD where nothing changed make no object in their scripts",
+          steady_objects { STEADY_FRAMES.times { step.call } }, 0)
+
+    $notes_badge = true
+    step.call
+    dots = drawn.call(bar::BadgeDot)
+    dots.first.pressed
+    step.call
+    by_dot = bar.open_window
+    bar.close("the test")
+    $notes_on_bar = false
+    $logged = []
+    step.call
+    bar.press(Bar_Test::Notes, "click")
+    step.call
+    check("the badge shows its dot, a click on its room presses its button, and a window whose on_bar? says false leaves the Bar, " \
+          "its cell gone and a press refused",
+          [dots.map { |dot| dot.shown }, by_dot, shapes_asked.last["icons"], bar.open_window, $logged.grep(/\Abar: Notes \(K\) refused/)],
+          [[true], Bar_Test::Notes, [22], nil, ["bar: Notes (K) refused by click: not on the Bar now"]])
+    $notes_on_bar = true
+
+    hud_on = frame_names
+    off.call(additions::LEADER_HUD_OPTION)
+    hud_off = frame_names
+    off.call(additions::LEADER_HUD_OPTION)
+    check("the frames take the party source's frontline: the own lead, third there, left out while the Leader HUD shows and first while it is off",
+          [hud_on, hud_off], [["Ilias's lead", "Tamamo's lead", "Alma's lead"], ["Me's lead", "Ilias's lead", "Tamamo's lead"]])
+
+    # The Bar row Off hides the Bar and gives the keybinds back; the window's own opener opens it.
+    $logged = []
+    off.call(additions::BAR_OPTION)
+    step.call
+    $keys = { 0x4B => 3 }
+    step.call
+    $keys = nil
+    step.call
+    opened_by_key = [ui::Engine::Layer.tops.map { |each| each.id.to_s } & %w[bar_test_notes], bar.open_window]
+    bar.close("the test")
+    step.call
+    check("the Bar row Off hides the Bar and gives its keybinds back, the keybind opens the window by its own opener, and the Bar tells and closes it",
+          [props.call["visible"], Mod_Framework::Hotkeys.claimed_by(:bar_test_notes), opened_by_key, ui::Engine::Layer.tops.map { |each| each.id.to_s } & %w[bar_test_notes],
+           $logged.grep(/\Abar: (off|bar_test_notes)/)],
+          [false, nil, [["bar_test_notes"], Bar_Test::Notes], [], ["bar: off by its row, keybinds given back", "bar: bar_test_notes closed: the test"]])
+
+    # F12 closes every window without telling the Bar, which forgets the window it opened.
+    off.call(additions::BAR_OPTION)
+    step.call
+    bar.press(Bar_Test::Notes, "click")
+    ui::Engine::Layer.reset
+    Mod_Framework::Run.instance_variable_get(:@resets).each { |tag, block, _log| block.call if %w[bar quickslots].include?(tag) }
+    forgotten = bar.open_window
+    bar.press(Bar_Test::Notes, "click")
+    check("after F12 the Bar forgets the window it opened, so a press opens it again", [forgotten, bar.open_window], [nil, Bar_Test::Notes])
+  end
+end

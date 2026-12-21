@@ -42,5 +42,5 @@ Written `arrow ...`.
 <!-- nav -->
 ---
 
-← [Progress](progress.md) · [All components](README.md) · [Tooltip](tooltip.md) →
+← [Unit frame](unit_frame.md) · [All components](README.md) · [Tooltip](tooltip.md) →
 <!-- /nav -->

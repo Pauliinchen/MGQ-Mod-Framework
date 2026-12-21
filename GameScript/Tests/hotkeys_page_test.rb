@@ -2,6 +2,7 @@
 #  hotkeys_page_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Pressed H and G, as UI Additions' quickslots hold the digits, and expected its keybinds after the mods'
 #      Paulinchen  2026-12-11: Bound Level Cap's Open under its heading, as the game's Menu has an Open row too
 #      Paulinchen  2026-12-03: Entered the page from its lit tab, read its help in the game's help window and gave the tabs the keys back by cancel
 #      Paulinchen  2026-12-02: Expected the remembered keybind of a mod the website does not know under the group of its rows
@@ -43,8 +44,8 @@ require_relative "layer_support"
 $sounds = []
 
 # Windows' codes of the keys the test presses.
-KEY_SEVEN = 0x37
-KEY_EIGHT = 0x38
+KEY_H = 0x48
+KEY_G = 0x47
 KEY_B = 0x42
 KEY_J = 0x4A
 KEY_P = 0x50
@@ -187,7 +188,7 @@ in_game_folder do
     Mod_Framework::Settings.store("hotkey.map_display_open", "Map_Display\t78\t78\t[Map Display] Open\tShows the map.")
     load_mod("Patch/Online_Arena.rb", TITLE_MODS)
     load_mod("Patch/Discord.rb", DISCORD_MOD)
-    hotkeys.bind(:game_world_map, KEY_SEVEN)
+    hotkeys.bind(:game_world_map, KEY_H)
     frame
 
     check("the Mods box holds Browser and Mods alone, the keybinds being a tab of Settings", title.commands.map { |command| command[:text] }, ["Browser", "Mods"])
@@ -224,29 +225,29 @@ in_game_folder do
           [window.id, list.index, shown.first(5), shown[1...framework].grep(Array).values_at(0, 1, 2, -1), shown.include?("Movement: World Map"), shown[framework + 1]],
           [:mf_hotkeys, 0, ["Layout", "Reset Keybinds", [:heading, "Game Window"], "Display Mode", "Window Size"],
            [[:heading, "Game Window"], [:heading, "Movement"], [:heading, "Menu"], [:heading, "Dialogue"]], false, "Accept Notification"])
-    check("then the mods' hotkeys under their titles from the website in load order, the remembered one of the Regular mod that is on last, " \
-          "under the group of its rows since the website does not know it, none of the mod that is off, and the note dim at the end",
+    check("then the mods' hotkeys under their titles from the website in load order, the remembered one of the Regular mod that is on next, " \
+          "under the group of its rows since the website does not know it, none of the mod that is off, UI Additions' quickslots, and the note dim at the end",
           [shown[shown.index([:heading, "Online Arena"])..-1], list.rows.last[:color]],
           [[[:heading, "Online Arena"], "Open Arena", [:heading, "Discord"], "Post", [:heading, "Level Cap"], "Open",
-            [:heading, "A mod's keybinds show here once it has run once."]], :dim])
+            [:heading, "UI Additions"]] + (1..10).map { |slot| "Quickslot #{slot}" } + [[:heading, "A mod's keybinds show here once it has run once."]], :dim])
 
     # A free key is held yellow, nothing saved; a key World Map has asks in the warning first.
-    party = press_on(tree, list, "Shortcut", KEY_EIGHT)
+    party = press_on(tree, list, "Shortcut", KEY_G)
     check("a free key is held: the row shows it in the warning color and nothing is saved, its help says so",
           [list.rows[party][:value], list.rows[party][:color], hotkeys.code(:game_shortcut), help.text.lines.last],
-          ["8", :warning, 0, "Not saved yet (was S or D). Default: S or D."])
-    press_on(tree, list, "Shortcut", KEY_SEVEN)
+          ["G", :warning, 0, "Not saved yet (was S or D). Default: S or D."])
+    press_on(tree, list, "Shortcut", KEY_H)
     check("a key World Map has opens the warning naming it in Base Game, the row red while it asks",
           [question_text, list.rows[party][:value], list.rows[party][:color]],
-          ["7 is already the key of Movement: World Map in Base Game.\r\nConfirm takes it from Movement: World Map.", "7", :error])
+          ["H is already the key of Movement: World Map in Base Game.\r\nConfirm takes it from Movement: World Map.", "H", :error])
     answer(false)
-    check("Cancel leaves Shortcut on its unsaved 8, no row red", [list.rows[party][:value], colored(list)], ["8", { "Shortcut" => :warning }])
-    press_on(tree, list, "Shortcut", KEY_SEVEN)
+    check("Cancel leaves Shortcut on its unsaved G, no row red", [list.rows[party][:value], colored(list)], ["G", { "Shortcut" => :warning }])
+    press_on(tree, list, "Shortcut", KEY_H)
     answer(true)
-    check("Confirm holds 7 on Shortcut and World Map back on its buttons, both yellow, nothing saved",
+    check("Confirm holds H on Shortcut and World Map back on its buttons, both yellow, nothing saved",
           [list.rows[party][:value], list.rows[list.rows.index { |row| row[:text] == "World Map" }][:value], colored(list),
            hotkeys.code(:game_shortcut), hotkeys.code(:game_world_map)],
-          ["7", "Q", { "World Map" => :warning, "Shortcut" => :warning }, 0, KEY_SEVEN])
+          ["H", "Q", { "World Map" => :warning, "Shortcut" => :warning }, 0, KEY_H])
     tell(tree, [[list.node, "submit", party], [list.node, "refused", KEY_TAB, "framework", nil]])
     check("a framework key is still refused", help.text.lines.first.strip, "Tab is one of the framework's own keys.")
     tell(tree, [[list.node, "kept", nil, "pad"], [list.node, "released"]])
@@ -261,12 +262,12 @@ in_game_folder do
           [asked, hotkeys.code(:game_shortcut), hotkeys.code(:game_world_map),
            $logged.grep(/keybinds page: asked to save 2 changes in Classic, answered Cancel/).size, $logged.grep(/dropped 2 unsaved changes in Classic \(Cancel\)/).size,
            scene.backs, Mod_Framework::SettingsScreen.entered?, page.open?],
-          [true, 0, KEY_SEVEN, 1, 1, 1, false, true])
+          [true, 0, KEY_H, 1, 1, 1, false, true])
 
-    # Again with Save: Shortcut takes 7 from World Map, Open Arena takes B from Discord's Post, and
+    # Again with Save: Shortcut takes H from World Map, Open Arena takes B from Discord's Post, and
     # Level Cap's remembered Open gets P for later.
     window, list = open.call
-    press_on(tree, list, "Shortcut", KEY_SEVEN)
+    press_on(tree, list, "Shortcut", KEY_H)
     answer(true)
     press_on(tree, list, "Open Arena", KEY_B)
     answer(true)
@@ -275,8 +276,8 @@ in_game_folder do
     answer(true)
     check("Save binds the held keys, World Map follows its buttons again, the older mod hotkey has none, the remembered one is bound for later",
           [hotkeys.code(:game_shortcut), hotkeys.label(:game_world_map), hotkeys.code(:arena_open), hotkeys.label(:discord_post),
-           hotkeys.remembered_entry(:level_cap_open)[:code], $logged.grep(/\[Game Hotkeys\] Movement: World Map lost 7 to \[Game Hotkeys\] Movement: Shortcut in Classic and follows its buttons again/).size],
-          [KEY_SEVEN, "Q", KEY_B, "None", KEY_P, 1])
+           hotkeys.remembered_entry(:level_cap_open)[:code], $logged.grep(/\[Game Hotkeys\] Movement: World Map lost H to \[Game Hotkeys\] Movement: Shortcut in Classic and follows its buttons again/).size],
+          [KEY_H, "Q", KEY_B, "None", KEY_P, 1])
 
     # Open Arena back on its default J, which Post now has bound: the warning, and once confirmed
     # Save takes J from Post, so Open Arena has its J again.
@@ -297,7 +298,7 @@ in_game_folder do
     # the cursor still on Layout; back to Classic with nothing held switches at once. A key that
     # follows its buttons draws dim, a bound one and Shortcut on its own WASD key do not.
     window, list = open.call
-    press_on(tree, list, "World Map", KEY_EIGHT)
+    press_on(tree, list, "World Map", KEY_G)
     list.index = 0
     tell(tree, [[list.node, "side", 0, 1]])
     asked = question_text
@@ -308,7 +309,7 @@ in_game_folder do
           [asked, Mod_Framework::UI::Engine::Controls.name, hotkeys.code(:game_world_map, :classic), list.index, list.rows[0][:value],
            $logged.grep(/keybinds page: asked to save 1 change in Classic, answered Save, then switched to WASD/).size,
            $logged.grep(/controls: Classic -> WASD \(title Keybinds\)/).size],
-          [Mod_Framework::HotkeysPage::TEXTS[:question], "WASD", KEY_EIGHT, 0, "WASD", 1, 1])
+          [Mod_Framework::HotkeysPage::TEXTS[:question], "WASD", KEY_G, 0, "WASD", 1, 1])
 
     # In WASD Up, Down, Left and Right lead Movement and Confirm and Cancel lead Menu; Up held on U
     # keeps U from Down as a WASD key, and Cancel's wait keeps its key on Numpad 0.

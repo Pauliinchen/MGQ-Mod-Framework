@@ -123,6 +123,7 @@ Written `progress ...`.
 | `trail:` | true, false | `false` |  | what the value lost in the last two seconds stays in a darker shade, then drains away; a rise shows at once |
 | `vertical:` | true, false | `false` |  | its colors: run from top to bottom |
 | `fill_from:` | `:left`, `:bottom` | `:left` |  | where its fill starts: :left fills it rightward, :bottom upward, such as a narrow bar beside a face |
+| `split:` | an Array |  |  | [its place, the bars] such as [1, 2]: its size holds that many equally thick bars side by side across it, and it draws the one at its place (0 first), laid out together so they touch with no seam wherever the screen's pixels fall; give each bar the same size in a layered stack, such as the HP and MP bars of a party frame |
 | `indeterminate:` | true, false | `false` |  | a stripe sweeps along it in place of a value, for a wait whose length nobody knows |
 
 **Keys:** none
@@ -133,5 +134,5 @@ Written `progress ...`.
 <!-- nav -->
 ---
 
-← [Alert](alert.md) · [All components](README.md) · [Arrow](arrow.md) →
+← [Alert](alert.md) · [All components](README.md) · [Unit frame](unit_frame.md) →
 <!-- /nav -->

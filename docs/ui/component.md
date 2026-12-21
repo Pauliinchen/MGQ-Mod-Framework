@@ -442,7 +442,9 @@ frozen list while the place stays, so read it and do not change it.
 
 `UI.free_rect` tells `[x, y, width, height]` of the room the parts docked along the edges of the
 screen leave free: the screen less the band each claims, strips and bars docked at their own size
-alike, where the zones stack; the whole screen while none shows. A window that opens clear of every
+alike, where the zones stack; the whole screen while none shows. `UI.free_rect(true)` keeps the
+room from before a CG while the CG hides the docked parts, such as for a box that must not jump
+while it shows. A window that opens clear of every
 dock takes `UI.default_place` below, which reads it. `UI.room(zone)` still tells what the parts of
 one zone take.
 
