@@ -2,6 +2,7 @@
 #  layer_theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Left the framework's color names out of the order of the presets
 #      Paulinchen  2026-12-11: Expected the game's own look to take Monarch's tertiary in place of the game's edge
 #      Paulinchen  2026-12-03: Dropped the checks of Interface Look, whose pick only the Theme window offers now
 #      Paulinchen  2026-12-02: Checked that the Game Screens row shows on the Display tab of Settings
@@ -168,7 +169,7 @@ in_game_folder do
     moonlight = $sent.find { |each| each["name"] == "Moonlight" }
     quest = $sent.find { |each| each["name"] == "quest" }
     check("the framework's presets reach C# first, then the mod's with each key as given, the keys as texts, and its mod",
-          [$sent.map { |each| each["name"] }.first(4), moonlight.reject { |key, _value| key == "name" }],
+          [$sent.reject { |each| each.key?("value") }.map { |each| each["name"] }.first(4), moonlight.reject { |key, _value| key == "name" }],
           [["Monarch", "Legacy", "Game's Default", "Moonlight"],
            { "from" => "Legacy", "palette" => { "primary" => "#B08CFF", "back" => [20, 16, 40, 235] }, "description" => "Night blue with a violet edge.",
              "typography" => { "body1" => 20 }, "spacing" => 5, "rows" => [26, 22], "motion" => [6, 4], "elevation" => [0, 0, 1, 2], "mod" => "Moon Looks" }])

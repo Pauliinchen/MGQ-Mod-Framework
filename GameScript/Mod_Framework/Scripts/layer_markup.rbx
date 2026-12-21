@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Named the mod of a backtrace through the lookup the crash guard uses, titled in the toast of a UI error
+#                            - Filled a built-in with the markup a lambda of its :filled writes, so a built-in holds others nested in stacks
 #      Paulinchen  2026-12-10: Kept the account of the time of each live param's lambda on its node
 #      Paulinchen  2026-12-02: Told the place in a mod's code through Logging.site
 #      Paulinchen  2026-11-18: Filled a built-in given no block with the parts its declaration makes, such as the tabs of a game command window
@@ -239,6 +240,8 @@ module Mod_Framework
             fill(node, lambda { build_each(node, block, owner) })
           elsif block
             fill(node, block)
+          elsif filled.respond_to?(:call)
+            fill(node, lambda { MarkupProxy.new(owner).instance_exec(&filled) })
           elsif filled
             fill(node, lambda { filled.each { |name, values| build(name, values, nil, owner) } })
           end

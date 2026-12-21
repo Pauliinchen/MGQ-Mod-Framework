@@ -2,6 +2,7 @@
 #  layer_builtins_hud.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Added unit_frame, a character in a frame of six steps whose look follows its width
 #      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
 #                            - Took a progress bar's border: from the params every built-in takes and removed framed:, which border: :theme,
@@ -152,7 +153,235 @@ module Mod_Framework
                             :make => lambda { |options| Bubble.new(options) },
                             :options => lambda { |params| bubble(params) },
                             :wire => lambda { |part| wire_root(part) })
+
+        # The topic that tells what a unit frame draws at a width, UnitFrameTopics.LookTopic in C#.
+        UNIT_FRAME_TOPIC = "ui.unit_frame.look"
+
+        # What a unit frame's look follows: its step, or one look at every step.
+        UNIT_FRAME_LOOKS = [:auto, :small, :large]
+
+        # How a unit frame writes the HP and the MP inside its bars in the Large look, by texts:.
+        UNIT_FRAME_TEXTS = { :numbers => "%d / %d", :percent => "%d%%" }
+
+        # How a unit frame writes the level after the name.
+        UNIT_FRAME_LEVEL = "Lv %d"
+
+        # The pixels of a unit of spacing the gaps of the unit frame's steps are counted in.
+        UNIT_FRAME_SPACING = 4.0
+
+        # The steps of a bar's value, so a bar of any max fills smoothly.
+        UNIT_FRAME_RESOLUTION = 1000
+
+        # The colors the framework names for a unit frame's bars and the level bars of the Leader
+        # HUD, each from its left end to its right end.
+        UNIT_FRAME_COLORS = [[:lh_hp_left, [150, 20, 20]], [:lh_hp_right, [230, 60, 50]],
+                             [:lh_mp_left, [30, 80, 170]], [:lh_mp_right, [70, 150, 240]],
+                             [:lh_base_left, [200, 150, 40]], [:lh_base_right, [255, 220, 110]],
+                             [:lh_job_left, [40, 150, 70]], [:lh_job_right, [110, 220, 120]],
+                             [:lh_race_left, [130, 70, 190]], [:lh_race_right, [200, 140, 255]]]
+
+        # The colors of a unit frame's HP and MP bars.
+        UNIT_FRAME_BARS = { :hp => [:lh_hp_left, :lh_hp_right], :mp => [:lh_mp_left, :lh_mp_right] }
+
+        # What a unit frame draws at each width and look asked so far, by [width, look].
+        @unit_frames = {}
+
+        # Tells what a unit frame draws at a width, as C#'s UnitFrameSteps answers: its step, look,
+        # fonts, bar heights and gaps in pixels, its default width and the six steps.
+        #
+        # @param width [Integer, nil] The width, nil for the default width of the look.
+        # @param look [Symbol] One of UNIT_FRAME_LOOKS.
+        # @return [Hash, nil] The answer, nil without the DLL.
+        def self.unit_frame_facts(width, look)
+          key = [width, look]
+          return @unit_frames[key] if @unit_frames.key?(key)
+          return nil unless Mod_Framework.available?
+
+          @unit_frames[key] = Mod_Framework.bridge.call(UNIT_FRAME_TOPIC, "width" => width, "look" => look.to_s)
+        end
+
+        # Tells the typo that draws a font size in pixels, the first of TYPO_SIZE of that size.
+        #
+        # @param px [Integer] The size.
+        # @return [Hash] typo: where one has that size, else font_size:.
+        def self.unit_frame_font(px)
+          typo = TYPO_SIZE.keys.find { |each| Style.const_get(TYPO_SIZE[each]) == px }
+          typo ? { :typo => typo } : { :font_size => px }
+        end
+
+        # Tells the progress size whose texts draw in a font size in pixels.
+        #
+        # @param px [Integer] The size.
+        # @return [Symbol, nil] The size, nil for none.
+        def self.unit_frame_bar_size(px)
+          PROGRESS_SIZES.keys.find { |size| UI.font_px(PROGRESS_SIZES[size][1]) == px }
+        end
+
+        # Measures the side of a unit frame's picture: as tall as the text column beside it, the
+        # name's line, both bars and the room between them.
+        #
+        # @param facts [Hash] What the frame draws at its step.
+        # @return [Integer] The pixels.
+        def self.unit_frame_side(facts)
+          size = unit_frame_bar_size(facts["bar_text"])
+          bar = facts["large"] ? UI.line_height_of(size ? PROGRESS_SIZES[size][1] : facts["bar_text"]) : facts["bar"]
+          UI.line_height_of(facts["name"]) + 2 * facts["row_gap"] + 2 * bar
+        end
+
+        # Reads a value of a unit frame that may be a lambda.
+        #
+        # @param value [Object] The value.
+        # @return [Object] What it holds.
+        def self.unit_frame_read(value)
+          value.respond_to?(:call) ? value.call : value
+        end
+
+        # Writes a unit frame: the picture in a framed square at the left, the name and level over the
+        # HP and MP bars beside it, and the level bars across the bottom.
+        #
+        # @param markup [Object] What writes the markup.
+        # @param params [Hash] The unit frame's params.
+        def self.unit_frame(markup, params)
+          look = params[:look] || :auto
+          facts = unit_frame_facts(params[:step_width], look)
+          return unless facts
+
+          large = facts["large"] == true
+          side = unit_frame_side(facts)
+          markup.stack row: true, spacing: facts["picture_gap"] / UNIT_FRAME_SPACING do
+            markup.paper(width: side, height: side) { unit_frame_picture(markup, params[:picture], large) }
+            markup.stack grow: 1, spacing: facts["row_gap"] / UNIT_FRAME_SPACING do
+              markup.stack row: true do
+                markup.text params[:name] || "", unit_frame_font(facts["name"]).merge(:grow => 1, :color => params[:name_color] || :text, :most_lines => 1)
+                level = params[:level]
+                unless level.nil?
+                  written = lambda { (shown = unit_frame_read(level)).nil? ? "" : format(UNIT_FRAME_LEVEL, shown.to_i) }
+                  markup.text written, unit_frame_font(facts["level"]).merge(:color => :heading, :align => :end)
+                end
+              end
+              [:hp, :mp].each { |kind| unit_frame_bar(markup, kind, params, facts, large) }
+            end
+          end
+          bars = Array(params[:level_bars])
+          unless bars.empty?
+            markup.stack spacing: facts["level_gap"] / UNIT_FRAME_SPACING do
+              bars.each_with_index do |bar, place|
+                share = bar[:value]
+                markup.progress value: lambda { (unit_frame_read(share).to_f * UNIT_FRAME_RESOLUTION).round }, max: UNIT_FRAME_RESOLUTION,
+                                colors: bar[:colors], border: bar[:border], height: facts["level_bar"], key: place
+              end
+            end
+          end
+        end
+
+        # Writes a unit frame's picture: a character's face in the Large look and its map sprite in
+        # the Small look, a face file and a sprite file given apart, or an empty plate.
+        #
+        # @param markup [Object] What writes the markup.
+        # @param picture [Object, Hash, nil] What picture: says.
+        # @param large [Boolean] Whether it shows the Large look.
+        def self.unit_frame_picture(markup, picture, large)
+          given = picture.is_a?(Hash) ? picture[large ? :face : :sprite] : picture
+          if given.nil?
+            markup.paper padding: 0, background: :field, border: false, height: :fill
+          elsif !picture.is_a?(Hash)
+            markup.avatar character: picture, image: (large ? :face : :sprite), shape: :box, height: :fill, scale: :auto
+          elsif large
+            markup.avatar face: [given[0].to_s, given[1].to_i], shape: :box, height: :fill, scale: :auto
+          else
+            markup.avatar character: { :sprite => given[0].to_s, :index => given[1].to_i }, image: :sprite, shape: :box, height: :fill, scale: :auto
+          end
+        end
+
+        # Names the HP or the MP as the game does, its short name in capitals without the game's words.
+        #
+        # @param kind [Symbol] :hp or :mp.
+        # @return [String] Such as "HP".
+        def self.unit_frame_points(kind)
+          defined?(::Vocab) ? (kind == :hp ? ::Vocab.hp_a : ::Vocab.mp_a).to_s : kind.to_s.upcase
+        end
+
+        # Writes a unit frame's HP or MP bar: in the Large look with its name at its left and its
+        # numbers or percent inside, as tall as their line; in the Small look without text, as tall as
+        # the step says; empty while its value is nil.
+        #
+        # @param markup [Object] What writes the markup.
+        # @param kind [Symbol] :hp or :mp.
+        # @param params [Hash] The unit frame's params.
+        # @param facts [Hash] What the frame draws at its step.
+        # @param large [Boolean] Whether it shows the Large look.
+        def self.unit_frame_bar(markup, kind, params, facts, large)
+          given = params[kind]
+          pair = lambda { Array(unit_frame_read(given)) }
+          share = lambda do
+            now, most = pair.call
+            most.to_f > 0 ? [[now.to_f / most.to_f, 0.0].max, 1.0].min : 0.0
+          end
+          bar = { :value => lambda { (share.call * UNIT_FRAME_RESOLUTION).round }, :max => UNIT_FRAME_RESOLUTION, :colors => UNIT_FRAME_BARS[kind], :key => kind }
+          if large
+            size = unit_frame_bar_size(facts["bar_text"])
+            bar.update(size ? { :size => size } : { :font_size => facts["bar_text"] })
+            texts = params[:texts] || :numbers
+            written = lambda do
+              now, most = pair.call
+              next "" if now.nil?
+
+              texts == :percent ? format(UNIT_FRAME_TEXTS[:percent], (share.call * 100).round) : format(UNIT_FRAME_TEXTS[:numbers], now.to_i, most.to_i)
+            end
+            bar.update(:label => unit_frame_points(kind), :value_text => written)
+          else
+            bar[:height] = facts["bar"]
+          end
+          markup.progress bar
+        end
+
+        Declarations.define(:unit_frame,
+                            :summary => "A character in a frame that grows in six steps, such as a hud of the party's leader: their picture in a square, their name and " \
+                                        "level over their HP and MP bars, and the bars of their levels across the bottom. Narrow it shows the map sprite and the bars " \
+                                        "without text, from 240 px the face and the numbers; UI.unit_frame_steps lists the steps for the sizes: of the hud it fills.",
+                            :params => { :step_width => { :type => :int,
+                                                          :doc => "the width whose step it draws, such as the own_size width of the hud it fills; the default width of its look by default, 240 px, or 170 px for look: :small" },
+                                         :look => { :values => UNIT_FRAME_LOOKS, :default => :auto,
+                                                    :doc => ":auto shows the Small look below 240 px and the Large look from it; :small and :large keep one look at every step" },
+                                         :picture => { :doc => "who it shows: a character as avatar's character: takes, such as :party_leader, its face in the Large look and its map sprite in the Small look; " \
+                                                               "or { face: [file, index], sprite: [file, index] } for one without an actor, either nil for an empty plate; nil an empty plate" },
+                                         :name => { :kind => :live, :type => :text, :doc => "the name beside the picture" },
+                                         :name_color => { :type => :color, :doc => "the name's color; the text color by default" },
+                                         :level => { :kind => :live, :doc => "the level written after the name, such as \"Lv 42\"; nil writes none" },
+                                         :hp => { :kind => :live, :doc => "the HP as [value, max], such as [189, 252]; nil leaves the bar empty" },
+                                         :mp => { :kind => :live, :doc => "the MP as [value, max]; nil leaves the bar empty" },
+                                         :texts => { :values => UNIT_FRAME_TEXTS.keys, :default => :numbers,
+                                                     :doc => "what the Large look writes in the HP and MP bars: :numbers \"189 / 252\", :percent \"75%\"" },
+                                         :level_bars => { :type => :array,
+                                                          :doc => "thin bars across the bottom, each { value:, colors:, border: }: its share from 0.0 to 1.0 (a lambda is read every frame), " \
+                                                                  "its two colors and its border, such as UI::Game.level_progress of a level; none by default" } },
+                            :keys => "none", :mouse => "none; its tooltip: shows on hover",
+                            :make => lambda { |options| Stack.new(options) },
+                            :options => lambda { |params| common(params).merge(:layout => :column, :gap => 0) },
+                            :filled => lambda { |params| lambda { Builtins.unit_frame(self, params) } })
+
+        if defined?(Run)
+          Run.on_start("unit frame colors", :dll => true) { UNIT_FRAME_COLORS.each { |name, value| Mod_Framework::UI.color(name, value) } }
+        end
       end
+    end
+
+    # Lists the steps of a unit frame for the sizes: of a hud that resizes in width around one,
+    # each [width, 0, "step N"], so the player's Alt drag snaps to them.
+    #
+    # @return [Array<Array>] The six steps, none without the DLL.
+    def self.unit_frame_steps
+      facts = Engine::Builtins.unit_frame_facts(nil, :auto)
+      facts ? facts["steps"] : []
+    end
+
+    # Tells the width a unit frame starts at, for the width: of the hud around it.
+    #
+    # @param look [Symbol] What its look follows, :auto, :small or :large.
+    # @return [Integer] The pixels: step 3, or step 1 for :small.
+    def self.unit_frame_width(look = :auto)
+      facts = Engine::Builtins.unit_frame_facts(nil, look)
+      facts ? facts["default"] : 0
     end
   end
 end

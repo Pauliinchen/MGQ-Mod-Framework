@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Handed the text box the clipboard's text for a Ctrl+V that opened it
+//      Paulinchen  2026-12-21: Registered the topic of the unit frame
 //      Paulinchen  2026-12-10: Registered the topic that greys a picture
 //      Paulinchen  2026-12-09: Registered the topic that names the accounts of the frame times
 //      Paulinchen  2026-12-02: Registered the topic that plans a chunk of the map's tiles
@@ -123,6 +124,7 @@ internal static class FrameworkBridge
         GameExeTopics.Register(context);
         CharacterTopics.Register(context);
         WalkTopics.Register(context);
+        UnitFrameTopics.Register(context);
         AppliedEffectsTopics.Register(context);
         ModsTopics.Register(context);
         ThemeTopics.Register(context);

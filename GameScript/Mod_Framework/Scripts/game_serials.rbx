@@ -2,6 +2,7 @@
 #  game_serials.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Told how far a character is from one of their levels to the next
 #      Paulinchen  2026-12-02: Followed the change points through wraps that make no object per call
 #                            - Added the favorites' serial, bumped once the party marks an item a favorite or takes the mark away
 #      Paulinchen  2026-11-10: Kept whether a character can wear each item of the bag in a slot until the character changes
@@ -374,6 +375,26 @@ module Mod_Framework
       def self.level(actor)
         Engine::Serials.read(:level, actor)
         actor.respond_to?(:base_level) ? actor.base_level : actor.level
+      end
+
+      # The game's experience of each kind of level, by the kind level_progress takes.
+      LEVEL_EXP = { :base => :base_exp, :class => :class_exp, :tribe => :tribe_exp }
+
+      # Tells how far a character is from one of their levels to the next, as a share; a render that
+      # reads it renders again when the level changes.
+      #
+      # @param actor [Game_Actor] The character.
+      # @param kind [Symbol] :base, :class for the job or :tribe for the race.
+      # @return [Float] From 0.0 to 1.0, full at the highest level and for a kind the game lacks.
+      def self.level_progress(actor, kind)
+        Engine::Serials.read(:level, actor)
+        exp = LEVEL_EXP[kind]
+        return 1.0 unless exp && actor.respond_to?(exp) && actor.respond_to?(:next_level_exp)
+        return 1.0 if actor.max_level?(kind)
+
+        low = actor.current_level_exp(kind).to_i
+        high = actor.next_level_exp(kind).to_i
+        high > low ? [[(actor.__send__(exp).to_i - low).to_f / (high - low), 0.0].max, 1.0].min : 1.0
       end
 
       # Tells a battler's states; a render that reads them renders again when they change.
