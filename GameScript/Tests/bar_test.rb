@@ -2,7 +2,9 @@
 #  bar_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Checked that a frame of the Bar and the Leader HUD where nothing changed makes no object
+#      Paulinchen  2026-12-21: Checked that the Bar and the Leader HUD keep the gaps C# counts their sizes with in a look whose spacing
+#                              unit is 5 px
+#                            - Checked that a frame of the Bar and the Leader HUD where nothing changed makes no object
 #                            - Created
 #
 #----------------------------------------------------------------
@@ -17,8 +19,9 @@
 # says false leaves the Bar and its cell; the mod's party source of four players puts the own lead
 # third, left out while the Leader HUD shows and first while it is off; the Bar row Off hides the
 # Bar and gives the keybinds back, so the window's own opener opens it, which the Bar still tells and
-# closes; after F12 the Bar forgets the window it opened. How the Bar looks is the in-game suite's;
-# its shapes are C#'s (BarShapesTests).
+# closes; after F12 the Bar forgets the window it opened. In a look whose spacing unit is 5 px the
+# Bar's slots and frames and the Leader HUD keep the gaps in the pixels C# counts their sizes with.
+# How the Bar looks is the in-game suite's; its shapes are C#'s (BarShapesTests).
 
 require "objspace"
 require_relative "bar_support"
@@ -53,6 +56,9 @@ BAR_TEST_MOD = <<-RUBY
     end
   end
 RUBY
+
+# The spacing unit of the look the Bar is shown in last, in pixels, which no built-in look has.
+WIDE_SPACING = 5
 
 # The scripts a frame of the Bar where nothing changed makes no object in: the Bar, the Leader HUD
 # beside it, the rows they read and the places the framework tells. The party frames and the slots
@@ -209,5 +215,35 @@ in_game_folder do
     forgotten = bar.open_window
     bar.press(Bar_Test::Notes, "click")
     check("after F12 the Bar forgets the window it opened, so a press opens it again", [forgotten, bar.open_window], [nil, Bar_Test::Notes])
+  end
+end
+
+# In a look whose spacing unit is 5 px, the Bar and the Leader HUD keep the gaps C# counts their sizes with.
+in_game_folder do
+  tree = FakeTree.new
+  fake = bar_dll(tree)
+  fake.answer("quickslots.read") { |_request| Array.new(10) }
+  fake.answer("quickslots.look") { |_request| Array.new(10) { [nil, nil, []] } }
+  fake.answer("ui.theme.preset") { |_request| nil }
+  fake.answer("ui.theme.pick") { |name| [name, nil] }
+  fake.answer("ui.theme.resolve") { |name| Mod_Framework::UI::Engine::Theme::BUILT_INS.first.merge("name" => name, "spacing" => WIDE_SPACING) }
+  boot_tree(fake, :game => BAR_GAME) do
+    engine = Mod_Framework::UI::Engine
+    party = %w[Alice Tamamo Alma Erubetie].each_with_index.map { |name, place| BarActor.new(place + 1, name) }
+    $game_party = Struct.new(:leader, :all_members).new(party[0], party)
+    $game_system = Object.new
+    engine::Theme.apply("Wide", "the test")
+    open_bar_map.call
+    gap = lambda { |part| part && tree.nodes[part.node][:props]["gap"] }
+    by_id = lambda { |id| tree.nodes.keys.map { |node| engine::Tree.component(node) }.find { |part| part.id.to_s == id } }
+    stack_gaps = lambda do |part|
+      own = part.is_a?(engine::Stack) ? [gap.call(part)] : []
+      own + (part.respond_to?(:children) ? part.children.map { |child| stack_gaps.call(child) }.flatten : [])
+    end
+    hud = engine::Layer.tops.find { |each| each.id.to_s == "lh_leader_hud" }
+    check("in a look whose spacing unit is 5 px the Bar shows its slots and frames as far apart as C#'s shapes count them, and the Leader HUD " \
+          "its picture, rows and level bars as its step's facts say, its other gaps in units of 5 px [the Bar's, the Leader HUD's gaps]",
+          [[gap.call(by_id.call("bar_slots")), gap.call(by_id.call("bar_party"))], stack_gaps.call(hud.root.engine)],
+          [[BAR_MEASURES["cell_gap"]] * 2, [WIDE_SPACING, BAR_HUD_FACTS["picture_gap"], BAR_HUD_FACTS["row_gap"], 2 * WIDE_SPACING, BAR_HUD_FACTS["level_gap"]]])
   end
 end

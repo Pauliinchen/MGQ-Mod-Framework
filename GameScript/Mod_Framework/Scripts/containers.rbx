@@ -6,6 +6,7 @@
 #      Paulinchen  2026-12-11: Framed a container clicked or entered in the frame every part has, in place of the title color
 #                            - Marked a container entered with the focus by the focus line, as a field with the focus, and one clicked by the cursor's plate, as a button
 #                            - Told C# the game places joined to the part under them
+#      Paulinchen  2026-12-03: Handed C# a gap below 0, which lays the parts over each other
 #      Paulinchen  2026-11-20: Laid a container out as the game lays out the windows its children draw
 #      Paulinchen  2026-11-18: Laid a container out with its children over one another
 #      Paulinchen  2026-11-15: Turned the pages of slides at the pace of the look unless they give their own frames
@@ -130,7 +131,8 @@ module Mod_Framework
         def node_props
           props = super
           props["layout"] = UI.choice(@options[:layout], LAYOUTS, :column, "layout")
-          props["gap"] = UI.whole(@options[:gap])
+          # A gap below 0 lays the parts over each other.
+          props["gap"] = @options[:gap].to_i
           props["justify"] = UI.choice(@options[:justify], JUSTIFIES, :start, "justify")
           props["wrap"] = @options[:wrap] ? true : false
           columns = grid_columns

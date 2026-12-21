@@ -6,6 +6,7 @@
 #                            - Gave progress fill_from:, :bottom filling it upward
 #                            - Gave progress split:, one of the equally thick bars its size splits into side by side
 #                            - Left the colors of its bars to the Leader HUD of UI Additions
+#                            - Laid a unit frame's gaps out in the pixels C# counts its steps with, at any spacing unit of the look
 #      Paulinchen  2026-12-03: Gave a bubble lift:, the pixels above its character's feet it lies at
 #      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
@@ -178,9 +179,6 @@ module Mod_Framework
         # How a unit frame writes the share of HP or MP in percent.
         UNIT_FRAME_PERCENT = "%d%%"
 
-        # The pixels of a unit of spacing the gaps of the unit frame's steps are counted in.
-        UNIT_FRAME_SPACING = 4.0
-
         # The steps of a bar's value, so a bar of any max fills smoothly.
         UNIT_FRAME_RESOLUTION = 1000
 
@@ -254,9 +252,9 @@ module Mod_Framework
 
           large = facts["large"] == true
           side = unit_frame_side(facts)
-          markup.stack row: true, spacing: facts["picture_gap"] / UNIT_FRAME_SPACING do
+          markup.stack row: true, gap: facts["picture_gap"] do
             markup.paper(width: side, height: side, padding: 0) { unit_frame_picture(markup, params[:picture], large) }
-            markup.stack grow: 1, spacing: facts["row_gap"] / UNIT_FRAME_SPACING do
+            markup.stack grow: 1, gap: facts["row_gap"] do
               markup.stack row: true do
                 markup.text params[:name] || "", unit_frame_font(facts["name"]).merge(:grow => 1, :color => params[:name_color] || :text, :most_lines => 1)
                 level = params[:level]
@@ -270,7 +268,7 @@ module Mod_Framework
           end
           bars = Array(params[:level_bars])
           unless bars.empty?
-            markup.stack spacing: facts["level_gap"] / UNIT_FRAME_SPACING do
+            markup.stack gap: facts["level_gap"] do
               bars.each_with_index do |bar, place|
                 share = bar[:value]
                 markup.progress value: lambda { (unit_frame_read(share).to_f * UNIT_FRAME_RESOLUTION).round }, max: UNIT_FRAME_RESOLUTION,

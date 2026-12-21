@@ -8,6 +8,7 @@
 #                            - Drew the HP and MP bars through the framework's bar
 #                            - Drew a frame as wide as the cell C#'s shapes count it with and offered the percent of a share to party sources
 #                            - Rendered the frames anew by a count of their changes rather than a copy of them at every read
+#                            - Set the frames the gap C#'s shapes count in pixels, at any spacing unit of the look
 #      Paulinchen  2026-12-15: Told the state's fields as bare values in the names' order
 #      Paulinchen  2026-11-16: Showed the frontline of a joined battle without the player's own lead character
 #                            - Wrapped the frames in rows as wide as the Bar's shape gives them
@@ -220,7 +221,7 @@ module Mod_Framework
         # rows lie as far apart as the slots' rows.
         def render
           shown = Additions::PartyFrames.frames
-          stack id: Bar::PARTY_ID, row: true, wrap: true, spacing: Bar.cell_spacing, width: across do
+          stack id: Bar::PARTY_ID, row: true, wrap: true, gap: Bar.measure("cell_gap"), width: across do
             shown.each { |frame| stack(height: Bar.measure("slot"), justify: :center) { party_frame member: frame, key: frame.key } }
           end
         end

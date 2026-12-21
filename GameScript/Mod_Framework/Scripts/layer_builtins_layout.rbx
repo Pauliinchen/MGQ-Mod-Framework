@@ -2,6 +2,7 @@
 #  layer_builtins_layout.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Let a grid's spacing: be 0.25, 1 px
 #      Paulinchen  2026-11-09: Told that Up and Down in a grid go to the item spanning the column where the focused one starts
 #                            - Gave a grid leave_ends:, which moves the focus on past its first and last lines instead of wrapping
 #                            - Added container, its parts in a column in the middle of its room at a most width, with gutters
@@ -25,7 +26,7 @@ module Mod_Framework
         Declarations.define(:grid,
                             :summary => "Items side by side in a grid of twelve columns, as MudBlazor's grid: each item spans its xs: of them, and an item that no longer fits a row starts the next.",
                             :content => true,
-                            :params => { :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its items, across and down, 4 px a unit, also half a unit such as 2.5" },
+                            :params => { :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its items, across and down, 4 px a unit, also half a unit such as 2.5, or 0.25 for 1 px" },
                                          :leave_ends => { :type => :bool, :default => false,
                                                           :doc => "in a grid of cards, Up on its first line and Down on its last move the focus to the part above or below instead of wrapping, such as a search field over the cards; Left and Right still wrap" } },
                             :keys => "the arrows move between the items, Up and Down to the item in the line above or below that spans the column where the focused item starts, out of the first or last line to the part above or below; " \

@@ -12,6 +12,7 @@
 #                            - Took a window of a button open however it opened as the open one for a press, and forgot it after F12
 #                            - Counted a cell only for each button that shows, so the Bar narrows while a button hides
 #                            - Made no object in a frame where nothing it follows changed
+#                            - Set the slots the gap C#'s shapes count in pixels, at any spacing unit of the look
 #      Paulinchen  2026-12-20: Claimed the keybind of each button while it is on the Bar, so the window's own opener leaves its presses to the Bar
 #      Paulinchen  2026-12-15: Asked where the Bar lies through its handle, which finds no calling mod at every look
 #      Paulinchen  2026-12-14: Asked the Bar's shapes in the Mod Framework's UI pixels, where UI.place tells the Bar, with the least message at the framework's scale under New Look
@@ -834,14 +835,6 @@ module Mod_Framework
         measures ? measures[name].to_i : 0
       end
 
-      # Tells the stack spacing that leaves the gap C#'s BarShapes counts between two slots or two
-      # frames, in units of the player's preset.
-      #
-      # @return [Float] The units.
-      def self.cell_spacing
-        measure("cell_gap").to_f / UI::Engine::Theme.spacing
-      end
-
       # Finds the shape of a size: the one of that size, else the one nearest by the sum of the width
       # and height differences, the default before the Bar has a size.
       #
@@ -1124,7 +1117,7 @@ module Mod_Framework
         def slots(shape)
           _columns, rows, width = shape["slots"]
           stack width: width, height: rows * Bar.measure("line"), justify: :center, align_self: :center do
-            stack id: SLOTS_ID, row: true, wrap: true, spacing: Bar.cell_spacing, width: width do
+            stack id: SLOTS_ID, row: true, wrap: true, gap: Bar.measure("cell_gap"), width: width do
               (1..Quickslots::COUNT).each { |slot| component Quickslots::Quickslot, slot: slot, key: slot }
             end
           end

@@ -10,6 +10,7 @@
 //      Paulinchen  2026-12-10: Added whether a fresh UP on a list's first line takes cancel
 //                            - Added whether cancel in a root moves the focus back to the part it opened on before it closes
 //      Paulinchen  2026-12-08: Added whether a part closes its root
+//      Paulinchen  2026-12-03: Took a gap below 0, which lays the parts over each other
 //      Paulinchen  2026-12-02: Added the area the jump key leaves whole and comes into on the part that held the focus there last
 //                            - Added the plane, a spot of a hive or a grid picked by the arrows or the pointer
 //      Paulinchen  2026-11-20: Added the game arrangement, its children laid out by the places of the game's windows they draw
@@ -1417,7 +1418,7 @@ internal sealed class Node
         {
             case "layout": Layout = LayoutOf(value.AsText()); break;
             case "game_places": GamePlaces = value.IsNil ? [] : [.. value.AsArray().Select(GamePlaceFrom)]; break;
-            case "gap": Gap = Whole(name, value); break;
+            case "gap": Gap = value.AsInt(); break;
             case "padding": TakePadding(value); break;
             case "margin": Margin = InsetsOf(name, value); break;
             case "centered": Centered = value.AsBool(); break;

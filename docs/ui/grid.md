@@ -97,7 +97,7 @@ Written `grid ...` with a `do ... end` block of markup.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
-| `spacing:` | `0`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`, `4`, `4.5`, `5`, `5.5`, `6` | `2` |  | room between its items, across and down, 4 px a unit, also half a unit such as 2.5 |
+| `spacing:` | `0`, `0.25`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`, `4`, `4.5`, `5`, `5.5`, `6` | `2` |  | room between its items, across and down, 4 px a unit, also half a unit such as 2.5, or 0.25 for 1 px |
 | `leave_ends:` | true, false | `false` |  | in a grid of cards, Up on its first line and Down on its last move the focus to the part above or below instead of wrapping, such as a search field over the cards; Left and Right still wrap |
 
 **Keys:** the arrows move between the items, Up and Down to the item in the line above or below that spans the column where the focused item starts, out of the first or last line to the part above or below; in a grid of cards a fresh press at an edge wraps to the other end, but at the edge an arrow brought the focus in from goes back where it came from, and a held arrow stops there

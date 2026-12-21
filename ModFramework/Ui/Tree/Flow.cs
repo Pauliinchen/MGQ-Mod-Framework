@@ -2,6 +2,7 @@
 //  Flow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Fitted the columns of a grid whose gap below 0 takes a column's whole width as one column
 //      Paulinchen  2026-12-12: Laid a box over the middle of a game arrangement in the room its helps leave, in whole rows where it is cut
 //                            - Left the size of a box over the middle out of a game arrangement's while parts lie among the others
 //      Paulinchen  2026-12-11: Scrolled the lines of a text that scrolls inside its room
@@ -1811,7 +1812,7 @@ internal sealed class Flow
             widest = Math.Max(widest, Natural(child).Width);
         }
 
-        int count = inner is int width ? (width + node.Gap) / (widest + node.Gap) : node.FitColumns;
+        int count = inner is int width ? (width + node.Gap) / Math.Max(widest + node.Gap, 1) : node.FitColumns;
         node.FitTo(Math.Min(Math.Max(count, 1), Math.Min(node.FitColumns, shown.Count)));
     }
 

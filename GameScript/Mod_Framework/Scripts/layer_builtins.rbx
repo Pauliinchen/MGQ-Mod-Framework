@@ -3,8 +3,11 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Gave a hud neighbor_gap:, which leaves out the sizes that would reach a hud of another zone in its row
+#                            - Let a stack's spacing: be 0.25, 1 px
+#                            - Gave stack gap:, the room between its parts in pixels, for a gap a measure in pixels gives
 #                            - Named the Mods and Keybinds tabs of Settings in the docs of options_list, hotkey_field and cover:,
 #                              and told what options_list game_rows: takes
+#                            - Let a stack's gap: below 0 lay its parts over each other
 #      Paulinchen  2026-12-12: Gave stack game: places of helps, which a part over the middle never covers
 #      Paulinchen  2026-12-11: Gave a text steps:, the game lists whose help leaves out the line of Left and Right while they have the cursor,
 #                              a list row arrows:, and drew the values options_list game_rows: steps between their arrows
@@ -1116,8 +1119,8 @@ module Mod_Framework
                             :follow => lambda { |part| Placement.follow_popover(part) })
 
         # The spacings a stack takes, in half units, so a column of sections can keep the room between
-        # them that the game's own pages have.
-        STACK_SPACINGS = (0..12).map { |halves| halves.even? ? halves / 2 : halves / 2.0 }
+        # them that the game's own pages have, and a quarter unit, 1 px, such as between thin bars.
+        STACK_SPACINGS = [0, 0.25] + (1..12).map { |halves| halves.even? ? halves / 2 : halves / 2.0 }
 
         Declarations.define(:stack,
                             :summary => "Parts in a column, in a row with row: true, over one another with layered: true, or as the game lays out its windows with game:.", :content => true,
@@ -1132,7 +1135,10 @@ module Mod_Framework
                                                             "the places are cut into bands and columns along lines no window crosses and each part takes its own size there, so a part that hides closes its gap; " \
                                                             "one over the others keeps its place as the game lines it up, flush with an edge or in the middle, the stack growing by its padding under one flush with the bottom edge, so what it holds lines up with theirs; " \
                                                             "one in the middle or as high as the game's screen lies in the room the helps leave, no larger than it, never makes the stack larger while parts lie among the others, and shows whole rows only where what it holds asks (contents whole_rows:)" },
-                                         :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its parts, 4 px a unit, also half a unit such as 2.5" },
+                                         :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its parts, 4 px a unit, also half a unit such as 2.5, or 0.25 for 1 px" },
+                                         :gap => { :type => :int,
+                                                   :doc => "room between its parts in pixels, in place of spacing:, for a gap a measure in pixels gives, such as one C# counts a size with; " \
+                                                           "it stays at any spacing unit of the look; below 0 its parts lie over each other by that much, such as a line of text right under another whose font leaves empty rows above and below its letters" },
                                          :justify => { :values => [:start, :center, :end, :space_between], :default => :start, :doc => "where its parts sit along it when room is left" },
                                          :wrap => { :type => :bool, :default => false, :doc => "a row goes on in a new line when full" },
                                          :tail => { :type => :bool, :default => false,
@@ -1140,7 +1146,7 @@ module Mod_Framework
                             :make => lambda { |options| Stack.new(options) },
                             :options => lambda do |params|
                               justify = params[:justify] == :space_between ? :between : (params[:justify] || :start)
-                              common(params).merge(pages(params)).merge(buttons(params)).merge(:layout => params[:game] ? :game : (params[:layered] ? :layered : (params[:row] ? :row : :column)), :gap => spacing(params[:spacing] || 2),
+                              common(params).merge(pages(params)).merge(buttons(params)).merge(:layout => params[:game] ? :game : (params[:layered] ? :layered : (params[:row] ? :row : :column)), :gap => params[:gap] || spacing(params[:spacing] || 2),
                                                                         :game_places => params[:game],
                                                                         :justify => justify, :wrap => params[:wrap] == true, :tail => params[:tail] == true && !params[:row])
                             end,

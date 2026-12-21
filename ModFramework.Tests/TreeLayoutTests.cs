@@ -5,6 +5,8 @@
 //      Paulinchen  2026-12-12: Checked that a steady help moved among the panes keeps its tallest height
 //                            - Checked that a box over the middle of a game arrangement lies in the room under the help in whole rows
 //      Paulinchen  2026-12-11: Checked that a help joined to the tabs keeps two lines right on them, a longer help scrolling by itself
+//      Paulinchen  2026-12-03: Refused a padding below 0 as the bad value of a batch, as a gap below 0 is taken
+//                            - Checked that a column whose spacing is below 0 lays its parts over each other
 //      Paulinchen  2026-12-02: Checked that a steady window takes the height of the next level of a screen sent ahead without a layout
 //                            - Checked that a steady window keeps its height as its key help hides, a box lying in the middle of it
 //                            - Checked that a box in the corner of a game arrangement lines up what it holds with the parts under it
@@ -62,6 +64,23 @@ public sealed class TreeLayoutTests
     /// The place of every component as the tree told it last.
     /// </summary>
     private readonly RubyHash _places = [];
+
+    /// <summary>
+    /// Asserts that a column whose spacing is below 0 lays each part that much over the one before it
+    /// and is that much shorter.
+    /// </summary>
+    [Fact]
+    public void AColumnWithASpacingBelowZero_LaysItsPartsOverEachOther()
+    {
+        _tree.DefineFont();
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "box", ("at", Pair(0, 0)), ("gap", -6)),
+            Node(11, 10, "custom", ("measured", Pair(40, 20))),
+            Node(12, 10, "custom", ("measured", Pair(30, 20)))));
+
+        Assert.Equal([0, 0, 40, 34], Rect(report, 10));
+        Assert.Equal([0, 14, 40, 20], Rect(report, 12));
+    }
 
     /// <summary>
     /// Asserts that a column keeps its gap inside its padding and stretches its children while a row
@@ -881,8 +900,8 @@ public sealed class TreeLayoutTests
         Assert.Equal([0, 0, 100, 50], Rect(report, 1));
         Assert.Equal([0, 0, 100, 10], Rect(report, 2));
 
-        report = _tree.Frame(Set(1, ("gap", -4), ("size", Pair(120, 50))));
-        Assert.Equal(new RubyArray { new RubyArray { 1, "The gap of a component cannot be -4.", false } }, report["refused"]);
+        report = _tree.Frame(Set(1, ("padding", -4), ("size", Pair(120, 50))));
+        Assert.Equal(new RubyArray { new RubyArray { 1, "The padding of a component cannot be -4.", false } }, report["refused"]);
         Assert.Equal([0, 0, 120, 50], Rect(report, 1));
 
         Assert.False(_tree.Frame(new RubyHash { { "add", 5 } })["resync"].IsNil);
