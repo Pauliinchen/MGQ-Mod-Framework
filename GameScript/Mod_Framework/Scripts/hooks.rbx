@@ -2,6 +2,8 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Logged a failing guard once in its tag's log, as a failing block
+#                            - Wrote the call a guard sends to the original with the code that writes the original's calls
 #      Paulinchen  2026-12-20: Listed the hooks that run before or around the methods of a name, with where their own code begins
 #                            - Told where a method's own code begins past its hooks
 #      Paulinchen  2026-12-15: Kept every wrap in its method while scripts load, whatever its gate, so a plugin that wraps the method then keeps it
@@ -10,6 +12,8 @@
 #                            - Named the code a tag's hook of a method wraps
 #      Paulinchen  2026-12-09: Timed each mod's blocks on the methods the game calls once a tick and the game's own Graphics.update
 #                            - Let a lending wrap keep nothing of a call past it, so the object and arguments of its last call are still collected
+#      Paulinchen  2026-12-03: Refused a guard on a tag whose first wrap of a method took none, logged
+#                            - Let around take a guard that sends the calls it refuses straight to the original
 #      Paulinchen  2026-12-02: Kept a later definition between two wraps in the method when the wraps are linked anew
 #                            - Ran the blocks before and after a method as methods of its class and lent their wrap its list of arguments
 #                            - Left a method a gate does not change alone, its later definition unlogged
@@ -207,7 +211,7 @@ module Mod_Framework
         sized.class_eval(<<-RUBY, __FILE__, __LINE__ + 1)
           def call(#{params})
             around = @outer && #{TIMES_CODE}.enter(@outer)
-            #{taken}#{nested_send(required, total)}
+            #{taken}#{nested_send((0...total).map { |each| "a#{each}" }, required, "@object.__send__(@name", ", &@block)")}
           rescue Exception => raised
             @raised = raised
             raise
@@ -218,15 +222,18 @@ module Mod_Framework
         @sized[key] = sized
       end
 
-      # Writes the call of the original with the arguments up to the last one given.
+      # Writes a call of the original with the arguments up to the last one given.
       #
+      # @param names [Array<String>] The names of all the arguments.
       # @param required [Integer] The required arguments.
-      # @param total [Integer] The arguments in all.
+      # @param head [String] The call's code before its arguments, such as "@object.__send__(@name".
+      # @param tail [String] The call's code after its arguments, such as ", &@block)".
       # @return [String] The code.
-      def self.nested_send(required, total)
-        sends = (required..total).map { |count| "@object.__send__(@name#{(0...count).map { |each| ", a#{each}" }.join}, &@block)" }
+      def self.nested_send(names, required, head, tail)
+        total = names.size
+        sends = (required..total).map { |count| "#{head}#{names.first(count).map { |each| ", #{each}" }.join}#{tail}" }
         code = sends[total - required]
-        (total - 1).downto(required) { |index| code = "(a#{index}.equal?(#{UNSET_CODE}) ? #{sends[index - required]} : #{code})" }
+        (total - 1).downto(required) { |index| code = "(#{names[index]}.equal?(#{UNSET_CODE}) ? #{sends[index - required]} : #{code})" }
         code
       end
     end
@@ -364,6 +371,9 @@ module Mod_Framework
       #   that is not timed.
       attr_accessor :account
 
+      # @return [Boolean] Whether the method's code asks a guard before every call.
+      attr_reader :guarded
+
       # Keeps what the wrap runs.
       #
       # @param original [Symbol] The original's name.
@@ -372,10 +382,12 @@ module Mod_Framework
       # @param label [String] "around" and the method, for the log.
       # @param optional [Array<Integer>, nil] The required and all arguments of a method with optional
       #   ones whose code takes them one by one, nil for any other.
-      def initialize(original, arity, tag, label, optional = nil)
+      # @param guarded [Boolean] Whether the method's code asks a guard before every call.
+      def initialize(original, arity, tag, label, optional = nil, guarded = false)
         @original = original
         @arity = arity
         @optional = optional
+        @guarded = guarded
         @sized = optional ? Original.optional(*optional) : Original.sized(arity)
         @tag = tag
         @label = label
@@ -391,12 +403,27 @@ module Mod_Framework
       # @param logger [#log, nil] Where the block's failure is logged.
       # @param lending [Boolean] Whether every call borrows the original and the arguments.
       # @param gate [String, nil] The gate the wrap runs behind, nil for none.
-      def place(body, logger, lending, gate = nil)
+      # @param guard [Proc, nil] What a guarded wrap asks before every call, nil to run the block for
+      #   every call.
+      def place(body, logger, lending, gate = nil, guard = nil)
         @body = body
         @logger = logger
         @lending = lending
         @gate = gate
+        @guard = guard
         @spare = nil
+      end
+
+      # Tells whether the guard refuses a call, which then runs the original at once.
+      #
+      # @param object [Object] The object the method runs on.
+      # @return [Boolean] Whether the guard answered false or nil.
+      def refuses?(object)
+        @ran = true
+        @guard ? !@guard.call(object) : false
+      rescue => error
+        Hooks.failed(@logger, @guard, "#{@tag} failed the guard of #{@label}: #{error.class}: #{error.message}")
+        raise
       end
 
       # Tells whether the wrap runs: always without a gate, else while its gate is on.
@@ -450,11 +477,24 @@ module Mod_Framework
       #   number, which the method then takes as args.
       # @return [String] The code.
       def code(wrap, params)
-        return "wrap = #{wrap}\nwrap.run(wrap.lend(self, block, args))" if params.nil?
+        return "wrap = #{wrap}\n#{refused(params)}wrap.run(wrap.lend(self, block, args))" if params.nil?
         return code_of_optional(wrap, params) if @optional
 
         filled = params.each_with_index.map { |param, index| "original.args[#{index}] = #{param}\n" }.join
-        "wrap = #{wrap}\noriginal = wrap.lend(self, block, nil)\n#{filled}wrap.run(original)"
+        "wrap = #{wrap}\n#{refused(params)}original = wrap.lend(self, block, nil)\n#{filled}wrap.run(original)"
+      end
+
+      # Writes the line of a guarded wrap that runs the original at once for a call its guard
+      # refuses, before the call borrows anything; none for a wrap without a guard.
+      #
+      # @param params [Array<String>, nil] The names of the arguments, nil for a varying number.
+      # @return [String] The code.
+      def refused(params)
+        return "" unless @guarded
+
+        names = params || ["*args"]
+        head = "__send__(#{@original.inspect}"
+        "return #{Original.nested_send(names, @optional ? @optional[0] : names.size, head, ", &block)")} if wrap.refuses?(self)\n"
       end
 
       # Writes the body of a wrapped method with optional arguments, which tells the original how
@@ -470,7 +510,7 @@ module Mod_Framework
         end.join
         given = total.to_s
         (total - 1).downto(required) { |index| given = "(#{params[index]}.equal?(#{UNSET_CODE}) ? #{index} : #{given})" }
-        "wrap = #{wrap}\noriginal = wrap.lend(self, block, nil)\n#{filled}original.given = #{given}\nwrap.run(original)"
+        "wrap = #{wrap}\n#{refused(params)}original = wrap.lend(self, block, nil)\n#{filled}original.given = #{given}\nwrap.run(original)"
       end
     end
 
@@ -583,11 +623,17 @@ module Mod_Framework
 
     # Wraps a game method in a block that decides when the original runs and what the method
     # returns, for a hook that changes what the method does. A tag registering again replaces its
-    # block instead of wrapping the method a second time.
+    # block instead of wrapping the method a second time, and keeps how the first wraps: a guard
+    # where the first took none is refused, logged, as that wrap never asks one.
     #
     # The block's errors reach the game as the method's own would, logged once in the block's log
     # when the block itself failed; a method not defined yet raises and keeps nothing, so a later
     # try wraps it.
+    #
+    # A guard suits a method the game calls for every object every frame, such as
+    # Game_Event#update, that a mod changes for a few objects alone: where the guard answers false
+    # the original runs at once and runs no block; with :lend on a method of a fixed number of
+    # arguments or of optional ones, the call makes no object either way.
     #
     # @param owner [Module] The class that has the method, the singleton class for a module's
     #   method.
@@ -597,7 +643,8 @@ module Mod_Framework
     # @param options [Hash] :lend (true for a method the game calls every frame: every call borrows
     #   the args and the original the call before gave back, so a call of a method of a fixed number
     #   of arguments makes no object, and the block keeps neither past the call); :gate (a name: the
-    #   wrap runs only while that gate is on, see gate).
+    #   wrap runs only while that gate is on, see gate); :guard (a proc that runs first with the
+    #   object: where it answers false or nil the original runs at once, else the block runs).
     # @yieldparam object [Object] The object the method runs on.
     # @yieldparam args [Array] The method's arguments.
     # @yieldparam original [Original] Its call runs the original with the arguments, or with those it
@@ -605,19 +652,23 @@ module Mod_Framework
     # @yieldreturn [Object] What the method returns.
     def self.around(owner, name, tag, logger = nil, options = {}, &body)
       key = [owner, name, tag]
+      lending = options[:lend] == true
+      guard = options[:guard]
       if (wrap = @bodies[key])
-        wrap.place(body, logger, options[:lend] == true, options[:gate])
+        refused = guard && !wrap.guarded
+        wrap.place(body, logger, lending, options[:gate], refused ? nil : guard)
         wrap.account = account_of(owner, name, body, tag)
         relink(owner, name)
         log("#{tag} wrapped #{named(owner, name)} again")
+        log("#{tag} REFUSED a guard on #{named(owner, name)}: its first wrap took none, so its block runs for every call") if refused
         return
       end
 
       original = original_name("around", @arounds + 1, name)
       arity = owner.instance_method(name).arity
-      optional = options[:lend] == true && arity < 0 ? optional_of(owner, name) : nil
-      wrap = Around.new(original, arity, tag, "around #{named(owner, name)}", optional)
-      wrap.place(body, logger, options[:lend] == true, options[:gate])
+      optional = lending && arity < 0 ? optional_of(owner, name) : nil
+      wrap = Around.new(original, arity, tag, "around #{named(owner, name)}", optional, guard ? true : false)
+      wrap.place(body, logger, lending, options[:gate], guard)
       wrap.account = account_of(owner, name, body, tag)
       define(owner, name, original, arity, wrap)
       @arounds += 1

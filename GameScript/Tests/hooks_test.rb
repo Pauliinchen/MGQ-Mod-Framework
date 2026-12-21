@@ -2,11 +2,14 @@
 #  hooks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Checked that a failing guard reaches the game and its tag's log
 #      Paulinchen  2026-12-15: Checked a plugin that loads and wraps a method while a gate is off
 #                            - Checked a block that turns its own gate off
 #                            - Checked the code a tag's hook wraps
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #                            - Checked that a lending wrap and the blocks after a method keep nothing of their last call
+#      Paulinchen  2026-12-03: Checked that a guard on a tag whose first wrap took none is refused, logged
+#                            - Checked that a guard sends the calls it refuses straight to the original, making no object
 #      Paulinchen  2026-12-02: Checked that a plugin between two wraps stays through a gate and a later registration
 #                            - Counted objects with the collector off only up to a count of objects
 #                            - Checked that a lending wrap of a method with optional arguments makes no object per call
@@ -111,6 +114,9 @@ check("around wraps stack, the inner one deciding first", [Scene_Test.new.double
 hooks.around(Scene_Test, :add, "args") { |_scene, args, original| args[0] > 5 ? original.call(args[0] * 10, args[1]) : original.call }
 hooks.around(Scene_Test, :double, "two") { |_scene, _args, original| [original.call, :again] }
 check("a tag wrapping again replaces its wrap, which is logged", [*Scene_Test.new.double(2), $log.grep(/two wrapped Scene_Test#double again/).size], [5, :again, 1])
+hooks.around(Scene_Test, :double, "two", nil, :guard => lambda { |_scene| false }) { |_scene, _args, original| [original.call, :guarded] }
+check("a guard on a tag whose first wrap took none is refused, logged, and the new block runs for every call",
+      [*Scene_Test.new.double(2), $log.grep(/two REFUSED a guard on Scene_Test#double/).size], [5, :guarded, 1])
 check("a wrap runs the original with arguments of its own or with the method's", [Scene_Test.new.add(9, 1), Scene_Test.new.add(2, 1)], [91, 3])
 Some_Mod::LINES.clear
 hooks.around(Scene_Test, :fails, "passes", Some_Mod) { |_scene, _args, original| original.call }
@@ -339,3 +345,23 @@ hooks.after(Frame_World, :update, "other mod") { $calls << :other }
 $calls.clear
 2.times { Frame_World.new.update }
 check("a block that turns its own gate off leaves the blocks after it running", $calls, [:update, :world_closes, :other, :update, :other])
+
+# A guard serves a method the game calls for every object every frame that a mod changes for a few
+# objects: a call it refuses runs the original at once, with the arguments the call gave, and
+# neither kind of call makes an object.
+class Game_Event_Test
+  def initialize(frozen); @frozen = frozen; end
+  def update_self_movement(step, pace = 0); step + pace; end
+end
+frozen = lambda { |event| event.instance_variable_get(:@frozen) }
+hooks.around(Game_Event_Test, :update_self_movement, "statues", nil, :lend => true, :guard => frozen) { |_event, _args, _original| :stands }
+statue = Game_Event_Test.new(true)
+walker = Game_Event_Test.new(false)
+made = objects_made { 100.times { statue.update_self_movement(1); walker.update_self_movement(1) } }
+check("a guard runs the block only where it answers true and the original at once elsewhere, and a lending guarded wrap makes no object either way",
+      [made, statue.update_self_movement(1), walker.update_self_movement(2), walker.update_self_movement(2, 3)], [0, :stands, 2, 5])
+Some_Mod::LINES.clear
+hooks.around(Game_Event_Test, :update_self_movement, "cracked", Some_Mod, :lend => true, :guard => lambda { |_event| raise "bad guard" }) { |_event, _args, original| original.call }
+check("a failing guard reaches the game and its tag's log once",
+      [(walker.update_self_movement(1) rescue $!.message), (walker.update_self_movement(1) rescue $!.message), *Some_Mod::LINES],
+      ["bad guard", "bad guard", "cracked failed the guard of around Game_Event_Test#update_self_movement: RuntimeError: bad guard"])

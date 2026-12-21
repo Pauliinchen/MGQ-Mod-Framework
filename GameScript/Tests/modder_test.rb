@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-11: Dropped the focus edge from the look the stand-in answers
 #      Paulinchen  2026-12-03: Answered Monarch with the roles that follow another, as C# does
+#                            - Stood in for the game's events, whose movement the hooks page's guard wraps
 #      Paulinchen  2026-11-18: Ran the blocks of the screen page too
 #      Paulinchen  2026-11-07: Read the blocks of the modder pages of docs/ui in place of MODDER.md
 #      Paulinchen  2026-11-06: Listed the animated color names as C# lists them now
@@ -59,9 +60,9 @@ end
 
 # Defines what the pages' blocks name of the game besides the framework's stand-ins: the game's
 # menu, gold and map name windows, the map and the equip scene, the party's gold, its members' HP
-# and MP, the map and the switches.
+# and MP, the map's events, the map and the switches.
 def define_modder_game
-  [:Window_MenuCommand, :Window_Gold, :Window_MapName, :Scene_Map, :Scene_Equip, :Game_Party].each do |name|
+  [:Window_MenuCommand, :Window_Gold, :Window_MapName, :Scene_Map, :Scene_Equip, :Game_Party, :Game_Event].each do |name|
     Object.send(:remove_const, name) if Object.const_defined?(name)
   end
   Object.class_eval <<-RUBY
@@ -76,6 +77,7 @@ def define_modder_game
     class Scene_Map < Scene_Base; def update; end; end
     class Scene_Equip < Scene_Base; def actor; $game_party.menu_actor; end; end
     class Game_Party; def gain_gold(amount); end; end
+    class Game_Event; def update_self_movement; end; end
   RUBY
   equip_party
   def $game_party.gold; 500; end

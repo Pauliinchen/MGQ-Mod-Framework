@@ -78,6 +78,27 @@ end
   in its method meanwhile, whatever its gate, so a script that wraps a method itself wraps it with the
   hooks, and the log tells what it hooked in one line. The mods the framework loads need none.
 
+A method the game calls for every object each frame, such as `Game_Event#update`, takes a guard
+beside `lend:`, `guard:`: a lambda that gets the object and answers whether the block runs. Where
+it answers false the game's method runs at once and the block does not; with `lend: true` on a
+method of a fixed number of arguments or of optional ones, no call makes an object. A guard that
+fails is logged once in the tag's log. A tag that wrapped the method without a guard first keeps
+running its block for every call:
+
+```ruby
+module Statues
+  # Tells whether an event stands frozen.
+  def self.frozen?(event)
+    event.instance_variable_get(:@frozen) == true
+  end
+
+  frozen = lambda { |event| Statues.frozen?(event) }
+  Mod_Framework::Hooks.around(Game_Event, :update_self_movement, "Statues", nil, lend: true, guard: frozen) do |_event, _args, _original|
+    nil
+  end
+end
+```
+
 ## The game's run
 
 The game ends through its own `ExitProcess`, so Ruby's `at_exit` never runs. Work for the game's end
