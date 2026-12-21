@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Let UI.free_rect tell the room before the game showed a CG
 #      Paulinchen  2026-12-20: Added UI.default_place, where a window opens by default
 #      Paulinchen  2026-12-14: Added UI.game_room, a room in the places the game's windows take
 #      Paulinchen  2026-12-11: Asked the game hotkeys also while a place of theirs runs with none active
@@ -1547,9 +1548,11 @@ module Mod_Framework
     # mod the player moved to the left edge: the screen less the band each claims, where the zones
     # stack, for a window of a mod whose default place keeps clear of every dock.
     #
+    # @param kept [Boolean] Whether the bands the docked parts claimed before the game showed a CG,
+    #   which hides them, count while it shows one, such as for a chat box that must not jump then.
     # @return [Array<Integer>] [x, y, width, height], the whole screen while none shows.
-    def self.free_rect
-      Engine::Layout.free_rect
+    def self.free_rect(kept = false)
+      Engine::Layout.free_rect(kept)
     end
 
     # Tells where a window opens by default, for a mod's window that keeps clear of every dock: near

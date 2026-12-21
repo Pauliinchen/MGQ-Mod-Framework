@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
 #                            - Told whether the component of a mod draws a window now
+#      Paulinchen  2026-12-21: Kept the map name and medal windows below the top left boxes and right of a left dock under Old Look
 #      Paulinchen  2026-12-12: Read a command's look given as a block, its text and whether it can be picked the same way for the game's
 #                              drawing and the screen frame's rows and tabs
 #      Paulinchen  2026-12-11: Drew a command's badge in Badge::COLOR unless told
@@ -2701,9 +2702,68 @@ module Mod_Framework
         end
       end
 
+      # The game's windows that open at the top left of the map, its name and the medal just won: while
+      # the game draws them itself (Old Look), they keep below the boxes of the top left zone and right
+      # of a box docked along the left edge, and go back to where the game put them once none takes
+      # room there. New Look draws them in that zone.
+      module TopLeftWindows
+        # The windows' classes.
+        CLASSES = [:Window_MapName, :Window_GainMedal]
+
+        # The UI's pixels between the boxes of the top left zone and the windows below them.
+        BELOW = 4
+
+        # What the hooks register under.
+        TAG = "Mod Framework top left windows"
+
+        # The room the boxes took, the left of the free room and the screen's share when the shift
+        # was last worked out, and the shift, [x, y] in the places of the game's windows.
+        @asked = nil
+        @shift = [0, 0]
+
+        # Follows each window's update, once the game runs.
+        def self.start
+          CLASSES.each do |name|
+            next unless Object.const_defined?(name)
+
+            Hooks.after(Object.const_get(name), :update, TAG) { Mod_Framework::UI::Engine::TopLeftWindows.place(self) }
+          end
+        end
+
+        # Puts a window where the game put it, shifted by the room the boxes take, under Old Look.
+        #
+        # @param window [Window_Base] The game's window.
+        def self.place(window)
+          return if window.disposed? || UI.new_look?
+
+          home = window.instance_variable_get(:@mf_home) || window.instance_variable_set(:@mf_home, [window.x, window.y])
+          shift = self.shift
+          window.x = home[0] + shift[0]
+          window.y = home[1] + shift[1]
+        end
+
+        # Tells how far the windows move from where the game put them, worked out anew only once the
+        # room the boxes take or the screen's share, which turns UI pixels into the game's, changed.
+        #
+        # @return [Array<Integer>] [x, y] in the places of the game's windows.
+        def self.shift
+          room = Tree.docked_room(:top_left)
+          free = Tree.free_rect
+          left = free ? free[0] : 0
+          asked = [room, left, Screen::Layer.share]
+          return @shift if asked == @asked
+
+          @asked = asked
+          below = room > 0 ? room + BELOW : 0
+          moved = Placement.game_room([left, below, 0, 0])
+          @shift = [left > 0 ? moved[0] : 0, below > 0 ? moved[1] : 0]
+        end
+      end
+
       Run.on_start("ui game windows") do
         Mod_Framework::UI::Engine::GameWindows.start
         Mod_Framework::UI::Engine::ReplacedWindows.start
+        Mod_Framework::UI::Engine::TopLeftWindows.start
       end
     end
 

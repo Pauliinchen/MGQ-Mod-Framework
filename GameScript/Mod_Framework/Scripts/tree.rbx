@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Kept the room the edge docks left free before the game showed a CG, for a part that must not jump meanwhile
 #      Paulinchen  2026-12-12: Moved a component among its siblings in C#'s tree, keeping its node
 #      Paulinchen  2026-12-02: Sent the changes ahead of an insert without a layout of a render half done
 #                            - Counted the components added, set and removed
@@ -275,6 +276,10 @@ module Mod_Framework
         # The room the roots docked along the edges leave free as C# last told it, [x, y, width,
         # height], nil before it told one.
         @free = nil
+
+        # The room the roots docked along the edges left free as C# last told it while the game
+        # showed no CG, and the scene it was told in: [rect, scene], nil before it told one.
+        @kept_free = nil
 
         # The room the roots that follow a map character took this frame, by the tile and the side, so
         # those following one tile stack in the order they opened.
@@ -666,7 +671,7 @@ module Mod_Framework
           @clashes = report["clashes"] if report["clashes"]
           Array(report["quiet"]).each { |action, why, clash| Hotkeys.quiet_in_tree(action, why, clash) }
           @docks = report["docks"] if report["docks"]
-          @free = report["free"] if report.key?("free")
+          take_free(report["free"]) if report.key?("free")
           crowd(report["crowded"]) if report.key?("crowded")
           Tick.play(report)
           Array(report["events"]).each { |event| deliver(event) }
@@ -844,10 +849,24 @@ module Mod_Framework
         # Tells the room the roots docked along the edges of the screen leave free, as C# laid it
         # out last: where the zones stack.
         #
+        # @param kept [Boolean] Whether the room before the game showed a CG counts while it shows
+        #   one in the same scene, which hides the docked roots.
         # @return [Array<Integer>, nil] [x, y, width, height], nil before C# laid one out.
-        def self.free_rect
+        def self.free_rect(kept = false)
+          return @kept_free[0] if kept && @kept_free && @kept_free[1].equal?(Game.current_scene) && Game.cutscene?
+
           @free
         end
+
+        # Takes the room the edge docks leave free as C# told it, kept as the room before a CG while
+        # the game shows none.
+        #
+        # @param free [Array<Integer>, nil] [x, y, width, height].
+        def self.take_free(free)
+          @free = free
+          @kept_free = [free, Game.current_scene] unless Game.cutscene?
+        end
+        private_class_method :take_free
 
         # Hides the docked roots C#'s tree finds no room for in their zone and shows the others again.
         #

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Handed C# the neighbor gap of a box of a zone
+#                            - Told the room the edge docks left free before the game showed a CG
 #      Paulinchen  2026-12-20: Added default_place, where a window opens by default
 #      Paulinchen  2026-12-15: Told the place of a root its caller already holds without looking through the roots
 #      Paulinchen  2026-12-02: Put Interface Positions on the Display tab of Settings
@@ -204,9 +205,10 @@ module Mod_Framework
         # Tells the room the roots docked along the edges of the screen leave free, where the zones
         # stack: the whole screen while none shows.
         #
+        # @param kept [Boolean] Whether the room before the game showed a CG counts meanwhile.
         # @return [Array<Integer>] [x, y, width, height].
-        def self.free_rect
-          free = Tree.free_rect
+        def self.free_rect(kept = false)
+          free = Tree.free_rect(kept)
           free ? free.dup : [0, 0, screen_width, screen_height]
         end
 
