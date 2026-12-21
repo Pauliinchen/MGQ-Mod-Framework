@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-11: Counted a sprite on a hidden viewport as not shown, such as on a map an instant menu keeps behind it
 #                            - Told the width of a map character's sprite with where it shows, for a root beside it
 #                            - Told whether a value is a map character in one place
+#      Paulinchen  2026-12-03: Handed an anchor the lift a root asks for, at the screen's scale as its height
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #                            - Kept the item rows of a slot, the type filters, the type keys and the favorites until the gear, the bag or the favorites change
 #      Paulinchen  2026-11-18: Told places on the map in the pixels of the code that asks and at the map's zoom
@@ -653,11 +654,18 @@ module Mod_Framework
       #
       # @param target [Symbol, Integer, Game_Character, Sprite] What is followed: the player
       #   (:player), the event of an id on this map, a character or a sprite.
-      # @return [Hash, nil] :x (its middle), :y (its feet), :width, :height, :viewport and :tile (its
-      #   map place; for a sprite its character's, nil for a sprite of none); nil while it does not show:
-      #   none, gone, see-through, on another map, with no sprite that shows (see sprite_shows?).
-      def self.anchor_of(target)
-        Screen::Layer.placed(target) { MapZoom.anchor_on_screen(world_anchor(target), target) }
+      # @param lift [Integer, nil] Pixels of the character above its feet, which the anchor holds as
+      #   :lift at the screen's scale, as its height; nil for none.
+      # @return [Hash, nil] :x (its middle), :y (its feet), :width, :height, :lift, :viewport and :tile
+      #   (its map place; for a sprite its character's, nil for a sprite of none); nil while it does
+      #   not show: none, gone, see-through, on another map, with no sprite that shows (see
+      #   sprite_shows?).
+      def self.anchor_of(target, lift = nil)
+        Screen::Layer.placed(target) do
+          place = world_anchor(target)
+          place[:lift] = lift.to_i if place && lift
+          MapZoom.anchor_on_screen(place, target)
+        end
       end
 
       # Tells whether a value is a map character, such as an event, the player, a follower or a

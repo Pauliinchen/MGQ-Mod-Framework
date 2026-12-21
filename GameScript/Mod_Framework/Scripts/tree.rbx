@@ -3,7 +3,9 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Kept the room the edge docks left free before the game showed a CG, for a part that must not jump meanwhile
+#                            - Kept the places of the huds with stacking: in lists of numbers written over each frame, so a frame makes no list
 #      Paulinchen  2026-12-12: Moved a component among its siblings in C#'s tree, keeping its node
+#      Paulinchen  2026-12-03: Moved a hud with stacking: off the stacking huds before it that it would overlap
 #      Paulinchen  2026-12-02: Sent the changes ahead of an insert without a layout of a render half done
 #                            - Counted the components added, set and removed
 #      Paulinchen  2026-11-19: Ranked the roots of each band of depths together, so one of a higher z: lies above every root of a lower one
@@ -284,6 +286,15 @@ module Mod_Framework
         # The room the roots that follow a map character took this frame, by the tile and the side, so
         # those following one tile stack in the order they opened.
         @follow_stack = {}
+
+        # The places of the roots with :stacking placed this frame, above and below their characters
+        # apart, so a later one that would overlap moves off them: four numbers each, its left, top,
+        # right and bottom, one place after another.
+        @stacking = [[], []]
+
+        # How many places of each list of @stacking this frame filled; a frame writes over the last
+        # frame's numbers, so it makes no list.
+        @stacked = [0, 0]
 
         extend Logging
 
@@ -721,6 +732,8 @@ module Mod_Framework
           @fading.reject! { |root| !root.fade_frame && gone(root) }
           roots_now.each { |root| root.follow_place }
           @follow_stack.clear
+          @stacked[0] = 0
+          @stacked[1] = 0
           follow_typing
           flush
           close_stale
@@ -914,6 +927,58 @@ module Mod_Framework
         # @return [Array<Component>] The roots.
         def self.fading_roots
           @fading.dup
+        end
+
+        # Moves a root with :stacking off those placed before it this frame that it would overlap: up
+        # over them, or down under them below its character, one after another until it overlaps
+        # none, and keeps its place for the roots after it. One that would leave the screen's top
+        # going up goes down under them instead.
+        #
+        # @param below [Boolean] Whether it lies below its character.
+        # @param left [Integer] Its left.
+        # @param top [Integer] Its top where it would lie.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @return [Integer] The pixels it moves down, below 0 for up.
+        def self.stack_clear(below, left, top, width, height)
+          side = below ? 1 : 0
+          placed = @stacking[side]
+          count = @stacked[side]
+          y = stack_way(placed, count, left, top, width, height, below)
+          y = stack_way(placed, count, left, top, width, height, true) if y < 0 && !below
+          at = count * 4
+          placed[at] = left
+          placed[at + 1] = y
+          placed[at + 2] = left + width
+          placed[at + 3] = y + height
+          @stacked[side] = count + 1
+          y - top
+        end
+
+        # Tells where a root with :stacking lies once moved one way off every place it would overlap.
+        #
+        # @param placed [Array<Integer>] The places taken, see @stacking.
+        # @param count [Integer] How many places it holds this frame.
+        # @param left [Integer] Its left.
+        # @param top [Integer] Its top where it would lie.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param down [Boolean] Whether it moves down rather than up.
+        # @return [Integer] Its top.
+        def self.stack_way(placed, count, left, top, width, height, down)
+          y = top
+          right = left + width
+          index = 0
+          while index < count
+            at = index * 4
+            if left < placed[at + 2] && right > placed[at] && y < placed[at + 3] && y + height > placed[at + 1]
+              y = down ? placed[at + 3] + Root::STACK_GAP : placed[at + 1] - height - Root::STACK_GAP
+              index = 0
+            else
+              index += 1
+            end
+          end
+          y
         end
 
         # Lets a root that closed with :fade fade out where it lay, frame by frame.

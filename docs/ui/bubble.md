@@ -79,6 +79,7 @@ Opened by `UI.show`.
 | `side:` | `:top`, `:bottom`, `:middle` | `:top` |  | with follow:, over the character's head, under its feet or on it |
 | `flip:` | true, false | `false` |  | with follow:, it takes the other side where its own leaves the screen |
 | `on_screen:` | true, false | `false` |  | with follow:, it slides back onto the screen whole at the screen's edges |
+| `lift:` | a whole number |  |  | with follow:, the pixels of the character above its feet its side lies at, in place of the top of the character's frame, such as just above the head of a figure shorter than its frame; they grow with the map's zoom |
 | `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | its fill; white by default |
 | `seconds:` | any value |  |  | the seconds of real time it shows, counted while the game is in front; then it closes with :script; without it, it shows until hidden |
 | `hide_while:` | a lambda answering true while it hides, true, false, or :top_message |  |  | asked every frame: while it answers true it fades out without closing; :top_message hides it while the game's message shows at the top of the screen |

@@ -409,10 +409,13 @@ Opened by `UI.show`.
 | `leave:` | `:fade`, `:slide`, `:move` |  |  | how it goes as it hides or closes, the way enter: comes reversed: out there by :slide or :move; enter:'s by default |
 | `motion_frames:` | a whole number of frames, or [in, out] |  |  | the frames its coming and its going take, one number for both or [in, out], such as [15, 30]; the look's fade frames by default, 12 in the built-in looks |
 | `frame:` | true, false | `true` |  | false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert |
+| `quiet_close:` | true, false | `false` |  | a script closing it in a frame confirm or cancel went down leaves that press to the game, for a hud no press closes, such as a nameplate taken off as its character leaves reach; by default that press stays away from the scene to the frame's end, as it may have closed the hud |
 | `follow:` | :player, a map character such as an event, a sprite, or an event's id on this map |  |  | the map character it lies beside, above the map's pictures and the screen's tone and flash; it hides while the character is gone, see-through or on another map, and shows over a CG; huds that follow one tile stack upward in the order they opened; with shown_in: naming a menu scene that draws the map on behind its windows, it shows on that map too; anchor:, dock: and at: give way, and it does not move with Alt |
 | `side:` | `:top`, `:bottom`, `:middle` | `:top` |  | with follow:, over the character's head, under its feet or on it |
 | `flip:` | true, false | `false` |  | with follow:, it takes the other side where its own leaves the screen |
 | `on_screen:` | true, false | `false` |  | with follow:, it slides back onto the screen whole at the screen's edges |
+| `lift:` | a whole number |  |  | with follow:, the pixels of the character above its feet its side lies at, in place of the top of the character's frame, such as just above the head of a figure shorter than its frame; they grow with the map's zoom |
+| `stacking:` | true, false | `false` |  | with follow:, it moves off the huds with stacking: placed before it that it would overlap, up over them on the top side, or down under them where up would leave the screen, and down under them on the bottom, as the nameplates of games stack, so each stays readable |
 
 | Event | Tells |
 |---|---|

@@ -3,12 +3,17 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Drew a part anew with a pixel of margin all round, so a bar that reaches a real pixel past its box leaves no line
+#                            - Moved a hud with stacking: off the others by the stacking pass alone, so one near the screen's top goes down under them
 #                            - Handed the layout a root's neighbor gap
 #                            - Drew a part anew with the edges of its boxes where they lie drawn whole
 #                            - Named the script of UI Additions that called the framework, as a mod's
 #                            - Told a part drawn anew where the picture it is copied into stands, so its bars land where they land drawn whole
 #      Paulinchen  2026-12-11: Told whether a root lies on the map a scene draws behind its windows
 #      Paulinchen  2026-12-10: Gave roots :cancel_home, cancel moving the focus back to the part a root opened on before it closes
+#      Paulinchen  2026-12-03: Kept the frame's buttons away from the scene as a root closes by a press, or in a frame confirm or cancel went down unless it closes quietly
+#                            - Kept a hud with stacking: and on_screen: on the screen before moving it off the others
+#                            - Moved a hud with stacking: off the stacking huds before it that it would overlap
+#                            - Lay at :lift above the feet of a character at the map's zoom and the UI's share
 #      Paulinchen  2026-11-19: Copied a part drawn anew over all the pixels its place was cleared on, also at a scale
 #                            - Showed a root :over_cg over a CG too, such as a view of the game's message in place of its window
 #      Paulinchen  2026-11-18: Took a covered part's place anew only once it changed
@@ -196,8 +201,10 @@ module Mod_Framework
       # click or show a tooltip, :place_name names it while the player arranges, and :menu opens a Window or Dialog in
       # a menu scene of its own outside one. :follow keeps it above, below or on a map character, the
       # player or a sprite, above the map's pictures and the screen's tone and flash, hidden while the character
-      # does not show or :follow turns nil, shown over a CG; with :lift its side of a spot that many pixels above the character's feet,
-      # whatever the sprite's height. :hosts_scene marks a capturing root as the whole screen of its
+      # does not show or :follow turns nil, shown over a CG; with :lift its side of a spot that many pixels of the character above its
+      # feet, whatever the sprite's height, scaled with the map's zoom; with :stacking it moves off the roots with :stacking placed
+      # before it that it would overlap, in place of the stack of its tile. :quiet_close leaves the press of a frame it closes in to
+      # the game, for one no press closes. :hosts_scene marks a capturing root as the whole screen of its
       # scene, which Capture.over_scene? leaves out. :captures holds the game's buttons while it is
       # open, and :captures => :typing only while a field inside it types, such as a chat's line; the
       # cancel that stops that typing also takes the focus off the field and asks its cancel blocks,
@@ -219,7 +226,7 @@ module Mod_Framework
         DEFAULTS = { :center => false, :closable => false, :keep => false, :movable => false, :resizable => false, :captures => false, :z => 1000,
                      :over => nil, :if => nil, :close_outside => false, :cancel_home => false, :hotkey => nil, :fade => nil, :hidden_in => nil,
                      :shown_in => nil, :hide_while => nil, :dock => nil, :dock_order => 0, :under_windows => false, :over_cg => false, :place_name => nil, :menu => false, :follow => nil,
-                     :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :anchor => nil, :edge => nil,
+                     :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :stacking => false, :anchor => nil, :edge => nil, :quiet_close => false,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
                      :stores_place => true, :joined => false, :opened_from => nil, :enter_motion => :fade, :leave_motion => nil, :motion_frames => nil,
                      :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :neighbor_gap => 0, :edges => nil, :scene_view => false }
@@ -268,6 +275,14 @@ module Mod_Framework
         # button with :closes, its hotkey, a pick of a wheel or a menu, close from a script, the
         # scene changing, and F12 starting the game's scenes again. A gate's own text is a reason too.
         CLOSE_REASONS = [:cancel, :outside, :button, :hotkey, :submit, :script, :scene, :reset]
+
+        # The reasons a root closes by a press of the player, whose buttons then stay away from the
+        # scene to the end of the frame.
+        PRESS_CLOSES = [:cancel, :outside, :button, :hotkey, :submit]
+
+        # The game's buttons whose press may close a root without telling it, such as a mod's hud it
+        # dismisses on confirm with close: confirm and cancel.
+        CLOSING_BUTTONS = [:C, :B]
 
         # The reasons C#'s tree tells with a close, by its word; a close without one is a cancel.
         PLAYER_CLOSES = { "outside" => :outside, "hotkey" => :hotkey }
@@ -376,9 +391,9 @@ module Mod_Framework
           self
         end
 
-        # Closes it and runs its close blocks with why; the game's buttons stay away from the scene to
-        # the end of the frame, so the press that closed it does nothing more. One still waiting for
-        # its menu scene does not open there.
+        # Closes it and runs its close blocks with why; where a press of the player may have closed
+        # it, the game's buttons stay away from the scene to the end of the frame, so that press does
+        # nothing more, see press_closed?. One still waiting for its menu scene does not open there.
         #
         # @param why [Symbol, String] Why it closes, see CLOSE_REASONS; :script from a script.
         # @param at_once [Boolean] Whether it leaves at once, without its leave motion.
@@ -389,8 +404,21 @@ module Mod_Framework
 
           @leaves_at_once = at_once
           teardown(false)
+          Capture.hold_to_frame_end if press_closed?(why)
           emit(:close, why)
           self
+        end
+
+        # Tells whether a press of the player may have closed it: a close for a press, or one in a
+        # frame in which confirm or cancel went down, unless it closes quietly (:quiet_close), as a
+        # nameplate a script takes off as its character leaves reach, which no press closes.
+        #
+        # @param why [Symbol, String] Why it closes.
+        # @return [Boolean] Whether one may have.
+        def press_closed?(why)
+          return true if PRESS_CLOSES.include?(why)
+
+          !@options[:quiet_close] && CLOSING_BUTTONS.any? { |button| Capture.trigger?(button) }
         end
 
         # Tells close for an end close did not tell, such as an open refused or F12, so a mod hears
@@ -904,7 +932,7 @@ module Mod_Framework
           @follows = true if target
           return unless follows?
 
-          anchor = target ? Game.anchor_of(target) : nil
+          anchor = target ? Game.anchor_of(target, @options[:lift]) : nil
           lost = anchor.nil?
           @follow_viewport = anchor && anchor[:viewport]
           if lost != (@follow_lost ? true : false)
@@ -923,7 +951,8 @@ module Mod_Framework
         end
 
         # Tells where its top left corner lies beside a character's spot, by its side, its gap, the
-        # roots following the same tile and the screen's room.
+        # roots following the same tile and the screen's room; with :stacking it moves off the others
+        # from where it is kept on the screen, so the screen's edge never pushes it back over them.
         #
         # @param anchor [Hash] Where the character shows, see Game.anchor_of.
         # @return [Array<Integer>] The left and the top.
@@ -935,14 +964,20 @@ module Mod_Framework
           top = side_top(side, anchor, height, gap, 0)
           side = side == :above ? :below : :above if @options[:flip] && side != :middle && (top < 0 || top + height > Graphics.height)
           stacked = anchor[:tile] && visible? ? Tree.stack_follow(anchor[:tile], SIDES.index(side), height + STACK_GAP) : 0
+          # A stacking root keeps its room in its tile's stack for the roots after it, while only the
+          # stacking pass moves it, so the screen's top can send it down under the others.
+          stacked = 0 if @options[:stacking]
           x = anchor[:x] - width / 2
           y = side_top(side, anchor, height, gap, stacked)
-          return [x, y] unless @options[:on_screen]
-
-          [UI.within(x, 0, [Graphics.width - width, 0].max), UI.within(y, 0, [Graphics.height - height, 0].max)]
+          if @options[:on_screen]
+            x = UI.within(x, 0, [Graphics.width - width, 0].max)
+            y = UI.within(y, 0, [Graphics.height - height, 0].max)
+          end
+          y += Tree.stack_clear(side == :below, x, y, width, height) if @options[:stacking] && visible?
+          [x, y]
         end
 
-        # Tells its top on a side of a character, or of the spot :lift pixels above its feet.
+        # Tells its top on a side of a character, or of the spot the anchor's :lift above its feet.
         #
         # @param side [Symbol] :above, :below or :middle.
         # @param anchor [Hash] Where the character shows.
@@ -951,7 +986,7 @@ module Mod_Framework
         # @param stacked [Integer] The room the roots following the same tile before it took.
         # @return [Integer] The top.
         def side_top(side, anchor, height, gap, stacked)
-          lifted = @options[:lift] && anchor[:y] - @options[:lift].to_i
+          lifted = anchor[:lift] && anchor[:y] - anchor[:lift]
           case side
           when :below then (lifted || anchor[:y] + gap) + stacked
           when :middle then (lifted || anchor[:y] - anchor[:height] / 2) - height / 2
@@ -1724,6 +1759,7 @@ module Mod_Framework
 
           Tree.closed_outside if why == :outside
           teardown(true)
+          Capture.hold_to_frame_end
           emit(:close, why)
         end
 
@@ -1812,7 +1848,6 @@ module Mod_Framework
           @column_hold = leaving && @options[:column] ? true : false
           Tree.close_root(self, removed, @column_hold)
           Capture.stop(self)
-          Capture.hold_to_frame_end
           @hiding_fade = false
           if leaving
             Tree.fade_out(self)

@@ -2,7 +2,10 @@
 #  root_parts_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Checked that a stacking hud over the same character near the screen's top goes down under the first
 #      Paulinchen  2026-12-12: Checked that a root that follows at UI Size Small shows at its place over a viewport the map scrolls
+#      Paulinchen  2026-12-03: Checked that huds stacking off each other and kept on the screen overlap none at its top
+#                            - Checked that a root with :lift lies its lift above the character's feet, also at the map's zoom
 #      Paulinchen  2026-11-09: Checked that a tilemap left on a viewport the game frees is freed with it, as RGSS3 cannot move it
 #                            - Checked that a plane left on a viewport the game frees moves onto a hidden one
 #      Paulinchen  2026-11-08: Checked that a root that follows lies on the scene's top viewport, above the map's screen tone
@@ -361,6 +364,54 @@ in_game_folder do
     Graphics.update
     check("a root that follows a sprite stays on the character once the map rebuilds its sprites", [sprite_tag.visible?, place.call(sprite_tag)], [true, [268, 144, true]])
     sprite_tag.close
+
+    # A nameplate with :lift lies that many of the character's pixels above its feet, which grow
+    # with the map's zoom.
+    plate = ui::Engine::Box.new(:at => [0, 0], :size => [60, 20], :frame => false, :follow => baker, :lift => 40, :keep => true).open
+    frame
+    Graphics.update
+    at_full = place.call(plate)
+    Mod_Framework::Screen::Layer.instance_variable_set(:@zoom, 2)
+    frame
+    Graphics.update
+    zoomed = place.call(plate)
+    Mod_Framework::Screen::Layer.instance_variable_set(:@zoom, 1)
+    check("a root with :lift lies its lift above the character's feet, doubled at a zoom of 200% [100%, 200%]",
+          [at_full, zoomed], [[268, 140, true], [566, 300, true]])
+    plate.close
+
+    # Nameplates of three characters in a column at the screen's top, each kept on the screen and
+    # stacking off the others: the topmost, whose place lies above the screen, never covers the
+    # one below it once the screen's edge brings it down.
+    column = [40, 72, 104].each_with_index.map do |feet, row|
+      character = FakeCharacter.new(300, feet)
+      character.y = row
+      character
+    end
+    baker_scene = $scene_now
+    $scene_now = CharacterScene.new(column)
+    $scene_now.map.ox = 0
+    plates = column.map do |character|
+      ui::Engine::Box.new(:at => [0, 0], :size => [60, 20], :frame => false, :follow => character, :stacking => true, :on_screen => true, :keep => true).open
+    end
+    frame
+    Graphics.update
+    boxes = plates.map { |plate| top = place.call(plate)[1]; [top, top + 20] }
+    overlapping = boxes.combination(2).count { |first, second| first[0] < second[1] && second[0] < first[1] }
+    check("stacked plates kept on the screen overlap none [plates overlapping, the highest top]", [overlapping, boxes.map(&:first).min], [0, 0])
+    plates.each(&:close)
+
+    # Two nameplates over one character near the screen's top: going up would leave the screen, so
+    # the second goes down under the first.
+    speaker = FakeCharacter.new(300, 60)
+    $scene_now = CharacterScene.new([speaker])
+    $scene_now.map.ox = 0
+    plates = 2.times.map { ui::Engine::Box.new(:at => [0, 0], :size => [60, 20], :frame => false, :follow => speaker, :stacking => true, :keep => true).open }
+    frame
+    Graphics.update
+    check("a second stacking plate over one character near the screen's top goes down under the first [tops]", plates.map { |plate| place.call(plate)[1] }, [4, 28])
+    plates.each(&:close)
+    $scene_now = baker_scene
 
     # A prompt that follows a character and opens while its :hide_while hides it, which C# places
     # nowhere, shows over the character once it may.

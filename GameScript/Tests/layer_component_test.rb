@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Covered the time of a mod's watch and its hud's live values counted for the mod
+#      Paulinchen  2026-12-03: Covered a hud a script takes off as confirm goes down keeping that press from the scene unless it closes quietly
+#                            - Covered a hud a script takes off leaving the frame's buttons to the game
 #      Paulinchen  2026-12-02: Checked that an empty Hash after a param is refused as a shared default
 #      Paulinchen  2026-11-18: Found the lines of a failed render and a refused open by their text
 #      Paulinchen  2026-11-09: Covered memo keeping each tooltip made in a loop between renders
@@ -331,7 +333,39 @@ in_game_folder do
     check("the refusal says which call fits", layer_lines.grep(/UI.open takes/).last[/UI.open takes .*/],
           "UI.open takes a component whose render describes a window, a dialog or a wheel at its top; GoldHud described hud. hud goes to UI.show.")
     shown.hide
+    check("a hud a script takes off in a frame without a press leaves the frame's buttons to the game", ui::Engine::Capture.released?, false)
     Graphics.update
+    pressed = ui.show(GoldHud)
+    Graphics.update
+    pressed.instance_variable_get(:@top).root.engine.close(:hotkey)
+    check("a hud its hotkey closes keeps the frame's buttons from the game", ui::Engine::Capture.released?, true)
+    Graphics.update
+
+    # A hud a script takes off in a frame confirm went down keeps that press from the scene, as the
+    # mod may have dismissed it on confirm; one with quiet_close:, such as a nameplate, leaves it to
+    # the game. Confirm reads as gone down while the hud closes.
+    load_mod("Patch/Plate.rb", <<-RUBY)
+      class PlateHud < Mod_Framework::UI::Component
+        def render
+          hud anchor: :top_left, id: :plate_hud, quiet_close: true do
+            text "Mira"
+          end
+        end
+      end
+    RUBY
+    capture = ui::Engine::Capture.singleton_class
+    capture.send(:alias_method, :test_trigger?, :trigger?)
+    released = [GoldHud, PlateHud].map do |component|
+      handle = ui.show(component)
+      Graphics.update
+      capture.send(:define_method, :trigger?) { |button| button == :C }
+      handle.hide
+      capture.send(:alias_method, :trigger?, :test_trigger?)
+      held = ui::Engine::Capture.released?
+      Graphics.update
+      held
+    end
+    check("a hud closed by a script as confirm goes down keeps the press from the scene, one with quiet_close: leaves it [gold, plate]", released, [true, false])
 
     # A sign and a mark written as blocks without a class: the mod's own method works inside, each
     # place opens a root of its own, and on_click: :close closes the sign.

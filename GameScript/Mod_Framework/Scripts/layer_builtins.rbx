@@ -19,7 +19,10 @@
 #                            - Gave window and dialog cancel_home:, cancel moving the focus back to the part they opened on first
 #      Paulinchen  2026-12-08: Made a button with on_click: :close a key stop, so the arrows reach a dialog's Back, which the focus
 #                              starts on only when nothing else takes the keys
-#      Paulinchen  2026-12-03: Gave paper cutout:, which leaves its place out of the back of its window
+#      Paulinchen  2026-12-03: Let a hud close quietly with quiet_close:, leaving the frame's confirm and cancel to the game
+#                            - Moved a hud with stacking: off the stacking huds before it that it would overlap
+#                            - Gave a hud that follows a character lift:, the pixels above its feet it lies at
+#                            - Gave paper cutout:, which leaves its place out of the back of its window
 #                            - Gave options_list game_rows:, a game list window whose rows its rows look like
 #      Paulinchen  2026-12-02: Gave a text that follows a game window sentences:, its line breaks inside a sentence run on
 #                            - Gave a game window tabs:, the names of the items of a row the screen frame draws as tabs
@@ -988,7 +991,11 @@ module Mod_Framework
                        :doc => "the map character it lies beside, above the map's pictures and the screen's tone and flash; it hides while the character is gone, see-through or on another map, and shows over a CG; huds that follow one tile stack upward in the order they opened; with shown_in: naming a menu scene that draws the map on behind its windows, it shows on that map too; anchor:, dock: and at: give way, and it does not move with Alt" },
           :side => { :values => [:top, :bottom, :middle], :default => :top, :doc => "with follow:, over the character's head, under its feet or on it" },
           :flip => { :type => :bool, :default => false, :doc => "with follow:, it takes the other side where its own leaves the screen" },
-          :on_screen => { :type => :bool, :default => false, :doc => "with follow:, it slides back onto the screen whole at the screen's edges" }
+          :on_screen => { :type => :bool, :default => false, :doc => "with follow:, it slides back onto the screen whole at the screen's edges" },
+          :lift => { :type => :int,
+                     :doc => "with follow:, the pixels of the character above its feet its side lies at, in place of the top of the character's frame, such as just above the head of a figure shorter than its frame; they grow with the map's zoom" },
+          :stacking => { :type => :bool, :default => false,
+                         :doc => "with follow:, it moves off the huds with stacking: placed before it that it would overlap, up over them on the top side, or down under them where up would leave the screen, and down under them on the bottom, as the nameplates of games stack, so each stays readable" }
         }
 
         # Turns a hide_while: into the engine's hiding, asked every frame.
@@ -1014,7 +1021,7 @@ module Mod_Framework
           options = root(params).merge(:under_windows => layer == :hud, :resizable => params[:resizable] || false, :fade => params[:fade] != false,
                                        :mouse => HUD_MOUSE[params[:mouse] || :parts], :hide_while => hiding(params[:hide_while]), :gives_room => layer == :notices,
                                        :frame => params[:frame] != false, :enter_motion => params[:enter] || :fade, :leave_motion => params[:leave],
-                                       :motion_frames => params[:motion_frames], :elevation => 1)
+                                       :motion_frames => params[:motion_frames], :elevation => 1, :quiet_close => params[:quiet_close] == true)
           options.merge!(:hidden_in => params[:shown_in] ? nil : hud_scenes, :aside => true, :keep => true)
           options.merge!(:layout => :absolute, :frame => false, :movable => false, :resizable => false, :over_cg => true) if params[:at] == GAME_WINDOW_PLACE
           options[:sizes] = size_lists(params) if params[:sizes]
@@ -1022,7 +1029,8 @@ module Mod_Framework
           return options if params[:follow].nil?
 
           options.merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top],
-                        :flip => params[:flip] == true, :on_screen => params[:on_screen] == true, :movable => false, :resizable => false)
+                        :flip => params[:flip] == true, :on_screen => params[:on_screen] == true, :lift => params[:lift], :stacking => params[:stacking] == true,
+                        :movable => false, :resizable => false)
         end
 
         Declarations.define(:hud,
@@ -1075,7 +1083,10 @@ module Mod_Framework
                                                                       :doc => "the frames its coming and its going take, one number for both or [in, out], such as [15, 30]; " \
                                                                               "the look's fade frames by default, 12 in the built-in looks" },
                                                   :frame => { :type => :bool, :default => true,
-                                                              :doc => "false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert" }).merge(FOLLOW),
+                                                              :doc => "false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert" },
+                                                  :quiet_close => { :type => :bool, :default => false,
+                                                                    :doc => "a script closing it in a frame confirm or cancel went down leaves that press to the game, for a hud no press closes, such as a nameplate taken off as its character leaves reach; " \
+                                                                            "by default that press stays away from the scene to the frame's end, as it may have closed the hud" }).merge(FOLLOW),
                             :events => ROOT_EVENTS.merge(RESIZE_EVENT), :keys => "none: cancel, the arrows and confirm stay the game's, also after a click on its buttons",
                             :mouse => "as mouse: says: clicks on its buttons, while the pointer passes through the rest; Alt-drag moves it",
                             :make => lambda { |options| Box.new(options) },

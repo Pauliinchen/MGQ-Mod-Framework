@@ -6,6 +6,7 @@
 #                            - Gave progress fill_from:, :bottom filling it upward
 #                            - Gave progress split:, one of the equally thick bars its size splits into side by side
 #                            - Left the colors of its bars to the Leader HUD of UI Additions
+#      Paulinchen  2026-12-03: Gave a bubble lift:, the pixels above its character's feet it lies at
 #      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
 #                            - Took a progress bar's border: from the params every built-in takes and removed framed:, which border: :theme,
@@ -139,7 +140,7 @@ module Mod_Framework
         # @return [Hash] The options.
         def self.bubble(params)
           options = common(params).merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top],
-                                         :flip => params[:flip] == true, :on_screen => params[:on_screen] == true,
+                                         :flip => params[:flip] == true, :on_screen => params[:on_screen] == true, :lift => params[:lift],
                                          :seconds => params[:seconds].nil? ? nil : params[:seconds].to_f, :hide_while => hiding(params[:hide_while]),
                                          :keep => true, :hidden_in => hud_scenes, :layer => true, :aside => true, :at => [0, 0], :fade => true,
                                          :z => UI.within(Z[:bubbles] + params[:z].to_i, BANDS[:map].first, BANDS[:map].last))
@@ -153,7 +154,7 @@ module Mod_Framework
                             :root => :show, :content => true,
                             :params => { :follow => { :type => :character, :required => true,
                                                       :doc => "the map character it lies beside, above the map's pictures; it hides while the character is gone, see-through or on another map, and shows over a CG; bubbles over one tile stack upward in the order they opened" },
-                                         :side => FOLLOW[:side], :flip => FOLLOW[:flip], :on_screen => FOLLOW[:on_screen],
+                                         :side => FOLLOW[:side], :flip => FOLLOW[:flip], :on_screen => FOLLOW[:on_screen], :lift => FOLLOW[:lift],
                                          :color => { :type => :color, :doc => "its fill; white by default" },
                                          :seconds => { :doc => "the seconds of real time it shows, counted while the game is in front; then it closes with :script; without it, it shows until hidden" },
                                          :hide_while => { :type => :while, :doc => "asked every frame: while it answers true it fades out without closing; :top_message hides it while the game's message shows at the top of the screen" },

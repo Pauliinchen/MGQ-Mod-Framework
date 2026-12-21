@@ -9,6 +9,7 @@
 #      Paulinchen  2026-12-12: Told the factor an object draws at
 #                            - Copied a part of a picture file to another scale without the pixels beside it
 #      Paulinchen  2026-12-11: Turned the width of an anchor into the pixels of the code that asks too
+#      Paulinchen  2026-12-03: Scaled the lift of an anchor between shares as its height
 #      Paulinchen  2026-12-02: Told whether the framework's tilemap draws the map now from whether it draws it at a zoom
 #                            - Told whether the framework's tilemap draws the map at a zoom
 #                            - Made the pictures of the world's screen at the world's factor, anew once a zoom step ended
@@ -50,6 +51,10 @@ module Mod_Framework
       # @remarks The engine makes a bitmap of any size its process has one free block of memory for,
       #   which the game without the 4 GB patch has about 100 MB of on the Field at 1920x1080.
       MOST_PIXELS = 4096 * 4096
+
+      # The keys of an anchor in pixels, which a change of the share or the zoom scales alike, see
+      # Game.anchor_of.
+      ANCHOR_PIXELS = [:x, :y, :width, :height, :lift]
 
       # The classes whose objects take the factor anew when it changes, in that order.
       SCALED_CLASSES = %w[Viewport Sprite Plane Window]
@@ -1058,7 +1063,7 @@ module Mod_Framework
 
       # Turns a place from the pixels of one share into those of another.
       #
-      # @param place [Hash, Array, nil] An anchor (:x, :y, :width and :height), or numbers and lists of them,
+      # @param place [Hash, Array, nil] An anchor (see ANCHOR_PIXELS), or numbers and lists of them,
       #   such as a spot [x, y] or [[x, y], [width, height]].
       # @param from [Numeric] The share it is in.
       # @param to [Numeric] The share it goes to.
@@ -1068,8 +1073,19 @@ module Mod_Framework
         return place.map { |value| value.is_a?(Array) ? shared(value, from, to) : between(value, from, to) } if place.is_a?(Array)
         return place unless place.is_a?(Hash)
 
-        place.merge(:x => between(place[:x], from, to), :y => between(place[:y], from, to), :width => between(place[:width].to_i, from, to),
-                    :height => between(place[:height].to_i, from, to))
+        scale_anchor(place) { |value| between(value, from, to) }
+      end
+
+      # Scales the pixels of an anchor, see ANCHOR_PIXELS.
+      #
+      # @param place [Hash] The anchor.
+      # @yieldparam value [Numeric] One of its pixels.
+      # @yieldreturn [Numeric] The pixel scaled.
+      # @return [Hash] A copy of the anchor, scaled.
+      def self.scale_anchor(place)
+        scaled = place.dup
+        ANCHOR_PIXELS.each { |key| scaled[key] = yield(place[key]) if place[key].is_a?(Numeric) }
+        scaled
       end
 
       # Turns the pointer's place in the UI's pixels at the framework's share, as the framework's input

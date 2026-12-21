@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-11: Put the width of a place of the world on the screen at the zoom too
+#      Paulinchen  2026-12-03: Zoomed the lift of an anchor as its height
 #      Paulinchen  2026-12-02: Told the zoom a step goes to and the next step out, for the chunks of the map's tiles
 #                            - Made the pictures of the world's screen anew once a step ended
 #                            - Worked the view's size and the bounds of the events near it out once per zoom and camera place
@@ -605,8 +606,7 @@ module Mod_Framework
       zoom = Screen::Layer.zoom
       return place unless zoom != 1 && place.is_a?(Hash) && !@raw && world_target?(target)
 
-      place.merge(:x => (place[:x] * zoom).round, :y => (place[:y] * zoom).round, :width => (place[:width].to_i * zoom).round,
-                  :height => (place[:height].to_i * zoom).round)
+      Screen::Layer.scale_anchor(place) { |value| (value * zoom).round }
     end
 
     # Works a spot out of a place of the world, the anchors it reads left in the world's pixels, and
