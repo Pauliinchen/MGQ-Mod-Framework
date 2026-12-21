@@ -2,6 +2,7 @@
 //  ScreenTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Added the topics of a transition through a picture above 640x480
 //      Paulinchen  2026-12-03: Told the canvas of fullscreen without a cap
 //      Paulinchen  2026-12-02: Answered the tick with the window's borders alone
 //                            - Took the engine's fullscreen command for the framework's fullscreen and dropped Fullscreen++'s
@@ -106,6 +107,20 @@ internal static class ScreenTopics
     /// </summary>
     public const string EngineSwitchTopic = "screen.engine_switch";
 
+    /// <summary>
+    /// The topic that starts a transition through a picture above 640x480, see
+    /// <see cref="ScreenWipe"/>. Request [the picture's object_id * 2, its width, its height, the
+    /// frozen picture's width, its height], answer whether it started; nil ends one cut short.
+    /// </summary>
+    public const string WipeStartTopic = "screen.wipe_start";
+
+    /// <summary>
+    /// The topic that sets the frozen picture of a transition through a picture for a frame. Request
+    /// [the frozen picture's object_id * 2, the frames done, the transition's frames, its softness],
+    /// answer whether the frozen picture took it.
+    /// </summary>
+    public const string WipeTopic = "screen.wipe";
+
     /// <summary>The patch of the loaded engine.</summary>
     private static readonly EnginePatch Engine = new(new ProcessMemory(), Log.Write);
 
@@ -149,6 +164,22 @@ internal static class ScreenTopics
             : RubyNil.Value);
         Add(context, FullRememberedTopic, RubyBool.False, _ => ScreenWindow.FullRemembered());
         Add(context, EngineFullTopic, RubyBool.False, _ => ScreenWindow.EngineFull());
+        Add(context, WipeStartTopic, RubyBool.False, request =>
+        {
+            if (request.IsNil)
+            {
+                ScreenWipe.End();
+                return RubyNil.Value;
+            }
+
+            RubyArray values = request.AsArray();
+            return ScreenWipe.Start((nuint)(uint)values[0].AsLong(), new ScreenSize(values[1].AsInt(), values[2].AsInt()), new ScreenSize(values[3].AsInt(), values[4].AsInt()));
+        });
+        Add(context, WipeTopic, RubyBool.False, request =>
+        {
+            RubyArray values = request.AsArray();
+            return ScreenWipe.Step((nuint)(uint)values[0].AsLong(), values[1].AsInt(), values[2].AsInt(), values[3].AsInt());
+        });
         Add(context, TakeFullscreenTopic, RubyBool.False, _ =>
         {
             ScreenWindow.TakeFullscreen(() => context.Events.Post(EngineSwitchTopic, RubyNil.Value));

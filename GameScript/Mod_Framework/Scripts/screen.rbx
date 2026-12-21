@@ -2,6 +2,7 @@
 #  screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Kept a size change waiting while the framework draws a transition, and the fullscreen keybinds out of it
 #      Paulinchen  2026-12-20: Read the game's screens through UI.scene_stack
 #      Paulinchen  2026-12-03: Showed Borderless at the largest 4:3 size of its monitor and picked Display Mode from a list only
 #      Paulinchen  2026-12-02: Added the Display Mode row, Window or Borderless, and put the rows on the Display tab of Settings
@@ -402,9 +403,34 @@ module Mod_Framework
     # @param key [String] The key for the log, such as "the fullscreen key".
     # @return [Boolean] Whether the window shows it now.
     def self.toggle(key)
+      return log("refused #{key}: the framework draws a screen transition") if usable? && Transition.running?
+
       on = !full?
       log("#{key} turned fullscreen #{on ? 'on' : 'off'}")
       fullscreen(on)
+    end
+
+    # Shows a canvas, see show_canvas. While the framework draws a transition the canvas waits until
+    # it ended, see show_waiting, since the transition's pictures cover the canvas it started at.
+    #
+    # @param canvas [Array<Integer>] The canvas' width and height.
+    # @param full [Boolean] Whether the window covers its monitor.
+    # @return [Boolean] Whether a canvas it was asked for is in use now, or waits.
+    def self.show(canvas, full)
+      if usable? && Transition.running?
+        @waiting = [canvas, full]
+        log("#{canvas.join('x')} waits for the screen transition the framework draws")
+        return true
+      end
+
+      show_canvas(canvas, full)
+    end
+
+    # Shows the canvas a show asked for during a transition the framework drew, once it ended.
+    def self.show_waiting
+      waiting = @waiting
+      @waiting = nil
+      show(*waiting) if waiting
     end
 
     # Shows a canvas: sets the engine's drawing areas to it, lifting the engine's limit above
@@ -415,7 +441,7 @@ module Mod_Framework
     # @param canvas [Array<Integer>] The canvas' width and height.
     # @param full [Boolean] Whether the window covers its monitor.
     # @return [Boolean] Whether the canvas is in use now.
-    def self.show(canvas, full)
+    def self.show_canvas(canvas, full)
       factor = factor_of(canvas)
       if factor == 1
         release_window

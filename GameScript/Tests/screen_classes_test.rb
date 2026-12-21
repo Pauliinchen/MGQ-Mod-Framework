@@ -2,6 +2,7 @@
 #  screen_classes_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Stood in for the engine's freeze, which the framework now wraps
 #      Paulinchen  2026-12-14: Checked that a Bar slot's key at the share of 640x480 starts where it starts at scale 1
 #                            - Checked the font sizes of a small and a normal text at the share of 640x480
 #                            - Checked a box in the screen's corner at the UI's share reaching the canvas' edges
@@ -196,7 +197,7 @@ Graphics = Module.new
   Table => %w[[]=],
   Tilemap => [],
 }.each { |klass, names| names.each { |name| klass.send(:define_method, name) { |*_args| nil } } }
-%w[width height resize_screen snap_to_bitmap brightness brightness= fadeout fadein transition].each do |name|
+%w[width height resize_screen snap_to_bitmap brightness brightness= fadeout fadein freeze transition].each do |name|
   Graphics.singleton_class.send(:define_method, name) { |*_args| nil }
 end
 

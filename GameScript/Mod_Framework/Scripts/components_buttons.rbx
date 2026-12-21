@@ -2,6 +2,7 @@
 #  components_buttons.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Left the buttons' keybinds out of the frames of a screen transition the framework draws
 #      Paulinchen  2026-12-11: Showed the focus and the one chosen among others by the picked plate in the frame every part has,
 #                              framed an outlined button in the edge whatever its color, and drew its badge in the primary color
 #                              by default
@@ -569,8 +570,11 @@ module Mod_Framework
 
         # Clicks the buttons whose hotkey went down, and has those that name their key name it anew
         # once the keys' serial changed. Called before every Graphics.update; a frame where neither
-        # happened walks no component.
+        # happened walks no component, nor does a frame of a transition or a fade the framework draws
+        # (Screen::Transition.running?), which runs without the game's input.
         def self.press
+          return if Mod_Framework::Screen.usable? && Mod_Framework::Screen::Transition.running?
+
           serial = Serials.serial(:keys)
           return unless Key.went_down? || serial != @keys_serial
 

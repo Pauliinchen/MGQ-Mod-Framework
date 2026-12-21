@@ -2,6 +2,9 @@
 #  screen_classes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Drew the freeze and the transitions above 640x480 over the whole canvas, through a picture too
+#                            - Kept the fullscreen and ratio keybinds out of the framework's transitions and fades, held the collection
+#                              in its transitions as in the engine's, and froze a black screen where no picture of it could be taken
 #      Paulinchen  2026-12-14: Kept a text at a scale from starting above where it starts at scale 1
 #                            - Told how wide a text draws at the scale
 #                            - Drew a text smaller than the framework's normal text at its size times the scale, rounded
@@ -192,9 +195,11 @@ module Mod_Framework
       def self.fade(target, duration)
         start = value
         frames = [duration.to_i, 1].max
-        1.upto(frames) do |frame|
-          self.value = start + (target - start) * frame / frames
-          ::Graphics.update
+        Transition.during do
+          1.upto(frames) do |frame|
+            self.value = start + (target - start) * frame / frames
+            ::Graphics.update
+          end
         end
       end
 
@@ -203,11 +208,7 @@ module Mod_Framework
       #
       # @return [Object] What the block answers.
       def self.hidden
-        shown = @sprite && !@sprite.disposed? && @sprite.visible
-        @sprite.visible = false if shown
-        yield
-      ensure
-        @sprite.visible = true if shown && !@sprite.disposed?
+        CanvasSprite.hidden(@sprite) { yield }
       end
 
       # Shows the black sprite at the brightness over the whole canvas, made at first need and anew
@@ -217,24 +218,264 @@ module Mod_Framework
         return @sprite.visible = false if !dark && @sprite && !@sprite.disposed?
         return unless dark
 
-        unless @sprite && !@sprite.disposed?
-          @sprite = CanvasSprite.new
-          @sprite.bitmap = Layer.plain { ::Bitmap.new(1, 1) }
-          @sprite.bitmap.mf_native_fill_rect(0, 0, 1, 1, ::Color.new(0, 0, 0))
-          @sprite.z = TOP
-        end
-        @sprite.zoom_x = Layer.canvas[0]
-        @sprite.zoom_y = Layer.canvas[1]
+        @sprite = CanvasSprite.black(TOP) unless @sprite && !@sprite.disposed?
+        @sprite.cover
         @sprite.opacity = 255 - @value
         @sprite.visible = true
       end
     end
 
+    # The screen's transitions above 640x480, which the framework draws over the whole canvas as it
+    # draws the brightness, since the engine's Graphics.transition draws only 640x480 of its pixels:
+    # freeze keeps a picture of the screen over it, and the transition fades it out, or wipes it
+    # away through a picture as the engine does. At 640x480 the engine keeps its own.
+    #
+    # A mod that draws over the game's frames itself, such as one that lights the screen, reads
+    # own? and frozen? so it neither blends nor lights such a transition a second time.
+    #
+    # Its frames and those of the framework's fades call Graphics.update without the game's
+    # Input.update, so a key held then stays pressed in every one of them; the keybinds that change
+    # the screen refuse while they run (running?), and a size change waits until they ended, as
+    # engines take no input during a scene's transition.
+    module Transition
+      # The z of the frozen picture, right under the brightness' black sprite.
+      Z = Brightness::TOP - 1
+
+      # The softness of a transition through a picture that names none, the engine's.
+      VAGUE = 40
+
+      # The frames of a transition that names none, the engine's.
+      FRAMES = 10
+
+      # The topic that starts and ends C#'s ScreenWipe.
+      WIPE_START_TOPIC = "screen.wipe_start"
+
+      # The topic that draws a frame of C#'s ScreenWipe.
+      WIPE_TOPIC = "screen.wipe"
+
+      # The sprite of the frozen picture, nil while no freeze of the framework waits for its
+      # transition.
+      @sprite ||= nil
+
+      # Whether C# keeps a transition through a picture that runs.
+      @wiping ||= false
+
+      # Whether the frozen picture is one black pixel zoomed over the canvas, see hold_black.
+      @black ||= false
+
+      # How many runs of frames the framework draws itself are under way, see during.
+      @running ||= 0
+
+      # Tells whether the framework freezes the screen and runs its transitions now: above 640x480,
+      # as it draws the brightness.
+      #
+      # @return [Boolean] Whether it does.
+      def self.own?
+        Brightness.own?
+      end
+
+      # Tells whether a freeze of the framework holds the screen's picture, from Graphics.freeze to
+      # the end of its transition.
+      #
+      # @return [Boolean] Whether it does.
+      def self.frozen?
+        @sprite && !@sprite.disposed? ? true : false
+      end
+
+      # Tells whether the framework draws frames of its own now, a transition's or a fade's.
+      #
+      # @return [Boolean] Whether it does.
+      def self.running?
+        @running > 0
+      end
+
+      # Runs frames the framework draws itself, a transition's or a fade's, see running?; a size
+      # change asked for meanwhile shows once the last of them ended, see Screen.show_waiting.
+      #
+      # @return [Object] What the block answers.
+      def self.during
+        @running += 1
+        yield
+      ensure
+        @running -= 1
+        Screen.show_waiting if @running == 0
+      end
+
+      # Tells the frozen picture while frozen? holds, a bitmap of the canvas' pixels that covers
+      # the screen until the transition took it away; a mod may draw into it right after the freeze.
+      # Where no picture of the screen could be taken it is one black pixel zoomed over the canvas.
+      #
+      # @return [Bitmap, nil] The picture; nil while nothing is frozen.
+      def self.picture
+        frozen? ? @sprite.bitmap : nil
+      end
+
+      # Keeps the screen as it shows now, the brightness with it, in a sprite over the whole canvas,
+      # as the engine's freeze keeps it; a second freeze before the transition keeps the first.
+      # Where the engine cannot take a picture of the canvas, such as when memory runs low inside
+      # the game's error box, keeps a black screen instead.
+      def self.freeze
+        return if frozen?
+
+        hold(::Graphics.mf_native_snap_to_bitmap)
+      rescue StandardError, NoMemoryError => error
+        Screen.log("froze a black screen: no picture of the screen could be taken: #{Screen.failure(error)}")
+        hold_black
+      end
+
+      # Keeps a black screen for a transition that finds no freeze of the framework, such as the
+      # first scene's: one black pixel zoomed over the canvas, which a transition fades out.
+      def self.hold_black
+        @sprite = CanvasSprite.black(Z)
+        @black = true
+      end
+
+      # Runs a transition from the frozen picture to the screen under it, a frame drawn at each
+      # step: a plain one fades the picture out, one through a picture wipes it away by that
+      # picture's grey stretched over the canvas, darkest first; then it is gone. Without a freeze
+      # of the framework it fades from black and ends the engine's own freeze at once.
+      #
+      # Collects first once the Collector finds a collection due and holds the collections in its
+      # frames as the engine's own transition does, and starts the frame timing anew, as the engine
+      # does in its own, so a slow scene start before it skips none of its frames.
+      #
+      # @param duration [Integer] The frames.
+      # @param name [String] The picture it runs through, such as "Graphics/System/BattleStart";
+      #   empty for a plain one.
+      # @param vague [Integer] The picture's softness, in steps of grey.
+      def self.run(duration = FRAMES, name = "", vague = VAGUE)
+        during { draw(duration.to_i, name.to_s, vague.to_i) }
+      end
+
+      # Draws a transition's frames, see run, and lets go of the frozen picture.
+      #
+      # @param frames [Integer] The frames.
+      # @param name [String] The picture it runs through; empty for a plain one.
+      # @param vague [Integer] The picture's softness.
+      def self.draw(frames, name, vague)
+        UI::Engine::Collector.collect_if_due("a screen transition the framework draws")
+        ::Graphics.mf_native_transition(0) unless frozen?
+        return if frames <= 0
+
+        hold_black unless frozen?
+        ::Graphics.frame_reset
+        UI::Engine::Collector.transition { name.empty? || @black ? fade(frames) : wipe(frames, name, vague) }
+      ensure
+        release
+      end
+
+      # Runs a block with the frozen picture hidden, such as a picture of the screen, which the
+      # engine takes of the screen under its frozen one.
+      #
+      # @return [Object] What the block answers.
+      def self.hidden
+        CanvasSprite.hidden(@sprite) { yield }
+      end
+
+      # Fades the frozen picture out.
+      #
+      # @param frames [Integer] The frames.
+      def self.fade(frames)
+        1.upto(frames) do |done|
+          @sprite.opacity = 255 * (frames - done) / frames
+          ::Graphics.update
+        end
+      end
+
+      # Wipes the frozen picture away through a picture, its alpha set in C# at each frame; fades
+      # it out where the DLL finds no pixels.
+      #
+      # @param frames [Integer] The frames.
+      # @param name [String] The picture.
+      # @param vague [Integer] Its softness.
+      def self.wipe(frames, name, vague)
+        frozen = @sprite.bitmap
+        shape = ::Bitmap.new(name)
+        size = [frozen.mf_native_width, frozen.mf_native_height]
+        started = Mod_Framework.bridge.call(WIPE_START_TOPIC, [shape.object_id * 2, shape.mf_native_width, shape.mf_native_height] + size) == true
+        shape.dispose
+        unless started
+          Screen.log("faded the frozen screen out in place of its transition through #{name}: the DLL found no pixels")
+          return fade(frames)
+        end
+
+        @wiping = true
+        request = [frozen.object_id * 2, 0, frames, vague]
+        1.upto(frames) do |done|
+          request[1] = done
+          Mod_Framework.bridge.call(WIPE_TOPIC, request)
+          ::Graphics.update
+        end
+        @wiping = false
+      end
+
+      # Shows a picture of the canvas' pixels as the frozen picture.
+      #
+      # @param bitmap [Bitmap] The picture.
+      def self.hold(bitmap)
+        @sprite = CanvasSprite.new
+        @sprite.bitmap = bitmap
+        @sprite.z = Z
+      end
+
+      # Lets go of the frozen picture, and of C#'s transition where it was cut short, such as by F12,
+      # since its last frame lets go of it in C#.
+      def self.release
+        sprite = @sprite
+        @sprite = nil
+        @black = false
+        return unless sprite
+
+        if @wiping
+          @wiping = false
+          Mod_Framework.bridge.call(WIPE_START_TOPIC, nil)
+        end
+        return if sprite.disposed?
+
+        bitmap = sprite.bitmap
+        bitmap.dispose if bitmap && !bitmap.disposed?
+        sprite.dispose
+      end
+
+      private_class_method :hold_black, :draw, :fade, :wipe, :hold, :release
+    end
+
     # A sprite in the canvas' own pixels, which the scale layer leaves as it is, for the pictures
     # the framework draws at the canvas' size itself.
     class CanvasSprite < ::Sprite
+      # Makes a black sprite over the whole canvas: one black pixel zoomed to it, see cover.
+      #
+      # @param z [Integer] Its z.
+      # @return [CanvasSprite] The sprite.
+      def self.black(z)
+        sprite = new
+        sprite.bitmap = Layer.plain { ::Bitmap.new(1, 1) }
+        sprite.bitmap.mf_native_fill_rect(0, 0, 1, 1, ::Color.new(0, 0, 0))
+        sprite.z = z
+        sprite.cover
+        sprite
+      end
+
+      # Runs a block with a sprite hidden, if it shows.
+      #
+      # @param sprite [Sprite, nil] The sprite.
+      # @return [Object] What the block answers.
+      def self.hidden(sprite)
+        shown = sprite && !sprite.disposed? && sprite.visible
+        sprite.visible = false if shown
+        yield
+      ensure
+        sprite.visible = true if shown && !sprite.disposed?
+      end
+
       # Keeps the values as they are when the factor changes; their owner sets them anew.
       def mf_scaled
+      end
+
+      # Zooms the sprite's picture over the whole canvas, as it is now.
+      def cover
+        self.zoom_x = Layer.canvas[0] / bitmap.mf_native_width.to_f
+        self.zoom_y = Layer.canvas[1] / bitmap.mf_native_height.to_f
       end
     end
   end
@@ -1361,11 +1602,11 @@ class << Graphics
   end
 
   # Takes a picture of the screen, a bitmap at the scale of the space that asks, without the
-  # screen's brightness, as the engine takes it.
+  # screen's brightness and a frozen picture, as the engine takes it.
   #
   # @return [Bitmap] The picture.
   def snap_to_bitmap
-    snap = Mod_Framework::Screen::Brightness.hidden { mf_native_snap_to_bitmap }
+    snap = Mod_Framework::Screen::Brightness.hidden { Mod_Framework::Screen::Transition.hidden { mf_native_snap_to_bitmap } }
     Mod_Framework::Screen::Layer.on? ? snap.mf_mark(Mod_Framework::Screen::Layer.current_factor) : snap
   end
 
@@ -1376,6 +1617,7 @@ class << Graphics
     alias_method :mf_native_fadein, :fadein
   end
   alias_method :mf_native_transition, :transition unless method_defined?(:mf_native_transition)
+  alias_method :mf_native_freeze, :freeze unless method_defined?(:mf_native_freeze)
 
   # Tells the screen's brightness, see Mod_Framework::Screen::Brightness.
   #
@@ -1405,12 +1647,22 @@ class << Graphics
     Mod_Framework::Screen::Brightness.own? ? Mod_Framework::Screen::Brightness.fade(255, duration) : mf_native_fadein(duration)
   end
 
-  # Shows the screen from the frozen one, the brightness back at 255 first, as the engine's own;
-  # the engine's collection inside it runs only once the Collector finds one due.
+  # Keeps the screen as it shows now for a transition: the engine's at 640x480, the framework's
+  # frozen picture above, see Mod_Framework::Screen::Transition.
+  def freeze
+    Mod_Framework::Screen::Transition.own? ? Mod_Framework::Screen::Transition.freeze : mf_native_freeze
+  end
+
+  # Shows the screen from the frozen one, the brightness back at 255 first, as the engine's own:
+  # the framework's transition from its frozen picture, else the engine's, whose collection inside
+  # it runs only once the Collector finds one due.
   #
   # @param args [Array] The frames, the picture that shapes it and its softness.
   def transition(*args)
     Mod_Framework::Screen::Brightness.before_transition
+    transition = Mod_Framework::Screen::Transition
+    return transition.run(*args) if transition.frozen? || transition.own?
+
     Mod_Framework::UI::Engine::Collector.transition { mf_native_transition(*args) }
   end
 
@@ -1450,12 +1702,14 @@ class << Graphics
       Mod_Framework::Screen.fullscreen(false)
     end
 
-    # Steps Fullscreen++'s ratio of its window at 640x480; while the framework sizes the window,
-    # the window keeps its size.
+    # Steps Fullscreen++'s ratio of its window at 640x480; while the framework sizes the window, or
+    # draws frames of its own (Transition.running?), the window keeps its size.
     def toggle_ratio
-      return mf_native_toggle_ratio unless Mod_Framework::Screen.own_window?
+      screen = Mod_Framework::Screen
+      return screen.log("refused the ratio key: the framework draws a screen transition") if screen::Transition.running?
+      return mf_native_toggle_ratio unless screen.own_window?
 
-      Mod_Framework::Screen.log("refused the ratio key: fullscreen and the sizes above 640x480 keep their size")
+      screen.log("refused the ratio key: fullscreen and the sizes above 640x480 keep their size")
     end
 
     # Tells whether the game shows in the framework's fullscreen.

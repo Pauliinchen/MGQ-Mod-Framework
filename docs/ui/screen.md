@@ -57,6 +57,43 @@ end
 - A mod that reads the screen's pixels directly, or draws with a library of its own into the
   game's pictures, may not work above 640x480.
 
+### Screen transitions
+
+The engine's `Graphics.freeze` and `Graphics.transition`, such as a battle start's burst, work only
+inside 640x480 pixels. Above 640x480 the framework runs them itself over the whole canvas, as it
+draws the screen's brightness and fades: `freeze` keeps a picture of the screen in a sprite over
+everything, and `transition` fades it out, or wipes it away through its picture stretched over the
+canvas, the darkest pixels first. A mod calls both as always. A mod that draws over the game's
+frames itself, such as one that lights the screen, keeps out of such a transition:
+
+```ruby
+module Night_Glow
+  # Lights the frame unless the framework shows a frozen picture of the screen, which is lit already.
+  def self.light_frame?
+    !Mod_Framework::Screen::Transition.frozen?
+  end
+
+  # Tells whether a transition about to run is the framework's, which blends itself.
+  def self.framework_blends?
+    Mod_Framework::Screen::Transition.own?
+  end
+end
+```
+
+- `Screen::Transition.own?` tells whether the framework freezes the screen and runs its
+  transitions now: at every size above 640x480, fullscreen included. At 640x480 the engine runs
+  its own.
+- `Screen::Transition.frozen?` is true from a `Graphics.freeze` the framework took until its
+  transition ended; a transition without a freeze fades in from black. `Screen::Transition.picture`
+  is the frozen picture then, a bitmap of the canvas' real pixels: a mod may draw into it right
+  after the freeze, such as its own look of that frame, and the transition takes that picture away.
+  Where no picture of the screen could be taken, it is one black pixel zoomed over the canvas.
+- `Screen::Transition.running?` is true while the framework draws a transition or a fade, whose
+  frames run without the game's input: the fullscreen and window size keybinds and the buttons'
+  keybinds do nothing then, and a size change waits until it ended.
+- `Graphics.snap_to_bitmap` leaves the frozen picture out, as the engine's leaves its frozen screen
+  out.
+
 ### Scale to fit
 
 The screens the framework draws in place of the game's, such as the menu, Item and the Equipment

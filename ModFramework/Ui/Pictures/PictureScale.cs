@@ -2,6 +2,7 @@
 //  PictureScale.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Shared where a smooth scaled pixel lies between two lines with the screen transitions
 //      Paulinchen  2026-11-09: Created
 //
 //----------------------------------------------------------------
@@ -205,13 +206,26 @@ internal static class PictureScale
     /// <param name="at">The pixel.</param>
     /// <param name="from">The side's length in the picture.</param>
     /// <param name="to">Its scaled length.</param>
-    /// <returns>The sample.</returns>
-    private static ScaleSample Blended(int at, int from, int to)
+    /// <returns>The first line, the second and how far toward it, from 0 up to but not including 1;
+    /// 0 where both are the side's first or last line.</returns>
+    public static (int Line, int Toward, double Past) Between(int at, int from, int to)
     {
         double middle = Math.Clamp(((at + 0.5) * from / to) - 0.5, 0, from - 1);
         int line = (int)Math.Floor(middle);
-        int toward = Math.Min(line + 1, from - 1);
-        return new ScaleSample(line, toward, toward == line ? 0 : Round((middle - line) * Whole));
+        return (line, Math.Min(line + 1, from - 1), middle - line);
+    }
+
+    /// <summary>
+    /// Tells the sample of a smooth scaled pixel, blending the two lines it lies between.
+    /// </summary>
+    /// <param name="at">The pixel.</param>
+    /// <param name="from">The side's length in the picture.</param>
+    /// <param name="to">Its scaled length.</param>
+    /// <returns>The sample.</returns>
+    private static ScaleSample Blended(int at, int from, int to)
+    {
+        (int line, int toward, double past) = Between(at, from, to);
+        return new ScaleSample(line, toward, Round(past * Whole));
     }
 
     /// <summary>
