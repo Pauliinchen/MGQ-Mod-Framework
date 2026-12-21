@@ -2,7 +2,8 @@
 //  PictureScale.cs
 //
 //  Changelog:
-//      Paulinchen  2026-12-21: Copied a part of a sharp picture scaled in one pass into another, each pixel its nearest
+//      Paulinchen  2026-12-21: Shrank a smooth picture in one pass, each pixel the average of the pixels it covers
+//                            - Copied a part of a sharp picture scaled in one pass into another, each pixel its nearest
 //                            - Shared where a smooth scaled pixel lies between two lines with the screen transitions
 //      Paulinchen  2026-11-09: Created
 //
@@ -103,8 +104,8 @@ internal static unsafe class PictureScale
     /// Copies a part of a picture scaled into a whole other picture by the plan of
     /// <see cref="Topic"/>: [the picture's object_id * 2, its width, its height, the part's x, y,
     /// width and height, the copy's object_id * 2, its width, its height, sampling]; answers whether
-    /// it copied, false for a smooth picture, where the part lies outside the picture or where the
-    /// pixels were not found.
+    /// it copied, false for a smooth picture that grows on a side, where the part lies outside the
+    /// picture or where the pixels were not found.
     /// </summary>
     public const string CopyTopic = "ui.picture.scaled_copy";
 
@@ -125,12 +126,13 @@ internal static unsafe class PictureScale
     }
 
     /// <summary>
-    /// Copies a part of a sharp picture scaled into a whole other picture, each pixel taking its
-    /// nearest pixel of the part as <see cref="Side"/> plans it.
+    /// Copies a part of a picture scaled into a whole other picture: sharp, each pixel taking its
+    /// nearest pixel of the part as <see cref="Side"/> plans it; smooth and no larger on either
+    /// side, each pixel the average of the pixels it covers (<see cref="Average"/>).
     /// </summary>
     /// <remarks>
-    /// A smooth picture is left to the game's line by line copies, whose blending the approved looks
-    /// hold.
+    /// A smooth picture that grows is left to the game's line by line copies, whose blending the
+    /// approved looks hold.
     /// </remarks>
     /// <param name="picture">The picture's Bitmap: its object_id * 2.</param>
     /// <param name="size">The picture's pixels.</param>
@@ -138,11 +140,12 @@ internal static unsafe class PictureScale
     /// <param name="copy">The copy's Bitmap: its object_id * 2.</param>
     /// <param name="copySize">The copy's pixels, the size the part scales to.</param>
     /// <param name="sampling">How the pixels scale.</param>
-    /// <returns>Whether it copied; false for a smooth picture, where the part lies outside the picture
-    /// or where the pixels were not found.</returns>
+    /// <returns>Whether it copied; false for a smooth picture that grows on a side, where the part
+    /// lies outside the picture or where the pixels were not found.</returns>
     public static bool Copy(nuint picture, ScreenSize size, Box part, nuint copy, ScreenSize copySize, PictureSampling sampling)
     {
-        if (sampling != PictureSampling.Sharp || part.Width <= 0 || part.Height <= 0 || part.X < 0 || part.Y < 0 || part.X + part.Width > size.Width || part.Y + part.Height > size.Height)
+        bool averaged = sampling == PictureSampling.Smooth;
+        if ((averaged && (copySize.Width > part.Width || copySize.Height > part.Height)) || part.Width <= 0 || part.Height <= 0 || part.X < 0 || part.Y < 0 || part.X + part.Width > size.Width || part.Y + part.Height > size.Height)
         {
             return false;
         }
@@ -152,6 +155,12 @@ internal static unsafe class PictureScale
         if (from == null || to == null)
         {
             return false;
+        }
+
+        if (averaged)
+        {
+            Average(from, size, part, to, copySize);
+            return true;
         }
 
         int[] across = NearestLines(part.Width, copySize.Width);
@@ -167,6 +176,59 @@ internal static unsafe class PictureScale
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Shrinks a part of a picture into a whole other picture, each pixel the average of the block of
+    /// pixels it covers, at least one: its colors weighed by their alpha, so a see-through pixel adds
+    /// no color, and its alpha the block's average.
+    /// </summary>
+    /// <param name="from">The picture's first pixel.</param>
+    /// <param name="size">The picture's pixels.</param>
+    /// <param name="part">The part of it, no smaller than the copy on either side.</param>
+    /// <param name="to">The copy's first pixel.</param>
+    /// <param name="copySize">The copy's pixels.</param>
+    private static void Average(uint* from, ScreenSize size, Box part, uint* to, ScreenSize copySize)
+    {
+        for (int y = 0; y < copySize.Height; y++)
+        {
+            (int top, int bottom) = Covered(y, part.Height, copySize.Height);
+            uint* row = GamePictures.Row(to, copySize.Width, copySize.Height, y);
+            for (int x = 0; x < copySize.Width; x++)
+            {
+                (int left, int right) = Covered(x, part.Width, copySize.Width);
+                long blue = 0, green = 0, red = 0, alpha = 0;
+                for (int line = top; line < bottom; line++)
+                {
+                    uint* source = GamePictures.Row(from, size.Width, size.Height, part.Y + line) + part.X;
+                    for (int column = left; column < right; column++)
+                    {
+                        uint pixel = source[column];
+                        uint weight = pixel >> 24;
+                        blue += (pixel & 0xFF) * weight;
+                        green += ((pixel >> 8) & 0xFF) * weight;
+                        red += ((pixel >> 16) & 0xFF) * weight;
+                        alpha += weight;
+                    }
+                }
+
+                long count = (long)(bottom - top) * (right - left);
+                row[x] = alpha == 0 ? 0 : (uint)(blue / alpha) | ((uint)(green / alpha) << 8) | ((uint)(red / alpha) << 16) | ((uint)(alpha / count) << 24);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tells the lines of the picture a pixel of a shrunk side covers.
+    /// </summary>
+    /// <param name="at">The pixel.</param>
+    /// <param name="from">The side's length in the picture.</param>
+    /// <param name="to">Its shrunk length.</param>
+    /// <returns>The first line and the line after the last, at least one line.</returns>
+    private static (int First, int End) Covered(int at, int from, int to)
+    {
+        int first = (int)((long)at * from / to);
+        return (first, Math.Max((int)((long)(at + 1) * from / to), first + 1));
     }
 
     /// <summary>

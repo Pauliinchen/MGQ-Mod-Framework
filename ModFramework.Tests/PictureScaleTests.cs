@@ -2,7 +2,8 @@
 //  PictureScaleTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-12-21: Checked an icon with soft edges copied scaled in one pass byte for byte as the nearest at every factor
+//      Paulinchen  2026-12-21: Checked a smooth face shrunk in one pass, each pixel the average of the pixels it covers
+//                            - Checked an icon with soft edges copied scaled in one pass byte for byte as the nearest at every factor
 //      Paulinchen  2026-11-09: Created
 //
 //----------------------------------------------------------------
@@ -111,6 +112,37 @@ public sealed class PictureScaleTests
         nint smooth = bitmaps.Lay(12, 6, (_, _) => Clear);
         Assert.False(Copy(ui, sheet, 2, smooth, 12, 6, "smooth"));
         Assert.False(Copy(ui, sheet, 4, smooth, 12, 6, "sharp"));
+    }
+
+    /// <summary>
+    /// Checks that a smooth picture of 8 by 4 pixels shrunk to 4 by 2 and to 3 by 2 takes in each
+    /// pixel the average of the block it covers, its colors weighed by their alpha, so a see-through
+    /// pixel adds no color, and a see-through block stays see-through.
+    /// </summary>
+    [Fact]
+    public void SmoothFace_ShrinksToTheAverageOfThePixelsEachCovers()
+    {
+        using var bitmaps = new LaidBitmaps();
+        uint[,] face =
+        {
+            { 0xFF0000FF, 0xFF0000FF, 0xFFFF0000, 0x00FFFFFF, 0, 0, 0xFF101010, 0xFF303030 },
+            { 0xFF0000FF, 0xFF0000FF, 0xFFFF0000, 0xFFFF0000, 0, 0, 0xFF202020, 0xFF404040 },
+            { 0x80FFFFFF, 0x80FFFFFF, 0xFF00FF00, 0xFF00FF00, 0, 0, 0xFF000000, 0xFF000000 },
+            { 0x80FFFFFF, 0x80FFFFFF, 0xFF00FF00, 0xFF00FF00, 0, 0, 0xFF000000, 0xFF000000 },
+        };
+        nint sheet = bitmaps.Lay(10, 4, (x, y) => x < 2 ? 0xFF808080 : face[y, x - 2]);
+        var ui = new UiContext();
+        PictureScale.Register(ui.Context);
+
+        nint half = bitmaps.Lay(4, 2, (_, _) => Clear);
+        Assert.True(Copy(ui, sheet, 2, half, 4, 2, "smooth"));
+        uint[,] halved = LaidBitmaps.Read(half, 4, 2);
+        Assert.Equal([0xFF0000FF, 0xBFFF0000, 0x00000000, 0xFF282828, 0x80FFFFFF, 0xFF00FF00, 0x00000000, 0xFF000000],
+                     new[] { halved[0, 0], halved[1, 0], halved[2, 0], halved[3, 0], halved[0, 1], halved[1, 1], halved[2, 1], halved[3, 1] });
+
+        nint third = bitmaps.Lay(3, 2, (_, _) => Clear);
+        Assert.True(Copy(ui, sheet, 2, third, 3, 2, "smooth"));
+        Assert.Equal(0xFF0000FFu, LaidBitmaps.Read(third, 3, 2)[0, 0]);
     }
 
     /// <summary>

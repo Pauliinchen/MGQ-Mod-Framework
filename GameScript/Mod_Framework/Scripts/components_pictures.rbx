@@ -310,8 +310,9 @@ module Mod_Framework
           Mod_Framework.bridge.call(TOPIC, [width.to_i, height.to_i, room[0].to_i, room[1].to_i, fit.to_s, sampling.to_s])
         end
 
-        # Makes a copy of a part of a picture scaled as a plan tells: a sharp one in one pass in the DLL
-        # into the copy's own pixels, else line by line with the game's copies.
+        # Makes a copy of a part of a picture scaled as a plan tells: a sharp one, or a smooth one that
+        # shrinks, in one pass in the DLL into the copy's own pixels, else line by line with the game's
+        # copies.
         #
         # The part is cut out first on the game's way, since a stretch straight from a sheet blends
         # in pixels of the pictures beside it at the edges.
