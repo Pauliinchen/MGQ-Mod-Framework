@@ -2,6 +2,7 @@
 //  LayoutModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Left out the sizes of a box of a zone that would end less than its neighbor gap before a box of the next zone
 //      Paulinchen  2026-12-14: Put a docked box that lands near a corner of its edge flush in that corner, kept there on a screen of
 //                              another size
 //                            - Started a drag only once the pointer left the click reach, so an Alt click or double click
@@ -134,7 +135,7 @@ internal sealed class LayoutModel : IUiModel
     /// the screen), "both", "width", "height" or "none", whether it moves, its place in the settings
     /// or nil, and optionally the screen's width and height, whether its place goes into the
     /// settings and {"edge" => the edge it lies along, "edges" => the edges a docked box may be
-    /// moved to, "zone" => the zone it stacks in}], answering [whether the player moved or resized
+    /// moved to, "zone" => the zone it stacks in, "gap" => its neighbor gap}], answering [whether the player moved or resized
     /// it, the place turned from pixels into its zone and offset for the settings or nil, the edge
     /// it lies along now or nil].
     /// </summary>
@@ -249,6 +250,22 @@ internal sealed class LayoutModel : IUiModel
     private readonly Dictionary<string, Dictionary<string, SizeStep[]>> _sizes = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The names of the sizes the neighbor gap left out of each box when last logged, by the boxes' ids.
+    /// </summary>
+    private readonly Dictionary<string, string> _leftOut = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The boxes shown in the frame before, which the neighbor gap keeps clear of.
+    /// </summary>
+    private List<Offer> _shown = [];
+
+    /// <summary>
+    /// Where each box with a neighbor gap was last shown, as tall as it was shown at its tallest,
+    /// so its gap holds while it hides and does not follow the height its own narrowing gave it.
+    /// </summary>
+    private readonly Dictionary<string, LayoutRect> _lastSeen = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The kept sizes already logged as snapped to a listed one, so each is logged once.
     /// </summary>
     private readonly HashSet<string> _snapsLogged = new(StringComparer.Ordinal);
@@ -303,8 +320,9 @@ internal sealed class LayoutModel : IUiModel
             string? edge = extras.TryGetValue("edge", out RubyValue? given) && !given.IsNil ? given.AsText() : null;
             string[]? edges = extras.TryGetValue("edges", out RubyValue? list) && !list.IsNil ? [.. list.AsArray().Select(each => each.AsText()).Where(Docks.Edges.Contains)] : null;
             string? zone = extras.TryGetValue("zone", out RubyValue? stacked) && !stacked.IsNil && Docks.Names.Contains(stacked.AsText()) ? stacked.AsText() : null;
+            int gap = extras.TryGetValue("gap", out RubyValue? apart) && !apart.IsNil ? Math.Max(apart.AsInt(), 0) : 0;
             _boxes[id] = new Box(args[1].AsText(), args[2].AsInt(), args[3].AsInt(), args[4].AsInt(), args[5].AsInt(), ResizeOf(args[6].AsText()), args[7].AsBool(), stores, edge,
-                                 edge is null ? null : edges, edge is null ? zone : null);
+                                 edge is null ? null : edges, edge is null ? zone : null, gap);
             if (args.Count > 10)
             {
                 (_screenWidth, _screenHeight) = (args[9].AsInt(), args[10].AsInt());
@@ -580,9 +598,22 @@ internal sealed class LayoutModel : IUiModel
     internal void Arrange(bool alt, bool held, bool wentDown, (int X, int Y)? position, int screenWidth, int screenHeight, RubyValue shown)
     {
         List<Offer> offers = [.. shown.AsArray().Select(OfferOf)];
+        if ((_screenWidth, _screenHeight) != (screenWidth, screenHeight))
+        {
+            _lastSeen.Clear();
+        }
+
         _screenWidth = screenWidth;
         _screenHeight = screenHeight;
+        _shown = offers;
+        foreach (Offer offer in offers.Where(offer => _boxes.TryGetValue(offer.Id, out Box? box) && box.Gap > 0))
+        {
+            int tallest = _lastSeen.TryGetValue(offer.Id, out LayoutRect seen) && seen.Y == offer.Rect.Y ? Math.Max(seen.Height, offer.Rect.Height) : offer.Rect.Height;
+            _lastSeen[offer.Id] = offer.Rect with { Height = tallest };
+        }
+
         var change = new RubyHash();
+        NoteLeftOut(change);
         if (_drag is not null)
         {
             FollowDrag(position, held, change);
@@ -1141,8 +1172,140 @@ internal sealed class LayoutModel : IUiModel
         }
 
         SizeStep[]? steps = lists.GetValueOrDefault(edge ?? string.Empty) ?? lists.GetValueOrDefault(string.Empty);
-        return steps?.Where(step => step.Width <= screenWidth && step.Height <= screenHeight).ToArray();
+        SizeStep[]? fitting = steps?.Where(step => step.Width <= screenWidth && step.Height <= screenHeight).ToArray();
+        return fitting is null || edge is not null ? fitting : Offered(id, fitting);
     }
+
+    /// <summary>
+    /// Leaves out the sizes of a box of a zone with a neighbor gap that would end less than the gap
+    /// before a box shown in another zone of its row, while both lie in their zones; the first size
+    /// always stays, and a width-free size too.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <param name="steps">Its sizes.</param>
+    /// <returns>The sizes offered.</returns>
+    private SizeStep[] Offered(string id, SizeStep[] steps)
+    {
+        if (steps.Length < 2 || Neighbors(id) is not { } beside)
+        {
+            return steps;
+        }
+
+        (string zone, LayoutRect rect, int gap, List<(string Zone, LayoutRect Rect, string Id)> others) = beside;
+        var places = others.ConvertAll(other => (other.Zone, other.Rect));
+        return [.. steps.Where((step, index) => index == 0 || step.Width == 0 || Docks.Clears(zone, rect, step.Width, places, gap))];
+    }
+
+    /// <summary>
+    /// Finds what the neighbor gap of a box weighs: its zone, where it was last shown, its gap and
+    /// the boxes shown in the other zones, while it has a gap and lies in its zone. A box of the other
+    /// zones with a gap of its own counts at the width the player kept, before its own gap narrowed
+    /// it, so two such boxes facing each other do not take turns.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <returns>Them, null while the gap does not apply.</returns>
+    private (string Zone, LayoutRect Rect, int Gap, List<(string Zone, LayoutRect Rect, string Id)> Others)? Neighbors(string id)
+    {
+        if (!_boxes.TryGetValue(id, out Box? box) || box.Gap <= 0 || box.Zone is not { } zone || !InZone(id) || !_lastSeen.TryGetValue(id, out LayoutRect own))
+        {
+            return null;
+        }
+
+        List<(string Zone, LayoutRect Rect, string Id)> others = [.. _shown.Where(offer => offer.Id != id && InZone(offer.Id) && _boxes.TryGetValue(offer.Id, out Box? other) && other.Zone is not null)
+                                                                           .Select(offer => (_boxes[offer.Id].Zone!, Unnarrowed(offer), offer.Id))];
+        return (zone, own, box.Gap, others);
+    }
+
+    /// <summary>
+    /// Tells where a box shown lies at the width the player kept for it while it has a neighbor gap,
+    /// its side toward the screen's edge staying; any other box as it lies.
+    /// </summary>
+    /// <param name="offer">The box shown.</param>
+    /// <returns>The place.</returns>
+    private LayoutRect Unnarrowed(Offer offer)
+    {
+        Box box = _boxes[offer.Id];
+        if (box.Gap <= 0 || _stored.GetValueOrDefault(offer.Id) is not { Width: > 0 } kept || kept.Width == offer.Rect.Width)
+        {
+            return offer.Rect;
+        }
+
+        int column = Docks.Cell(box.Zone!).Column;
+        int x = column switch
+        {
+            0 => offer.Rect.X,
+            1 => offer.Rect.X + (offer.Rect.Width - kept.Width) / 2,
+            _ => offer.Rect.X + offer.Rect.Width - kept.Width,
+        };
+        return offer.Rect with { X = x, Width = kept.Width };
+    }
+
+    /// <summary>
+    /// Tells whether a box of a zone lies in its zone: at its default, or where the player only
+    /// resized it.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <returns>Whether it does.</returns>
+    private bool InZone(string id) => _stored.GetValueOrDefault(id)?.Zone is null or KeptZone;
+
+    /// <summary>
+    /// Logs the sizes the neighbor gap leaves out of each box once they change: which, beside which
+    /// boxes and the size it shows for the one kept.
+    /// </summary>
+    /// <param name="change">The frame's event.</param>
+    private void NoteLeftOut(RubyHash change)
+    {
+        foreach ((string id, Box box) in _boxes)
+        {
+            if (box.Gap <= 0 || !_shown.Exists(offer => offer.Id == id) || !_sizes.TryGetValue(id, out Dictionary<string, SizeStep[]>? lists)
+                || lists.GetValueOrDefault(string.Empty) is not { Length: > 1 } all)
+            {
+                continue;
+            }
+
+            SizeStep[] offered = Offered(id, all);
+            string key = string.Join(",", all.Where(step => !offered.Contains(step)).Select(NamedStep));
+            if (key == _leftOut.GetValueOrDefault(id, string.Empty))
+            {
+                continue;
+            }
+
+            _leftOut[id] = key;
+            Logged(change, key.Length > 0 ? LeftOutLine(id, box, all, [.. all.Where(step => !offered.Contains(step))]) : $"every size of {box.Name} offered again");
+        }
+    }
+
+    /// <summary>
+    /// Writes the line that tells the sizes the neighbor gap leaves out of a box.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <param name="box">What it registered.</param>
+    /// <param name="all">Its sizes.</param>
+    /// <param name="dropped">Those left out.</param>
+    /// <returns>Such as "step 5 and step 6 of Leader HUD left out beside Party Box, showing step 4 for kept step 6".</returns>
+    private string LeftOutLine(string id, Box box, SizeStep[] all, SizeStep[] dropped)
+    {
+        (string zone, LayoutRect rect, int gap, List<(string Zone, LayoutRect Rect, string Id)> others) = Neighbors(id)!.Value;
+        SizeStep widest = dropped[^1];
+        string[] beside = [.. others.Where(other => !Docks.Clears(zone, rect, widest.Width, [(other.Zone, other.Rect)], gap)).Select(other => NameOf(other.Id))];
+        string names = dropped.Length == 1 ? NamedStep(dropped[0]) : string.Join(", ", dropped[..^1].Select(NamedStep)) + " and " + NamedStep(dropped[^1]);
+        string line = $"{names} of {box.Name} left out beside {string.Join(" and ", beside)}";
+        if (_stored.GetValueOrDefault(id) is not { } kept || Arranged(id) is not { } shown)
+        {
+            return line;
+        }
+
+        SizeStep? keptStep = all.Cast<SizeStep?>().FirstOrDefault(step => step!.Value.Fits(kept.Width, kept.Height));
+        SizeStep? shownStep = all.Cast<SizeStep?>().FirstOrDefault(step => step!.Value.Fits(shown.Width, shown.Height));
+        return keptStep is { } held && shownStep is { } now && held != now ? $"{line}, showing {NamedStep(now)} for kept {NamedStep(held)}" : line;
+    }
+
+    /// <summary>
+    /// Names a size for the log: its name, else its sides.
+    /// </summary>
+    /// <param name="step">The size.</param>
+    /// <returns>Such as "step 4" or "288x0".</returns>
+    private static string NamedStep(SizeStep step) => step.Name ?? string.Create(CultureInfo.InvariantCulture, $"{step.Width}x{step.Height}");
 
     /// <summary>
     /// Snaps a kept size to the list of sizes its box snaps to: the size of the kept name while the
@@ -1333,8 +1496,9 @@ internal sealed class LayoutModel : IUiModel
     /// <param name="Edge">The edge of the screen it lies along, one of <see cref="Docks.Edges"/>; null for none.</param>
     /// <param name="Edges">The edges a docked box shorter than its edge may be moved to, null for a box that is none.</param>
     /// <param name="Zone">The zone it stacks in at its default, one of <see cref="Docks.Names"/>; null for none.</param>
+    /// <param name="Gap">The least pixels its listed sizes keep from a box of another zone in its row, 0 for no such rule.</param>
     internal sealed record Box(string Name, int MinWidth, int MinHeight, int MaxWidth, int MaxHeight, LayoutResize Resize, bool Movable, bool Stores, string? Edge = null,
-                               string[]? Edges = null, string? Zone = null)
+                               string[]? Edges = null, string? Zone = null, int Gap = 0)
     {
         /// <summary>Gets whether a drag changes its width.</summary>
         public bool ResizesWidth => Resize is LayoutResize.Both or LayoutResize.Width;

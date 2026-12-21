@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Handed the layout a root's neighbor gap
 #      Paulinchen  2026-12-11: Told whether a root lies on the map a scene draws behind its windows
 #      Paulinchen  2026-12-10: Gave roots :cancel_home, cancel moving the focus back to the part a root opened on before it closes
 #      Paulinchen  2026-11-19: Copied a part drawn anew over all the pixels its place was cleared on, also at a scale
@@ -203,7 +204,8 @@ module Mod_Framework
       # :elevation, which markup never takes, is the level of its shadow: 0 none, 1 a window, 2 a
       # popover, 3 a dialog, each as deep as the look it draws in holds. :sizes lists the sizes a
       # resizable one snaps to while the player resizes it, by the edge they apply on, see
-      # Layout.sizes. :scene_view marks the window of a game scene UI.redraw_scene draws: it casts
+      # Layout.sizes; :neighbor_gap leaves out those that would reach a root of another zone in its
+      # row, see Layout.register. :scene_view marks the window of a game scene UI.redraw_scene draws: it casts
       # the look's shadow while the game's windows wear the look, and in the game's own skin its
       # title is a heading in the system color. A window joined beside it casts that shadow too.
       #
@@ -216,7 +218,7 @@ module Mod_Framework
                      :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :anchor => nil, :edge => nil,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
                      :stores_place => true, :joined => false, :opened_from => nil, :enter_motion => :fade, :leave_motion => nil, :motion_frames => nil,
-                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :edges => nil, :scene_view => false }
+                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :neighbor_gap => 0, :edges => nil, :scene_view => false }
 
         # The depths a root's pictures take, lowest first: its shadow, its picture and its parts.
         DEPTHS = 3
@@ -1842,7 +1844,7 @@ module Mod_Framework
           Layout.register(id, layout_name, :min_size => UI.size(least_size), :max_size => UI.size(@options[:max_size]),
                                            :resizable => RESIZES.key(resize_option), :movable => @options[:movable] ? true : false,
                                            :stores => @options[:stores_place] != false, :edge => @options[:edge], :edges => edges_names,
-                                           :zone => @options[:edge] ? nil : dock_name)
+                                           :zone => @options[:edge] ? nil : dock_name, :neighbor_gap => @options[:neighbor_gap])
           Layout.sizes(id, @options[:sizes]) if @options[:sizes]
           true
         end

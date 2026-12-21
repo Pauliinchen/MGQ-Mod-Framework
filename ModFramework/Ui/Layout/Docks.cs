@@ -2,6 +2,7 @@
 //  Docks.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Told whether a root of a zone at a width ends a gap before the roots of the other zones in its row
 //      Paulinchen  2026-11-16: Docked a root shorter than its edge at its own length and spot along it, claiming the band along the whole edge
 //                            - Told the room the edge docks leave free
 //      Paulinchen  2026-11-09: Stacked the roots of a named column down from its spot, the newest first
@@ -103,6 +104,40 @@ internal static class Docks
         int column = Third(rect.X + rect.Width / 2, width);
         int row = Third(rect.Y + rect.Height / 2, height);
         return Names[row * 3 + column];
+    }
+
+    /// <summary>
+    /// Tells whether a root of a zone at another width still ends at least a gap before every root
+    /// of another zone in its row whose rows it shares. Its side toward the screen's edge stays, as
+    /// it does while the player resizes it in its zone; a root in the middle column keeps its middle.
+    /// </summary>
+    /// <param name="zone">Its zone, one of <see cref="Names"/>.</param>
+    /// <param name="rect">Where it lies now.</param>
+    /// <param name="width">The width asked about.</param>
+    /// <param name="others">The roots of the other zones, each its zone and where it lies.</param>
+    /// <param name="gap">The least pixels between them.</param>
+    /// <returns>Whether it does.</returns>
+    public static bool Clears(string zone, LayoutRect rect, int width, IEnumerable<(string Zone, LayoutRect Rect)> others, int gap)
+    {
+        ArgumentNullException.ThrowIfNull(others);
+        (int column, int row) = Cell(zone);
+        int left = column switch
+        {
+            0 => rect.X,
+            1 => rect.X + (rect.Width - width) / 2,
+            _ => rect.X + rect.Width - width,
+        };
+        foreach ((string otherZone, LayoutRect other) in others)
+        {
+            (int otherColumn, int otherRow) = Cell(otherZone);
+            bool sharesRows = otherRow == row && otherColumn != column && other.Y < rect.Y + rect.Height && rect.Y < other.Y + other.Height;
+            if (sharesRows && (otherColumn > column ? left + width + gap > other.X : left < other.X + other.Width + gap))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

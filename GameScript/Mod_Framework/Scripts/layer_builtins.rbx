@@ -2,6 +2,7 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Gave a hud neighbor_gap:, which leaves out the sizes that would reach a hud of another zone in its row
 #      Paulinchen  2026-12-12: Gave stack game: places of helps, which a part over the middle never covers
 #      Paulinchen  2026-12-11: Gave a text steps:, the game lists whose help leaves out the line of Left and Right while they have the cursor,
 #                              a list row arrows:, and drew the values options_list game_rows: steps between their arrows
@@ -1015,6 +1016,7 @@ module Mod_Framework
           options.merge!(:hidden_in => params[:shown_in] ? nil : hud_scenes, :aside => true, :keep => true)
           options.merge!(:layout => :absolute, :frame => false, :movable => false, :resizable => false, :over_cg => true) if params[:at] == GAME_WINDOW_PLACE
           options[:sizes] = size_lists(params) if params[:sizes]
+          options[:neighbor_gap] = params[:neighbor_gap].to_i if params[:neighbor_gap]
           return options if params[:follow].nil?
 
           options.merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top],
@@ -1054,6 +1056,10 @@ module Mod_Framework
                                                               :doc => ":hud lies under the game's windows, :over above them, :notices above every window and dialog with the notices, such as a notice of your own; "                                                                       "in a zone too full for its parts, a hud in :notices shrinks to its min_size: first" },
                                                   :resizable => { :values => [false, true, :width, :height], :default => false, :doc => "the player resizes it with Alt" },
                                                   :sizes => { :type => :sizes, :doc => SIZES_DOC },
+                                                  :neighbor_gap => { :type => :int,
+                                                                     :doc => "with sizes: and anchor:, the least pixels it keeps from a hud of another zone in its row whose rows it shares: " \
+                                                                             "a size that would end nearer is not offered, the first always is, while both lie in their zones; " \
+                                                                             "a kept size shows as the widest offered and comes back once it is offered again" },
                                                   :hide_while => { :type => :while,
                                                                    :doc => "asked every frame: while it answers true it fades out without closing, keeps its place and frees its room in its zone; :top_message hides it while the game's message shows at the top of the screen" },
                                                   :mouse => { :values => HUD_MOUSE.keys, :default => :parts,

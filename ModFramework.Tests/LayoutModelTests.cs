@@ -2,6 +2,7 @@
 //  LayoutModelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Checked the sizes a box of a zone leaves out beside a box of the next zone and shows again
 //      Paulinchen  2026-12-14: Checked a docked box that lands near a corner of its edge lying flush in it, on a larger screen too
 //                            - Checked that an Alt double click puts a box docked near a corner back on its edge
 //      Paulinchen  2026-11-16: Checked a box that snaps live to the sizes its mod lists and keeps a listed size by its name
@@ -283,6 +284,64 @@ public sealed class LayoutModelTests
     }
 
     /// <summary>
+    /// Asserts that a box at the top left with a neighbor gap of 8, kept at its widest of six widths,
+    /// shows the widest that ends 8 px before a 304 px box at the top right and logs what it left out,
+    /// and stays so while it hides, without a line; keeps its first width even where that reaches a
+    /// wider box; and shows its kept width again once the box beside it is 210 px or the player moved
+    /// that box out of its zone, still beside it.
+    /// </summary>
+    [Fact]
+    public void NeighborGap_LeavesOutTheSizesThatReachTheNextBoxOfTheRow()
+    {
+        ZoneBox("hud", "top_left", 8, "zone,0,0,384,0,step 6");
+        int[] widths = [170, 204, 240, 288, 336, 384];
+        Sizes("hud", [.. widths.Select((width, index) => (width, 0, $"step {index + 1}"))]);
+        ZoneBox("box", "top_right", 0, RubyNil.Value);
+        var hud = new LayoutRect(8, 8, 384, 60);
+
+        List<(string Topic, RubyValue Payload)> beside = Next(false, false, (0, 0), Offers(("hud", hud), ("box", new LayoutRect(328, 8, 304, 40))));
+        int narrowed = _layout.Arranged("hud", 640, 480)!.Value.Width;
+        List<(string Topic, RubyValue Payload)> hidden = Next(false, false, (0, 0), Offers(("box", new LayoutRect(328, 8, 304, 40))));
+        int whileHidden = _layout.Arranged("hud", 640, 480)!.Value.Width;
+        Next(false, false, (0, 0), Offers(("hud", hud), ("box", new LayoutRect(132, 8, 500, 40))));
+        int first = _layout.Arranged("hud", 640, 480)!.Value.Width;
+        List<(string Topic, RubyValue Payload)> clear = Next(false, false, (0, 0), Offers(("hud", hud), ("box", new LayoutRect(422, 8, 210, 40))));
+        int widened = _layout.Arranged("hud", 640, 480)!.Value.Width;
+        Next(false, false, (0, 0), Offers(("hud", hud), ("box", new LayoutRect(328, 8, 304, 40))));
+        ZoneBox("box", "top_right", 0, "top_right,-8,8,304,40");
+        Next(false, false, (0, 0), Offers(("hud", hud), ("box", new LayoutRect(328, 8, 304, 40))));
+        int moved = _layout.Arranged("hud", 640, 480)!.Value.Width;
+
+        Assert.Equal((288, 288, 170, 384, 384), (narrowed, whileHidden, first, widened, moved));
+        Assert.Empty(Lines(hidden));
+        Assert.Contains("step 5 and step 6 of hud left out beside box, showing step 4 for kept step 6", Lines(beside));
+        Assert.Contains("every size of hud offered again", Lines(clear));
+    }
+
+    /// <summary>
+    /// Asserts that two boxes with a neighbor gap kept at their widest across one row each show the
+    /// widest that ends 8 px before the other at its kept width, frame after frame, rather than taking
+    /// turns as each narrows.
+    /// </summary>
+    [Fact]
+    public void NeighborGap_HoldsBetweenTwoBoxesThatBothNarrow()
+    {
+        int[] widths = [170, 204, 240, 288, 336, 384];
+        foreach ((string id, string zone) in new[] { ("left", "top_left"), ("right", "top_right") })
+        {
+            ZoneBox(id, zone, 8, "zone,0,0,384,0,step 6");
+            Sizes(id, [.. widths.Select((width, index) => (width, 0, $"step {index + 1}"))]);
+        }
+
+        Next(false, false, (0, 0), Offers(("left", new LayoutRect(8, 8, 384, 60)), ("right", new LayoutRect(248, 8, 384, 60))));
+        (int, int) first = (_layout.Arranged("left", 640, 480)!.Value.Width, _layout.Arranged("right", 640, 480)!.Value.Width);
+        Next(false, false, (0, 0), Offers(("left", new LayoutRect(8, 8, 204, 60)), ("right", new LayoutRect(428, 8, 204, 60))));
+        (int, int) next = (_layout.Arranged("left", 640, 480)!.Value.Width, _layout.Arranged("right", 640, 480)!.Value.Width);
+
+        Assert.Equal(((204, 204), (204, 204)), (first, next));
+    }
+
+    /// <summary>
     /// Asserts that an older place in pixels, with spaces and a comma at its end as Ruby reads it, is
     /// turned into its zone and offset once, answered for the settings, and lies where it lay; that a
     /// place already kept that way is not turned again; and that a text naming no place is not turned.
@@ -322,6 +381,22 @@ public sealed class LayoutModelTests
     /// <param name="rect">Where it lies.</param>
     /// <returns>The boxes shown.</returns>
     private static RubyArray Offer(string id, LayoutRect rect) => [new RubyArray { id, rect.X, rect.Y, rect.Width, rect.Height, 1 }];
+
+    /// <summary>
+    /// Lists several boxes shown, as the scripts offer them.
+    /// </summary>
+    /// <param name="boxes">The boxes, each its id and where it lies.</param>
+    /// <returns>The boxes shown.</returns>
+    private static RubyArray Offers(params (string Id, LayoutRect Rect)[] boxes) =>
+        [.. boxes.Select(box => (RubyValue)new RubyArray { box.Id, box.Rect.X, box.Rect.Y, box.Rect.Width, box.Rect.Height, 1 })];
+
+    /// <summary>
+    /// Lists the lines for the log a frame's events carry.
+    /// </summary>
+    /// <param name="events">The frame's events.</param>
+    /// <returns>The lines.</returns>
+    private static List<string> Lines(List<(string Topic, RubyValue Payload)> events) =>
+        [.. events.Select(item => item.Payload.AsHash()).Where(change => change.ContainsKey("log")).SelectMany(change => change["log"].AsArray()).Select(line => line.AsText())];
 
     /// <summary>
     /// Finds the layout's event among a frame's events.
@@ -372,6 +447,16 @@ public sealed class LayoutModelTests
     /// <param name="stored">Its place in the settings, nil for none.</param>
     private void Register(string id, int minWidth, int minHeight, int maxWidth, int maxHeight, string resize, bool movable, RubyValue stored) =>
         _ui.Value(LayoutModel.RegisterTopic, new RubyArray { id, id, minWidth, minHeight, maxWidth, maxHeight, resize, movable, stored });
+
+    /// <summary>
+    /// Registers a box of a zone that resizes in width, as a hud of the scripts registers.
+    /// </summary>
+    /// <param name="id">The box.</param>
+    /// <param name="zone">The zone it stacks in.</param>
+    /// <param name="gap">Its neighbor gap, 0 for none.</param>
+    /// <param name="stored">Its place in the settings, nil for none.</param>
+    private void ZoneBox(string id, string zone, int gap, RubyValue stored) =>
+        _ui.Value(LayoutModel.RegisterTopic, new RubyArray { id, id, 0, 0, 0, 0, "width", true, stored, 640, 480, true, new RubyHash { { "zone", zone }, { "gap", gap } } });
 
     /// <summary>
     /// Asks where a box draws for a default, the place the layout keeps standing.

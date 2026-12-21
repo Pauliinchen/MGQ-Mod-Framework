@@ -2,6 +2,7 @@
 #  layout.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Handed C# the neighbor gap of a box of a zone
 #      Paulinchen  2026-12-20: Added default_place, where a window opens by default
 #      Paulinchen  2026-12-15: Told the place of a root its caller already holds without looking through the roots
 #      Paulinchen  2026-12-02: Put Interface Positions on the Display tab of Settings
@@ -260,7 +261,9 @@ module Mod_Framework
         #   true by default), :movable (true by default), :stores (false keeps its place only while
         #   the game runs; true by default), :edge (the edge of the screen it lies along, whose list
         #   of sizes it snaps to), :edges (the edges a box docked at its own length may be moved to),
-        #   :zone (the zone it stacks in, which it keeps while the player only resizes it).
+        #   :zone (the zone it stacks in, which it keeps while the player only resizes it),
+        #   :neighbor_gap (with :zone, the least pixels its sizes keep from a box of another zone in
+        #   its row; a size that would end nearer is not offered, the first always is).
         # @return [Boolean] Whether the player moved or resized it before.
         def self.register(id, name, options = {})
           id = id.to_sym
@@ -298,6 +301,7 @@ module Mod_Framework
           extras["edge"] = options[:edge].to_s if options[:edge]
           extras["edges"] = options[:edges].map { |edge| edge.to_s } if options[:edges] && options[:edge]
           extras["zone"] = options[:zone].to_s if options[:zone]
+          extras["gap"] = options[:neighbor_gap].to_i if options[:zone] && options[:neighbor_gap].to_i > 0
           extras
         end
         private_class_method :register_extras
