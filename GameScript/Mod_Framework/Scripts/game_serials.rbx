@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Told how far a character is from one of their levels to the next
+#                            - Wrote a level, HP or MP numbers and the names of HP and MP as the framework's boxes write them
 #      Paulinchen  2026-12-02: Followed the change points through wraps that make no object per call
 #                            - Added the favorites' serial, bumped once the party marks an item a favorite or takes the mark away
 #      Paulinchen  2026-11-10: Kept whether a character can wear each item of the bag in a slot until the character changes
@@ -375,6 +376,37 @@ module Mod_Framework
       def self.level(actor)
         Engine::Serials.read(:level, actor)
         actor.respond_to?(:base_level) ? actor.base_level : actor.level
+      end
+
+      # How the framework's boxes write a level.
+      LEVEL_TEXT = "Lv %d"
+
+      # How the framework's boxes write HP or MP numbers, the value before the max.
+      POINTS_TEXT = "%d / %d"
+
+      # Writes a level as the framework's boxes write it.
+      #
+      # @param level [Integer] The level.
+      # @return [String] Such as "Lv 42".
+      def self.level_text(level)
+        format(LEVEL_TEXT, level.to_i)
+      end
+
+      # Writes HP or MP numbers as the framework's boxes write them.
+      #
+      # @param now [Integer] The value.
+      # @param most [Integer] The max.
+      # @return [String] Such as "189 / 252".
+      def self.points_text(now, most)
+        format(POINTS_TEXT, now.to_i, most.to_i)
+      end
+
+      # Names the HP or the MP as the game does, its short name without the game's words.
+      #
+      # @param kind [Symbol] :hp or :mp.
+      # @return [String] Such as "HP".
+      def self.points_name(kind)
+        defined?(::Vocab) ? (kind == :hp ? ::Vocab.hp_a : ::Vocab.mp_a).to_s : kind.to_s.upcase
       end
 
       # The game's experience of each kind of level, by the kind level_progress takes.

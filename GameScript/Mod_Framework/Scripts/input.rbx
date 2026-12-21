@@ -1539,7 +1539,8 @@ module Mod_Framework
     # @param id [Symbol, String] The root's id:.
     # @return [Array, nil] [x, y, width, height, edge, shown]: edge the edge it is docked along
     #   (:top, :bottom, :left or :right), nil for one docked along none; shown whether it shows now;
-    #   nil before it was first placed and for a root of another mod.
+    #   frozen, the same list while it stays; nil before it was first placed and for a root of
+    #   another mod.
     def self.place(id)
       Engine::Layout.place(Engine::Layout.place_key(Engine::Errors.mod(caller), id))
     end

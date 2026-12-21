@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-21: Moved into the Mod Framework as the steps of its unit frame, which any hud draws a character in
+//                            - Left 1 px between the level bars of the Small look at the three narrow steps
 //      Paulinchen  2026-11-16: Offered the steps of each box apart, the party box limit only where their rows meet
 //                            - Created
 //
@@ -92,9 +93,9 @@ internal static class UnitFrameSteps
     /// </summary>
     public static readonly IReadOnlyList<UnitFrameStep> All =
     [
-        new(1, 170, 14, 14, 14, 8, 4, 0, 2, 6, 2),
-        new(2, 204, 16, 14, 14, 10, 4, 0, 2, 6, 2),
-        new(3, 240, 16, 14, 14, 12, 4, 0, 2, 6, 2),
+        new(1, 170, 14, 14, 14, 8, 4, 1, 2, 6, 2),
+        new(2, 204, 16, 14, 14, 10, 4, 1, 2, 6, 2),
+        new(3, 240, 16, 14, 14, 12, 4, 1, 2, 6, 2),
         new(4, 288, 18, 16, 16, 14, 5, 2, 2, 8, 2),
         new(5, 336, 20, 18, 18, 16, 6, 2, 4, 8, 4),
         new(6, 384, 24, 20, 20, 18, 7, 2, 4, 10, 4),

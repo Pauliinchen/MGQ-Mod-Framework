@@ -2,8 +2,9 @@
 #  layer_builtins_hud.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Added unit_frame, a character in a frame of six steps whose look follows its width
+#      Paulinchen  2026-12-21: Added unit_frame, a character in a frame of six steps whose look follows its width, its picture filling its square
 #                            - Gave progress fill_from:, :bottom filling it upward
+#                            - Left the colors of its bars to the Leader HUD of UI Additions
 #      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
 #                            - Took a progress bar's border: from the params every built-in takes and removed framed:, which border: :theme,
@@ -163,11 +164,12 @@ module Mod_Framework
         # What a unit frame's look follows: its step, or one look at every step.
         UNIT_FRAME_LOOKS = [:auto, :small, :large]
 
-        # How a unit frame writes the HP and the MP inside its bars in the Large look, by texts:.
-        UNIT_FRAME_TEXTS = { :numbers => "%d / %d", :percent => "%d%%" }
+        # What a unit frame may write inside its HP and MP bars in the Large look, by texts:: the
+        # numbers as UI::Game.points_text writes them, or the share in percent.
+        UNIT_FRAME_TEXTS = [:numbers, :percent]
 
-        # How a unit frame writes the level after the name.
-        UNIT_FRAME_LEVEL = "Lv %d"
+        # How a unit frame writes the share of HP or MP in percent.
+        UNIT_FRAME_PERCENT = "%d%%"
 
         # The pixels of a unit of spacing the gaps of the unit frame's steps are counted in.
         UNIT_FRAME_SPACING = 4.0
@@ -175,15 +177,8 @@ module Mod_Framework
         # The steps of a bar's value, so a bar of any max fills smoothly.
         UNIT_FRAME_RESOLUTION = 1000
 
-        # The colors the framework names for a unit frame's bars and the level bars of the Leader
-        # HUD, each from its left end to its right end.
-        UNIT_FRAME_COLORS = [[:lh_hp_left, [150, 20, 20]], [:lh_hp_right, [230, 60, 50]],
-                             [:lh_mp_left, [30, 80, 170]], [:lh_mp_right, [70, 150, 240]],
-                             [:lh_base_left, [200, 150, 40]], [:lh_base_right, [255, 220, 110]],
-                             [:lh_job_left, [40, 150, 70]], [:lh_job_right, [110, 220, 120]],
-                             [:lh_race_left, [130, 70, 190]], [:lh_race_right, [200, 140, 255]]]
-
-        # The colors of a unit frame's HP and MP bars.
+        # The colors of a unit frame's HP and MP bars, each from its left end to its right end, which
+        # the Leader HUD of UI Additions names.
         UNIT_FRAME_BARS = { :hp => [:lh_hp_left, :lh_hp_right], :mp => [:lh_mp_left, :lh_mp_right] }
 
         # What a unit frame draws at each width and look asked so far, by [width, look].
@@ -239,8 +234,9 @@ module Mod_Framework
           value.respond_to?(:call) ? value.call : value
         end
 
-        # Writes a unit frame: the picture in a framed square at the left, the name and level over the
-        # HP and MP bars beside it, and the level bars across the bottom.
+        # Writes a unit frame: the picture filling a framed square at the left, the name and level
+        # over the HP and MP bars beside it, and the level bars across the bottom, a unit of spacing
+        # under them.
         #
         # @param markup [Object] What writes the markup.
         # @param params [Hash] The unit frame's params.
@@ -252,13 +248,13 @@ module Mod_Framework
           large = facts["large"] == true
           side = unit_frame_side(facts)
           markup.stack row: true, spacing: facts["picture_gap"] / UNIT_FRAME_SPACING do
-            markup.paper(width: side, height: side) { unit_frame_picture(markup, params[:picture], large) }
+            markup.paper(width: side, height: side, padding: 0) { unit_frame_picture(markup, params[:picture], large) }
             markup.stack grow: 1, spacing: facts["row_gap"] / UNIT_FRAME_SPACING do
               markup.stack row: true do
                 markup.text params[:name] || "", unit_frame_font(facts["name"]).merge(:grow => 1, :color => params[:name_color] || :text, :most_lines => 1)
                 level = params[:level]
                 unless level.nil?
-                  written = lambda { (shown = unit_frame_read(level)).nil? ? "" : format(UNIT_FRAME_LEVEL, shown.to_i) }
+                  written = lambda { (shown = unit_frame_read(level)).nil? ? "" : UI::Game.level_text(shown) }
                   markup.text written, unit_frame_font(facts["level"]).merge(:color => :heading, :align => :end)
                 end
               end
@@ -296,14 +292,6 @@ module Mod_Framework
           end
         end
 
-        # Names the HP or the MP as the game does, its short name in capitals without the game's words.
-        #
-        # @param kind [Symbol] :hp or :mp.
-        # @return [String] Such as "HP".
-        def self.unit_frame_points(kind)
-          defined?(::Vocab) ? (kind == :hp ? ::Vocab.hp_a : ::Vocab.mp_a).to_s : kind.to_s.upcase
-        end
-
         # Writes a unit frame's HP or MP bar: in the Large look with its name at its left and its
         # numbers or percent inside, as tall as their line; in the Small look without text, as tall as
         # the step says; empty while its value is nil.
@@ -329,9 +317,9 @@ module Mod_Framework
               now, most = pair.call
               next "" if now.nil?
 
-              texts == :percent ? format(UNIT_FRAME_TEXTS[:percent], (share.call * 100).round) : format(UNIT_FRAME_TEXTS[:numbers], now.to_i, most.to_i)
+              texts == :percent ? format(UNIT_FRAME_PERCENT, (share.call * 100).round) : UI::Game.points_text(now, most)
             end
-            bar.update(:label => unit_frame_points(kind), :value_text => written)
+            bar.update(:label => UI::Game.points_name(kind), :value_text => written)
           else
             bar[:height] = facts["bar"]
           end
@@ -353,19 +341,15 @@ module Mod_Framework
                                          :level => { :kind => :live, :doc => "the level written after the name, such as \"Lv 42\"; nil writes none" },
                                          :hp => { :kind => :live, :doc => "the HP as [value, max], such as [189, 252]; nil leaves the bar empty" },
                                          :mp => { :kind => :live, :doc => "the MP as [value, max]; nil leaves the bar empty" },
-                                         :texts => { :values => UNIT_FRAME_TEXTS.keys, :default => :numbers,
+                                         :texts => { :values => UNIT_FRAME_TEXTS, :default => :numbers,
                                                      :doc => "what the Large look writes in the HP and MP bars: :numbers \"189 / 252\", :percent \"75%\"" },
                                          :level_bars => { :type => :array,
                                                           :doc => "thin bars across the bottom, each { value:, colors:, border: }: its share from 0.0 to 1.0 (a lambda is read every frame), " \
                                                                   "its two colors and its border, such as UI::Game.level_progress of a level; none by default" } },
                             :keys => "none", :mouse => "none; its tooltip: shows on hover",
                             :make => lambda { |options| Stack.new(options) },
-                            :options => lambda { |params| common(params).merge(:layout => :column, :gap => 0) },
+                            :options => lambda { |params| common(params).merge(:layout => :column, :gap => spacing(1)) },
                             :filled => lambda { |params| lambda { Builtins.unit_frame(self, params) } })
-
-        if defined?(Run)
-          Run.on_start("unit frame colors", :dll => true) { UNIT_FRAME_COLORS.each { |name, value| Mod_Framework::UI.color(name, value) } }
-        end
       end
     end
 

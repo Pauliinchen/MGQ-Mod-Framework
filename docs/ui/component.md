@@ -437,7 +437,8 @@ player moves to any edge reads it, such as `beside: UI.place(:camp_bar)[0, 4]`.
 
 The handle `UI.show` and `UI.open` answer tells the same through `place`, such as `@bar.place`, also
 while its root hides and after it closed. Ask the handle where your mod reads a place every frame:
-`UI.place` looks up which mod calls it each time, which costs time and memory.
+`UI.place` looks up which mod calls it each time, which costs time and memory. Both answer the same
+frozen list while the place stays, so read it and do not change it.
 
 `UI.free_rect` tells `[x, y, width, height]` of the room the parts docked along the edges of the
 screen leave free: the screen less the band each claims, strips and bars docked at their own size

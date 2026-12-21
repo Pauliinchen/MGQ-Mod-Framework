@@ -65,8 +65,8 @@ in_game_folder do
     check("at its default step the face fills a 60 px square beside a 16 px name [side, picture, name's font]",
           [option.call(square.call, :width), option.call(square.call, :height), option.call(square.call.children[0], :image), option.call(name.call, :font_size)],
           [60, 60, :face, 16])
-    check("its rows stand in one column without a gap [layout, gap]",
-          [option.call(root.find(:leader_unit), :layout), option.call(root.find(:leader_unit), :gap)], [:column, 0])
+    check("its level bars stand a unit of spacing under the picture and the HP and MP bars, as the Leader HUD had them [layout, gap]",
+          [option.call(root.find(:leader_unit), :layout), option.call(root.find(:leader_unit), :gap)], [:column, 4])
     check("the name, the level and the HP numbers are written", texts.call & ["Luka", "Lv 42", "189 / 252"], ["Luka", "Lv 42", "189 / 252"])
 
     $frame_width = 384

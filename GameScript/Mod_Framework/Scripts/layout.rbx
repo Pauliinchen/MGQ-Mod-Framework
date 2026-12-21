@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-21: Handed C# the neighbor gap of a box of a zone
 #                            - Told the room the edge docks left free before the game showed a CG
+#                            - Told a root's place as the same list while it stays, as the Bar asks it every frame
 #      Paulinchen  2026-12-20: Added default_place, where a window opens by default
 #      Paulinchen  2026-12-15: Told the place of a root its caller already holds without looking through the roots
 #      Paulinchen  2026-12-02: Put Interface Positions on the Display tab of Settings
@@ -184,6 +185,10 @@ module Mod_Framework
 
         # The last place place told of each root, by its place key, for when it closed.
         @places = {}
+
+        # What place told last of each root, by its place key: [its place, the place with whether it
+        # shows].
+        @told = {}
 
         # The box under the mouse or being dragged, as C# said.
         @hot = nil
@@ -367,17 +372,37 @@ module Mod_Framework
         # @param root [Component, nil] The root, when the caller holds it; a closed one or nil looks
         #   the open root of the key up.
         # @return [Array, nil] [x, y, width, height, edge (:top, :bottom, :left, :right or nil),
-        #   whether it shows]; nil before it was first placed.
+        #   whether it shows], frozen, the same list while it stays; nil before it was first placed.
         def self.place(key, root = nil)
           root = Tree.roots.find { |each| each.respond_to?(:place_key) && each.place_key.to_s == key && each.open? } unless root && root.open?
           if root && root.rect
+            rect = root.rect
             edge = root.edge && (edge_of(key) || root.edge.to_sym)
-            @places[key] = [root.rect.x, root.rect.y, root.rect.width, root.rect.height, edge]
-            return @places[key] + [root.visible? && !root.crowded?]
+            kept = @places[key]
+            unless kept && kept[0] == rect.x && kept[1] == rect.y && kept[2] == rect.width && kept[3] == rect.height && kept[4] == edge
+              kept = @places[key] = [rect.x, rect.y, rect.width, rect.height, edge]
+            end
+            return told(key, kept, root.visible? && !root.crowded?)
           end
           kept = @places[key]
-          kept ? kept + [false] : nil
+          kept ? told(key, kept, false) : nil
         end
+
+        # Tells a root's place with whether it shows, the list told before while neither changed.
+        #
+        # @param key [String] The root's place key.
+        # @param kept [Array] Its place: [x, y, width, height, edge].
+        # @param shown [Boolean] Whether it shows.
+        # @return [Array] [x, y, width, height, edge, whether it shows], frozen.
+        def self.told(key, kept, shown)
+          told = @told[key]
+          return told[1] if told && told[0].equal?(kept) && told[1][5] == shown
+
+          list = (kept + [shown]).freeze
+          @told[key] = [kept, list]
+          list
+        end
+        private_class_method :told
 
         # Tells whether a box lies where the player left it rather than at its default.
         #

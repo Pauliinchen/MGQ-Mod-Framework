@@ -2,7 +2,9 @@
 #  additions.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Created
+#      Paulinchen  2026-12-21: Added the Leader HUD and Leader HUD Look rows and told whether the Leader HUD shows and its look
+#                            - Read the rows and the look without making an object, as the map asks them every frame
+#                            - Created
 #
 #----------------------------------------------------------------
 
@@ -21,6 +23,9 @@ module Mod_Framework
     # The values of an On and Off row.
     ON = "On"
     OFF = "Off"
+
+    # What a row's setting keeps while the row is off.
+    KEPT_OFF = "0"
 
     # The setting that keeps whether UI Additions is on, 1 or 0.
     SETTING = "ui_additions"
@@ -42,6 +47,29 @@ module Mod_Framework
     EQUIPMENT_WINDOW = "Equipment Window"
     GAME_SCREEN = "Game's Screen"
 
+    # The setting that keeps whether the Leader HUD shows, 1 or 0.
+    LEADER_HUD_SETTING = "ui_additions_leader_hud"
+
+    # The Leader HUD row's key, name and help.
+    LEADER_HUD_OPTION = :mf_ui_additions_leader_hud
+    LEADER_HUD_NAME = "Leader HUD"
+    LEADER_HUD_HELP = "On: a frame at the top left of the map shows the party leader's picture, name, level, HP, MP and how far " \
+                      "they are to their next levels. Alt and drag moves or resizes it.\nOff: the map shows no such frame."
+
+    # The setting that keeps the Leader HUD's look, auto, small or large.
+    LOOK_SETTING = "ui_additions_leader_hud_look"
+
+    # The Leader HUD Look row's key, name and help, and its values with the look of each.
+    LOOK_OPTION = :mf_ui_additions_leader_hud_look
+    LOOK_NAME = "Leader HUD Look"
+    LOOK_HELP = "Auto: the Leader HUD shows the map sprite while it is narrow and the face once it is wide.\n" \
+                "Small or Large: it keeps the map sprite or the face at every size."
+    LOOKS = Hash[UI::Engine::Builtins::UNIT_FRAME_LOOKS.map { |look| [look.to_s.capitalize, look] }]
+
+    # The look the Leader HUD Look row picked as read last, and the Settings.serial it was read at.
+    @look = nil
+    @look_serial = nil
+
     extend Logging
 
     # What starts this script's lines in the log.
@@ -51,7 +79,16 @@ module Mod_Framework
     #
     # @return [Boolean] Whether it is; on until the player turns it off.
     def self.on?
-      Settings.setting(SETTING).to_s != "0"
+      kept_on?(SETTING)
+    end
+
+    # Tells whether a row's setting says on: anything but 0, and on while it keeps none.
+    #
+    # @param setting [String] The setting.
+    # @return [Boolean] Whether it does.
+    def self.kept_on?(setting)
+      value = Settings.setting(setting)
+      value.nil? || value.to_s != KEPT_OFF
     end
 
     # Tells whether the Equipment Window replaces the game's equip screen: while UI Additions is on
@@ -59,7 +96,34 @@ module Mod_Framework
     #
     # @return [Boolean] Whether it does.
     def self.equipment_window?
-      on? && Settings.setting(EQUIP_SETTING).to_s != "0"
+      on? && kept_on?(EQUIP_SETTING)
+    end
+
+    # Tells whether the Leader HUD shows: while UI Additions and its Leader HUD row are on.
+    #
+    # @return [Boolean] Whether it does.
+    def self.leader_hud?
+      on? && kept_on?(LEADER_HUD_SETTING)
+    end
+
+    # Tells the look the Leader HUD Look row picked, which a box that takes the Leader HUD's steps
+    # follows too.
+    #
+    # @return [Symbol] :auto, :small or :large; :auto until the player picks another.
+    def self.leader_hud_look
+      serial = Settings.serial
+      return @look if @look && serial == @look_serial
+
+      @look_serial = serial
+      @look = LOOKS[LOOKS.keys.find { |name| name.casecmp(Settings.setting(LOOK_SETTING).to_s).zero? } || LOOKS.keys.first]
+    end
+
+    # Keeps the Leader HUD Look row's pick and logs it.
+    #
+    # @param value [String] One of the keys of LOOKS.
+    def self.pick_look(value)
+      kept = Settings.store(LOOK_SETTING, value)
+      log("Leader HUD Look #{value}#{kept ? '' : ', not kept'}")
     end
 
     # Keeps a row's pick of two and logs it.
@@ -78,8 +142,13 @@ module Mod_Framework
       rows = [Options.keep(OPTION, GROUP + OPTION_NAME, OPTION_HELP, on_off, lambda { on? ? ON : OFF },
                            lambda { |value| turn(SETTING, value == ON, %w[on off]) }),
               Options.keep(EQUIP_OPTION, GROUP + EQUIP_NAME, EQUIP_HELP, lambda { [EQUIPMENT_WINDOW, GAME_SCREEN] },
-                           lambda { Settings.setting(EQUIP_SETTING).to_s == "0" ? GAME_SCREEN : EQUIPMENT_WINDOW },
-                           lambda { |value| turn(EQUIP_SETTING, value == EQUIPMENT_WINDOW, ["Equip opens the Equipment Window", "Equip opens the game's screen"]) })]
+                           lambda { kept_on?(EQUIP_SETTING) ? EQUIPMENT_WINDOW : GAME_SCREEN },
+                           lambda { |value| turn(EQUIP_SETTING, value == EQUIPMENT_WINDOW, ["Equip opens the Equipment Window", "Equip opens the game's screen"]) }),
+              Options.keep(LEADER_HUD_OPTION, GROUP + LEADER_HUD_NAME, LEADER_HUD_HELP, on_off,
+                           lambda { kept_on?(LEADER_HUD_SETTING) ? ON : OFF },
+                           lambda { |value| turn(LEADER_HUD_SETTING, value == ON, ["Leader HUD on", "Leader HUD off"]) }),
+              Options.keep(LOOK_OPTION, GROUP + LOOK_NAME, LOOK_HELP, lambda { LOOKS.keys },
+                           lambda { LOOKS.key(leader_hud_look) }, lambda { |value| pick_look(value) })]
       log("no rows of UI Additions in Settings > Mods, see the options lines") unless rows.all?
     end
 
