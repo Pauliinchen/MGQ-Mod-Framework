@@ -2,6 +2,7 @@
 //  PatchFolder.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Counted the mods that are part of the framework now as no mods in Patch
 //      Paulinchen  2026-11-11: Refused only paths that leave Patch and the loader and framework files for any mod but the
 //                              framework, instead of keeping each mod to its own script and folder
 //                            - Listed the loader rows a package gives
@@ -67,10 +68,10 @@ internal static class PatchFolder
     private const int MaxNameLength = 80;
 
     /// <summary>
-    /// The names at the top of Patch that are no mod: the game's loader and the framework's entry
-    /// file and folder.
+    /// The names at the top of Patch that are no mod: the game's loader, the framework's entry
+    /// file and folder, and the mods that are part of the framework now.
     /// </summary>
-    private static readonly string[] NotMods = ["Patch", "!Mod_Framework", FrameworkFolder];
+    private static readonly string[] NotMods = ["Patch", "!Mod_Framework", FrameworkFolder, .. FoldedMods.Names];
 
     /// <summary>
     /// The names Windows keeps for devices, which no file or folder may take.

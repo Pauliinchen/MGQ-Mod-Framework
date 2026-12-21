@@ -2,6 +2,7 @@
 #  boot_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Checked the scripts of UI Additions for Encoding constants too
 #      Paulinchen  2026-11-11: Took the waiting folder from boot_support.rb
 #      Paulinchen  2026-11-07: Checked the waiting updates moved into place at the next start, after a crash too
 #                            - Booted the embedded copy from a mod of no name
@@ -223,6 +224,6 @@ check("boot.rbx holds the stub's code byte for byte", File.binread(File.join(FRA
 shipped = Dir.glob(File.join(GAME_SCRIPT_DIR, "*")).map { |path| File.basename(path) }.sort - ["Tests", "Tools"]
 check("the stub is ASCII and alone in Patch beside the copy's folder", [stub.bytes.all? { |byte| byte < 0x80 }, *shipped], [true, "!Mod_Framework.rb", "Mod_Framework"])
 inside = Dir.glob(File.join(FRAMEWORK_DIR, "**", "*")).grep(/\.(rb|ini)\z/i)
-scripts = [STUB, File.join(FRAMEWORK_DIR, "boot.rbx"), File.join(FRAMEWORK_DIR, "loader.rbx")] + Dir.glob(File.join(SCRIPTS_DIR, "*.rbx"))
+scripts = [STUB] + Dir.glob(File.join(FRAMEWORK_DIR, "**", "*.rbx"))
 check("the copy's folder holds no .rb or settings, and no script names an Encoding constant, which the game lacks",
       inside + scripts.select { |file| File.read(file, :encoding => "UTF-8").include?("Encoding::") }, [])

@@ -1,0 +1,9 @@
+{
+  "marks": [
+    {"number": 1, "label": "Search", "rect": [12, 40, 535, 28]},
+    {"number": 2, "label": "Filter", "rect": [555, 40, 73, 28]},
+    {"number": 3, "label": "Item list", "rect": [12, 72, 616, 216]},
+    {"number": 4, "label": "Comparison", "rect": [12, 301, 616, 127]},
+    {"number": 5, "label": "Key help", "rect": [12, 432, 616, 40]}
+  ]
+}

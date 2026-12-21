@@ -2,6 +2,7 @@
 #  mods_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Listed UI Additions after the framework in the Mods tab at the title
 #      Paulinchen  2026-12-03: Entered the Mods tab from its lit tab and gave the tabs the keys back by cancel
 #      Paulinchen  2026-12-02: Read the note of the Mods tab at the title under the list of the mods
 #                            - Read the Mods tab of Settings at the title in place of the Mod Configuration
@@ -309,8 +310,8 @@ in_game_folder do
     names = mods.rows.map { |row| row.is_a?(Hash) ? row[:heading] || row[:text] : row }
     note = window.find(:mf_mod_options_note)
     note_options = note ? note.instance_variable_get(:@options) : {}
-    check("the Mods tab at the title opens on the framework, then the Title mod; mods with only hotkeys have no entry; a dim note wraps under the list",
-          [names, note_options.values_at(:text, :wrap)], [["Mod Framework", "Online Arena"], ["A mod's options show here once it has run once.", true]])
+    check("the Mods tab at the title opens on the framework and UI Additions, then the Title mod; mods with only hotkeys have no entry; a dim note wraps under the list",
+          [names, note_options.values_at(:text, :wrap)], [["Mod Framework", "UI Additions", "Online Arena"], ["A mod's options show here once it has run once.", true]])
 
     rows = lambda { options.list.rows.map { |row| row[:heading] || row[:text] } }
     tell(tree, [[mods.node, "change", names.index("Online Arena")]])

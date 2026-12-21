@@ -2,6 +2,7 @@
 #  settings_values_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Listed UI Additions before the remembered mods at the title
 #      Paulinchen  2026-12-02: Checked that a kept setting the game has no row or value for stays out of the game and in the ini
 #                            - Checked that the Mods tab lists the remembered mods at the title in the order they load
 #                            - Covered the remembered rows a mod inserts into Options > Mods by hand as it loads
@@ -153,8 +154,8 @@ in_game_folder do
     check("at the title a row a mod inserted by hand as it loaded shows as remembered, under its mod",
           [mods_row(:party_theme) && mods_row(:party_theme)[:mod], mods_row(:party_theme) && Mod_Framework::Options.value_text(mods_row(:party_theme))],
           ["Party_Sheet", "Dynamic"])
-    check("at the title the Mods tab lists the remembered mods in the order they load, Party Sheet moved before Camp Notes in the Mod List",
-          Mod_Framework::ModOptions.mods - ["Mod Framework"], ["Party Sheet", "Camp Notes"])
+    check("at the title the Mods tab lists UI Additions, then the remembered mods in the order they load, Party Sheet moved before Camp Notes in the Mod List",
+          Mod_Framework::ModOptions.mods - ["Mod Framework"], ["UI Additions", "Party Sheet", "Camp Notes"])
 
     size, look, rule = [:camp_size, :camp_look, :camp_rule].map { |key| mods_row(key) }
     options = Mod_Framework::Options

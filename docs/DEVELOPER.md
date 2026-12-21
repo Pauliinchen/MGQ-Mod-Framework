@@ -87,7 +87,7 @@ Before a release, check the hooks against the newest translation. Within 0.x a r
 | `ModFramework/` | NativeAOT project -> `ModFramework.dll` (win-x86): the bridge host (`Bridge/`), the topics (`Topics/`), the game window's hook (`Windows/`), input (`Input/`), the tree, the places, the text measuring, the notices, the markers, the wheels and the theme (`Ui/`), the options' groups and key names (`Options/`), mod management (`Mods/`), the log, ini files and threads (`Runtime/`) |
 | `ModFramework.Tests/` | xUnit tests of the DLL, 32-bit like the game |
 | `Android/` | `build.sh`, the package for JoiPlay, and the libssl stand-in it links |
-| `Bundled/` | gitignored; put the Mod Collection's `Equipment_Window/Equipment_Window.rb`, or its latest release's, here to build or test: a publish without it fails and names the file, and the release zips bring it as a mod of its own |
+| `Bundled/` | the Equipment Window, `Equipment_Window.rb`, the one tracked file of a gitignored folder: a publish without it fails and names the file, the release zips bring it as a mod of its own, and the *Release* workflow puts the Mod Collection's latest release in its place |
 | `docs/` | This file, the player guide and the modders' pages of the UI layer (`ui/`, with its pictures in `ui/images/`) |
 
 ### How the parts connect

@@ -2,6 +2,7 @@
 #  support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Named the copy's script folders in the stand-in for the loader
 #      Paulinchen  2026-12-03: Pointed the stand-in's folder of the copy at the framework's files in the repository
 #      Paulinchen  2026-12-02: Ran a block with the collector off only up to a count of objects
 #      Paulinchen  2026-10-30: Stood in for the platform, Windows unless a test sets another
@@ -100,12 +101,14 @@ ensure
   GC.enable
 end
 
-# Stands in for what loader.rbx gives the scripts: the copy's folder, the repository's, whether the
-# DLL works and where the game runs, which a test sets.
+# Stands in for what loader.rbx gives the scripts: the copy's folder, the repository's, the names of
+# its script folders, whether the DLL works and where the game runs, which a test sets.
 def stand_in_loader
   Object.class_eval <<-RUBY
     module Mod_Framework
       FOLDER = #{FRAMEWORK_DIR.inspect}
+      SCRIPTS_DIR = "Scripts"
+      ADDITIONS_DIR = "Additions"
       def self.available?; @available == true; end
       def self.available=(on); @available = on; end
       WINDOWS = "windows"

@@ -2,6 +2,7 @@
 #  mods_loader_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Covered the message naming an old script removed because its mod is part of the framework now
 #      Paulinchen  2026-12-15: Covered a title part told whether the player is in the game, in a session without its mod
 #      Paulinchen  2026-12-02: Covered the old read of the database let go once entering reads it again
 #      Paulinchen  2026-11-18: Covered the titles that come back without a restart, the mods kept running
@@ -276,4 +277,27 @@ in_game_folder do
         [$order, $logged.any? { |line| line.include?("Patch/Patch/Hero.rb lies in a Patch folder inside Patch") }, notice && notice.text],
         [[], true, "Some files are in Patch\\MGQ-Online-0.7\\Patch, Patch\\Patch and do not load. Extract mod and framework zips into the game folder, the one with Game.exe."])
   check("a release folder whose scripts lie only in its own Patch folder is no mod", Mod_Framework::Mods.plan_from_ini["load"], [])
+end
+
+# The DLL removed the released old script of a mod that is part of the framework now and kept a
+# changed copy of another: the next scene names the removed one in a message, the kept one in none.
+in_game_folder do
+  put_mods({}, "")
+  Object.class_eval("module SceneManager; def self.scene; $scene_now; end; end")
+  $scene_now = :map
+  $dll = tree_dll(FakeTree.new)
+  $dll.answer("mods.plan") do |_request|
+    { "load" => [], "warnings" => [], "folded" => [["Patch/Equipment_Window.rb", true, "1.6.1.1"], ["Patch/Old_Gear.rb", false, ""]] }
+  end
+  install_stub
+  install_copy(STANDALONE, "0.1.0", :real => true)
+  run_patch_loader
+  $scenes = lambda do
+    Scene_Base.new.post_start
+    frame
+  end
+  SceneManager.run
+  notice = Mod_Framework::UI::Engine::Placement.find("#message_box_text")
+  check("an old script removed because its mod is part of the framework now is named in a message, a changed copy kept in none",
+        notice && notice.text, "The Equipment Window is part of the Mod Framework now, so its old copy Patch\\Equipment_Window.rb was removed.")
 end

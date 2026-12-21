@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Named the mod of a backtrace's file and the mod nearest its raise for every caller
+#                            - Counted the Equipment Window, part of the framework now, as no mod in Patch
 #      Paulinchen  2026-12-20: Turned a mod off for every caller, asking first when other mods need it
 #                            - Found a mod and its title by name for every caller
 #                            - Told a mod's version as the Mod List shows it for every caller
@@ -53,9 +54,10 @@ module Mod_Framework
     # The player's choices, relative to the game folder.
     INI = "Patch/Mod_Framework/Mods.ini"
 
-    # The names in the Patch folder that are no mod: the game's loader and the framework's entry
-    # file and folder.
-    NOT_MODS = %w[Patch !Mod_Framework Mod_Framework]
+    # The names in the Patch folder that are no mod: the game's loader, the framework's entry file
+    # and folder, and the mods that are part of the framework now, as the DLL's FoldedMods and
+    # PatchFolder name them too, for the plan without the DLL.
+    NOT_MODS = %w[Patch !Mod_Framework Mod_Framework Equipment_Window]
 
     # The extension of the scripts the game's loader evaluates.
     SCRIPT = ".rb"
@@ -106,7 +108,8 @@ module Mod_Framework
     # "summary", "source", "page", "place", "tag", "tag_from", "on", "version", "latest", "update",
     # "id", "requires", "needs", "needed_by" and "warnings" (see ModsTopics.StateTopic).
     #
-    # @return [Hash, nil] {"mods", "fetching", "site", "ini"}; nil without the DLL.
+    # @return [Hash, nil] {"mods", "fetching", "site", "ini", "parts"}, "parts" the names of the mods
+    #   that are part of the framework now, such as "Equipment_Window"; nil without the DLL.
     def self.state
       Mod_Framework.available? ? Mod_Framework.bridge.call(STATE_TOPIC) : nil
     end

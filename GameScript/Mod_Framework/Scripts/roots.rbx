@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-21: Drew a part anew with a pixel of margin all round, so a bar that reaches a real pixel past its box leaves no line
 #                            - Handed the layout a root's neighbor gap
 #                            - Drew a part anew with the edges of its boxes where they lie drawn whole
+#                            - Named the script of UI Additions that called the framework, as a mod's
 #                            - Told a part drawn anew where the picture it is copied into stands, so its bars land where they land drawn whole
 #      Paulinchen  2026-12-11: Told whether a root lies on the map a scene draws behind its windows
 #      Paulinchen  2026-12-10: Gave roots :cancel_home, cancel moving the focus back to the part a root opened on before it closes
@@ -319,13 +320,13 @@ module Mod_Framework
         #   told to C#.
         attr_reader :held_under
 
-        # Finds the file of the mod that called the framework, for the log.
+        # Finds the file of the mod that called the framework, or of the script of UI Additions, for
+        # the log.
         #
         # @param lines [Array<String>] The calls, as caller lists them.
         # @return [String] The file, such as "Patch/Sample_Windows.rb".
         def self.mod_file(lines)
-          own = defined?(Mod_Framework::FOLDER) ? Mod_Framework::FOLDER : "Mod_Framework"
-          line = lines.find { |entry| !entry.include?(own) } || lines.first
+          line = lines.find { |entry| !Logging.own_frame?(entry) } || lines.first
           line.to_s.split(/:\d+/).first.to_s
         end
 

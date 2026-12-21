@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Named the mod of a backtrace through the lookup the crash guard uses, titled in the toast of a UI error
+#                            - Named UI Additions the mod of the code of the framework's UI Additions, so its places are kept under it
 #                            - Filled a built-in with the markup a lambda of its :filled writes, so a built-in holds others nested in stacks
 #      Paulinchen  2026-12-10: Kept the account of the time of each live param's lambda on its node
 #      Paulinchen  2026-12-02: Told the place in a mod's code through Logging.site
@@ -507,7 +508,8 @@ module Mod_Framework
         end
 
         # Tells the mod whose code in a backtrace is nearest the call, as the crash guard names one,
-        # else the file of the first frame outside the framework.
+        # else UI Additions for the code of the framework's UI Additions nearer than any file outside
+        # the framework, else the file of the first frame outside the framework.
         #
         # @remarks It gives the mod's name, not its title, since components, places and patches are
         #   kept under it, and a title can change with the Mod List.
@@ -515,8 +517,12 @@ module Mod_Framework
         # @return [String] Its name, as the mod's script or folder names it with spaces.
         def self.mod(trace)
           name = Mod_Framework::Mods.mod_in(trace)
-          name ||= File.basename(Logging.frame_parts(Array(trace).find { |line| line !~ Logging::OWN_FILES }.to_s)[0], ".*")
-          name.tr("_", " ")
+          return name.tr("_", " ") if name
+
+          frame = Array(trace).find { |line| !Logging.own_frame?(line) }.to_s
+          return Options::UI_ADDITIONS if frame =~ Logging::ADDITIONS_FILES
+
+          File.basename(Logging.frame_parts(frame)[0], ".*").tr("_", " ")
         end
 
         # Adds the place of the mod's code to a message.

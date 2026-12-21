@@ -1,0 +1,8 @@
+{
+  "marks": [
+    {"number": 1, "label": "Back", "rect": [4, 4, 65, 28]},
+    {"number": 2, "label": "Tabs", "rect": [77, 4, 118, 28]},
+    {"number": 3, "label": "Type", "rect": [4, 36, 302, 42]},
+    {"number": 4, "label": "Info tab", "rect": [4, 82, 302, 128]}
+  ]
+}

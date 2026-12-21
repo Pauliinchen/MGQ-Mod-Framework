@@ -2,6 +2,8 @@
 //  ModsTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Removed the released old scripts of the mods part of the framework now before the plan and told them with it
+//                            - Listed the mods part of the framework now with the installed mods
 //      Paulinchen  2026-11-12: Started the game again with the engine's options the running game was started with
 //      Paulinchen  2026-11-11: Took whether a mod has an update from how its files stand
 //                            - Planned and wrote changed lines of Mods.ini in one place for every change of the player
@@ -58,7 +60,8 @@ internal sealed partial class ModsTopics
     /// <summary>
     /// The topic that lists the installed mods: nil answers {"mods" => [mod, ...], "fetching" =>
     /// true or false, "site" => whether the cache holds the website's list, "ini" => whether
-    /// Mods.ini can be read}, the mods in the order they load. Each mod is {"name", "title",
+    /// Mods.ini can be read, "parts" => [name, ...] of the mods that are part of the framework now},
+    /// the mods in the order they load. Each mod is {"name", "title",
     /// "author", "summary", "source", "page", "place", "tag", "tag_from", "on", "version", "latest",
     /// "update", "id", "requires" => [[name, version], ...], "needs" => [[name, version, state,
     /// installed version, mod], ...], "needed_by" => [title, ...], "warnings" => [[kind, name,
@@ -75,7 +78,9 @@ internal sealed partial class ModsTopics
     /// <summary>
     /// The topic that plans the loading: nil answers {"load" => [[name, tag, place, version, [the
     /// names of the mods that are on which it needs]], ...] of the mods that are on, in the order
-    /// they load, "warnings" => [[mod, kind, name, version], ...] of the mods that are on}.
+    /// they load, "warnings" => [[mod, kind, name, version], ...] of the mods that are on,
+    /// "folded" => [[file, removed, version], ...] of the old scripts of mods that are part of the
+    /// framework now, as <see cref="FoldedMods.Clear"/> found them at the first plan}.
     /// </summary>
     public const string PlanTopic = "mods.plan";
 
@@ -157,6 +162,17 @@ internal sealed partial class ModsTopics
     /// The game's folder.
     /// </summary>
     private readonly string _game;
+
+    /// <summary>
+    /// What became of the old scripts of the mods part of the framework now, found at the first
+    /// plan of the game session; null before it.
+    /// </summary>
+    private IReadOnlyList<FoldedScript>? _folded;
+
+    /// <summary>
+    /// Gets the mods part of the framework now, whose released old scripts the first plan removes.
+    /// </summary>
+    internal IReadOnlyList<FoldedMod> Folded { get; init; } = FoldedMods.All;
 
     /// <summary>
     /// Opens an address in the player's browser.
@@ -549,6 +565,7 @@ internal sealed partial class ModsTopics
     internal Snapshot Current()
     {
         _fetch.Start(_game);
+        _folded ??= FoldedMods.Clear(_game, Folded);
         var (_, known, site, _) = Known();
         var ini = ModsIni.Load(_game);
         var installed = InstalledMods.Scan(_game, known);
@@ -639,7 +656,8 @@ internal sealed partial class ModsTopics
             }
         }
 
-        return new RubyHash { { "load", load }, { "warnings", warnings } };
+        var folded = new RubyArray((_folded ?? []).Select(script => (RubyValue)new RubyArray { script.File, script.Removed, script.Version }));
+        return new RubyHash { { "load", load }, { "warnings", warnings }, { "folded", folded } };
     }
 
     /// <summary>
@@ -682,7 +700,11 @@ internal sealed partial class ModsTopics
             });
         }
 
-        return new RubyHash { { "mods", mods }, { "fetching", _fetch.Running }, { "site", snapshot.Site }, { "ini", snapshot.IniReadable } };
+        return new RubyHash
+        {
+            { "mods", mods }, { "fetching", _fetch.Running }, { "site", snapshot.Site }, { "ini", snapshot.IniReadable },
+            { "parts", new RubyArray(Folded.Select(mod => (RubyValue)mod.Name)) },
+        };
     }
 
     /// <summary>

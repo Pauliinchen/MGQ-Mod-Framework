@@ -3,6 +3,7 @@
 #  build.sh
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Shipped the Equipment Window inside the framework's folder as part of UI Additions
 #      Paulinchen  2026-11-11: Took the Equipment Window from Bundled, the Mod Collection's released copy
 #      Paulinchen  2026-11-08: Brought the Equipment Window into the package and left it out of Manifest.txt
 #      Paulinchen  2026-11-07: Dropped the helper and Update.bat from the package checks
@@ -57,7 +58,7 @@ check() {
     local folder="$dir/Patch/Mod_Framework"
     for file in "Patch/!Mod_Framework.rb" Patch/Mod_Framework/loader.rbx Patch/Mod_Framework/boot.rbx \
         Patch/Mod_Framework/Version.txt Patch/Mod_Framework/Manifest.txt Patch/Mod_Framework/ModFramework.so \
-        Patch/Mod_Framework/libssl.so Patch/Mod_Framework/Scripts/bridge.rbx Patch/Equipment_Window.rb; do
+        Patch/Mod_Framework/libssl.so Patch/Mod_Framework/Scripts/bridge.rbx Patch/Mod_Framework/Additions/Equipment_Window.rbx; do
         [ -f "$dir/$file" ] || fail "$zip lacks $file"
     done
     [ ! -e "$folder/ModFramework.dll" ] || fail "$zip holds the Windows file ModFramework.dll"
@@ -101,7 +102,7 @@ VERSION=${1:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$REPO/ModFramework
 echo "android build: $VERSION in $WORK"
 rm -rf "$WORK"
 mkdir -p "$WORK"
-tar -C "$REPO" --exclude=bin --exclude=obj -cf - Directory.Build.targets GameScript ModFramework Android Bundled/Equipment_Window.rb | tar -C "$WORK" -xf -
+tar -C "$REPO" --exclude=bin --exclude=obj -cf - Directory.Build.targets GameScript ModFramework Android | tar -C "$WORK" -xf -
 
 # The stand-in names the engine as needed, so its lookups reach the engine's OpenSSL. Only the name
 # counts, so it links against an empty library of that name instead of JoiPlay's own.
@@ -117,13 +118,14 @@ dotnet publish "$WORK/ModFramework" -c Release -r $RID -p:Version="$VERSION" -p:
 PUBLISHED="$WORK/ModFramework/bin/Release/net10.0/$RID/publish"
 
 # The layout of the PC package, with the library and the stand-in in place of the DLL.
-# Manifest.txt lists every file of the framework; the Equipment Window is a mod of its own.
+# Manifest.txt lists every file of the framework, the scripts of UI Additions too.
 PACKAGE="$WORK/Shipping-android"
 FOLDER="$PACKAGE/Patch/Mod_Framework"
-mkdir -p "$FOLDER/Scripts" "$FOLDER/Graphics"
-cp "$WORK/GameScript/!Mod_Framework.rb" "$WORK/Bundled/Equipment_Window.rb" "$PACKAGE/Patch/"
+mkdir -p "$FOLDER/Scripts" "$FOLDER/Additions" "$FOLDER/Graphics"
+cp "$WORK/GameScript/!Mod_Framework.rb" "$PACKAGE/Patch/"
 find "$WORK/GameScript/Mod_Framework" -maxdepth 1 -type f -exec cp {} "$FOLDER/" \;
 cp "$WORK/GameScript/Mod_Framework/Scripts/"*.rbx "$FOLDER/Scripts/"
+cp "$WORK/GameScript/Mod_Framework/Additions/"*.rbx "$FOLDER/Additions/"
 cp "$WORK/GameScript/Mod_Framework/Graphics/"*.png "$FOLDER/Graphics/"
 cp "$PUBLISHED/ModFramework.so" "$PUBLISHED/Version.txt" "$WORK/standin/libssl.so" "$FOLDER/"
 touch "$FOLDER/Manifest.txt"

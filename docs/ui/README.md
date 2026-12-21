@@ -31,7 +31,8 @@ end
 ```
 
 Open it with `UI.open(Camp_Notes::NotesWindow)`. [Component](component.md) explains components,
-params, state and events.
+params, state and events. The [tutorial](tutorial.md) walks through a whole mod built from these
+parts, the Equipment Window, step by step.
 
 **Pictures.** Each example is marked with a comment such as `<!-- example: button-variants -->`,
 followed by a picture line such as `![...](images/button-variants.png)` (a `.gif` for a part that
@@ -387,7 +388,7 @@ screen of its own from the general parts above and these readers.
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="command.md"><img src="images/command-menu.png" width="62" height="120" alt="Command"></a><br><a href="command.md"><b>Command</b></a><br><code>command</code></td>
-<td align="center" valign="top" width="33%"><a href="game_data.md"><b>Game data</b></a><br><code>UI::Equip</code> and <code>UI::Game</code>, what the party, a character's gear and an item's gems hold</td>
+<td align="center" valign="top" width="33%"><a href="game_data.md"><img src="images/game_data-weapon.png" width="200" height="107" alt="Game data"></a><br><a href="game_data.md"><b>Game data</b></a><br><code>UI::Equip</code> and <code>UI::Game</code>, what the party, a character's gear and an item's gems hold</td>
 </tr>
 </table>
 <!-- /grid -->

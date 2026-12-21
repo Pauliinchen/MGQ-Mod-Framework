@@ -2,6 +2,7 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Loaded the framework's Equipment Window of UI Additions
 #      Paulinchen  2026-12-14: Checked that the component drawn in a game window's place lies in the band of the game's windows, over the HUD parts
 #      Paulinchen  2026-11-19: Covered a replaced window the game leaves undisposed as its scene ends
 #      Paulinchen  2026-11-18: Covered the Party Formation whose patch leaves its key help line out for a pane drawn in the game
@@ -522,7 +523,7 @@ in_game_folder do
     [:Scene_Map, :Scene_Equip].each { |name| Object.const_set(name, Class.new(Scene_Base)) unless Object.const_defined?(name) }
     [:call, :goto].each { |name| SceneManager.define_singleton_method(name) { |klass| $scene_now = klass.new } }
     luka = equip_party
-    load_mod("Patch/Equipment_Window.rb", equipment_window_source)
+    load_mod(EQUIPMENT_WINDOW_FILE, equipment_window_source)
     load_mod("Patch/Gear_Compare.rb", GEAR_COMPARE)
     frame
     handle = ui.open(Equipment_Window::EquipWindow, actor: luka)

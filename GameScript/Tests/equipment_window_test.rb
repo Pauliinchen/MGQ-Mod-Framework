@@ -2,8 +2,11 @@
 #  equipment_window_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Bumped the favorites serial in the party standing in for the game, as the game does
+#      Paulinchen  2026-12-21: Loaded the framework's Equipment Window of UI Additions
+#      Paulinchen  2026-12-02: Covered the item search and its filter, which makes no object per item
+#                            - Bumped the favorites serial in the party standing in for the game, as the game does
 #                            - Covered that a gem set leaves the gems of the bag at once
+#                            - Covered the gem dialog reading the bag once per render
 #      Paulinchen  2026-11-17: Covered the greyed slots of characters shown only to look at
 #      Paulinchen  2026-11-16: Covered the window on characters shown only to look at
 #      Paulinchen  2026-11-11: Loaded the Mod Collection's Equipment Window from Bundled
@@ -12,7 +15,7 @@
 #
 #----------------------------------------------------------------
 
-# Covers the Mod Collection's Equipment Window in a booted game against FakeTree, as a player uses it: the
+# Covers the framework's Equipment Window of UI Additions in a booted game against FakeTree, as a player uses it: the
 # character's stats judged against what showed before new gear; the item's head with its element
 # in a chip after its name and its sockets, whose tooltips end in the note and whose pick opens the
 # gem dialog or buzzes in a fixed slot; the item dialog's comparison of the worn sword with another,
@@ -29,7 +32,7 @@ require_relative "equip_support"
 # Loads the Equipment Window anew into a game booted anew, whose component class is a new one.
 def load_window
   Object.send(:remove_const, :Equipment_Window) if Object.const_defined?(:Equipment_Window)
-  load_mod("Patch/Equipment_Window.rb", equipment_window_source)
+  load_mod(EQUIPMENT_WINDOW_FILE, equipment_window_source)
 end
 
 # An item that multiplies each of the character's parameters by a factor besides adding to it.
@@ -206,6 +209,22 @@ in_game_folder do
           ["ew_item_dialog", true, [true, false], true])
     item_rows = lambda { find.call(:ew_item_list).rows }
     check("the item list shows more rows in the taller window that opened it [its size, rows]", [dialog.opener_size, find.call(:ew_item_list).most_rows], [[640, 560], 12])
+
+    # The search keeps the items whose names hold it, ignoring case, and the list's filter makes no
+    # object per item once each name was lowered, as the list asks it about every item on each render.
+    dialog.search = "EDGE"
+    frame
+    list_params = ui::Engine::Layer.send(:find_part, top.call.mount, :ew_item_list).node.params
+    allocated = lambda do
+      before = GC.stat(:total_allocated_objects)
+      list_params[:items].each { |entry| list_params[:filter].call(entry) if entry[:item] }
+      GC.stat(:total_allocated_objects) - before
+    end
+    allocated.call
+    check("the search keeps the edges, and the filter makes no object per item",
+          [item_rows.call.map { |row| row[:item] && row[:item].name }.compact, allocated.call], [["Plain Edge", "Rich Edge"], 0])
+    dialog.search = ""
+    frame
     dialog.row = item_rows.call.find { |row| row[:item] == kusanagi }
     frame
     shown = lambda { |klass| parts.call(copies[0]).select { |part| part.instance_of?(klass) } }
@@ -310,6 +329,20 @@ in_game_folder do
     ui::Engine::TextEdit.release(:field)
     check("the key help names Tab, the digits of the colors and Back, and only Tab back to the list while the search types",
           [resting, typing], ["Tab: Search  1-6: Colors  X or Numpad 0: Back", "Tab: Back to the list"])
+
+    # A render of the gem dialog reads the bag's colors and its gems once each.
+    reads = Hash.new(0)
+    originals = [:gem_colors, :gem_rows].map do |name|
+      original = ui::Equip.method(name)
+      ui::Equip.define_singleton_method(name) { |*args| reads[name] += 1; original.call(*args) }
+      [name, original]
+    end
+    dialog.search = "e"
+    frame
+    originals.each { |name, original| ui::Equip.define_singleton_method(name, original) }
+    dialog.search = ""
+    frame
+    check("a render of the gem dialog reads the colors and the gems of the bag once each", reads, { :gem_colors => 1, :gem_rows => 1 })
 
     # The sapphire goes into the socket through the game and its line pulses.
     pick = lambda do |found|

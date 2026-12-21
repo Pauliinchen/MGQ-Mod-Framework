@@ -72,35 +72,33 @@
   <ItemGroup>
     <!-- Of the framework's files only the stub goes directly into the Patch folder, where the
          game's loader finds it first; every other file goes into Patch\Mod_Framework, the scripts
-         into its Scripts folder and the framework's pictures into its Graphics folder. -->
+         into its Scripts folder, the scripts of UI Additions written like mods into its Additions
+         folder and the framework's pictures into its Graphics folder. -->
     <PatchFile Include="..\GameScript\!Mod_Framework.rb" />
     <ModFile Include="..\GameScript\Mod_Framework\*" />
     <ScriptFile Include="..\GameScript\Mod_Framework\Scripts\*.rbx" />
+    <AdditionFile Include="..\GameScript\Mod_Framework\Additions\*.rbx" />
     <GraphicFile Include="..\GameScript\Mod_Framework\Graphics\*.png" />
 
-    <!-- The first copy of a mod of its own that the zip brings into the Patch folder: the Mod
-         Collection's released Equipment Window, put into the gitignored Bundled folder before a
-         build. The website lists it as its own mod, which owns its updates, so it is no file of
-         the framework. -->
-    <BundledModFile Include="..\Bundled\Equipment_Window.rb" />
-
     <!-- Manifest.txt lists every file of the framework a release ships, so an updater can remove
-         what a later release drops. Mod_Framework.ini and the bundled mods are never in it, so no
-         update or removal of the framework touches the player's settings or those mods. -->
+         what a later release drops. Mod_Framework.ini is never in it, so no update or removal of
+         the framework touches the player's settings. -->
     <ShippedFile Include="@(PatchFile->'Patch\%(Filename)%(Extension)')" />
     <ShippedFile Include="Patch\Mod_Framework\$(AssemblyName).dll" />
     <ShippedFile Include="Patch\Mod_Framework\Version.txt" />
     <ShippedFile Include="Patch\Mod_Framework\Manifest.txt" />
     <ShippedFile Include="@(ModFile->'Patch\Mod_Framework\%(Filename)%(Extension)')" />
     <ShippedFile Include="@(ScriptFile->'Patch\Mod_Framework\Scripts\%(Filename)%(Extension)')" />
+    <ShippedFile Include="@(AdditionFile->'Patch\Mod_Framework\Additions\%(Filename)%(Extension)')" />
     <ShippedFile Include="@(GraphicFile->'Patch\Mod_Framework\Graphics\%(Filename)%(Extension)')" />
   </ItemGroup>
 
   <Target Name="AssemblePackage" AfterTargets="WriteVersionFile" Condition="'$(RuntimeIdentifier)' == 'win-x86'">
     <RemoveDir Directories="$(PackageDir)" />
-    <Copy SourceFiles="@(PatchFile);@(BundledModFile)" DestinationFolder="$(PackageDir)Patch" />
+    <Copy SourceFiles="@(PatchFile)" DestinationFolder="$(PackageDir)Patch" />
     <Copy SourceFiles="$(PublishDir)$(AssemblyName).dll;$(PublishDir)Version.txt;@(ModFile)" DestinationFolder="$(PackageDir)Patch\Mod_Framework" />
     <Copy SourceFiles="@(ScriptFile)" DestinationFolder="$(PackageDir)Patch\Mod_Framework\Scripts" />
+    <Copy SourceFiles="@(AdditionFile)" DestinationFolder="$(PackageDir)Patch\Mod_Framework\Additions" />
     <Copy SourceFiles="@(GraphicFile)" DestinationFolder="$(PackageDir)Patch\Mod_Framework\Graphics" />
     <WriteLinesToFile File="$(PackageDir)Patch\Mod_Framework\Manifest.txt" Lines="@(ShippedFile)" Overwrite="true" />
     <Message Importance="high" Text="$(MSBuildProjectName) -> $(PackageDir)" />

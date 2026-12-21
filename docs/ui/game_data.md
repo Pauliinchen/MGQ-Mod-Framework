@@ -14,6 +14,7 @@ gear or a gem set into an item.
 
 ### The weapon a character wears, with its elements
 
+<!-- example: game_data-weapon -->
 ```ruby
 weapon = UI::Equip.item(actor, 0)
 icons = UI::Equip.elements(weapon).map { |element| element[:icon] }
@@ -23,12 +24,14 @@ header UI::Game.item_name(weapon), icon: weapon.icon_index, title_color: UI::Gam
 stat_grid basic + rates, columns: 2, size: :small, dense: true
 lines UI::Equip.effects(weapon, actor: actor), columns: :room, sort: true, escapes: true
 ```
+![The leader's weapon with its icon, name, type and elements over its stats and effect lines](images/game_data-weapon.png)
 
 An item without stats or effects shows `UI::Equip::NOTHING_TEXT` in their place: both `stats` and
 `effects` are then empty.
 
 ### An item from the bag set against the worn one
 
+<!-- example: game_data-compare -->
 ```ruby
 worn = UI::Equip.item(actor, slot)
 after = UI::Equip.gems_after(worn, item)
@@ -36,19 +39,22 @@ compared = UI::Equip.compare(worn, item, gems: after[:gems])
 stat_grid compared[:item][0], before: compared[:worn][0], columns: 2, size: :small, dense: true
 lines UI::Equip.effects(item, gems: after[:gems], shared: compared[:shared], actor: actor), columns: :room, sort: true, escapes: true
 ```
+![A weapon of the bag: its stats colored against the leader's weapon, over its effect lines](images/game_data-compare.png)
 
 `before:` colors the stats the new item raises or lowers, and the effect lines both items have fold
-into one line, "2 shared effects". `after[:worn_notes]` tells per socket where each worn gem goes,
+into one line, such as "1 shared effect". `after[:worn_notes]` tells per socket where each worn gem goes,
 "Stays in this item" or "Moves to" the new item, and `after[:item_notes]` which gems move over.
 
 ### A gem of the bag
 
+<!-- example: game_data-gem -->
 ```ruby
 gem = UI::Equip.gem_bag.first
 info = UI::Equip.gem_info(gem)
 text UI::Game.item_name(gem), color: UI::Game.item_color(gem)
 lines info[:lines], size: :tiny
 ```
+![The bag's first gem: its name over the lines it adds](images/game_data-gem.png)
 
 ### What the leader's gear, abilities, job and race add up to
 

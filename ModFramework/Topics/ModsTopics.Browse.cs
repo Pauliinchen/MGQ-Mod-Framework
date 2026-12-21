@@ -2,6 +2,7 @@
 //  ModsTopics.Browse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Left the mods part of the framework now out of the mods an install brings
 //      Paulinchen  2026-11-11: Told the version of a mod installed in part as unknown, as the Mods List does
 //                            - Kept a mod of a collection installed in part an update whatever version the collection names
 //                            - Turned a collection on in its order in one write and told which other mods are on, its needs kept
@@ -769,7 +770,7 @@ internal sealed partial class ModsTopics
             {
                 var key = ModRequirement.KeyOf(requirement.Name);
 
-                if (key == ModRequirement.KeyOf(ModPlan.FrameworkName) || plan.Mods.Any(planned => planned.Mod.Known?.Id != needing.Id && planned.Mod.Keys.Contains(key)))
+                if (ModPlan.IsFramework(key) || plan.Mods.Any(planned => planned.Mod.Known?.Id != needing.Id && planned.Mod.Keys.Contains(key)))
                 {
                     continue;
                 }

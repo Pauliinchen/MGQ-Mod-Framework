@@ -1,0 +1,10 @@
+{
+  "marks": [
+    {"number": 1, "label": "Name", "rect": [4, 4, 302, 24]},
+    {"number": 2, "label": "Slot list", "rect": [4, 36, 302, 144]},
+    {"number": 3, "label": "Item head", "rect": [4, 201, 302, 48]},
+    {"number": 4, "label": "Details link", "rect": [220, 225, 86, 28]},
+    {"number": 5, "label": "Gems", "rect": [4, 257, 302, 26]},
+    {"number": 6, "label": "Stats and effects", "rect": [4, 291, 302, 107]}
+  ]
+}

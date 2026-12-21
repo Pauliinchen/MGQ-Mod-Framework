@@ -2,6 +2,7 @@
 #  mods_loader.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Told the player once that the old copy of a mod part of the framework now was removed
 #      Paulinchen  2026-12-15: Told mods whether the player is in the game as they enter it and as the title comes back
 #                            - Kept every hook's wrap in its method while mods load
 #      Paulinchen  2026-12-10: Found a mod's folder without listing the mods of Patch again for a mod listed before
@@ -472,6 +473,9 @@ module Mod_Framework
       # were not named in a notice yet.
       @misplaced = []
 
+      # The old scripts of mods that are part of the framework now which the DLL removed and that
+      # were not named in a notice yet.
+      @folded = []
 
       # The mods whose title command was picked or whose part loaded, by their names in lower case.
       @used = {}
@@ -532,6 +536,7 @@ module Mod_Framework
         Title.install
         plan = Mods.plan
         Array(plan["warnings"]).each { |mod, kind, name, version| log(warning_line(mod, kind, name, version)) }
+        @folded = Array(plan["folded"]).select { |_file, removed, _version| removed }.map { |file, _removed, _version| file }
       rescue => e
         log("the boot's mods did not load: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
       end
@@ -1386,16 +1391,19 @@ module Mod_Framework
         (Dir.entries(folder) - [".", ".."]).map { |entry| "#{folder}/#{entry}" }.select { |path| File.directory?(path) }
       end
 
-      # Names the mods that failed to load and the Patch folders inside Patch in one message, once
-      # each, as a scene starts.
+      # Names the mods that failed to load, the Patch folders inside Patch and the old scripts of
+      # mods part of the framework now that were removed in one message, once each, as a scene
+      # starts.
       def self.show_notice
-        return if (@unnoticed.empty? && @misplaced.empty?) || !Mod_Framework.available? || !UI.respond_to?(:message)
+        return if (@unnoticed.empty? && @misplaced.empty? && @folded.empty?) || !Mod_Framework.available? || !UI.respond_to?(:message)
 
         lines = []
         lines << "#{@unnoticed.join(', ')} did not load." unless @unnoticed.empty?
         lines << misplaced_line(@misplaced) unless @misplaced.empty?
+        @folded.each { |file| lines << folded_line(file) }
         @unnoticed = []
         @misplaced = []
+        @folded = []
         UI.message(lines.join(" "), :title => "Mods")
       end
 
@@ -1407,6 +1415,17 @@ module Mod_Framework
       def self.misplaced_line(folders)
         "Some files are in #{folders.map { |folder| folder.tr('/', '\\') }.join(', ')} and do not load. " \
           "Extract mod and framework zips into the game folder, the one with Game.exe."
+      end
+
+      # Words the notice of an old script of a mod that is part of the framework now, which the DLL
+      # removed.
+      #
+      # @param file [String] The script, relative to the game folder, such as
+      #   "Patch/Equipment_Window.rb".
+      # @return [String] Such as "The Equipment Window is part of the Mod Framework now, so its old
+      #   copy Patch\Equipment_Window.rb was removed."
+      def self.folded_line(file)
+        "The #{File.basename(file, SCRIPT).tr('_', ' ')} is part of the Mod Framework now, so its old copy #{file.tr('/', '\\')} was removed."
       end
 
       # Follows the ways into the game and the start of each scene, once the game runs, after the

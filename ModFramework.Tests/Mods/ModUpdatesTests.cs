@@ -2,6 +2,7 @@
 //  ModUpdatesTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Took Camp Notes as the mod whose copy the framework's zips bring, since the Equipment Window is part of the framework now
 //      Paulinchen  2026-11-09: Ran the work in a start that tells whether it started
 //      Paulinchen  2026-11-08: Covered a framework update that leaves the copy of a mod its zip brings as it is
 //      Paulinchen  2026-11-06: Covered the website as the only source of mods
@@ -41,14 +42,14 @@ public sealed class ModUpdatesTests : IDisposable
     private static readonly byte[] NewStub = Encoding.UTF8.GetBytes("# stub 0.1.1\n");
 
     /// <summary>
-    /// The Equipment Window 1.0, whose copy every zip of the framework brings.
+    /// Camp Notes 1.0, a mod of its own whose copy every zip of the framework brings.
     /// </summary>
-    private static readonly byte[] BundledWindow = Encoding.UTF8.GetBytes("# Equipment Window 1.0\n");
+    private static readonly byte[] BundledNotes = Encoding.UTF8.GetBytes("# Camp Notes 1.0\n");
 
     /// <summary>
-    /// The Equipment Window 1.1, which the player updated to from the website.
+    /// Camp Notes 1.1, which the player updated to from the website.
     /// </summary>
-    private static readonly byte[] NewerWindow = Encoding.UTF8.GetBytes("# Equipment Window 1.1\n");
+    private static readonly byte[] NewerNotes = Encoding.UTF8.GetBytes("# Camp Notes 1.1\n");
 
     /// <summary>
     /// The game folder.
@@ -57,24 +58,24 @@ public sealed class ModUpdatesTests : IDisposable
 
     /// <summary>
     /// The website's mods: Level Cap and the framework with a version newer than the one installed,
-    /// each zip of the framework with the Equipment Window's copy, the Equipment Window as a mod of
+    /// each zip of the framework with the copy of Camp Notes, Camp Notes as a mod of
     /// its own, and Party Sheet, which is not installed.
     /// </summary>
     private readonly List<SiteMod> _site =
     [
         Mod("level-cap", "Level Cap", Version("1.6.0", 2, ("Level_Cap.rb", Newer)), Version("1.5.2", 1, ("Level_Cap.rb", ModMergeTests.Script))),
-        Mod("mod-framework", "Mod Framework", Version("0.1.1", 2, ("Patch/!Mod_Framework.rb", NewStub), ("Patch/Mod_Framework/loader.rbx", NewStub), ("Patch/Equipment_Window.rb", BundledWindow)), Version("0.1.0", 1, ("Patch/!Mod_Framework.rb", OldStub), ("Patch/Mod_Framework/loader.rbx", OldStub), ("Patch/Equipment_Window.rb", BundledWindow))),
-        Mod("equipment-window", "Equipment Window", Version("1.1", 3, ("Equipment_Window.rb", NewerWindow)), Version("1.0", 1, ("Equipment_Window.rb", BundledWindow))),
+        Mod("mod-framework", "Mod Framework", Version("0.1.1", 2, ("Patch/!Mod_Framework.rb", NewStub), ("Patch/Mod_Framework/loader.rbx", NewStub), ("Patch/Camp_Notes.rb", BundledNotes)), Version("0.1.0", 1, ("Patch/!Mod_Framework.rb", OldStub), ("Patch/Mod_Framework/loader.rbx", OldStub), ("Patch/Camp_Notes.rb", BundledNotes))),
+        Mod("camp-notes", "Camp Notes", Version("1.1", 3, ("Camp_Notes.rb", NewerNotes)), Version("1.0", 1, ("Camp_Notes.rb", BundledNotes))),
         ModMergeTests.SiteScript("party-sheet", "Party Sheet", "Party_Sheet.rb", "1.0", ModMergeTests.OldScript),
     ];
 
     /// <summary>
-    /// Installs Level Cap 1.5.2, the framework's 0.1.0 and the Equipment Window 1.1.
+    /// Installs Level Cap 1.5.2, the framework's 0.1.0 and Camp Notes 1.1.
     /// </summary>
     public ModUpdatesTests()
     {
         _game.Put("Patch/Level_Cap.rb", ModMergeTests.Script);
-        _game.Put("Patch/Equipment_Window.rb", NewerWindow);
+        _game.Put("Patch/Camp_Notes.rb", NewerNotes);
         _game.Put("Patch/!Mod_Framework.rb", OldStub);
         _game.Put("Patch/Mod_Framework/loader.rbx", OldStub);
     }
@@ -119,10 +120,10 @@ public sealed class ModUpdatesTests : IDisposable
     }
 
     /// <summary>
-    /// Asserts that the copy of the Equipment Window the framework's zips bring counts as no file of
-    /// the framework: the framework holds its 0.1.0 whole beside the Equipment Window 1.1 the player
+    /// Asserts that the copy of Camp Notes the framework's zips bring counts as no file of
+    /// the framework: the framework holds its 0.1.0 whole beside Camp Notes 1.1 the player
     /// updated to, the framework's update waits with its own files only and leaves that copy as it
-    /// is, and the browser removes the Equipment Window like any mod.
+    /// is, and the browser removes Camp Notes like any mod.
     /// </summary>
     [Fact]
     public void FrameworkUpdate_LeavesTheModItsZipBringsACopyOfAsItIs()
@@ -130,11 +131,11 @@ public sealed class ModUpdatesTests : IDisposable
         var known = ModMerge.Merge(_site);
         var states = ModScan.Detect(known, _game.Path, logged: false);
         var framework = ModUpdates.Named(known, "mod-framework")!;
-        var window = ModUpdates.Named(known, "equipment-window")!;
-        var package = ModInstallerTests.Zip(("Patch/!Mod_Framework.rb", NewStub), ("Patch/Mod_Framework/loader.rbx", NewStub), ("Patch/Equipment_Window.rb", BundledWindow));
+        var notes = ModUpdates.Named(known, "camp-notes")!;
+        var package = ModInstallerTests.Zip(("Patch/!Mod_Framework.rb", NewStub), ("Patch/Mod_Framework/loader.rbx", NewStub), ("Patch/Camp_Notes.rb", BundledNotes));
 
         Assert.Equal((ModStatus.Update, "0.1.0"), (states[framework.Id].Status, states[framework.Id].Installed?.Version));
-        Assert.Equal((ModStatus.Current, "1.1"), (states[window.Id].Status, states[window.Id].Installed?.Version));
+        Assert.Equal((ModStatus.Current, "1.1"), (states[notes.Id].Status, states[notes.Id].Installed?.Version));
 
         var install = new ModInstall(_ => package, work => { work(); return true; });
         Assert.Null(install.Start([framework], _game.Path, []));
@@ -143,10 +144,10 @@ public sealed class ModUpdatesTests : IDisposable
         Assert.Equal(
             "mod\tMod Framework\t0.1.1\nfile\t0\tPatch/!Mod_Framework.rb\nfile\t1\tPatch/Mod_Framework/loader.rbx\n",
             Encoding.UTF8.GetString(_game.Read("Patch/Mod_Framework/Waiting/Waiting.txt")));
-        Assert.Equal(NewerWindow, _game.Read("Patch/Equipment_Window.rb"));
+        Assert.Equal(NewerNotes, _game.Read("Patch/Camp_Notes.rb"));
 
-        Assert.Equal(["Equipment_Window.rb"], ModScan.Remove(window, states[window.Id], _game.Path).Removed);
-        Assert.False(_game.Has("Patch/Equipment_Window.rb"));
+        Assert.Equal(["Camp_Notes.rb"], ModScan.Remove(notes, states[notes.Id], _game.Path).Removed);
+        Assert.False(_game.Has("Patch/Camp_Notes.rb"));
     }
 
     /// <summary>

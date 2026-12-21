@@ -1,0 +1,12 @@
+{
+  "marks": [
+    {"number": 1, "label": "Window", "rect": [32, 32, 640, 480]},
+    {"number": 2, "label": "Optimize and Clear", "rect": [44, 72, 302, 28]},
+    {"number": 3, "label": "Portrait", "rect": [44, 108, 302, 144]},
+    {"number": 4, "label": "Stats", "rect": [44, 260, 302, 216]},
+    {"number": 5, "label": "Slot list", "rect": [358, 104, 302, 144]},
+    {"number": 6, "label": "Summary", "rect": [358, 269, 302, 207]},
+    {"number": 7, "label": "Gems", "rect": [358, 325, 302, 26]},
+    {"number": 8, "label": "Key help", "rect": [44, 480, 616, 20]}
+  ]
+}

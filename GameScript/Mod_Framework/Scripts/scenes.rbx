@@ -2,6 +2,7 @@
 #  scenes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Named the script of UI Additions that replaced a scene in the log
 #      Paulinchen  2026-12-20: Listed the game's screens under the one that runs
 #      Paulinchen  2026-11-18: Kept what a caller gives the replaced scene's prepare and passed it to params:
 #                            - Ran the game's scene where the stand-in's declared window is larger than 640x480 and the
@@ -224,7 +225,7 @@ module Mod_Framework
         def self.replace(scene_class, options)
           return nil unless install
 
-          mod = mod_file(caller)
+          mod = Root.mod_file(caller)
           old = @replaced[scene_class]
           log("#{mod} replaces #{scene_class}, which #{old[:mod]} replaced before") if old
           stand_in = Class.new(::Scene_MenuBase) { include StandIn }
@@ -332,16 +333,6 @@ module Mod_Framework
           @installed = true
         end
         private_class_method :install
-
-        # Finds the file of the mod that replaced a scene, for the log.
-        #
-        # @param lines [Array<String>] The calls, as caller lists them.
-        # @return [String] The file, such as "Patch/Equipment_Window.rb".
-        def self.mod_file(lines)
-          line = lines.find { |entry| !entry.include?("Mod_Framework") } || lines.first
-          line.to_s.split(/:\d+/).first.to_s
-        end
-        private_class_method :mod_file
       end
     end
 

@@ -2,6 +2,7 @@
 #  idle_frame_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Loaded the framework's Equipment Window of UI Additions
 #      Paulinchen  2026-12-11: Checked that a picture disposed makes no object in the picture cache's ownership
 #      Paulinchen  2026-12-09: Left the lists of arguments of the frame times' calls of the DLL out of the objects counted
 #      Paulinchen  2026-12-02: Checked that an idle key help works out its keys no more
@@ -27,7 +28,7 @@
 
 # Covers the objects the framework's scripts make in an idle frame, in a booted game against
 # FakeTree: the hooks on what the game's map calls every frame, the hero's dash and walk and a
-# message with its choices, make none; the Mod Collection's Equipment Window open with nothing
+# message with its choices, make none; the framework's Equipment Window open with nothing
 # pressed stays within a few, as the in-game suite probes it, and looks through none of its buttons
 # for their hotkeys while no key goes down, nor works out the keys of its key help again, and so
 # does the rebuilt Gem screen,
@@ -227,7 +228,7 @@ in_game_folder do
 
     [:Scene_Map, :Scene_Equip].each { |name| Object.const_set(name, Class.new(Scene_Base)) unless Object.const_defined?(name) }
     luka = equip_party
-    load_mod("Patch/Equipment_Window.rb", equipment_window_source)
+    load_mod(EQUIPMENT_WINDOW_FILE, equipment_window_source)
     equipment = Mod_Framework::UI.open(Equipment_Window::EquipWindow, actor: luka)
     40.times { frame }
     each_frame = (framework_objects { IDLE_FRAMES.times { frame } } / IDLE_FRAMES.to_f).round

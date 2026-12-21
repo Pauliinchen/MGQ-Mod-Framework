@@ -2,6 +2,8 @@
 //  ModsTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Covered the Equipment Window as part of the framework, its changed copy kept and its released script removed
+//                            - Expected the Equipment Window among the parts of the framework the list of installed mods names
 //      Paulinchen  2026-11-18: Gave Level Cap and the mods of a collection the tag and the requirements in their own code
 //      Paulinchen  2026-11-11: Covered another mod's script that an older package of a mod carried
 //                            - Covered the whole latest version of a mod beside the older renamed script
@@ -149,13 +151,24 @@ public sealed class ModsTopicsTests : IDisposable
         _game.Put("Patch/Level_Cap.rb", LevelCap);
         _game.Put("Patch/Own.rb", Encoding.UTF8.GetBytes("# mine\n"));
         _game.Put("Patch/Zed/Zed.rb", Encoding.UTF8.GetBytes("# mine\n"));
+        Register(_ui, FoldedMods.All);
+    }
+
+    /// <summary>
+    /// Registers the topics on a context after a fetch that reached nothing.
+    /// </summary>
+    /// <param name="ui">The context.</param>
+    /// <param name="folded">The mods part of the framework now.</param>
+    private void Register(UiContext ui, IReadOnlyList<FoldedMod> folded)
+    {
         var fetch = new ModFetch(() => throw new SiteFeedException(SiteFeed.Unreachable));
         fetch.Run(_game.Path);
         new ModsTopics(_game.Path, fetch, "0.1.0", action => { _restarts.Add(action); return true; }, new ModInstall(mod => _downloads[mod.Id](), work => { work(); return true; }), _opened.Add)
         {
             Pictures = new ModPictures(_ => throw new InvalidOperationException("The test has no images."), work => { work(); return true; }),
             Descriptions = new ModDescriptions(slug => slug == "level-cap" ? Description : throw new SiteFeedException(SiteFeed.Unreachable), work => { work(); return true; }),
-        }.RegisterOn(_ui.Context);
+            Folded = folded,
+        }.RegisterOn(ui.Context);
     }
 
     /// <inheritdoc />
@@ -375,6 +388,38 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
         NeedRows(Needed(["Level_Cap", "1.5.2", true], ["Own", "", false], ["Old_Script", "2.0", false])));
     Assert.Equal([[ModCheck.Author, "Level_Cap", "1.5.2", "1.5.0", string.Empty]], NeedRows(Needed(["Level_Cap", "1.5.0", false])));
 }
+
+    /// <summary>
+    /// Asserts that the Equipment Window, part of the framework now, is no mod: a changed copy of its
+    /// old script stays in Patch, is neither planned nor listed but named a part of the framework and
+    /// is told as kept, and a save or a place that names it misses nothing; a released old script of
+    /// it is removed and told.
+    /// </summary>
+    [Fact]
+    public void FoldedMod_CountsAsTheFrameworkAndItsReleasedScriptGoes()
+    {
+        _game.Put("Patch/Equipment_Window.rb", Encoding.UTF8.GetBytes("# changed\n"));
+
+        var plan = _ui.Value(ModsTopics.PlanTopic).AsHash();
+        var listed = InstalledRows().Select(mod => mod["name"].AsText());
+        var saved = Rows(Saved(["Equipment_Window", "1.6.1.1", ModTag.Regular]));
+        var needed = _ui.Value(ModsTopics.NeedsTopic, new RubyHash { { "mods", new RubyArray { new RubyArray { "Equipment Window", "1.6.1", false } } } }).AsHash()["rows"].AsArray();
+
+        Assert.Equal(["Level_Cap", "Own", "Zed"], plan["load"].AsArray().Select(mod => mod.AsArray()[0].AsText()));
+        Assert.Equal(["Level_Cap", "Own", "Zed"], listed);
+        Assert.Equal(new RubyArray { "Equipment_Window" }, _ui.Value(ModsTopics.StateTopic).AsHash()["parts"]);
+        Assert.Equal(new RubyArray { new RubyArray { "Patch/Equipment_Window.rb", false, string.Empty } }, plan["folded"]);
+        Assert.True(File.Exists(Path.Combine(_game.Path, "Patch", "Equipment_Window.rb")));
+        Assert.Empty(saved);
+        Assert.Empty(needed);
+
+        var released = File.ReadAllBytes(Path.Combine(_game.Path, "Patch", "Equipment_Window.rb"));
+        var nextSession = new UiContext();
+        Register(nextSession, [new FoldedMod("Equipment_Window", new Dictionary<string, string> { ["1.6.1.1"] = ModHash.Of("Equipment_Window.rb", released) })]);
+
+        Assert.Equal(new RubyArray { new RubyArray { "Patch/Equipment_Window.rb", true, "1.6.1.1" } }, nextSession.Value(ModsTopics.PlanTopic).AsHash()["folded"]);
+        Assert.False(File.Exists(Path.Combine(_game.Path, "Patch", "Equipment_Window.rb")));
+    }
 
     /// <summary>
     /// Asserts that each mod tells its title, author, summary and source, whether an update waits,

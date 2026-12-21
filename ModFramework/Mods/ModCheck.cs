@@ -2,6 +2,7 @@
 //  ModCheck.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Left the framework and the mods part of it now out of the mods a save or a place misses
 //      Paulinchen  2026-11-08: Told a mod the player installs or updates by hand instead of offering its install
 //      Paulinchen  2026-11-06: Offered a mod a place needs from any source that installs the version needed
 //                            - Compared the mods a place needs, such as a world of another mod, against the installed ones
@@ -81,7 +82,7 @@ internal static class ModCheck
         var rows = new List<CheckRow>();
         var versions = new List<CheckRow>();
 
-        foreach (var mod in saved.DistinctBy(mod => ModRequirement.KeyOf(mod.Name)))
+        foreach (var mod in saved.DistinctBy(mod => ModRequirement.KeyOf(mod.Name)).Where(mod => !ModPlan.IsFramework(mod.Name)))
         {
             var key = ModRequirement.KeyOf(mod.Name);
             var installed = plan.Mods.FirstOrDefault(planned => planned.Mod.Keys.Contains(key));
@@ -123,7 +124,7 @@ internal static class ModCheck
     {
         var rows = new List<NeedRow>();
 
-        foreach (var mod in needed.DistinctBy(mod => ModRequirement.KeyOf(mod.Name)))
+        foreach (var mod in needed.DistinctBy(mod => ModRequirement.KeyOf(mod.Name)).Where(mod => !ModPlan.IsFramework(mod.Name)))
         {
             var key = ModRequirement.KeyOf(mod.Name);
             var installed = plan.Mods.FirstOrDefault(planned => planned.Mod.Keys.Contains(key));

@@ -2,6 +2,7 @@
 #  loader.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Loaded UI Additions: its rows, and the Equipment Window from its folder after the DLL started
 #      Paulinchen  2026-12-20: Loaded the crash guard and its report
 #      Paulinchen  2026-12-10: Loaded the black screen held after a save's load
 #                            - Loaded the start's loading and its bar on the title
@@ -155,7 +156,14 @@ module Mod_Framework
 
   # The scripts in SCRIPTS_DIR, in the order they load; a script may use only what loaded before
   # it while it loads.
-  SCRIPTS = %w[logging hooks frame_times run game_frame bridge joiplay settings screen screen_layer screen_window screen_tilemap screen_layouts map_zoom mods mods_loader mods_restart mods_install engine input collector loading text pictures style glyph_cache colors theme_presets theme layout tree tree_canvas tree_component animation containers roots_surfaces roots roots_windows components components_text components_pictures components_buttons components_choices components_list components_tabs components_lines components_stats game_drawing components_fields drawer dropdown game game_look_only game_gear_trial game_equip_info game_effects game_gems game_serials game_packing game_load_cover key_help scenes dialogs log_view help_line markers notices page_view table_view expansion value_inputs color_hive color_spectrum color_rows breadcrumbs cards badges avatars drop_zones timelines wheel adopt game_mouse controls map_clicks map_hover map_walk hotkeys options game_menus key_capture options_list game_hotkeys engine_keys mods_update defaults layer_declarations layer_builtins layer_builtins_game layer_builtins_hud layer_builtins_wheel layer_builtins_chat layer_builtins_forms layer_builtins_pages layer_builtins_inputs layer_builtins_layout layer_builtins_display layer_markup layer_component layer_drawn layer_runtime layer_parts layer_pages layer_equip layer_entry layer_boxes layer_selector layer_patch layer_game_windows layer_scene_views layer_placement layer_theme toasts tasks hotkeys_page mods_screen mods_browser mods_browser_filters mods_browser_pages mods_title loading_bar mods_saves mods_needed mod_config settings_screen settings_values autosave system_save instant_menus theme_tone theme_colors theme_saves theme_window game_screens game_messages game_battle game_casino crash_report crash_guard]
+  SCRIPTS = %w[logging hooks frame_times run game_frame bridge joiplay settings screen screen_layer screen_window screen_tilemap screen_layouts map_zoom mods mods_loader mods_restart mods_install engine input collector loading text pictures style glyph_cache colors theme_presets theme layout tree tree_canvas tree_component animation containers roots_surfaces roots roots_windows components components_text components_pictures components_buttons components_choices components_list components_tabs components_lines components_stats game_drawing components_fields drawer dropdown game game_look_only game_gear_trial game_equip_info game_effects game_gems game_serials game_packing game_load_cover key_help scenes dialogs log_view help_line markers notices page_view table_view expansion value_inputs color_hive color_spectrum color_rows breadcrumbs cards badges avatars drop_zones timelines wheel adopt game_mouse controls map_clicks map_hover map_walk hotkeys options game_menus key_capture options_list game_hotkeys engine_keys mods_update defaults layer_declarations layer_builtins layer_builtins_game layer_builtins_hud layer_builtins_wheel layer_builtins_chat layer_builtins_forms layer_builtins_pages layer_builtins_inputs layer_builtins_layout layer_builtins_display layer_markup layer_component layer_drawn layer_runtime layer_parts layer_pages layer_equip layer_entry layer_boxes layer_selector layer_patch layer_game_windows layer_scene_views layer_placement layer_theme toasts tasks hotkeys_page mods_screen mods_browser mods_browser_filters mods_browser_pages mods_title loading_bar mods_saves mods_needed mod_config settings_screen settings_values autosave system_save instant_menus theme_tone theme_colors theme_saves theme_window game_screens additions game_messages game_battle game_casino crash_report crash_guard]
+
+  # Folder of the scripts of UI Additions written like mods, inside the copy's folder.
+  ADDITIONS_DIR = "Additions"
+
+  # The scripts in ADDITIONS_DIR, in the order they load after SCRIPTS and the DLL's start: the
+  # Equipment Window, which is the modders' example of a whole mod on the framework's calls.
+  ADDITIONS = %w[Equipment_Window]
 
   # File name of the DLL inside the copy's folder.
   DLL = "ModFramework.dll"
@@ -238,26 +246,31 @@ module Mod_Framework
     "#{FOLDER}/#{name}".tr("/", "\\")
   end
 
-  # Loads the scripts in the order of SCRIPTS. One that is missing or fails is logged, and the
-  # others load all the same.
-  def self.load_scripts
+  # Loads scripts in their order. One that is missing or fails is noted, and the others load all
+  # the same.
+  #
+  # @param dir [String] Their folder inside the copy's folder, such as SCRIPTS_DIR.
+  # @param names [Array<String>] The scripts without their extension.
+  # @return [Array<String>] Those that did not load, each with why.
+  def self.load_scripts(dir, names)
     failed = []
-    SCRIPTS.each do |name|
+    names.each do |name|
       begin
-        load_script(name)
+        load_script(name, dir)
       # A script that does not parse raises a SyntaxError, which is no StandardError.
       rescue Exception => e
         failed << "#{name} (#{e.class}: #{e.message})"
       end
     end
-    @failed_scripts = failed
+    failed
   end
 
-  # Loads a script of SCRIPTS_DIR, such as one only the DLL's answers call for.
+  # Loads a script of the copy's folder, such as one only the DLL's answers call for.
   #
   # @param name [String] The script without its extension, such as "screen_classes".
-  def self.load_script(name)
-    file = "#{FOLDER}/#{SCRIPTS_DIR}/#{name}#{SCRIPT_EXTENSION}"
+  # @param dir [String] Its folder inside the copy's folder.
+  def self.load_script(name, dir = SCRIPTS_DIR)
+    file = "#{FOLDER}/#{dir}/#{name}#{SCRIPT_EXTENSION}"
     eval(File.read(file, encoding: "BOM|UTF-8"), TOPLEVEL_BINDING, file)
   end
 
@@ -329,18 +342,21 @@ module Mod_Framework
     false
   end
 
-  # Loads the scripts, starts the DLL, loads the screen's drawing classes where the DLL can change
-  # the screen, follows the game's run and loads the managed mods of the boot.
+  # Loads the scripts, starts the DLL, loads the scripts of UI Additions written like mods and the
+  # screen's drawing classes where the DLL can change the screen, follows the game's run and loads
+  # the managed mods of the boot.
   #
   # The framework counts as booted from the start, whatever fails, so neither another copy nor a
   # managed mod whose folder holds the stub loads it a second time.
   def self.boot
     @booted = true
-    load_scripts
+    failed = load_scripts(SCRIPTS_DIR, SCRIPTS)
     Boot.notes.each { |line| Log.write(line) }
     Log.write("Mod Framework #{VERSION} from #{FOLDER} on Ruby #{RUBY_VERSION}, platform #{platform}")
-    Log.write("scripts that did not load: #{@failed_scripts.join(', ')}") unless @failed_scripts.empty?
+    Log.write("scripts that did not load: #{failed.join(', ')}") unless failed.empty?
     start
+    failed = load_scripts(ADDITIONS_DIR, ADDITIONS)
+    Log.write("scripts of UI Additions that did not load: #{failed.join(', ')}") unless failed.empty?
     Screen.install_classes if defined?(Screen)
     ModConfig.claim if defined?(ModConfig)
     Run.install

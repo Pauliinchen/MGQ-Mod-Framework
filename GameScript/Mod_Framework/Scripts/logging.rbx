@@ -2,6 +2,7 @@
 #  logging.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Told where the scripts of UI Additions lie among the framework's own, whose places in a backtrace count as a mod's
 #      Paulinchen  2026-12-20: Told the file the lines go into
 #                            - Wrote a crash report into a file of its own and read the last lines of the log
 #                            - Split a frame of a backtrace into its file, its line and its method, which site reads
@@ -204,6 +205,10 @@ module Mod_Framework
     # Where the framework's own scripts lie, which the place in a mod's code leaves out.
     OWN_FILES = %r{(\A|[/\\])Mod_Framework[/\\]}
 
+    # Where the scripts of the framework's UI Additions lie, among its own: its Additions folder and
+    # its additions scripts.
+    ADDITIONS_FILES = %r{(\A|[/\\])Mod_Framework[/\\](#{ADDITIONS_DIR}[/\\]|#{SCRIPTS_DIR}[/\\]additions(_\w+)?\.rbx)}
+
     # What was logged once already, by the module and its key.
     @logged = {}
 
@@ -244,12 +249,21 @@ module Mod_Framework
       id.to_s
     end
 
+    # Tells whether a frame of a backtrace lies in the framework's own scripts, those of UI Additions
+    # left out, which are written like a mod's and named like one.
+    #
+    # @param frame [String] The frame, such as "Patch/Mod_Framework/Scripts/hooks.rbx:12".
+    # @return [Boolean] Whether it does.
+    def self.own_frame?(frame)
+      frame =~ OWN_FILES && frame !~ ADDITIONS_FILES ? true : false
+    end
+
     # Tells the file and line of the first frame of a backtrace outside the framework's own scripts.
     #
     # @param trace [Array<String>] The backtrace, such as caller.
     # @return [String, nil] Such as "Camp_Notes.rb:20", nil when every frame is the framework's.
     def self.site(trace)
-      frame = Array(trace).find { |line| line !~ OWN_FILES }
+      frame = Array(trace).find { |line| !own_frame?(line) }
       file, line = frame && frame_parts(frame)
       line && line > 0 ? "#{File.basename(file)}:#{line}" : nil
     end

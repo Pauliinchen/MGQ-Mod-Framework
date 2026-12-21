@@ -1,0 +1,7 @@
+{
+  "marks": [
+    {"number": 1, "label": "Optimize and Clear", "rect": [4, 4, 302, 28]},
+    {"number": 2, "label": "Portrait", "rect": [4, 40, 302, 144]},
+    {"number": 3, "label": "Stats", "rect": [4, 192, 302, 216]}
+  ]
+}

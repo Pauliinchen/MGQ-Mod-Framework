@@ -2,6 +2,7 @@
 #  layer_entry.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Logged a component the scripts of UI Additions could not open, as a mod's
 #      Paulinchen  2026-12-20: Told why a class hotkey did not open its component, such as its gate's answer
 #      Paulinchen  2026-12-15: Told where the root of UI.open and UI.show lies through their handles
 #      Paulinchen  2026-12-02: Read where the framework's scripts lie from Logging
@@ -405,7 +406,7 @@ module Mod_Framework
 
       # The framework's own callers, such as UI.menu or a replaced scene, log their refusals themselves.
       trace = caller
-      return nil if trace[1].to_s =~ Logging::OWN_FILES
+      return nil if Logging.own_frame?(trace[1].to_s)
 
       Engine::Errors.open_failed(klass, Engine::Layer.refusal, Engine::Errors.mod(trace), Engine::Errors.site(trace))
     end

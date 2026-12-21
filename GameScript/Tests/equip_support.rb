@@ -2,6 +2,7 @@
 #  equip_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Read the framework's Equipment Window of UI Additions
 #      Paulinchen  2026-12-02: Bumped the serials of the bag and the gear on a trade and a gem set, as the game hooked by the framework does
 #      Paulinchen  2026-11-11: Read the Mod Collection's Equipment Window from Bundled once a test first loads it
 #      Paulinchen  2026-11-10: Gave the bag the items the gems are read from
@@ -432,10 +433,14 @@ def equip_party
   hero
 end
 
-# Reads the Mod Collection's Equipment Window, which a build puts into the gitignored Bundled
-# folder, once a test first loads it, so the tests that never load it run without it.
+# The Equipment Window's script as the framework's copy in a game folder holds it, the name a test
+# loads it under.
+EQUIPMENT_WINDOW_FILE = "Patch/Mod_Framework/Additions/Equipment_Window.rbx"
+
+# Reads the framework's Equipment Window once a test first loads it, so the tests that never load
+# it never read it.
 #
 # @return [String] The window's script.
 def equipment_window_source
-  @equipment_window_source ||= File.read(File.expand_path("../../Bundled/Equipment_Window.rb", __dir__), :encoding => "UTF-8")
+  @equipment_window_source ||= File.read(File.expand_path("../Mod_Framework/Additions/Equipment_Window.rbx", __dir__), :encoding => "UTF-8")
 end

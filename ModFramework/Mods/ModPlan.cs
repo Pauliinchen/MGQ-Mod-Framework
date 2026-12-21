@@ -2,6 +2,7 @@
 //  ModPlan.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Counted a mod that is part of the framework now as the framework for every need
 //      Paulinchen  2026-11-18: Took each mod's tag from its own code, else Regular, and wrote no tag into Mods.ini
 //      Paulinchen  2026-11-11: Kept a mod off or on whose update renamed it, from the line of its older name
 //                            - Told the installed mods some mods need through the mods those need in turn
@@ -53,6 +54,26 @@ internal static class ModPlan
     /// The framework's name as the player reads it.
     /// </summary>
     public const string FrameworkTitle = "Mod Framework";
+
+    /// <summary>
+    /// Tells whether a mod a requirement, a save or a place names is the framework or a mod that is
+    /// part of it now (<see cref="FoldedMods"/>), which is always there.
+    /// </summary>
+    /// <param name="name">The name, however it is spelled.</param>
+    /// <returns>Whether it is.</returns>
+    public static bool IsFramework(string name) =>
+        ModRequirement.KeyOf(name) == ModRequirement.KeyOf(FrameworkName) || FoldedMods.IsFolded(name);
+
+    /// <summary>
+    /// Tells whether a requirement asks for a newer framework than the one running; a mod that is
+    /// part of the framework now meets every version.
+    /// </summary>
+    /// <param name="requirement">The requirement, of the framework or a mod part of it.</param>
+    /// <param name="frameworkVersion">The framework's version.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool AsksNewer(ModRequirement requirement, string frameworkVersion) =>
+        !FoldedMods.IsFolded(requirement.Name) && requirement.Version.Length > 0
+        && ModMerge.CompareVersions(frameworkVersion.Split('-', '+')[0], requirement.Version) < 0;
 
     /// <summary>
     /// Plans the mods.
@@ -111,9 +132,9 @@ internal static class ModPlan
 
         foreach (var requirement in mod.Mod.Requires)
         {
-            if (ModRequirement.KeyOf(requirement.Name) == ModRequirement.KeyOf(FrameworkName))
+            if (IsFramework(requirement.Name))
             {
-                var old = requirement.Version.Length > 0 && ModMerge.CompareVersions(framework, requirement.Version) < 0;
+                var old = AsksNewer(requirement, frameworkVersion);
                 needs.Add(new ModNeed(FrameworkTitle, requirement.Version, old ? ModNeed.OlderVersion : ModNeed.Met, framework, string.Empty));
                 continue;
             }
@@ -463,9 +484,9 @@ internal static class ModPlan
         {
             var key = ModRequirement.KeyOf(requirement.Name);
 
-            if (key == ModRequirement.KeyOf(FrameworkName))
+            if (IsFramework(requirement.Name))
             {
-                if (requirement.Version.Length > 0 && ModMerge.CompareVersions(frameworkVersion.Split('-', '+')[0], requirement.Version) < 0)
+                if (AsksNewer(requirement, frameworkVersion))
                 {
                     warnings.Add(new ModWarning(ModWarning.OlderVersion, FrameworkName, requirement.Version));
                 }
