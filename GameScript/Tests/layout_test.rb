@@ -2,6 +2,7 @@
 #  layout_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Checked that a message box the player moves lands where it went, at the top, in the middle, low and on the bar
 #      Paulinchen  2026-12-20: Checked UI.default_place of a window beside a bar at the left, at its least width and with a smaller one
 #      Paulinchen  2026-12-15: Checked that the handle of a shown bar tells its place as UI.place does, shown, hidden, closed and shown anew
 #      Paulinchen  2026-12-14: Checked that the game's message a mod puts on the room above a bar draws flush on the bar at a UI share below 1,
@@ -310,6 +311,16 @@ in_game_folder do
     drawn = [message, name].map { |each| placement.shift_in_screen(each, message, nil, each.y)[1] + each.y }
     check("the room above the bar in the game's windows' places, the message drawn on the bar's top, the name box on the message's " \
           "[room, message top and bottom, name box bottom]", [room, drawn[0], drawn[0] + 120, drawn[1] + 48], [[-34, 0, 709, 451], 380, 500, 380])
+
+    # The player moves the message's box with Alt: for a box at the top, in the middle, low and
+    # flush on the bar, the place the game's screen gives the window lays the box where it went, in
+    # one step.
+    landed = [0, 200, 330, 380].map do |top|
+      message.x, message.y = placement.game_window_place(message, 34, top)
+      [message.x + placement.shift_in_screen(message, message, nil, message.y)[0], message.y + placement.shift_in_screen(message, message, nil, message.y)[1]]
+    end
+    check("a box the player moves lands where it went, its left the band's [left and top at the top, the middle, low, on the bar]",
+          landed, [[34, 0], [34, 200], [34, 330], [34, 380]])
 
     # Below Large the game's screens open at the framework's own share, so the game's windows lie in
     # its screen of 853 x 640 at a share of 0.75: the room is the framework's own, and the message a

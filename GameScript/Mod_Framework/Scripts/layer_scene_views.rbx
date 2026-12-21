@@ -6,6 +6,7 @@
 #                            - Kept recording the windows a drawn window keeps while they are hidden, such as a question's text and its Yes and No
 #                            - Drew a scene through the component of the last mod whose gate holds, a gate that does not leaving it to the call before
 #                            - Drew a window whose replacement's gate does not hold in the screen frame, as the scene's other windows
+#      Paulinchen  2026-12-21: Told the box: of the hud whose part follows a window
 #      Paulinchen  2026-12-12: Sized a game list by its frame while the windows it holds inside it are hidden, such as the Items Consumed box
 #                            - Gave tabs in the screen frame at least the window's width and the width their tabs need, not a fixed width
 #                            - Placed a pane in the screen frame as high as the room height: keeps for it, so a box over it stays framed
@@ -788,6 +789,18 @@ module Mod_Framework
             return window if part.engine && part.engine.root.equal?(root)
           end
           nil
+        end
+
+        # Tells the box: of the hud whose part follows a window, which decides how the hud moves the
+        # window into the framework's screen, see Placement.shift_in_screen.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Symbol, nil] The box:, nil for none or a window no part follows.
+        def self.view_box(window)
+          part = @panes[window]
+          part = part.parent while part && part.parent.is_a?(Layer::Part) && part.parent.node.type != :hud
+          hud = part && part.parent
+          hud.is_a?(Layer::Part) ? hud.node.params[:box] : nil
         end
 
         # Tells the engine part that follows a window.

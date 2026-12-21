@@ -2,7 +2,8 @@
 #  game_message_room.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Moved into the Mod Framework for every box docked along an edge
+#      Paulinchen  2026-12-21: Let the player move the game's message with Alt, the boxes with it following it, kept in its room
+#                            - Moved into the Mod Framework for every box docked along an edge
 #      Paulinchen  2026-12-14: Told the game's message and its boxes the room in the places the Mod Framework gives the game's windows (UI.game_room)
 #                            - Placed the name box by the message's left in a room that reaches past the game's screen, which Yanfly keeps it on
 #                            - Lined the choice list, the number input and the key item choice up with the game's message, as the game's own screen does
@@ -18,7 +19,10 @@ module Mod_Framework
   # along an edge of the screen claim (UI.free_rect), such as a bar the player moved to the left, so
   # they never cover such a box. Each is placed by the game's own rule with that room for the
   # screen; while no docked box shows the room is the screen, where these are the game's own places.
-  # Only the game's placement calls this, so a message that shows never moves when a box moves.
+  # The player may move the map's message with Alt as any box (Layout): it then stands where they
+  # left it on every page, kept in the room, and the boxes with it follow it by their own rules.
+  # Only the game's placement and the player's moving call this, so a message that shows never
+  # moves when a box moves.
   #
   # It must never interrupt the game, so every entry point rescues.
   module MessageRoom
@@ -30,6 +34,13 @@ module Mod_Framework
 
     # The pixels the game leaves between the number input and the message.
     NUMBER_GAP = 8
+
+    # The name of the map's message while the player arranges the boxes.
+    PLACE_NAME = "Message"
+
+    # The boxes the game's message keeps beside it, by the game's names, that place themselves again
+    # by their own rule as the player moves the message while they wait for the player.
+    FOLLOWING = [:@choice_window, :@number_window, :@item_window]
 
     extend Logging
 
@@ -65,37 +76,113 @@ module Mod_Framework
         window.width = width
         window.create_contents
       end
-      center_message(window, free)
+      stand(window, free)
+    rescue => e
+      log_once(:place_message, "placing the game's message in its room failed: #{Logging.failure(e)}")
+    end
+
+    # Puts the message window where it stands in the room: where the player left it, kept in the
+    # room; else centered in it, at its top, middle or bottom by the message's position, kept on the
+    # screen; and the gold window at its right edge.
+    #
+    # @param window [Window_Message] The message window.
+    # @param free [Array<Integer>] The room, see room.
+    def self.stand(window, free)
+      place_across(window, free)
+      at = player_place(window)
       position = $game_message ? $game_message.position.to_i : BOTTOM
-      window.y = kept_in(free[1] + position * (free[3] - window.height) / 2, window.height, 0, Graphics.height)
+      window.y = at ? kept_in(at[1], window.height, free[1], free[3]) : kept_in(free[1] + position * (free[3] - window.height) / 2, window.height, 0, Graphics.height)
+      place_gold(window, free)
+    end
+    private_class_method :stand
+
+    # Puts the gold window at the message's right edge, kept in the room, at the room's top unless
+    # the message stands there.
+    #
+    # @param window [Window_Message] The message window.
+    # @param free [Array<Integer>] The room, see room.
+    def self.place_gold(window, free)
       gold = window.instance_variable_get(:@gold_window)
       return unless gold
 
       gold.x = kept_in(along_x(:right, gold.width, window.x, window.width), gold.width, free[0], free[2])
       gold.y = window.y > free[1] ? free[1] : free[1] + free[3] - gold.height
       raise_over(gold, window)
-    rescue => e
-      log_once(:place_message, "placing the game's message in its room failed: #{Logging.failure(e)}")
     end
+    private_class_method :place_gold
 
-    # Centers the message window in the room, which Yanfly's message sets back to the screen's
-    # middle before it places the name box.
+    # Puts the message window back across the room, which Yanfly's message sets back to the
+    # screen's middle before it places the name box: where the player left it, kept in the room,
+    # else centered in it.
     #
     # @param window [Window_Message] The message window.
     # @param free [Array<Integer>, nil] The room, see room; read again when nil.
-    def self.center_message(window, free = nil)
+    def self.place_across(window, free = nil)
       free ||= room(false)
-      window.x = free[0] + (free[2] - window.width) / 2
+      at = player_place(window)
+      window.x = at ? kept_in(at[0], window.width, free[0], free[2]) : free[0] + (free[2] - window.width) / 2
     rescue => e
-      log_once(:center_message, "centering the game's message in its room failed: #{Logging.failure(e)}")
+      log_once(:place_across, "placing the game's message across its room failed: #{Logging.failure(e)}")
+    end
+
+    # Follows the player moving the map's message with Alt: stands it where they move it, kept in
+    # the room, or where the room puts it once they put it back, and the boxes with it anew once it
+    # moved.
+    #
+    # @param window [Window_Message] The message window.
+    def self.arranged(window)
+      Screen::Layer.in_space_of(window) do
+        x = window.x
+        y = window.y
+        stand(window, room(false))
+        follow(window) unless window.x == x && window.y == y
+      end
+    rescue => e
+      log_once(:arranged, "moving the game's message where the player moves it failed: #{Logging.failure(e)}")
+    end
+
+    # Places the boxes with the message anew beside it once it moved: the name box and each box of
+    # FOLLOWING that waits for the player, each by its own rule.
+    #
+    # @param window [Window_Message] The message window.
+    def self.follow(window)
+      name = window.instance_variable_get(:@name_window)
+      place_name_again(name) if waiting?(name)
+      FOLLOWING.each do |variable|
+        box = window.instance_variable_get(variable)
+        box.update_placement if waiting?(box) && box.respond_to?(:update_placement)
+      end
+    end
+    private_class_method :follow
+
+    # Tells whether a box with the message shows and waits for the player, such as a choice list
+    # before a pick, whose rule reads what the game's message holds then.
+    #
+    # @param box [Object] What the message keeps.
+    # @return [Boolean] Whether it does.
+    def self.waiting?(box)
+      box.is_a?(::Window_Base) && !box.disposed? && box.active ? true : false
+    end
+    private_class_method :waiting?
+
+    # Tells where the player arranges the map's message (Adopted#player_place), in the places the
+    # game's windows take.
+    #
+    # @param window [Window_Message] The message window.
+    # @return [Array<Integer>, nil] [x, y], nil while the room places it.
+    def self.player_place(window)
+      @rule && @rule.window.equal?(window) ? @rule.player_place : nil
     end
 
     # Moves the game's message onto the game's screen while Yanfly places its name box from the
     # message's left, since Yanfly keeps the box on that screen and the room the game's windows take
-    # reaches past it, such as beside a box at the right; place_name_box moves both back.
+    # reaches past it, such as beside a box at the right; place_name_box moves both back. The box
+    # keeps where along the message Yanfly places it, for place_name_again.
     #
     # @param box [Window_NameMessage] The name box.
-    def self.lend_screen(box)
+    # @param along [Integer] Where along the message Yanfly places it, its x_position.
+    def self.lend_screen(box, along)
+      box.instance_variable_set(:@mf_name_along, along)
       message = box.instance_variable_get(:@message_window)
       @name_shift = message ? kept_in(message.x, message.width, 0, Graphics.width) - message.x : 0
       message.x += @name_shift if message
@@ -105,8 +192,7 @@ module Mod_Framework
     end
 
     # Places Yanfly's name box as the game does, from the message's left where the message stands in
-    # the room (see lend_screen), but under a message at the top of the room, where the game reckons
-    # with a message at the screen's top, and kept in the room.
+    # the room (see lend_screen), at the top along name_top, and kept in the room.
     #
     # @param box [Window_NameMessage] The name box.
     def self.place_name_box(box)
@@ -117,11 +203,44 @@ module Mod_Framework
 
       message.x -= shift
       free = room(false)
-      box.y += message.y if $game_message && $game_message.position.to_i == TOP
+      box.y = name_top(box, message, free)
       box.x = kept_in(box.x - shift, box.width, free[0], free[2])
     rescue => e
       log_once(:place_name_box, "placing the name box in its room failed: #{Logging.failure(e)}")
     end
+
+    # Places Yanfly's name box anew by Yanfly's own rule beside the message the player moved.
+    #
+    # @param box [Window_NameMessage] The name box.
+    def self.place_name_again(box)
+      along = box.instance_variable_get(:@mf_name_along)
+      return unless along && box.respond_to?(:set_x_position) && box.respond_to?(:set_y_position)
+
+      lend_screen(box, along)
+      box.set_x_position(along)
+      box.set_y_position
+      place_name_box(box)
+    end
+    private_class_method :place_name_again
+
+    # Tells the name box's top from where Yanfly put it: under a message at the top of the room,
+    # where Yanfly reckons with a message at the screen's top, else above it, both overlapping the
+    # message's edge as Yanfly does; beside a message where the player arranges it, above it where
+    # the room holds it there, else under it.
+    #
+    # @param box [Window_NameMessage] The name box as Yanfly placed it.
+    # @param message [Window_Message] The message window.
+    # @param free [Array<Integer>] The room, see room.
+    # @return [Integer] The top.
+    def self.name_top(box, message, free)
+      top = $game_message && $game_message.position.to_i == TOP
+      return top ? box.y + message.y : box.y unless player_place(message)
+
+      overlap = top ? message.height - box.y : box.y + box.height - message.y
+      above = message.y + overlap - box.height
+      above >= free[1] ? above : message.y + message.height - overlap
+    end
+    private_class_method :name_top
 
     # Places a box the game puts beside its message, such as the choice list and the number input,
     # in the room: at the message's right edge or centered on it, as the game's own screen places it
@@ -254,16 +373,20 @@ module Mod_Framework
     end
     private_class_method :kept_in
 
-    # Follows the game's placement of its message and the boxes with it. Yanfly's message centers
-    # itself on the screen again after its placement, before its name box reads where it stands.
+    # Follows the game's placement of its message and the boxes with it, and lets the player move
+    # the map's message, the battle's and the novel's keeping the places their screens give them.
+    # Yanfly's message centers itself on the screen again after its placement, before its name box
+    # reads where it stands.
     def self.install
       return unless defined?(::Window_Message)
 
+      @rule = UI::Engine::GameWindows.movable(::Window_Message, :place_name => PLACE_NAME, :only_class => true,
+                                                         :placed_by => lambda { |window, _at| Mod_Framework::MessageRoom.arranged(window) })
       Hooks.after(::Window_Message, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_message(self) }
       Hooks.after(::Window_Message, :update_back_sprite, LOG_TAG) { Mod_Framework::MessageRoom.place_back(self) } if ::Window_Message.method_defined?(:update_back_sprite)
-      Hooks.before(::Window_Message, :start_name_window, LOG_TAG) { Mod_Framework::MessageRoom.center_message(self) } if ::Window_Message.method_defined?(:start_name_window)
+      Hooks.before(::Window_Message, :start_name_window, LOG_TAG) { Mod_Framework::MessageRoom.place_across(self) } if ::Window_Message.method_defined?(:start_name_window)
       if defined?(::Window_NameMessage)
-        Hooks.before(::Window_NameMessage, :start, LOG_TAG) { |*_args| Mod_Framework::MessageRoom.lend_screen(self) }
+        Hooks.before(::Window_NameMessage, :start, LOG_TAG) { |*args| Mod_Framework::MessageRoom.lend_screen(self, args[1]) }
         Hooks.after(::Window_NameMessage, :start, LOG_TAG) { |*_args| Mod_Framework::MessageRoom.place_name_box(self) }
       end
       Hooks.after(::Window_ChoiceList, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_beside_message(self, :right, 0) } if defined?(::Window_ChoiceList)

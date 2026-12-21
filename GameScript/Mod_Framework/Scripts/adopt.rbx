@@ -2,6 +2,8 @@
 #  adopt.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Let a block place an adopted window where the player arranged it, and an adoption leave the classes built on its class
+#                            - Laid a window a view draws out at the box that draws it, so the player arranges that box
 #      Paulinchen  2026-12-11: Drew every badge as a pill in its color with its text on it, the primary color by default
 #      Paulinchen  2026-12-02: Kept the adoptions that apply to a window per class and borrowed the original of each update
 #      Paulinchen  2026-11-18: Handed a game window beside a joined window the keys back as the pointer moves onto the part that draws it
@@ -145,14 +147,16 @@ module Mod_Framework
         SIDE_ROOM = 8
 
         # Tells the defaults of the options: the window's own depth, no press for a click, not
-        # closable, holding none of the game's buttons, placed and sized as the game does.
+        # closable, holding none of the game's buttons, placed and sized as the game does, the
+        # windows of classes built on its class too.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:z => nil, :click => nil, :right_click => nil, :closable => false, :captures => false, :keep_center => false)
+          super.merge(:z => nil, :click => nil, :right_click => nil, :closable => false, :captures => false, :keep_center => false,
+                      :placed_by => nil, :only_class => false)
         end
 
-        options :click, :right_click, :keep_center
+        options :click, :right_click, :keep_center, :placed_by, :only_class
 
         # @return [Class] The game window class it adopts.
         attr_reader :target
@@ -180,12 +184,13 @@ module Mod_Framework
           true
         end
 
-        # Tells whether it applies to a game window: one of its class.
+        # Tells whether it applies to a game window: one of its class, or of a class built on it
+        # unless :only_class.
         #
         # @param window [Window_Base] The game window.
         # @return [Boolean] Whether it does.
         def applies_to?(window)
-          window.is_a?(@target)
+          @options[:only_class] ? window.class == @target : window.is_a?(@target)
         end
 
         # Tells whether it lies on a game window that is not disposed.
@@ -476,20 +481,42 @@ module Mod_Framework
 
         # Follows its game window before the frame's layout: a place the player arranged moves the
         # window there, and the window's place, size, depth and whether it shows go to C#'s tree when
-        # they changed; a disposed window takes it off the tree.
+        # they changed, the place and size of the box that draws it where a view of the framework
+        # draws it; a disposed window takes it off the tree.
+        #
+        # It runs every frame for every adopted window in the tree, such as the map's message, so a
+        # frame in which nothing changed makes no object beyond the window's origin.
         def follow_place
           return unbind unless bound?
 
           follow_arranged
-          from = Screen::Layer.share_of(@window)
-          to = Screen::Layer.space_share
-          now = [screen_x, screen_y, Screen::Layer.between(@window.width, from, to), Screen::Layer.between(@window.height, from, to),
-                 window_shown?, @window.z, padding_prop]
-          return if now == @followed
+          box = drawn_box
+          if box
+            rect = box.rect
+            return follow_at(rect.x, rect.y, rect.width, rect.height)
+          end
 
-          @followed = now
-          Tree.set(self, "at" => now[0, 2], "size" => now[2, 2], "visible" => visible?, "z" => z, "padding" => now[6])
+          left, top = UI.window_origin(@window)
+          follow_at(left, top, in_ui_pixels(@window.width), in_ui_pixels(@window.height))
         end
+
+        # Hands C#'s tree the place and size it lies at, with whether its game window shows, its depth
+        # and padding, once any of them changed.
+        #
+        # @param left [Integer] Its left on the screen, in the UI's pixels.
+        # @param top [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        def follow_at(left, top, width, height)
+          shown = window_shown?
+          padding = @window.padding
+          bottom = bottom_padding
+          return if followed?(left, top, width, height, shown, padding, bottom)
+
+          @followed = [left, top, width, height, shown, @window.z, padding, bottom, Theme.serial]
+          Tree.set(self, "at" => [left, top], "size" => [width, height], "visible" => visible?, "z" => z, "padding" => padding_prop)
+        end
+        private :follow_at
 
         # Tells the properties C#'s tree lays it out by: the game window's place and size.
         #
@@ -524,7 +551,66 @@ module Mod_Framework
           UI.window_origin(@window)[1]
         end
 
+        # Finds the box a view of the framework draws the game window it lies on in, such as the
+        # message's box under New Look: the part of the view's hud that holds the part following it.
+        #
+        # @return [Component, nil] The box, nil for a window no view draws or before C#'s tree laid
+        #   it out.
+        def drawn_box
+          box = GamePanes.pane_of(@window)
+          box = box.parent while box && box.parent && !box.parent.root?
+          box && box.rect ? box : nil
+        end
+
+        # Tells whether the game window it lies on stands where the player arranges it: where they
+        # left it, or anywhere while they arrange the boxes.
+        #
+        # @return [Boolean] Whether it does.
+        def arranged?
+          bound? && @registered && (Layout.moved?(offered_id) || Layout.arranging?) ? true : false
+        end
+
+        # Tells where the player arranges the game window it lies on, in the window's own places: the
+        # x and y the window takes so its picture starts there.
+        #
+        # @return [Array<Integer>, nil] [x, y], nil while it is not arranged?.
+        def player_place
+          arranged? ? arranged_place[0, 2] : nil
+        end
+
         private
+
+        # Tells whether the game window lies as it lay when C#'s tree last heard of it: its place,
+        # size, whether it shows, depth and padding, and the theme its padding takes.
+        #
+        # @param left [Integer] Where its picture starts now.
+        # @param top [Integer] Where its picture starts now.
+        # @param width [Integer] Its width now.
+        # @param height [Integer] Its height now.
+        # @param shown [Boolean] Whether it shows whole now.
+        # @param padding [Integer] Its padding now.
+        # @param bottom [Integer] Its bottom padding now.
+        # @return [Boolean] Whether it does.
+        def followed?(left, top, width, height, shown, padding, bottom)
+          kept = @followed
+          kept && kept[0] == left && kept[1] == top && kept[2] == width && kept[3] == height && kept[4] == shown &&
+            kept[5] == @window.z && kept[6] == padding && kept[7] == bottom && kept[8] == Theme.serial ? true : false
+        end
+
+        # Tells the game window's padding below its contents, which some windows set apart.
+        #
+        # @return [Integer] The pixels.
+        def bottom_padding
+          @window.respond_to?(:padding_bottom) ? @window.padding_bottom : @window.padding
+        end
+
+        # Turns a length of the game window into the pixels of the code that runs now.
+        #
+        # @param value [Integer] The length in the window's pixels.
+        # @return [Integer] The length.
+        def in_ui_pixels(value)
+          Screen::Layer.between(value, Screen::Layer.share_of(@window), Screen::Layer.space_share)
+        end
 
         # Tells whether its game window shows whole: visible and open.
         #
@@ -569,22 +655,61 @@ module Mod_Framework
         end
 
         # Moves the game window to the place the player arranged, or back to where it started once
-        # the player put it back.
+        # the player put it back; with :placed_by its block places it in both cases. Nothing runs
+        # while neither the place nor the window moved since.
         def follow_arranged
           return unless @registered && bound? && @rect
 
-          if Layout.moved?(place_id) || Layout.arranging?
-            x, y, width, height = Screen::Layer.shared([@rect.x, @rect.y, @rect.width, @rect.height], Screen::Layer.space_share,
+          if arranged?
+            return if arranged_settled?
+
+            x, y, width, height = arranged_place
+            if @options[:placed_by]
+              @options[:placed_by].call(@window, [x, y])
+            else
+              @window.x = x
+              @window.y = y
+            end
+            resize_window(width, height) if resize_option != false
+            @arranged = [@rect.x, @rect.y, @rect.width, @rect.height, @window.x, @window.y, !drawn_box.nil?]
+          elsif @arranged
+            @options[:placed_by] ? @options[:placed_by].call(@window, nil) : (@window.x, @window.y = @home[0, 2])
+            resize_window(@home[2], @home[3]) if resize_option != false
+            @arranged = false
+          end
+        end
+
+        # Tells whether the place the player arranged, the game window and whether a view draws it
+        # are as they were when the window was last moved there.
+        #
+        # @return [Boolean] Whether they are.
+        def arranged_settled?
+          kept = @arranged
+          kept && kept[0] == @rect.x && kept[1] == @rect.y && kept[2] == @rect.width && kept[3] == @rect.height &&
+            kept[4] == @window.x && kept[5] == @window.y && kept[6] == !drawn_box.nil? ? true : false
+        end
+
+        # Tells where the player arranged the game window, in the window's own places: the x and y
+        # the window takes so its picture, or the box a view draws it in, starts where the player
+        # left it, and its size with what the player added; before C#'s tree laid it out, such as
+        # before its window first showed, the layout's kept place.
+        #
+        # @return [Array<Integer>] [x, y, width, height].
+        def arranged_place
+          Screen::Layer.in_ui do
+            rect = @rect || Layout.rect(place_id, Rect.new(screen_x, screen_y, in_ui_pixels(@window.width), in_ui_pixels(@window.height)))
+            box = drawn_box
+            if box
+              x, y = Placement.game_window_place(@window, rect.x, rect.y)
+              left, top = GamePanes.screen_place(@window)
+              drawn = box.rect
+              next [@window.x + x - left, @window.y + y - top, @window.width + rect.width - drawn.width, @window.height + rect.height - drawn.height]
+            end
+
+            x, y, width, height = Screen::Layer.shared([rect.x, rect.y, rect.width, rect.height], Screen::Layer.space_share,
                                                        Screen::Layer.share_of(@window))
             left, top = Screen::Layer.in_space_of(@window) { UI.window_origin(@window) }
-            @window.x += x - left
-            @window.y += y - top
-            resize_window(width, height) if resize_option != false
-            @arranged = true
-          elsif @arranged
-            @window.x, @window.y = @home[0, 2]
-            resize_window(@home[2], @home[3])
-            @arranged = false
+            [@window.x + x - left, @window.y + y - top, width, height]
           end
         end
 
@@ -632,7 +757,7 @@ module Mod_Framework
           return [0, 0, 0, 0] unless bound?
 
           padding = @window.padding
-          bottom = @window.respond_to?(:padding_bottom) ? @window.padding_bottom : padding
+          bottom = bottom_padding
           Screen::Layer.placed(@window) { [padding, padding, bottom, padding] }
         end
 
@@ -857,7 +982,10 @@ module Mod_Framework
         #   options), :click and :right_click (a game button, such as :C, that a click on a window
         #   which reads Input itself presses for its update), :keep_center (true: a window the
         #   framework makes wider or taller keeps its middle where it was, and one that sticks out
-        #   of the screen moves inside it), :log.
+        #   of the screen moves inside it), :placed_by (a lambda of the window and the place the
+        #   player arranged, [x, y] in the window's own places, nil once the player put it back, that
+        #   places the window, for a window whose boxes follow it), :only_class (true: the windows of
+        #   classes built on the class keep their own place), :log.
         # @return [Adopted] The adoption.
         def self.adopt(target, options = {})
           rule = Adopted.new(target, options)

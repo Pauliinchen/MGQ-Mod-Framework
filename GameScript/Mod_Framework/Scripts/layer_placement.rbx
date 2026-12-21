@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Told where the game's screen puts a game window a view lays in the band so its box lands at a place
 #      Paulinchen  2026-12-14: Told the room in the places the game's windows take on the screen their game screen opened at, the
 #                              framework's own below Large
 #                            - Laid a game window whose edge touches an edge of the room the docks leave flush on the docked part there,
@@ -283,8 +284,10 @@ module Mod_Framework
         # @param replaced [Window_Base] The window UI.replace_window draws.
         # @param box [Symbol, nil] The hud's box:.
         # @param top [Integer] The window's top on the game's screen.
+        # @param replaced_top [Integer, nil] The replaced window's top on the game's screen, nil for
+        #   where it lies now.
         # @return [Array<Integer>] The pixels right and down.
-        def self.shift_in_screen(window, replaced, box, top)
+        def self.shift_in_screen(window, replaced, box, top, replaced_top = nil)
           layer = Screen::Layer
           game = layer.screen(true, layer.share_of(window))
           ui = layer.screen(true, layer.share)
@@ -301,9 +304,32 @@ module Mod_Framework
           down = flush_down(top, window.height)
           down ||= if room <= 0 || top <= 0 then 0
                    elsif top + window.height >= game[1] then room
-                   else flush_down(GamePanes.screen_top(replaced), replaced.height) || moved_down(replaced, game[1], room)
+                   else
+                     replaced_top ||= GamePanes.screen_top(replaced)
+                     flush_down(replaced_top, replaced.height) || moved_down(replaced_top, replaced.height, game[1], room)
                    end
           [right, down]
+        end
+
+        # Tells where the game's screen puts a game window so the view that draws it, a hud with at:
+        # :game_window it replaces, lays its box at a place: the inverse of game_window_spot.
+        #
+        # The band moves a window down by its share of the room, so the top is solved for each way
+        # shift_in_screen moves it and the one that lands nearest is kept.
+        #
+        # @param window [Window_Base] The window.
+        # @param left [Integer] Where its box goes, in the framework's pixels.
+        # @param top [Integer] Its top.
+        # @return [Array<Integer>] The window's left and top on the game's screen.
+        def self.game_window_place(window, left, top)
+          layer = Screen::Layer
+          box = GamePanes.view_box(window)
+          room = layer.screen(true, layer.share)[1] - layer.screen(true, layer.share_of(window))[1]
+          free = layer.screen(true, layer.share_of(window))[1] - window.height
+          middle = free > 0 && room > 0 ? (top * free / (free + room).to_f).round : top
+          lands = lambda { |each| (each + shift_in_screen(window, window, box, each, each)[1] - top).abs }
+          best = [top, top - room, middle - 1, middle, middle + 1].min_by(&lands)
+          [left - shift_in_screen(window, window, box, best, best)[0], best]
         end
 
         # Tells how far the band the game's windows lie in sits from the left of the framework's screen:
@@ -461,15 +487,16 @@ module Mod_Framework
         # Tells how far the replaced window moves down into the framework's taller screen: by its share
         # of the room the game's screen leaves above and below it, all of the room at the bottom.
         #
-        # @param window [Window_Base] The replaced window.
+        # @param top [Integer] The replaced window's top on the game's screen.
+        # @param window_height [Integer] Its height.
         # @param height [Integer] The game's screen's height.
         # @param room [Integer] How much taller the framework's screen is.
         # @return [Integer] The pixels.
-        def self.moved_down(window, height, room)
-          free = height - window.height
+        def self.moved_down(top, window_height, height, room)
+          free = height - window_height
           return 0 if free <= 0
 
-          UI.within((room * GamePanes.screen_top(window) / free.to_f).round, 0, room)
+          UI.within((room * top / free.to_f).round, 0, room)
         end
         private_class_method :moved_down
 

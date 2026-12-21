@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-24: Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
 #                            - Told whether the component of a mod draws a window now
 #      Paulinchen  2026-12-21: Kept the map name and medal windows below the top left boxes and right of a left dock under Old Look
+#                            - Made the windows of a class movable through one adoption per class, also for the framework's own rules
 #      Paulinchen  2026-12-12: Read a command's look given as a block, its text and whether it can be picked the same way for the game's
 #                              drawing and the screen frame's rows and tabs
 #      Paulinchen  2026-12-11: Drew a command's badge in Badge::COLOR unless told
@@ -918,10 +919,7 @@ module Mod_Framework
             conflict(nil, name, entry.patch.mod, state)
             state[:sets][name] = value
           end
-          if params[:movable]
-            Adopt.adopt(window.class, :movable => true, :id => place_id(window)) unless @adopted && @adopted[window.class]
-            (@adopted ||= {})[window.class] = true
-          end
+          movable(window.class) if params[:movable]
           hook_cancel(window.class) if params[:cancel]
           hook_amount(window.class) if params[:amount]
         end
@@ -971,12 +969,24 @@ module Mod_Framework
           end
         end
 
-        # Tells the id the place of a window a patch lets the player move is kept under.
+        # Lets the player move the windows of a game window class with Alt, their place kept under
+        # the class's place_id: adopts the class once, so a patch's movable on a class the framework
+        # made movable already finds that adoption.
         #
-        # @param window [Window_Base] The window.
+        # @param klass [Class] The game window class.
+        # @param options [Hash] More options of the adoption, see Adopt.adopt; only the first call
+        #   for a class adopts it.
+        # @return [Adopted] The class's adoption.
+        def self.movable(klass, options = {})
+          (@movable ||= {})[klass] ||= Adopt.adopt(klass, options.merge(:movable => true, :id => place_id(klass)))
+        end
+
+        # Tells the id the place of the windows of a class the player may move is kept under.
+        #
+        # @param klass [Class] The game window class.
         # @return [Symbol] The id, such as :game_Window_TitleCommand.
-        def self.place_id(window)
-          @place_ids[window.class] ||= :"game_#{window.class.name}"
+        def self.place_id(klass)
+          @place_ids[klass] ||= :"game_#{klass.name}"
         end
         private_class_method :place_id
 
@@ -1214,7 +1224,7 @@ module Mod_Framework
           resize(window, sets[:width] || window.width, sets[:height] || window.height) if sets[:width] || sets[:height]
           return lay_over(window, sets[:cover]) if sets[:cover]
 
-          player_placed = sets[:movable] && (Layout.moved?(place_id(window)) || Layout.arranging?)
+          player_placed = sets[:movable] && (Layout.moved?(place_id(window.class)) || Layout.arranging?)
           if sets[:at] && !player_placed
             move(window, sets[:at][0], sets[:at][1])
           elsif sets[:anchor] && !player_placed

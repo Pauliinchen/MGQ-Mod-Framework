@@ -2,7 +2,9 @@
 #  message_room_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Moved into the Mod Framework from MGQ Online's bar_room_test.rb, against any box docked along an edge
+#      Paulinchen  2026-12-21: Checked the message the player moves with Alt, the boxes with it following it, on a page change, beside a
+#                              docked box and put back by Interface Positions
+#                            - Moved into the Mod Framework from MGQ Online's bar_room_test.rb, against any box docked along an edge
 #      Paulinchen  2026-12-14: Checked a message and its name box beside a Bar at the bottom at UI Size Medium
 #                            - Gave the number input its digits and columns, which the Mod Framework lets the pointer pick
 #                            - Checked the room beside the Bar while the Mod Framework draws its UI smaller than the game's screen
@@ -21,13 +23,19 @@
 # rule with that room for the screen, drawn over the message where they cover it; a message that
 # shows stays where it is when the box moves; with the box hidden for a CG every box stands where
 # the game puts it, while the room before the CG stays at hand for a part that must not jump. The
-# room the docks leave is C#'s (Docks); here the fake tree tells it.
+# player moves the map's message with Alt: it stands where they left it on every page, kept in the
+# room, the boxes with it following it, until Interface Positions puts it back. The room the docks
+# leave is C#'s (Docks), as the places the player arranges are (LayoutModel); here the fake tree
+# and the fake DLL tell them.
 
 require_relative "layer_support"
 
 # The game's message window with Yanfly's, its gold window, name box, choice list, number input and
-# key item choice, placed and sized as the game's scripts do.
+# key item choice, placed and sized as the game's scripts do, made anew for each boot.
 MESSAGE_GAME = lambda do
+  %w[Game_Message BackSprite Window_NameMessage Window_Message Window_ChoiceList Window_NumberInput Window_KeyItem].each do |name|
+    Object.send(:remove_const, name) if Object.const_defined?(name)
+  end
   Object.class_eval <<-RUBY
     class Game_Message; attr_accessor :position; def visible; false; end; end
     class BackSprite
@@ -36,12 +44,12 @@ MESSAGE_GAME = lambda do
       def initialize; @x = 0; @y = 0; @bitmap = Struct.new(:width, :height).new(640, 120); @src_rect = Struct.new(:values) { def set(*v); self.values = v; end }.new; end
       def disposed?; false; end
     end
+    class Window_Base; attr_accessor :active, :viewport; end
     class Window_NameMessage < Window_Base
       def initialize(message); super(0, 0, 120, 48); @message_window = message; end
-      def start(_text, _position)
-        self.x = [[@message_window.x, Graphics.width - width].min, 0].max
-        self.y = $game_message.position.zero? ? @message_window.height : @message_window.y - height
-      end
+      def start(_text, x_position); set_x_position(x_position); set_y_position; @active = true; end
+      def set_x_position(_x_position); self.x = [[@message_window.x, Graphics.width - width].min, 0].max; end
+      def set_y_position; self.y = $game_message.position.zero? ? @message_window.height : @message_window.y - height; end
     end
     class Window_Message < Window_Base
       attr_reader :gold_window, :name_window, :back_sprite, :contents_made
@@ -209,5 +217,71 @@ in_game_folder do
     Window_Message.send(:define_method, :window_width, band_width)
     Graphics.define_singleton_method(:width, graphics[0])
     Graphics.define_singleton_method(:height, graphics[1])
+  end
+end
+
+# The player moves the map's message with Alt while a choice waits: the message follows the drag,
+# its name box and the choice list follow it by their own rules, and a drag onto a box docked at the
+# bottom keeps it above that box. Left there, the next page and a message at the top stand there too,
+# kept below a box docked at the top; Interface Positions puts it back where the room places it, at
+# the size the room gave the page.
+in_game_folder do
+  tree = FakeTree.new
+  fake = tree_dll(tree)
+  fake.answer("ui.layout.reset") { |_request| [0, 0, 0, 0] }
+  boot_tree(fake, :game => MESSAGE_GAME) do
+    layout = Mod_Framework::UI::Engine::Layout
+    Window_Message.send(:define_method, :window_width) { 480 }
+    $game_message = Game_Message.new
+    $game_message.position = 2
+    tree.post("free", [0, 0, 640, 448])
+    frame
+    message = Window_Message.new
+    message.adjust_message_window_size
+    choices = Window_ChoiceList.new(message, 3)
+    message.instance_variable_set(:@choice_window, choices)
+    choices.active = true
+    choices.update_placement
+    frame
+    rule = Mod_Framework::UI::Engine::Adopt.rules.find { |each| each.id == :game_Window_Message }
+    check("the map's message is a box the player moves with Alt, named Message, and above the box at the bottom it stands centered " \
+          "with its name box above it and the choice list above its right end [registered, message x, y, name y, list x, y]",
+          [$registered.any? { |request| request[0, 2] == ["game_Window_Message", "Message"] }, message.x, message.y, message.name_window.y, choices.x, choices.y],
+          [true, 80, 328, 280, 440, 232])
+
+    drag = lambda do |rect, event|
+      tree.rects[rule.node] = rect
+      fake.post("ui.layout", event)
+      frame
+      frame
+    end
+    drag.call([20, 10, 480, 120], "dragging" => true)
+    check("dragged to the top left, the message follows; the name box, with no room above it, and the choice list stand under it " \
+          "[message x, y, name x, y, list x, y]",
+          [message.x, message.y, message.name_window.x, message.name_window.y, choices.x, choices.y], [20, 10, 20, 130, 380, 130])
+    drag.call([20, 400, 480, 120], "dragging" => true)
+    check("dragged onto the box at the bottom, the message stays above it [message y]", message.y, 328)
+    drag.call([20, 10, 480, 120], "dragging" => false, "store" => { "game_Window_Message" => "top_left,20,10,480,120" })
+
+    choices.active = false
+    message.adjust_message_window_size
+    check("left there, the next page stands there with its name box under it [message x, y, name x, y]",
+          [message.x, message.y, message.name_window.x, message.name_window.y], [20, 10, 20, 130])
+    $game_message.position = 0
+    tree.post("free", [0, 32, 640, 448])
+    frame
+    message.adjust_message_window_size
+    check("a message at the top stands there too, kept below a box docked at the top [message x, y, name y]",
+          [message.x, message.y, message.name_window.y], [20, 32, 152])
+
+    tree.post("free", [0, 32, 400, 448])
+    frame
+    message.adjust_message_window_size
+    layout.reset_all("picked Default in Options > Mods")
+    frame
+    frame
+    check("Interface Positions puts it back where the room places a top message, as narrow as the room beside a box docked at the " \
+          "right, its name box under it [message x, y, width, name y]",
+          [message.x, message.y, message.width, message.name_window.y], [0, 32, 400, 152])
   end
 end
