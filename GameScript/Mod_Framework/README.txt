@@ -108,7 +108,7 @@ QUICK START
 
 
 KEYBINDS
--------
+--------
    Y / N          accept / decline the first offer of the notices,
                   or answer a question box
    I / K          move the mod under the cursor up / down within its
@@ -117,9 +117,10 @@ KEYBINDS
    Ctrl + arrow   jump out of a list to the part beside it
                   (on a gamepad, hold A with the d-pad)
 
-Rebind them on the "Keybinds" tab of "Settings", and save as you leave. The game's cancel key as you bound it in F1,
-and Numpad 0, close every window of the framework and of the mods built
-on it. Hold the left Alt to move and resize the boxes with the mouse.
+Rebind them on the "Keybinds" tab of "Settings", and save as you
+leave. The game's cancel key as you bound it in F1, and Numpad 0,
+close every window of the framework and of the mods built on it.
+Hold the left Alt to move and resize the boxes with the mouse.
 
 
 TROUBLE?

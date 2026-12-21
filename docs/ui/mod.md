@@ -247,7 +247,7 @@ UI: Gear Compare (Gear_Compare.rb:42): button takes no colour:; did you mean col
 UI: Gear Compare (Gear_Compare.rb:57): UI.patch "#ew_equipment_window": "#ew_stat" matches nothing; ids there: #ew_stats, #ew_slots, #ew_buttons
 ```
 
-While the player's row Show UI Errors in Options > Mods is On, an error also shows a toast,
+While the player's row Show UI Errors in *Settings → Mods* is On, an error also shows a toast,
 "UI error in <mod>. See the log.", once per cause.
 
 <!-- nav -->

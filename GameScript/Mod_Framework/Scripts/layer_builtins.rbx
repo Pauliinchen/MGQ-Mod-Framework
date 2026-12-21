@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Gave a hud neighbor_gap:, which leaves out the sizes that would reach a hud of another zone in its row
+#                            - Named the Mods and Keybinds tabs of Settings in the docs of options_list, hotkey_field and cover:,
+#                              and told what options_list game_rows: takes
 #      Paulinchen  2026-12-12: Gave stack game: places of helps, which a part over the middle never covers
 #      Paulinchen  2026-12-11: Gave a text steps:, the game lists whose help leaves out the line of Left and Right while they have the cursor,
 #                              a list row arrows:, and drew the values options_list game_rows: steps between their arrows
@@ -318,7 +320,7 @@ module Mod_Framework
           :cover => { :type => :cover, :default => false,
                       :doc => "true: it lies over the window that opened it at that window's place, such as a dialog as large as the window it stands in for; " \
                               "a game window or its class name, such as \"Window_Config\": it lies exactly over that game window, its place and size, such as " \
-                              "Options > Mods over the game's options list; either window hides until it closes" }
+                              "the Mods tab of Settings over the game's options list; either window hides until it closes" }
         }
 
         # The param of a window that leaves out its frame.
@@ -1681,7 +1683,7 @@ module Mod_Framework
         REMEMBERED_HOTKEYS = lambda { Mod_Framework::Hotkeys.rows_with_remembered }
 
         Declarations.define(:options_list,
-                            :summary => "The options rows mods add with Mod_Framework::Options, as Options > Mods shows them: under a heading per mod, " \
+                            :summary => "The options rows mods add with Mod_Framework::Options, as the Mods tab of Settings shows them: under a heading per mod, " \
                                         "each with its value, in their order, and a help line under them that tells the row under the cursor.",
                             :params => { :mod => { :type => :text,
                                                    :doc => "the mod whose rows it shows, by the name in brackets its rows start with, such as \"Camp Notes\", with the indented rows under them, " \
@@ -1689,7 +1691,7 @@ module Mod_Framework
                                          :headings => { :type => :bool, :default => true, :doc => "false leaves out the heading over each mod's rows, such as beside a list of the mods, and shows the rows in their order" },
                                          :only => { :kind => :item, :doc => "a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug }" },
                                          :rows => { :type => :option_rows,
-                                                    :doc => "the rows it shows in place of those of Options > Mods, such as every keybind's; its rows' keys are judged against every keybind's; " \
+                                                    :doc => "the rows it shows in place of those of the Mods tab of Settings, such as every keybind's; its rows' keys are judged against every keybind's; " \
                                                             "a row { heading: \"Party Sheet\", size: :normal } heads the rows under it, its place: the place a warning names for them " \
                                                             "in place of the heading, a row { note: \"...\" } draws one dim line that takes no cursor, " \
                                                             "and rows that hold a heading or a note show in their order, each by its list_name: or else its name " \
@@ -1708,7 +1710,8 @@ module Mod_Framework
                                          :help_window => { :type => :text_window,
                                                            :doc => "a game window that shows the row's help in place of the help line, such as the help window of the game's Options" },
                                          :empty => { :type => :text, :doc => "what it says without rows" },
-                                         :game_rows => { :doc => "a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over " \
+                                         :game_rows => { :type => :list_window,
+                                                         :doc => "a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over " \
                                                                  "that window's cursor box, the names and the values in its columns and font size, at the same share of a " \
                                                                  "narrower row, every value Left and Right step between its arrows, a keybind's key and the value of a row " \
                                                                  "with list: true without; measured from the window's rows, the last measure kept while the window has none" },
@@ -1748,7 +1751,7 @@ module Mod_Framework
                             :follow => lambda { |part| part.engine.refresh })
 
         Declarations.define(:hotkey_field,
-                            :summary => "A field the player presses to bind one of the keybinds mods define to another key, as Options > Mods does: " \
+                            :summary => "A field the player presses to bind one of the keybinds mods define to another key, as the Keybinds tab of Settings does: " \
                                         "the keybind's name at its start and its key at its end.", :args => [:hotkey], :labelled => true,
                             :params => INPUT_LABEL.merge(:hotkey => { :type => :hotkey, :required => true, :doc => "the keybind it binds, as Mod_Framework::Hotkeys.define named it" },
                                                          :text => { :kind => :live, :type => :text, :doc => "the name at its start; the keybind's own name without its group by default" }),

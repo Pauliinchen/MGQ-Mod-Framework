@@ -47,7 +47,7 @@ Types: `Mod_Framework::Mods::BrowserFilters`, `Mod_Framework::Mods::ModBrowser`,
 
 Exposed values: none.
 
-## Options > Mods
+## Settings > Mods
 
 `UI.patch "#mf_mod_options"`
 
@@ -62,7 +62,7 @@ Types: `Mod_Framework::ModOptions`, `list`, `options_list`, `stack`, `text`, `wi
 
 Exposed values: none.
 
-## Options > Keybinds
+## Settings > Keybinds
 
 `UI.patch "#mf_hotkeys"`
 

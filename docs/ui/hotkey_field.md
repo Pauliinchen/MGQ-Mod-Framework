@@ -4,7 +4,7 @@
 
 # Hotkey field
 
-`hotkey_field` lets the player bind a keybind to another key, as Options > Mods does. It shows the
+`hotkey_field` lets the player bind a keybind to another key, as *Settings → Keybinds* does. It shows the
 keybind's name at its start and its key at its end. Confirm or a click makes it wait for the next
 key the player presses; that key binds once it is let go.
 
@@ -56,7 +56,7 @@ hotkey_field :camp_notes_clear, text: "Clear the notes", on_change: ->(key) { sa
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
 
 <!-- generated: hotkey_field -->
-A field the player presses to bind one of the keybinds mods define to another key, as Options > Mods does: the keybind's name at its start and its key at its end.
+A field the player presses to bind one of the keybinds mods define to another key, as the Keybinds tab of Settings does: the keybind's name at its start and its key at its end.
 
 Written `hotkey_field hotkey, ...`.
 

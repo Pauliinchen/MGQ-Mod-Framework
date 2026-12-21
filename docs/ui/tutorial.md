@@ -1192,7 +1192,7 @@ screen uses one of its extra buttons, the window names that use's Game Hotkey:
 ```
 
 They go to `page_hotkeys:` on the window, to `on_button:` and `button_help:` on the item list, and
-to `button:` on the Filter. A player who moves one of these uses in Options > Mods > Game Hotkeys
+to `button:` on the Filter. A player who moves one of these uses in *Settings → Keybinds*
 finds it moved in the window too, and the key help names the new key
 ([The game's extra buttons](hotkeys.md#the-games-extra-buttons)).
 

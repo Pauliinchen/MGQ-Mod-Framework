@@ -2,6 +2,8 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Added the param type of a game list window
+#                            - Named the Mods tab of Settings in the text of the type of rows
 #      Paulinchen  2026-12-11: Let beside: take a map character
 #      Paulinchen  2026-12-02: Added area: to the params every built-in takes
 #                            - Added steady: to the params every built-in takes
@@ -271,10 +273,11 @@ module Mod_Framework
             when :hotkey then "the name of a keybind of Mod_Framework::Hotkeys"
             when :cover then "true, false, a game window, its class name such as \"Window_Config\", or a part's #id such as \"#mf_config_rows\""
             when :text_window then "a game window that shows a text with set_text, such as the scene's help window"
+            when :list_window then "a game list window that draws its rows with draw_item, such as the scene's options rows"
             when :choices then "an Array of choices, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda without arguments answering them"
             when :wheel_choices then "an Array of up to eight choices, each a text or { text:, icon:, bitmap:, disabled:, tooltip:, data: }, or a lambda without arguments answering them"
             when :wheel_choice then "a choice, a text or { text:, icon:, bitmap:, disabled:, tooltip:, data: }, or a lambda without arguments answering one"
-            when :option_rows then "a lambda without arguments answering rows as those of Options > Mods"
+            when :option_rows then "a lambda without arguments answering rows as those of the Mods tab of Settings"
             when :menu_items then "an Array of items, each a text or { text:, disabled:, tooltip:, data:, items: }, items: making a menu of its own, or a lambda without arguments answering them"
             when :buttons then "{ z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes"
             when :button_texts then "{ z: \"Filter\" }: what each button of on_button: does, for the key help"

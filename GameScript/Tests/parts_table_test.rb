@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-21: Noted the parts of the Equipment Window, the Leader HUD and the Bar
+#                            - Named the pages after the Mods and Keybinds tabs of Settings
 #      Paulinchen  2026-12-02: Noted the Display tab of Settings and no longer the title's Mod Configuration and Keybinds window
 #      Paulinchen  2026-11-15: Noted the parts of the Keybinds window
 #                            - Named the page Options > Keybinds
@@ -124,12 +125,12 @@ in_game_folder do
     def scene.end_settings_page; end
     options = Mod_Framework::ModConfig.open(scene, Window_Base.new(0, 120, 640, 360))
     frame
-    note_screen("Options > Mods", Mod_Framework::UI::Engine::Layer.tops.last)
+    note_screen("Settings > Mods", Mod_Framework::UI::Engine::Layer.tops.last)
     options.close
     frame
     page = Mod_Framework::SettingsScreen.open_page(Mod_Framework::SettingsScreen::KEYBINDS_KEY, scene, Window_Base.new(0, 120, 640, 360), "tab")
     frame
-    note_screen("Options > Keybinds", Mod_Framework::UI::Engine::Layer.tops.last)
+    note_screen("Settings > Keybinds", Mod_Framework::UI::Engine::Layer.tops.last)
     page.close
     frame
     display = Mod_Framework::SettingsScreen.open_page(Mod_Framework::SettingsScreen::DISPLAY_KEY, scene, Window_Base.new(0, 120, 640, 360), "tab")

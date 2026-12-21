@@ -4,8 +4,8 @@
 
 # Options list
 
-`options_list` shows the options rows mods add with `Mod_Framework::Options`, as Options > Mods
-shows them, also inside the game's own Options: a heading per mod, each row with its value in the
+`options_list` shows the options rows mods add with `Mod_Framework::Options`, as *Settings → Mods*
+shows them: a heading per mod, each row with its value in the
 order the mod added them, and a help line under them that tells the row under the cursor, as many
 lines high as the help needs, never cut. Each
 heading has a thin line under it across the list, in the theme's edge color, so it reads apart from
@@ -46,7 +46,7 @@ end
 ```
 ![The mods with options on the left, the rows of the mod picked on the right](images/options_list-beside-mods.png)
 
-This is how the game's Options > Mods shows them: a mod's options alone, as its keybinds are on the
+This is how *Settings → Mods* shows them: a mod's options alone, as its keybinds are on the
 Keybinds page. `Mod_Framework::Options.mods` lists the mods that have rows that show among the rows
 it is given, the framework's own first; given the rows without the keybinds, it leaves out a mod with
 keybinds alone. The rows of the mod the cursor points at show on the right at once, without their
@@ -79,7 +79,7 @@ in every options list and at the title too, as the framework's *Reset Keybinds* 
 options_list rows: -> { [{ heading: "Party Sheet", size: :normal }] + party_sheet_hotkeys }, hold_keys: true, untitled: "Base Game"
 ```
 
-`rows:` shows the rows a lambda answers in place of those of Options > Mods. A row `{ heading:
+`rows:` shows the rows a lambda answers in place of those of *Settings → Mods*. A row `{ heading:
 "Party Sheet" }` heads the rows under it, in the small font unless `size: :normal`; while the rows
 hold a heading they show in their order, each by its `list_name:` or else its name without its
 mod's, and the list adds no headings of its own. A heading's `place:` is the place a warning names
@@ -164,7 +164,7 @@ help, values, read, write, params)` take these params last:
 | Param | Takes | About |
 |---|---|---|
 | `disabled:` | a lambda | while it answers true the row is greyed out and a change buzzes |
-| `if:` | a lambda | the row shows only while it answers true, in Options > Mods and the game's own options; the cursor and the help line follow |
+| `if:` | a lambda | the row shows only while it answers true, in *Settings → Mods* and the game's own options; the cursor and the help line follow |
 | `list:` | true | the row changes only through the list of its values that confirm opens beside it |
 | `tab:` | `Options::DISPLAY_TAB`, or `Options::GENERAL_TAB` on `Options.add` | the row shows on the Display tab of Settings, or among the game's own rows, instead of under its mod |
 | `rule:` | true, on `Options.add` | a rule of one playthrough: kept in each save alone, greyed out at the title |
@@ -177,16 +177,16 @@ too, asked each time the help line shows it.
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
 
 <!-- generated: options_list -->
-The options rows mods add with Mod_Framework::Options, as Options > Mods shows them: under a heading per mod, each with its value, in their order, and a help line under them that tells the row under the cursor.
+The options rows mods add with Mod_Framework::Options, as the Mods tab of Settings shows them: under a heading per mod, each with its value, in their order, and a help line under them that tells the row under the cursor.
 
 Written `options_list ...`.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
-| `mod:` | a text |  |  | the mod whose rows it shows, by the name in brackets its rows start with, such as "Camp Notes", with the indented rows under them, or "Global" for the rows of no mod, as Options.rows_of reads them, a row with `tab:` left out as on the Mods tab; every mod's by default |
+| `mod:` | a text |  |  | the mod whose rows it shows, by the name in brackets its rows start with, such as "Camp Notes", with the indented rows under them, or "Global" for the rows of no mod, as Options.rows_of reads them, a row with tab: left out as on the Mods tab; every mod's by default |
 | `headings:` | true, false | `true` |  | false leaves out the heading over each mod's rows, such as beside a list of the mods, and shows the rows in their order |
 | `only:` | a lambda of one item, or its method name |  |  | a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug } |
-| `rows:` | a lambda without arguments answering rows as those of Options > Mods |  |  | the rows it shows in place of those of Options > Mods, such as every keybind's; its rows' keys are judged against every keybind's; a row { heading: "Party Sheet", size: :normal } heads the rows under it, its place: the place a warning names for them in place of the heading, a row { note: "..." } draws one dim line that takes no cursor, and rows that hold a heading or a note show in their order, each by its list_name: or else its name without its mod's, without the headings of the mods |
+| `rows:` | a lambda without arguments answering rows as those of the Mods tab of Settings |  |  | the rows it shows in place of those of the Mods tab of Settings, such as every keybind's; its rows' keys are judged against every keybind's; a row { heading: "Party Sheet", size: :normal } heads the rows under it, its place: the place a warning names for them in place of the heading, a row { note: "..." } draws one dim line that takes no cursor, and rows that hold a heading or a note show in their order, each by its list_name: or else its name without its mod's, without the headings of the mods |
 | `hold_keys:` | true, false | `false` |  | true holds a keybind row's new key until Mod_Framework::UI::Engine::HeldKeys saves or drops it: the row draws in the warning color, and a key another row holds opens a warning instead of a refusal, whose Confirm holds the key and that row's loss of it |
 | `untitled:` | a text |  |  | the place a warning names for a row under no heading of rows:, such as "Base Game" |
 | `start:` | a Symbol or a text |  |  | the key of the row the cursor starts on, such as :window_tone; the first row by default |
@@ -194,8 +194,8 @@ Written `options_list ...`.
 | `help_line:` | true, false | `true` |  | the help line under the rows |
 | `up_cancels:` | true, false | `false` |  | a fresh Up on its first row takes cancel, as rows under a tab row go back to it, the opposite of Down entering them; a held Up stops there |
 | `help_window:` | a game window that shows a text with set_text, such as the scene's help window |  |  | a game window that shows the row's help in place of the help line, such as the help window of the game's Options |
-| `game_rows:` | a game list window, such as the scene's options rows |  |  | a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over that window's cursor box, the names and the values in its columns and font size, at the same share of a narrower row, every value Left and Right step between its arrows, a keybind's key and the value of a row with list: true without; measured from the window's rows, the last measure kept while the window has none |
 | `empty:` | a text |  |  | what it says without rows |
+| `game_rows:` | a game list window that draws its rows with draw_item, such as the scene's options rows |  |  | a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over that window's cursor box, the names and the values in its columns and font size, at the same share of a narrower row, every value Left and Right step between its arrows, a keybind's key and the value of a row with list: true without; measured from the window's rows, the last measure kept while the window has none |
 
 | Event | Tells |
 |---|---|

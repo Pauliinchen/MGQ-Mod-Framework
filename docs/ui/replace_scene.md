@@ -47,7 +47,7 @@ end
 ![A window titled with the leader's name and level, listing the slots of the leader's gear](images/replace_scene-equip.png)
 
 `params:` gets the stand-in scene, whose `actor` is the character the menu picked, and answers the
-component's params. Keep `if:` on a row of Options > Mods, so the player can have the game's screen
+component's params. Keep `if:` on a row of *Settings → Mods*, so the player can have the game's screen
 back; it is asked each time the game calls the scene, so a change of the row counts at the next
 call. The Equipment Window replaces the equip screen this way.
 

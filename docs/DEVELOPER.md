@@ -192,7 +192,7 @@ None of these is in a package, a manifest or a hash list, so no update or remova
 - **The plan** gives each mod the tag its code states (`MOD_TAG`, read as text by `ModCode`, and by `Mods.tag_in_code` when the loader runs without the DLL; else Default, `Regular` in code) and the requirements its code names (`MOD_REQUIRES`), orders the mods by tag, the player's order, their requirements and their authors' load order hints, and warns of every requirement not met and every conflict. Players never set a tag.
 - **Updates** are checked as the game starts and at each title, the lists fetched again once they are half an hour old. An installed version newer than the lists' latest counts as current.
 - **Upvotes** use the install key in `Install.ini`, sent only to the website as the bearer token of its downloads and votes, and never logged. Turning upvotes off has the website forget the key.
-- **Options > Mods** keeps the interface of Mod Config Remake and the Mod Config Menu (`NWConst::Config::MOD_CONTENTS`, `ModConfigRemake`), so mods made for them work unchanged; `ModConfigRemake::Keys` exists only while the DLL works, so a mod that checks it offers no key row the game's options cannot show. Its window covers the game's options list exactly and hides it, while the game's scripts still read it as shown.
+- **Settings → Mods** keeps the interface of Mod Config Remake and the Mod Config Menu (`NWConst::Config::MOD_CONTENTS`, `ModConfigRemake`), so mods made for them work unchanged; `ModConfigRemake::Keys` exists only while the DLL works, so a mod that checks it offers no key row the game's options cannot show. Its window covers the game's options list exactly and hides it, while the game's scripts still read it as shown.
 
 ## JoiPlay
 
@@ -205,7 +205,7 @@ JoiPlay runs VX Ace games on its own Ruby 1.9.2 engine, whose Win32API answers 0
 
 ## The game's own menus
 
-Four fixes take the lag out of the game's own menus, each with a row in Options > Mods that turns it off:
+Four fixes take the lag out of the game's own menus, each with a row in *Settings → Mods* that turns it off:
 
 - **Quick Gear Previews:** the equip screen and the shop try an item on a copy of a character whose refresh works every feature out several times; the fix leaves the refresh out where it would change nothing.
 - **Picture Cache:** Paradox empties the game's picture cache whole once it holds 100 pictures and runs a full garbage collection; the fix forgets the pictures used least long ago down to 80 and collects only once those take 64 MB. Whether on or off, and with or without the DLL, the cache owns every picture it hands out: the game hands one picture to every sprite that asks for its file, such as the parallax of the map kept behind the menus and of a second map made there, so a `dispose` of a picture the cache handed out only makes the cache forget it, counted toward the same 64 MB, and the collector frees it once nothing holds it. The game's `Sprite_Base` counts the sprites of each animation picture in a hash it never empties, so the cache takes a picture out of that count once it reaches 0.

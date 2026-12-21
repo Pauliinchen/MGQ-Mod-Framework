@@ -60,7 +60,7 @@ tab, those of the mods that are on but do not run there among them.
 
 ### A row greyed out
 
-A mod greys out a row of Options > Mods, such as one it sets for the player, through the rows of
+A mod greys out a row of *Settings → Mods*, such as one it sets for the player, through the rows of
 `#mf_mod_options_list`; the row keeps its help and takes no change:
 
 ```ruby
@@ -74,7 +74,7 @@ end
 ## Mods made for Mod Config Remake
 
 The framework keeps the interface of Mod Config Remake and the Mod Config Menu, so a mod made for
-them works unchanged: its rows inserted into `NWConst::Config::MOD_CONTENTS` show in Options > Mods.
+them works unchanged: its rows inserted into `NWConst::Config::MOD_CONTENTS` show in *Settings → Mods*.
 `ModConfigRemake::Keys` is there only while the DLL works, so check `defined?(ModConfigRemake::Keys)`
 before a keybind row.
 
