@@ -2,6 +2,9 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Told the scroll blocks the ids of the parts scrolled up past the top of the sight, for a heading over it
+#                            - Gave a window title_note:, a short text at the right end of its title row
+#                            - Told the room the scrollbar of a box without a frame takes, for a part over it that lines up with its rows
 #      Paulinchen  2026-12-11: Marked a box with the focus by its frame's edge in the primary color, as a field with the focus
 #      Paulinchen  2026-12-03: Left the place of a box with :cutout out of the back of its window
 #      Paulinchen  2026-12-02: Named a window's least size
@@ -70,8 +73,8 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:z => 200, :closable => true, :captures => true, :min_size => MIN_SIZE, :title => nil, :icon => nil, :icon_file => nil, :back_opacity => nil,
-                      :frame => true, :elevation => 1)
+          super.merge(:z => 200, :closable => true, :captures => true, :min_size => MIN_SIZE, :title => nil, :title_note => nil, :icon => nil, :icon_file => nil,
+                      :back_opacity => nil, :frame => true, :elevation => 1)
         end
 
         # Tells which properties of C#'s tree each option sets, the title row's room among them.
@@ -81,7 +84,7 @@ module Mod_Framework
           super.merge(:title => ["padding", "layout_id"], :icon => ["padding"], :icon_file => ["padding"], :frame => ["padding"])
         end
 
-        options :title, :icon, :icon_file, :back_opacity, :frame
+        options :title, :title_note, :icon, :icon_file, :back_opacity, :frame
 
         # Tells that a Window is only ever a root.
         #
@@ -431,9 +434,10 @@ module Mod_Framework
         end
 
         # Tells the lines of the texts it holds that are in sight: the first and the last wholly in
-        # sight, counted from 1 over every line of every text, and how many there are; 0 for none.
+        # sight, counted from 1 over every line of every text, and how many there are; 0 for none;
+        # and the ids of the parts whose top scrolled up past the top of the sight.
         #
-        # @return [Hash] :first, :last and :total.
+        # @return [Hash] :first, :last, :total and :passed.
         def lines_in_view
           sight = @scrolling ? @scrolling[1].to_i : (@rect ? @rect.height : 0)
           top = @rect ? inner_region.y : 0
@@ -450,7 +454,25 @@ module Mod_Framework
               last = count
             end
           end
-          { :first => first, :last => last, :total => count }
+          { :first => first, :last => last, :total => count, :passed => passed_ids(self, top, []) }
+        end
+
+        # Lists the ids of the parts it holds whose top scrolled up past the top of the sight, in
+        # their order, such as the headings of the sections above, the last of which a heading over
+        # it shows.
+        #
+        # @param part [Component] The part whose children are looked at.
+        # @param top [Integer] The top of the sight.
+        # @param passed [Array] Takes the ids.
+        # @return [Array] The ids.
+        def passed_ids(part, top, passed)
+          part.children.each do |child|
+            next unless child.visible? && child.rect && child.rect.y < top
+
+            passed << child.part_id if child.part_id
+            passed_ids(child, top, passed) if child.respond_to?(:children)
+          end
+          passed
         end
 
         # Scrolls what it holds to a place from the next layout on, such as back to its top after it
@@ -460,6 +482,15 @@ module Mod_Framework
         # @return [Box] Itself.
         def scroll_to(top)
           Tree.set(self, "scroll_top" => UI.whole(top))
+          self
+        end
+
+        # Scrolls what it holds to its end and keeps it there as it grows, until the player scrolls
+        # it, such as a history that opens at its newest line.
+        #
+        # @return [Box] Itself.
+        def scroll_to_end
+          Tree.set(self, "scroll_end" => true)
           self
         end
 
@@ -597,12 +628,20 @@ module Mod_Framework
           [title_room, scrolls_part? ? bar_room : 0, 0, 0]
         end
 
+        # Tells the room the scrollbar of a box without a frame takes beside what it scrolls, past its
+        # padding: the scrollbar and its gap.
+        #
+        # @return [Integer] The pixels.
+        def self.plain_bar_room
+          Style::SCROLLBAR_WIDTH + BAR_GAP
+        end
+
         # Tells the room its scrollbar takes beside what it scrolls: past its padding, the scrollbar
         # and its gap.
         #
         # @return [Integer] The pixels.
         def bar_room
-          return Style::SCROLLBAR_WIDTH + BAR_GAP unless framed?
+          return Box.plain_bar_room unless framed?
 
           [BAR_GAP, bar_inset - border_room[1] + Style::SCROLLBAR_WIDTH + BAR_GAP - room_sides[1]].max
         end

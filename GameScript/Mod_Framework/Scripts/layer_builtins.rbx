@@ -2,6 +2,18 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Let a hud or a bubble that follows a character lie at its left or right side
+#                            - Gave every root save_place:, false for a place the player's move keeps only until it opens again
+#                            - Gave a text italic:, which draws it slanted, and faint:, at half its opacity
+#                            - Gave a chip shape:, a pill or a slanted tab
+#                            - Gave a divider faint:
+#                            - Gave a hud link:, a line from its edge to a map character's feet
+#                            - Gave a paper scroll_to_end
+#                            - Gave a window title_note:, a short text at the right end of its title row
+#                            - Gave key_help chips:, each entry's keys in a thin box
+#                            - Gave a hud and a bubble that follow a character sides:, the sides they pick the one among that covers the fewest characters
+#                            - Told a paper's on_scroll the ids of the parts scrolled up past the top of its sight
+#                            - Named the param of the frames a root's coming and going take
 #      Paulinchen  2026-12-21: Gave a hud neighbor_gap:, which leaves out the sizes that would reach a hud of another zone in its row
 #                            - Let a stack's spacing: be 0.25, 1 px
 #                            - Gave stack gap:, the room between its parts in pixels, for a gap a measure in pixels gives
@@ -262,6 +274,8 @@ module Mod_Framework
           :at => { :kind => :live, :type => :point,
                    :doc => "an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes" },
           :movable => { :type => :bool, :default => true, :doc => "false keeps the player from moving it with Alt" },
+          :save_place => { :type => :bool, :default => true,
+                           :doc => "false keeps the place the player moved it to only until it opens again, never in the settings, such as a box that finds its own place for each line" },
           :shown_in => { :type => :scenes, :doc => "the only scenes it shows in; elsewhere it fades out without closing and keeps its place" },
           :place_name => { :type => :text, :doc => "the name the player sees for its stored place" },
           :if => { :type => :gate, :doc => "asked every frame; anything but true closes it, the answer its reason" },
@@ -327,6 +341,11 @@ module Mod_Framework
                       :doc => "true: it lies over the window that opened it at that window's place, such as a dialog as large as the window it stands in for; " \
                               "a game window or its class name, such as \"Window_Config\": it lies exactly over that game window, its place and size, such as " \
                               "the Mods tab of Settings over the game's options list; either window hides until it closes" }
+        }
+
+        # The param of a window with a short text at the end of its title row.
+        TITLE_NOTE = {
+          :title_note => { :kind => :live, :type => :text, :doc => "a short text at the right end of the title row, small and dim, such as a count of lines" }
         }
 
         # The param of a window that leaves out its frame.
@@ -541,6 +560,7 @@ module Mod_Framework
           options[:modal] = false if params[:modal] == false
           options[:back_opacity] = Component::OPAQUE if params[:opaque] == true
           options[:sizes] = size_lists(params) if params[:sizes]
+          options[:title_note] = params[:title_note].to_s if params[:title_note]
           options
         end
 
@@ -951,7 +971,7 @@ module Mod_Framework
 
         Declarations.define(:window,
                             :summary => "A window that holds the game's buttons while it is open. UI.open opens a component whose top part is one.",
-                            :args => [:title], :root => :open, :content => true, :params => ROOT.merge(WINDOW_PLACE).merge(WINDOW).merge(FRAME).merge(WINDOW_LAYER).merge(JOIN).merge(COVER).merge(BUTTONS),
+                            :args => [:title], :root => :open, :content => true, :params => ROOT.merge(WINDOW_PLACE).merge(WINDOW).merge(TITLE_NOTE).merge(FRAME).merge(WINDOW_LAYER).merge(JOIN).merge(COVER).merge(BUTTONS),
                             :events => WINDOW_EVENTS,
                             :keys => "the game's cancel key and Numpad 0 step back: out of a paper the keys entered, with cancel_home: to the part it opened on, then on_cancel is asked, then it closes; " \
                                      "Q and W reach the nearest on_page from the focus upward; Page Up and Page Down page the focused list; Tab steps the tabs " \
@@ -980,7 +1000,7 @@ module Mod_Framework
         GAME_WINDOW_PLACE = :game_window
 
         # The side of a character a root that follows it lies on, by the names a mod gives.
-        FOLLOW_SIDES = { :top => :above, :bottom => :below, :middle => :middle }
+        FOLLOW_SIDES = { :top => :above, :bottom => :below, :middle => :middle, :left => :left, :right => :right }
 
         # The hiding of hide_while: :top_message, asked every frame.
         TOP_MESSAGE = lambda { Game.top_message? }
@@ -992,8 +1012,12 @@ module Mod_Framework
         FOLLOW = {
           :follow => { :type => :character,
                        :doc => "the map character it lies beside, above the map's pictures and the screen's tone and flash; it hides while the character is gone, see-through or on another map, and shows over a CG; huds that follow one tile stack upward in the order they opened; with shown_in: naming a menu scene that draws the map on behind its windows, it shows on that map too; anchor:, dock: and at: give way, and it does not move with Alt" },
-          :side => { :values => [:top, :bottom, :middle], :default => :top, :doc => "with follow:, over the character's head, under its feet or on it" },
-          :flip => { :type => :bool, :default => false, :doc => "with follow:, it takes the other side where its own leaves the screen" },
+          :side => { :values => [:top, :bottom, :middle, :left, :right], :default => :top,
+                     :doc => "with follow:, over the character's head, under its feet, on it, or beside it at its left or right, its middle about the height of the character's head" },
+          :flip => { :type => :bool, :default => false, :doc => "with follow:, it takes the other side where its own leaves the screen or a HUD that stays put covers it even moved along that side by up to 40 pixels of a 1280x960 screen, or where the screen's edge and the boxes before it would push it more than 40 pixels of a 1280x960 screen from its character and the other side pushes it less: the bottom for the top, the right for the left, and back" },
+          :sides => { :type => :array,
+                      :doc => "with follow:, the sides of the character it may take, such as [:left, :right, :top, :bottom], in place of side: and flip:: it takes the one that covers the fewest other characters " \
+                              "among those on the screen, clear of the HUDs that stay put and moved no more than 40 pixels of a 1280x960 screen, each judged where it would lie moved off the HUDs and the figures drawn there, the earlier on a tie, and keeps it while it stays so" },
           :on_screen => { :type => :bool, :default => false, :doc => "with follow:, it slides back onto the screen whole at the screen's edges" },
           :lift => { :type => :int,
                      :doc => "with follow:, the pixels of the character above its feet its side lies at, in place of the top of the character's frame, such as just above the head of a figure shorter than its frame; they grow with the map's zoom" },
@@ -1013,6 +1037,10 @@ module Mod_Framework
           end
         end
 
+        # The param of the frames a root's coming and going take.
+        MOTION_FRAMES = { :type => :frames,
+                          :doc => "the frames its coming and its going take, one number for both or [in, out], such as [15, 30], or [nil, 1] to come in the look's frames and go at once; the look's fade frames by default, 12 in the built-in looks" }
+
         # Turns a hud's params into the engine's options: a box that never takes the keys, faded,
         # hidden by hide_while:, in the map's band while it follows one; one in the notices'
         # layer gives room first in a full zone.
@@ -1029,11 +1057,20 @@ module Mod_Framework
           options.merge!(:layout => :absolute, :frame => false, :movable => false, :resizable => false, :over_cg => true) if params[:at] == GAME_WINDOW_PLACE
           options[:sizes] = size_lists(params) if params[:sizes]
           options[:neighbor_gap] = params[:neighbor_gap].to_i if params[:neighbor_gap]
+          options[:link] = params[:link] if params[:link]
           return options if params[:follow].nil?
 
-          options.merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top],
+          options.merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top], :sides => follow_sides(params),
                         :flip => params[:flip] == true, :on_screen => params[:on_screen] == true, :lift => params[:lift], :stacking => params[:stacking] == true,
                         :movable => false, :resizable => false)
+        end
+
+        # Reads the sides: a root that follows a character may take, as the engine names them.
+        #
+        # @param params [Hash] The params.
+        # @return [Array<Symbol>, nil] The sides, nil without sides:.
+        def self.follow_sides(params)
+          params[:sides] ? Array(params[:sides]).map { |side| FOLLOW_SIDES[side] }.compact : nil
         end
 
         Declarations.define(:hud,
@@ -1061,6 +1098,9 @@ module Mod_Framework
                                                                       "it moves to another of these edges once the pointer lies 8 px nearer it and that edge's sizes: hold its size, and never floats free; " \
                                                                       "while Alt is held its band shows tinted" },
                                                   :order => { :type => :int, :default => 0, :doc => "its place in its zone's stack, lower nearer the edge; notices are 100" },
+                                                  :link => { :type => :character,
+                                                             :doc => "a map character a thin line in the theme's edge color runs to from its edge, up or down to the character's feet and across to its side, " \
+                                                                     "such as from a plate to the leader who speaks for a companion not on the map; it shows while the character shows" },
                                                   :column => { :type => :id,
                                                                :doc => "the name of a column UI.column defined, which it joins as it shows: the column stacks its huds down from its spot, the newest on top, " \
                                                                        "and one that leaves keeps its place until its leave: ends; anchor:, dock: and at: give way, and it does not move with Alt; " \
@@ -1082,9 +1122,7 @@ module Mod_Framework
                                                               :doc => "how it comes as it shows: :fade fades it in; :slide also slides it in from beyond the screen's edge at its zone as it fades in, as a toast does: " \
                                                                       "the top left, left and bottom left from the left, the top from above, the bottom and the center from below, one at a spot from the edge nearest it; :move slides it so without fading" },
                                                   :leave => { :values => HUD_MOTIONS, :doc => "how it goes as it hides or closes, the way enter: comes reversed: out there by :slide or :move; enter:'s by default" },
-                                                  :motion_frames => { :type => :frames,
-                                                                      :doc => "the frames its coming and its going take, one number for both or [in, out], such as [15, 30]; " \
-                                                                              "the look's fade frames by default, 12 in the built-in looks" },
+                                                  :motion_frames => MOTION_FRAMES,
                                                   :frame => { :type => :bool, :default => true,
                                                               :doc => "false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert" },
                                                   :quiet_close => { :type => :bool, :default => false,
@@ -1197,12 +1235,15 @@ module Mod_Framework
                             :events => PAGE_EVENT.merge(SUBMIT_EVENT).merge(:click => "nothing; with clickable: true, confirm or a click on it pressed it",
                                                                             :enter => "nothing; with enter: true, the focus went inside it; with scroll: and focusable: true, the focus came onto it",
                                                                             :leave => "nothing; with enter: true, the focus came out of it; with scroll: and focusable: true, the focus left it",
-                                                                            :scroll => "with scroll:, the lines of its texts in sight changed: { first:, last:, total: }, counted from 1 over every line " \
-                                                                                       "of every text it holds, 0 for none, such as for \"Lines 1-12 of 40\""),
+                                                                            :scroll => "with scroll:, the lines of its texts in sight changed: { first:, last:, total:, passed: }, counted from 1 over every line " \
+                                                                                       "of every text it holds, 0 for none, such as for \"Lines 1-12 of 40\"; passed: the ids of the parts whose top scrolled up past the top " \
+                                                                                       "of the sight, in their order, such as the headings above, the last of which a heading over the paper shows"),
                             :keys => "with enter: true, the arrows stop on it whole and from it pick the box below, above or beside it whole by where it lies, confirm goes in and cancel comes back out; cancel on it whole closes the window; " \
                                      "with clickable: true, the arrows stop on it as one part and confirm presses it; " \
                                      "with scroll: and focusable: true, Up and Down scroll it a line and Page Up and Page Down a page, at its ends nothing, Left and Right leave it, "                                      "and cancel goes back to the part the focus came from",
                             :pad => "as the keys", :mouse => "a click on a part inside goes straight in; with clickable: true, a click anywhere on it presses it; with scroll:, the wheel over it scrolls it and its scrollbar drags",
+                            :actions => { :scroll_to_end => { :doc => "with scroll:, scrolls to the end of what it holds and keeps it there as it grows, until the player scrolls it, such as a history that opens at its newest line",
+                                                              :call => lambda { |part| part.engine.scroll_to_end } } },
                             :make => lambda { |options| Box.new(options) },
                             :options => lambda { |params| paper(params) },
                             :wire => lambda do |part|
@@ -1299,12 +1340,13 @@ module Mod_Framework
                             :summary => "A thin line between parts: across a column, or upright in a row with vertical: true.",
                             :params => { :vertical => { :type => :bool, :default => false, :doc => "true draws it upright, between parts of a row" },
                                          :color => { :type => :color, :default => :edge, :doc => "its color" },
-                                         :thickness => { :type => :int, :default => 1, :doc => "how many pixels thick it is" } },
+                                         :thickness => { :type => :int, :default => 1, :doc => "how many pixels thick it is" },
+                                         :faint => { :type => :bool, :default => false, :doc => "draws it at half its opacity, as a faint text, such as the lines of a place's marker in a log" } },
                             :keys => "none", :mouse => "none",
                             :make => lambda { |options| Divider.new(options) },
                             :options => lambda do |params|
                               common(params).merge(:direction => params[:vertical] ? :vertical : :horizontal, :color => color(params[:color]),
-                                                   :thickness => params[:thickness] || 1)
+                                                   :thickness => params[:thickness] || 1, :faint => params[:faint] == true)
                             end)
 
         # How far the pages of slides start beside their place as they ease in.
@@ -1430,6 +1472,8 @@ module Mod_Framework
                                          :most_lines => { :type => :count, :values => [:fill],
                                                           :doc => "the most lines, or :fill for as many as its room holds; the last ends in ... and the whole text becomes its tooltip" },
                                          :min_font_size => { :type => :int, :doc => "it gets this small before it cuts; texts in one row share the smallest size" },
+                                         :italic => { :type => :bool, :default => false, :doc => "draws it slanted, such as a place's name between the rows of a log" },
+                                         :faint => { :type => :bool, :default => false, :doc => "draws it at half its opacity, such as a place's name between the rows of a log" },
                                          :fit => { :values => [:cut, :squeeze, :narrow], :default => :cut,
                                                    :doc => "what a line too wide for its room does: :cut ends it in ...; " \
                                                            ":squeeze hands it whole to the game's draw_text, which draws it narrower into its width as the game's own windows draw a line too wide; not with escapes:; " \
@@ -1462,6 +1506,8 @@ module Mod_Framework
                               options[:align] = params[:align] if params[:align]
                               options[:most_lines] = params[:most_lines] if params[:most_lines]
                               options[:min_font_size] = params[:min_font_size] if params[:min_font_size]
+                              options[:italic] = true if params[:italic]
+                              options[:faint] = true if params[:faint]
                               options[:row_height] = params[:line_height] if params[:line_height]
                               options[:scroll] = params[:scroll] if params[:scroll]
                               options[:whole] = true if params[:fit] == :squeeze
@@ -1815,6 +1861,8 @@ module Mod_Framework
                                          :variant => { :values => [:filled, :outlined, :text], :default => :filled,
                                                        :doc => "its look, which the theme draws in its color: :filled the chip in it, :outlined its edge and text in it, :text its text in it" },
                                          :color => { :type => :color, :doc => "its color, which fills it; the theme's primary color without one" },
+                                         :shape => { :values => [:pill, :tab], :default => :pill,
+                                                     :doc => "its outline: :pill with round ends, :tab square at the left with a slanted right edge, such as a name tab in a box's corner; a tab needs a fill, so a chip without one keeps the pill" },
                                          :tooltip => Declarations::COMMON[:tooltip], :key => Declarations::COMMON[:key] },
                             :make => HELD, :options => NO_OPTIONS)
 
@@ -2051,12 +2099,14 @@ module Mod_Framework
                                          :game => { :type => :bool, :default => false,
                                                     :doc => "shows the running game scene's own key help line, such as \"D:Display only favorites\", in the game's words, after its entries and in place of auto:; the game's line then draws nothing" },
                                          :game_window => { :doc => "a window of the running game scene that shows the screen's key help as its text, such as the Library's line at its foot: its entries, split at the game's wide spaces, " \
-                                                                   "after its entries and in place of auto:; the window draws nothing while the part is there, and nil, for a window the scene lacks, hides the part" } },
+                                                                   "after its entries and in place of auto:; the window draws nothing while the part is there, and nil, for a window the scene lacks, hides the part" },
+                                         :chips => { :type => :bool, :default => false, :doc => "draws each entry's keys in a thin box in the theme's edge color and its text dim, in place of \"Keys: Text\"" } },
                             :keys => "none", :mouse => "none",
                             :make => lambda { |options| KeyHelp.new(options) },
                             :reads => GAME_PANE_READS,
                             :options => lambda do |params|
                               options = common(params).merge(:entries => Array(params[:entries]))
+                              options[:chips] = true if params[:chips]
                               params.key?(:game_window) ? GamePanes.pane_options(options, params) : options
                             end,
                             :follow => lambda do |part|

@@ -53,6 +53,7 @@ Written `divider ...`.
 | `vertical:` | true, false | `false` |  | true draws it upright, between parts of a row |
 | `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 | `:edge` |  | its color |
 | `thickness:` | a whole number | `1` |  | how many pixels thick it is |
+| `faint:` | true, false | `false` |  | draws it at half its opacity, as a faint text, such as the lines of a place's marker in a log |
 
 **Keys:** none
 

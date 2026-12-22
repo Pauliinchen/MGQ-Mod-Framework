@@ -248,6 +248,7 @@ Opened by `UI.open`.
 |---|---|---|---|---|
 | `at:` | [x, y] |  | yes | an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes |
 | `movable:` | true, false | `true` |  | false keeps the player from moving it with Alt |
+| `save_place:` | true, false | `true` |  | false keeps the place the player moved it to only until it opens again, never in the settings, such as a box that finds its own place for each line |
 | `shown_in:` | scene classes or patterns of their names |  |  | the only scenes it shows in; elsewhere it fades out without closing and keeps its place |
 | `place_name:` | a text |  |  | the name the player sees for its stored place |
 | `if:` | a lambda answering true or why not, or :map_free |  |  | asked every frame; anything but true closes it, the answer its reason |
@@ -268,6 +269,7 @@ Opened by `UI.open`.
 | `opaque:` | true, false | `false` |  | true draws its back whole in the theme's color, so no text behind it reads through, such as a dialog over a list; by default as see-through as its theme |
 | `captures:` | `true`, `false`, `:typing` | `true` |  | it holds the game's buttons while open; :typing only while a text field inside it types, such as a chat whose log stays on the screen while the player walks |
 | `menu:` | true, false | `false` |  | opened outside the game's menu, it opens in a menu scene of its own over the blurred map, which waits behind it, and the game goes back as it closes; opened in a menu it opens in place |
+| `title_note:` | a text |  | yes | a short text at the right end of the title row, small and dim, such as a count of lines |
 | `frame:` | true, false | `true` |  | false draws neither its frame nor its background and keeps no room for them, so only the papers it holds show, such as the mod browser over the whole screen; it may change while the window shows, such as a chat framed only while it types |
 | `layer:` | `:windows`, `:over`, `:hud` | `:windows` |  | :windows lies with the framework's windows above the game's; :over above the game's windows but under the framework's windows and dialogs; :hud with the HUD parts under the game's windows, such as the message box, and without its frame; it may change while the window shows, such as a chat that rests under the message box while closed and rises above everything while it types |
 | `mouse:` | `:all`, `:parts`, `:none` | `:all` |  | :all takes the pointer on all of it, :parts only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel and lets it through elsewhere, :none nowhere, such as a chat's log of recent lines while it is closed; it may change while the window shows |

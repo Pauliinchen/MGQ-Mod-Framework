@@ -2,6 +2,7 @@
 //  Flow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Kept a box that keeps to its end at the end of what it holds
 //      Paulinchen  2026-12-21: Fitted the columns of a grid whose gap below 0 takes a column's whole width as one column
 //      Paulinchen  2026-12-12: Laid a box over the middle of a game arrangement in the room its helps leave, in whole rows where it is cut
 //                            - Left the size of a box over the middle out of a game arrangement's while parts lie among the others
@@ -358,7 +359,7 @@ internal sealed class Flow
             int content = shown.Count == 0 ? ScrolledLinesHeight(node, inner) : ContentHeight(node, shown, inner.Width);
             node.ScrollShown = inner.Height;
             node.ScrollTotal = content;
-            node.ScrollTop = Scroll.Clamp(node, node.ScrollTop);
+            node.ScrollTop = Scroll.Clamp(node, node.ScrollsToEnd ? content : node.ScrollTop);
             area = new LayoutRect(inner.X, inner.Y - node.ScrollTop, inner.Width, Math.Max(inner.Height, content));
         }
 

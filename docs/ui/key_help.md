@@ -72,6 +72,7 @@ Written `key_help ...`.
 | `auto:` | true, false | `true` |  | adds the keybinds and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them |
 | `game:` | true, false | `false` |  | shows the running game scene's own key help line, such as "D:Display only favorites", in the game's words, after its entries and in place of auto:; the game's line then draws nothing |
 | `game_window:` | any value |  |  | a window of the running game scene that shows the screen's key help as its text, such as the Library's line at its foot: its entries, split at the game's wide spaces, after its entries and in place of auto:; the window draws nothing while the part is there, and nil, for a window the scene lacks, hides the part |
+| `chips:` | true, false | `false` |  | draws each entry's keys in a thin box in the theme's edge color and its text dim, in place of "Keys: Text" |
 
 **Keys:** none
 

@@ -153,6 +153,7 @@ A tab row runs over the rows: the game's rows first (*General*; the newest Engli
 - **Resolution** and **UI Size:** see [Screen size](#screen-size).
 - **Theme:** opens the Theme window in place of Settings, where you pick the look, Monarch, Legacy or Game's Default (see [Interface](#interface)), and the colors of every part of it; Settings comes back as it closes. It takes the place of the game's *Window Color*.
 - **Game Screens:** *New Look* (the default) shows the game's menus as windows over the map in your theme, the title's commands in the same look as its Mods box, and lets you type a name the game asks for into a field beside the character's face; *Old Look* keeps the game's own full-screen menus, windows, title and letter grid. A change counts from the next menu opened.
+- **Speech Bubbles:** experimental, *Off* by default. *On* shows the story's lines beside the character who speaks, in a bubble that follows them; a companion who is not on the map speaks from a plate in the middle of the half of the screen with fewer characters, joined to the leader by a thin line, which **Alt** moves until the next line; a speaker the map does not show speaks from a box at the message's own place; and in a scene with a full-body picture the line shows in a box over the Bar, the two lines before it above it. *Off* keeps the game's message box.
 - **Interface Positions:** *Default* puts every window and box you moved back where it starts.
 - **Notice Corner:** the corner the notices of every mod show in.
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
@@ -199,6 +200,8 @@ The quickslots are kept in each save.
 With Monarch or Legacy the game's Window Color has no effect. *Game Screens* *Old Look* keeps the game's own windows in its Window Color, and only the mods' windows and boxes wear the look. Texts are outlined in black in every look.
 
 **The mouse.** The mouse works every window of the framework: hover, click, double click, drag and the wheel, which scrolls the list or text it points at. On the game's own lists and menus, point at a row to move the cursor, click to pick it, right-click to go back and scroll with the wheel. A right click on some parts opens a menu of what you can do with them.
+
+**Message log.** While a story line waits for a key, **Up** opens the *Message log*: every story line since you loaded or started a game, newest at the bottom, each with the speaker's face, or their map sprite, and name, and a faint marker with the place's name where the place changed. The marker of the lines in view stays at the top as you scroll. Cancel or **Numpad 0** closes it. In a scene with a full-body picture, the *Log* button opens it too. The novel scenes keep the game's own backlog.
 
 On the map and on the game's messages the mouse plays too, in both layouts:
 

@@ -2,6 +2,7 @@
 #  key_help.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Drew each entry's keys in a thin box with :chips
 #      Paulinchen  2026-11-18: Told whether a key help shows anything without naming its entries
 #                            - Told that a key help without an entry to show shows nothing
 #                            - Showed the text alone of an entry that names no key
@@ -58,21 +59,26 @@ module Mod_Framework
         # Where the line may lie in its width.
         ALIGNS = [:start, :center, :end]
 
-        # Tells the defaults of the options: no entries, in the small font, at the end of its width.
+        # With :chips, the room between a key's box and its name, and between the box and the text.
+        CHIP_PADDING = 4
+        CHIP_GAP = 4
+
+        # Tells the defaults of the options: no entries, in the small font, at the end of its width,
+        # the keys named before a join.
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:entries => [], :font_size => :small, :text_align => :end)
+          super.merge(:entries => [], :font_size => :small, :text_align => :end, :chips => false)
         end
 
         # Tells which properties of C#'s tree each option sets: other entries measure anew.
         #
         # @return [Hash{Symbol => Array<String>}] The properties by option.
         def self.node_keys
-          super.merge(:entries => ["measured"], :font_size => ["measured"])
+          super.merge(:entries => ["measured"], :font_size => ["measured"], :chips => ["measured"])
         end
 
-        options :entries, :font_size, :text_align
+        options :entries, :font_size, :text_align, :chips
 
         # Tells the entries it shows now: what stands before each text, its keys' names and the join,
         # and its text, those without a text left out.
@@ -85,7 +91,7 @@ module Mod_Framework
 
             names = entry_names(entry)
             name = step_pair?(entry) ? names.join(PAIR_JOIN) : listed(names)
-            [name.empty? ? "" : name + (entry[:join] || NAME_JOIN).to_s, UI.key_action(text)]
+            [name.empty? || @options[:chips] ? name : name + (entry[:join] || NAME_JOIN).to_s, UI.key_action(text)]
           end.compact
         end
 
@@ -140,13 +146,13 @@ module Mod_Framework
         end
 
         # Draws the entries line by line, broken as they were measured, each name in the system color
-        # before its text.
+        # before its text, or with :chips in a thin box before its dim text.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           size = UI.font_px(@options[:font_size])
           pieces = shown_entries.map do |named, text|
-            [named, text, named.empty? ? 0 : canvas.text_width(named, size) + Canvas::OUTLINE_ROOM, canvas.text_width(text, size) + Canvas::OUTLINE_ROOM]
+            [named, text, named.empty? ? 0 : canvas.text_width(named, size) + Canvas::OUTLINE_ROOM + chip_room, canvas.text_width(text, size) + Canvas::OUTLINE_ROOM]
           end
           lines = broken(entry_widths, canvas.width)
           top = [(canvas.height - lines.size * line_height) / 2, 0].max
@@ -156,8 +162,8 @@ module Mod_Framework
             x = [start_of(canvas.width, total), 0].max
             y = top + row * line_height
             drawn.each do |name, text, name_width, text_width|
-              canvas.text(x, y, name_width, line_height, name, :size => size, :color => :system)
-              canvas.text(x + name_width, y, text_width, line_height, text, :size => size)
+              @options[:chips] ? draw_chip(canvas, x, y, name_width, name, size) : canvas.text(x, y, name_width, line_height, name, :size => size, :color => :system)
+              canvas.text(x + name_width, y, text_width, line_height, text, :size => size, :color => @options[:chips] ? :dim : nil)
               x += name_width + text_width + ENTRY_GAP
             end
           end
@@ -165,12 +171,33 @@ module Mod_Framework
 
         private
 
+        # Tells the room :chips adds to a name: its box's padding at both sides and the gap after it.
+        #
+        # @return [Integer] The pixels, 0 without :chips.
+        def chip_room
+          @options[:chips] ? 2 * CHIP_PADDING + CHIP_GAP : 0
+        end
+
+        # Draws a key's name in a thin box in the theme's edge color.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param x [Integer] The box's left.
+        # @param y [Integer] The line's top.
+        # @param width [Integer] The name's room, the box and the gap after it.
+        # @param name [String] The name.
+        # @param size [Integer] The font size.
+        def draw_chip(canvas, x, y, width, name, size)
+          box = width - CHIP_GAP
+          canvas.outline(x, y + 1, box, line_height - 2, :edge)
+          canvas.text(x + CHIP_PADDING, y, box - 2 * CHIP_PADDING, line_height, name, :size => size)
+        end
+
         # Tells the width of each entry it shows: its name with the join and its text in its font.
         #
         # @return [Array<Integer>] The widths.
         def entry_widths
           bitmap = UI.font_bitmap(UI.font_px(@options[:font_size]))
-          shown_entries.map { |named, text| UI.text_width(bitmap, named) + UI.text_width(bitmap, text) + 2 * Canvas::OUTLINE_ROOM }
+          shown_entries.map { |named, text| UI.text_width(bitmap, named) + UI.text_width(bitmap, text) + 2 * Canvas::OUTLINE_ROOM + (named.empty? ? 0 : chip_room) }
         end
 
         # Tells how many lines the entries take in the width C# gave it last, one before it has a width.

@@ -143,7 +143,11 @@ Written `paper ...` with a `do ... end` block of markup.
 | `on_click` | nothing; with clickable: true, confirm or a click on it pressed it |
 | `on_enter` | nothing; with enter: true, the focus went inside it; with scroll: and focusable: true, the focus came onto it |
 | `on_leave` | nothing; with enter: true, the focus came out of it; with scroll: and focusable: true, the focus left it |
-| `on_scroll` | with scroll:, the lines of its texts in sight changed: { first:, last:, total: }, counted from 1 over every line of every text it holds, 0 for none, such as for "Lines 1-12 of 40" |
+| `on_scroll` | with scroll:, the lines of its texts in sight changed: { first:, last:, total:, passed: }, counted from 1 over every line of every text it holds, 0 for none, such as for "Lines 1-12 of 40"; passed: the ids of the parts whose top scrolled up past the top of the sight, in their order, such as the headings above, the last of which a heading over the paper shows |
+
+| Call on `part(:id)` | Does |
+|---|---|
+| `scroll_to_end` | with scroll:, scrolls to the end of what it holds and keeps it there as it grows, until the player scrolls it, such as a history that opens at its newest line |
 
 **Keys:** with enter: true, the arrows stop on it whole and from it pick the box below, above or beside it whole by where it lies, confirm goes in and cancel comes back out; cancel on it whole closes the window; with clickable: true, the arrows stop on it as one part and confirm presses it; with scroll: and focusable: true, Up and Down scroll it a line and Page Up and Page Down a page, at its ends nothing, Left and Right leave it, and cancel goes back to the part the focus came from
 

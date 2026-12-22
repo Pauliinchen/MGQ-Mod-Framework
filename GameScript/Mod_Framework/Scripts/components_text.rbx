@@ -2,6 +2,7 @@
 #  components_text.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Drew a text slanted with :italic
 #      Paulinchen  2026-12-14: Put a label's plate under its text at the width the text draws at the canvas' scale
 #      Paulinchen  2026-12-11: Let a wrapped text with :scroll => :auto scroll its lines by itself inside the room of its :most_lines, with a scrollbar
 #      Paulinchen  2026-11-09: Drew a label's line whole with :whole, which the game's draw_text squeezes into its width
@@ -483,6 +484,7 @@ module Mod_Framework
         def text_look
           look = { :color => own_color, :size => text_px, :align => text_align }
           look[:opacity] = FAINT if @options[:faint]
+          look[:italic] = true if @options[:italic]
           look[:highlight] = @options[:highlight] if @options[:highlight]
           look
         end

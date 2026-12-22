@@ -2,6 +2,7 @@
 #  components_stats.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Drew a divider at half its opacity with :faint
 #      Paulinchen  2026-12-21: Drew a bar's box on whole real pixels, so bars of one size draw equally thick, and filled a bar from the bottom by :fill_from
 #                            - Drew a bar as one of the bars its box splits into by :split
 #      Paulinchen  2026-12-11: Measured a bar's fill inside its border as deep as the border draws, the theme's rim included
@@ -322,7 +323,7 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:direction => :horizontal, :color => nil, :thickness => 1)
+          super.merge(:direction => :horizontal, :color => nil, :thickness => 1, :faint => false)
         end
 
         # Tells which properties of C#'s tree each option sets.
@@ -332,7 +333,7 @@ module Mod_Framework
           super.merge(:direction => ["measured", "padding"], :thickness => ["measured"])
         end
 
-        options :direction, :color, :thickness
+        options :direction, :color, :thickness, :faint
 
         # Tells its size: its thickness, as long as its parent gives it.
         #
@@ -341,12 +342,13 @@ module Mod_Framework
           vertical? ? [thickness, 0] : [0, thickness]
         end
 
-        # Draws the line in its color.
+        # Draws the line in its color, at a faint label's opacity with :faint.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           top, right, bottom, left = padding_sides
           look = @options[:color] || :edge
+          look = Style.see_through(canvas.color(look), Label::FAINT) if @options[:faint]
           if vertical?
             canvas.fill(left, top, thickness, canvas.height - top - bottom, look)
           else

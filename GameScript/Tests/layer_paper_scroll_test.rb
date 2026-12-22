@@ -2,6 +2,7 @@
 #  layer_paper_scroll_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Covered the ids of the parts scrolled up past the top that on_scroll tells
 #      Paulinchen  2026-11-06: Covered the focus coming onto the box and leaving it, and cancel on it walking back
 #      Paulinchen  2026-11-05: Created
 #
@@ -75,6 +76,7 @@ in_game_folder do
     tree.post("scroll", { box.node => [2 * line, 3 * line, 7 * line] })
     frame
     Graphics.update
-    check("on_scroll tells the lines in sight and how many there are", side.in_sight, { :first => 3, :last => 5, :total => 7 })
+    check("on_scroll tells the lines in sight, how many there are and the parts scrolled up past the top", side.in_sight,
+          { :first => 3, :last => 5, :total => 7, :passed => [:about, :description] })
   end
 end

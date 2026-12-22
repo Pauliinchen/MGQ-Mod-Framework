@@ -2,6 +2,7 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Added whether a box keeps to the end of what it holds until the player scrolls it
 //      Paulinchen  2026-12-12: Added the game place of a help and the room above the whole rows of a part that is no list
 //      Paulinchen  2026-12-11: Added the text that scrolls its lines by itself, where it is in its loop, and a move of its lines that
 //                              lays nothing out again
@@ -1267,6 +1268,10 @@ internal sealed class Node
         }
     }
 
+    /// <summary>Gets or sets whether a box that scrolls keeps to the end of what it holds at every layout, until the player scrolls it.</summary>
+    /// <remarks>What it holds may grow over the layouts after it opens, such as wrapped lines measured later, so one scroll to the end would stop short.</remarks>
+    public bool ScrollsToEnd { get; set; }
+
     /// <summary>Gets or sets whether a root holds a component changed since its last layout.</summary>
     public bool LayoutDirty { get; set; }
 
@@ -1493,7 +1498,8 @@ internal sealed class Node
             case "up_to": UpTo = value.IsNil ? null : value.AsInt(); break;
             case "caret_ends": CaretEnds = value.IsNil ? (false, false) : (value.AsArray()[0].AsBool(), value.AsArray()[1].AsBool()); break;
             case "quiet": Quiet = value.AsBool(); break;
-            case "scroll_top": ScrollTop = Whole(name, value); AutoScrolling.Restart(); break;
+            case "scroll_top": ScrollTop = Whole(name, value); ScrollsToEnd = false; AutoScrolling.Restart(); break;
+            case "scroll_end": ScrollsToEnd = value.AsBool(); MarkDirty(); break;
             case "inert": Inert = value.AsBool(); break;
             case "offset": Offset = value.IsNil ? (0, 0) : (value.AsArray()[0].AsInt(), value.AsArray()[1].AsInt()); break;
             case "shrink": Shrinks = value.AsBool(); break;

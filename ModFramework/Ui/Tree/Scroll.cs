@@ -2,6 +2,7 @@
 //  Scroll.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Let a box that kept to its end go once the player scrolls it
 //      Paulinchen  2026-11-15: Kept the heading rows after a list's last row in sight with the cursor on that row
 //      Paulinchen  2026-11-09: Found rows and tracks inside what is left of a list's or a box's padding
 //      Paulinchen  2026-11-01: Found where in its cell a point on a list lies
@@ -67,6 +68,7 @@ internal static class Scroll
     /// <returns>Whether it moved.</returns>
     public static bool To(Node node, int top)
     {
+        node.ScrollsToEnd = false;
         int kept = Clamp(node, top);
         if (kept == node.ScrollTop)
         {

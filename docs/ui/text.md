@@ -174,6 +174,8 @@ Written `text text, ...`.
 | `wrap:` | true, false | `false` |  | breaks into lines that fit |
 | `most_lines:` | a whole number, `:fill` |  |  | the most lines, or :fill for as many as its room holds; the last ends in ... and the whole text becomes its tooltip |
 | `min_font_size:` | a whole number |  |  | it gets this small before it cuts; texts in one row share the smallest size |
+| `italic:` | true, false | `false` |  | draws it slanted, such as a place's name between the rows of a log |
+| `faint:` | true, false | `false` |  | draws it at half its opacity, such as a place's name between the rows of a log |
 | `fit:` | `:cut`, `:squeeze`, `:narrow` | `:cut` |  | what a line too wide for its room does: :cut ends it in ...; :squeeze hands it whole to the game's draw_text, which draws it narrower into its width as the game's own windows draw a line too wide; not with escapes:; :narrow gives up its room in a row first, then draws narrower, down to 85% of its width, and past that ends in ... with the whole text as its tooltip |
 | `line_height:` | a whole number |  |  | the height of each of its lines in pixels, its text in their middle, never below an icon it draws; its typo:'s own by default |
 | `scroll:` | `false`, `:auto` | `false` |  | with most_lines:, :auto keeps a longer text whole in the room of those lines: it scrolls by itself, with a scrollbar at its right, waiting 1.2 s at its top and its end, and goes back to its top; the pointer on it holds it, and the wheel and the scrollbar move it; a new text starts at its top |
