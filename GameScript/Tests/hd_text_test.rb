@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Checked that a script's resize while the canvas follows the window keeps the window's size and its ratio
+#      Paulinchen  2026-12-22: Checked that a face the game draws is enlarged smoothly while HD Text is on, and not while it is off
 #      Paulinchen  2026-12-21: Checked that the window keeps its place through the engine's resize on a move onto another monitor
 #                            - Checked that a script's resize at the plain 640x480 keeps the window's place too
 #                            - Checked that HD Text Limit Window has the canvas take the window's real pixels
@@ -13,7 +14,7 @@
 # Covers HD Text against the game's Fullscreen++ and FakeBridge on a monitor at 125%: a start at
 # Resolution 640x480 in Fullscreen++'s window of ratio 2 draws at 1280x960, the largest size offered,
 # in the window's real 1600x1200, the window's contents at scale 2 with icons enlarged by whole
-# pixels, each copy made once per icon and size; F6 steps the ratio, the canvas stays at 1280x960 in
+# pixels, each copy made once per icon and size, and a face smoothly; F6 steps the ratio, the canvas stays at 1280x960 in
 # the bigger window, Game.ini keeping the ratio, which a script's resize leaves as they are, and HD Text Limit Window has it take the window's
 # real pixels; turning HD Text off on the Display tab gives back
 # the plain 640x480 canvas Fullscreen++ stretches, and above 640x480 draws the windows' contents and
@@ -86,6 +87,11 @@ check("icons drawn into the contents are enlarged by whole pixels to 48x48 and o
       [plans, copied], [[[24, 24, 48, 48, "sharp"], [24, 24, 48, 48, "sharp"], [24, 24, 72, 72, "sharp"]],
                         [[24, 0, 24, 24, 48, 48], [48, 0, 24, 24, 48, 48], [24, 0, 24, 24, 72, 72]]])
 
+plans.clear
+face = Bitmap.new("Graphics/Faces/Actor1")
+message.contents.blt(4, 4, face, Rect.new(96, 0, 96, 96))
+check("a face the game draws into the contents is enlarged smoothly to 192x192 [the plans]", plans, [[96, 96, 192, 192, "smooth"]])
+
 copies = Mod_Framework::UI::Engine::Scaled::Copies.new(false, 2 * 48 * 48 * 4)
 kept = Mod_Framework::Screen::Layer.plain do
   [:a, :b, :a, :c].map { |name| copies.picture([name], [iconset, Rect.new(0, 0, 24, 24)], [48, 48], :fill, :sharp) }
@@ -132,8 +138,9 @@ screen.apply("1280x960")
 plans.clear
 message.create_contents
 message.contents.blt(4, 4, iconset, Rect.new(72, 0, 24, 24))
-check("with HD Text off, 1280x960 draws a window's contents and its icons at the game's pixels, enlarged with the rest " \
-      "[the contents' scale, the icons enlarged]", [message.contents.mf_scale_value, plans], [1, []])
+message.contents.blt(4, 4, face, Rect.new(0, 0, 96, 96))
+check("with HD Text off, 1280x960 draws a window's contents, its icons and its face at the game's pixels, enlarged with the rest " \
+      "[the contents' scale, the pictures enlarged]", [message.contents.mf_scale_value, plans], [1, []])
 
 classes = Window.new(0, 0, 224, 124)
 classes.singleton_class.send(:attr_accessor, :mf_native_contents)

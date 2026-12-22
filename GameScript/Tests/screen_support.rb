@@ -2,6 +2,7 @@
 #  screen_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Stood in for the engine's sprite freeing and updating, which the framework now wraps
 #      Paulinchen  2026-12-21: Answered the topic that keeps the window's place through the engine's resize
 #                            - Created
 #
@@ -24,7 +25,7 @@ WINDOW_RATIO = 2
 # The engine's drawing classes as far as the screen's classes change them, each doing nothing.
 {
   Bitmap => %w[rect blt stretch_blt fill_rect gradient_fill_rect clear_rect get_pixel set_pixel draw_text font font=],
-  Sprite => %w[src_rect src_rect= bitmap= width height x x= y y= bush_depth bush_depth= wave_amp wave_amp= wave_length
+  Sprite => %w[src_rect src_rect= bitmap bitmap= dispose update width height x x= y y= bush_depth bush_depth= wave_amp wave_amp= wave_length
                wave_length= ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=],
   Viewport => %w[rect rect= ox ox= oy oy=],
 }.each { |klass, names| names.each { |name| klass.send(:define_method, name) { |*_args| nil } unless klass.method_defined?(name) } }

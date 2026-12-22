@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-23: Told whether something that changed has held still long enough to draw it at its best
 #                            - Noted where a moving box stands, rounded there once it held still
+#      Paulinchen  2026-12-22: Showed the sprites' painted art anew as HD Text changes
 #      Paulinchen  2026-12-21: Kept the game's window where it is through the engine's resize_screen
 #                            - Drew texts, icons and window contents at 640x480's pixels above it while HD Text is off
 #                            - Told the scale a window's contents take
@@ -784,11 +785,14 @@ module Mod_Framework
       end
 
       # Draws the windows' contents and the framework's parts anew at the canvas in use, after HD
-      # Text changed their bitmaps' scale.
+      # Text changed their bitmaps' scale, and shows the sprites' painted art anew, smooth or not.
       def self.redraw_text
         return unless @on
 
-        in_space(false) { redraw_contents }
+        in_space(false) do
+          redraw_contents
+          scale_all(::Sprite, false)
+        end
         Screen.changed
       end
 

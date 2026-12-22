@@ -9,7 +9,9 @@
 #      Paulinchen  2026-12-23: Rounded a picture made by edges where it stands once told, without spare pixels
 #                            - Held art swapped or zoomed still by the layer's one rule of holding still
 #                            - Laid a window frame's piece that falls a pixel short of or past a far end as a nine-slice, its two ends whole
-#      Paulinchen  2026-12-22: Told where a spot and the lines of a box's outline lie among a bitmap's own pixels
+#      Paulinchen  2026-12-22: Enlarged faces, CGs, battlers and title pictures smoothly under HD Text, a sprite showing a smooth copy
+#                            - Sized a sprite's smooth copy by the zoom it shows at, made once the zoom holds still
+#                            - Told where a spot and the lines of a box's outline lie among a bitmap's own pixels
 #                            - Drew the sides of a part's boxes on its own sides as far as the part reaches while it draws
 #      Paulinchen  2026-12-21: Kept the game's window where it is as the game's scripts resize the screen
 #                            - Rounded the edges a spare picture draws where they lie on the picture it is copied into
@@ -531,9 +533,13 @@ class Bitmap
   # extension, in lower case: the game's iconset.
   MF_SHARP_FILES = ["iconset"]
 
-  # The most bytes of enlarged parts a sharp picture keeps, the least recently drawn let go first:
-  # some 900 icons of 24x24 pixels drawn at twice their size.
-  MF_SHARP_BYTES = 8 * 1024 * 1024
+  # The folders whose picture files are painted art, which enlarges smoothly while HD Text is on:
+  # faces, CGs, battlers and the title's pictures, by their name in lower case.
+  MF_SMOOTH_FOLDERS = ["faces", "pictures", "battlers", "titles1", "titles2"]
+
+  # The most bytes of enlarged parts a sharp or smooth picture keeps, the least recently drawn let
+  # go first: some 900 icons of 24x24 pixels drawn at twice their size.
+  MF_SCALED_BYTES = 8 * 1024 * 1024
 
   alias_method :mf_native_dispose, :dispose unless method_defined?(:mf_native_dispose)
 
@@ -573,12 +579,14 @@ class Bitmap
 
   # Makes a bitmap: one made by size holds the factor's pixels for each pixel asked for, fewer when
   # the engine has no room for them; one loaded from a file holds the file's, and enlarges by whole
-  # pixels where it is one of MF_SHARP_FILES, see mf_sharp!.
+  # pixels where it is one of MF_SHARP_FILES, see mf_sharp!, smoothly where it lies in one of
+  # MF_SMOOTH_FOLDERS.
   #
   # @param args [Array] A path, or a width and a height.
   def initialize(*args)
     @mf_by_size = args.size == 2
     @mf_sharp = args.size == 1 && MF_SHARP_FILES.include?(File.basename(args[0].to_s, ".*").downcase)
+    @mf_smooth = args.size == 1 && !@mf_sharp && args[0].to_s.downcase.split(%r{[\\/]})[0...-1].any? { |folder| MF_SMOOTH_FOLDERS.include?(folder) }
     @mf_world_screen = @mf_by_size && Mod_Framework::Screen::Layer.world_screen_sized?(args[0], args[1])
     scale = @mf_by_size ? Mod_Framework::Screen::Layer.bitmap_scale(args[0], args[1]) : 1
     width = args[0].to_i
@@ -617,25 +625,86 @@ class Bitmap
     self
   end
 
-  # Tells a part of a sharp picture enlarged to a size in the canvas' pixels, made through the
-  # framework's sharp picture scaling and kept by its place and size, MF_SHARP_BYTES at the most.
+  # Tells whether the picture enlarges as pixel art, see mf_sharp!.
   #
+  # @return [Boolean] Whether it does.
+  def mf_sharp?
+    @mf_sharp ? true : false
+  end
+
+  # Tells whether the picture is painted art from a file, which enlarges smoothly while HD Text is
+  # on, see MF_SMOOTH_FOLDERS.
+  #
+  # @return [Boolean] Whether it is.
+  def mf_smooth?
+    @mf_smooth && Mod_Framework::Screen::Layer.hd? ? true : false
+  end
+
+  # Tells a part of a sharp picture, or of a smooth one while HD Text is on, enlarged to a size in
+  # the canvas' pixels, made through the framework's picture scaling and kept by its place and size,
+  # MF_SCALED_BYTES at the most.
+  #
+  # @remarks A copy the game's Cache makes of a picture, such as a face in another hue, carries the
+  #   picture's kept parts along, so each bitmap keeps only the parts it made itself.
   # @param part [Rect] The part, in the picture's own pixels.
   # @param width [Integer] The width it takes.
   # @param height [Integer] The height it takes.
-  # @return [Bitmap, nil] The enlarged part at scale 1; nil where the picture is not sharp, the part
-  #   not enlarged, or the DLL plans no scaling.
-  def mf_sharp_part(part, width, height)
-    return nil unless @mf_sharp && width >= part.width && height >= part.height && (width > part.width || height > part.height)
+  # @return [Bitmap, nil] The enlarged part at scale 1; nil where the picture is neither sharp nor
+  #   smooth, the part not enlarged, or the DLL plans no scaling.
+  def mf_scaled_part(part, width, height)
+    sampling = @mf_sharp ? :sharp : (mf_smooth? ? :smooth : nil)
+    return nil unless sampling && width >= part.width && height >= part.height && (width > part.width || height > part.height)
 
-    @mf_sharp_parts ||= Mod_Framework::UI::Engine::Scaled::Copies.new(false, MF_SHARP_BYTES)
+    mf_own_parts
     name = [part.x, part.y, part.width, part.height, width, height]
-    Mod_Framework::Screen::Layer.plain { @mf_sharp_parts.picture(name, [self, part], [width, height], :fill, :sharp) }
+    Mod_Framework::Screen::Layer.plain { @mf_scaled_parts.picture(name, [self, part], [width, height], :fill, sampling) }
   end
 
-  # Frees the bitmap and the enlarged parts it keeps, see mf_sharp_part.
+  # Takes a smooth copy of the whole picture at a scale for a sprite that shows it, see
+  # Sprite#mf_show: one copy per scale, made once and shared by every sprite showing the picture at
+  # it, until the last lets go of it (mf_release_copy) or the picture is freed.
+  #
+  # @param scale [Numeric] The scale.
+  # @param make [Boolean] Whether to make the copy where none is kept yet.
+  # @return [Bitmap, nil] The copy at that scale; nil where none is kept and none made, or without
+  #   the DLL's plan.
+  def mf_take_copy(scale, make = true)
+    mf_own_copies
+    kept = @mf_copies[scale]
+    unless kept && !kept[0].disposed?
+      copy = make ? mf_smooth_copy(scale) : nil
+      return nil unless copy
+
+      kept = @mf_copies[scale] = [copy, 0]
+    end
+    kept[1] += 1
+    kept[0]
+  end
+
+  # Lets go of a smooth copy a sprite took (mf_take_copy), freeing it once no sprite shows it.
+  #
+  # @param copy [Bitmap] The copy.
+  def mf_release_copy(copy)
+    return unless @mf_copies && @mf_copies_of.equal?(self)
+
+    scale, kept = @mf_copies.find { |_, each| each[0].equal?(copy) }
+    return unless kept
+
+    kept[1] -= 1
+    return if kept[1] > 0
+
+    @mf_copies.delete(scale)
+    copy.dispose unless copy.disposed?
+  end
+
+  # Frees the bitmap, the enlarged parts it keeps (mf_scaled_part) and its smooth copies
+  # (mf_take_copy).
   def dispose
-    @mf_sharp_parts.dispose if @mf_sharp_parts
+    @mf_scaled_parts.dispose if @mf_scaled_parts && @mf_parts_of.equal?(self)
+    if @mf_copies && @mf_copies_of.equal?(self)
+      @mf_copies.each_value { |copy, _| copy.dispose unless copy.disposed? }
+      @mf_copies.clear
+    end
     mf_native_dispose
   end
 
@@ -915,21 +984,21 @@ class Bitmap
   def stretch_blt(dest_rect, source, source_rect, opacity = 255)
     return mf_native_stretch_blt(dest_rect, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity) unless @scale
 
-    box = mf_edges(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height)
+    box = source.mf_sharp? ? mf_edges(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height) : mf_filled_edges(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height)
     mf_enlarged_blt(box, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity)
     mf_fill_spare(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height, box)
   end
 
   # Copies part of another bitmap stretched into a box of this one's pixels, a sharp picture's
-  # part enlarged by whole pixels, see mf_sharp_part.
+  # part enlarged by whole pixels and a smooth one's smoothly, see mf_scaled_part.
   #
   # @param box [Array<Integer>] x, y, width and height in this bitmap's pixels.
   # @param source [Bitmap] The bitmap copied from.
   # @param part [Rect] The part copied, in its pixels.
   # @param opacity [Integer] The opacity, 0 to 255.
   def mf_enlarged_blt(box, source, part, opacity)
-    sharp = source.mf_sharp_part(part, box[2], box[3])
-    return mf_native_blt(box[0], box[1], sharp, sharp.mf_native_rect, opacity) if sharp
+    scaled = source.mf_scaled_part(part, box[2], box[3])
+    return mf_native_blt(box[0], box[1], scaled, scaled.mf_native_rect, opacity) if scaled
 
     mf_native_stretch_blt(Rect.new(*box), source, part, opacity)
   end
@@ -1037,6 +1106,34 @@ class Bitmap
   end
 
   private
+
+  # Gives the bitmap a keeper of the enlarged parts it makes itself, see mf_scaled_part.
+  def mf_own_parts
+    return if @mf_scaled_parts && @mf_parts_of.equal?(self)
+
+    @mf_scaled_parts = Mod_Framework::UI::Engine::Scaled::Copies.new(false, MF_SCALED_BYTES)
+    @mf_parts_of = self
+  end
+
+  # Gives the bitmap a keeper of the smooth copies it makes itself, see mf_take_copy.
+  def mf_own_copies
+    return if @mf_copies && @mf_copies_of.equal?(self)
+
+    @mf_copies = {}
+    @mf_copies_of = self
+  end
+
+  # Makes a smooth copy of the whole picture at a scale.
+  #
+  # @param scale [Numeric] The scale.
+  # @return [Bitmap, nil] The copy; nil without the DLL's plan.
+  def mf_smooth_copy(scale)
+    Mod_Framework::Screen::Layer.plain do
+      room = [(width * scale).round, (height * scale).round]
+      plan = Mod_Framework::UI::Engine::Scaled.plan(width, height, room, :fill, :smooth)
+      plan ? Mod_Framework::UI::Engine::Scaled.picture(self, rect, plan, :smooth).mf_mark(scale) : nil
+    end
+  end
 
   # Tells where the engine's draw_text starts a text's line in a box: the line of the font set now
   # centred in it.
@@ -1342,9 +1439,16 @@ class Sprite
     alias_method :mf_native_src_rect, :src_rect
     alias_method :mf_native_src_rect=, :src_rect=
     alias_method :mf_native_bitmap=, :bitmap=
+    alias_method :mf_native_bitmap, :bitmap
+    alias_method :mf_native_dispose, :dispose
+    alias_method :mf_native_update, :update
     alias_method :mf_native_width, :width
     alias_method :mf_native_height, :height
   end
+
+  # The steps per whole the scale painted art shows at is rounded to, so a zoom a hair off keeps
+  # the copy it has.
+  MF_SCALE_STEPS = 100
 
   include Mod_Framework::Screen::Scaled
   Mod_Framework::Screen::Scaled.values(self, "@mf_factor", :x, :y, :bush_depth, :wave_amp, :wave_length)
@@ -1362,7 +1466,8 @@ class Sprite
     mf_scaled if Mod_Framework::Screen::Layer.on?
   end
 
-  # Sets every value on the canvas anew from the game's, at the factor now.
+  # Sets every value on the canvas anew from the game's, at the factor now, painted art shown
+  # anew at it (mf_show).
   def mf_scaled
     unless @logical
       source = mf_native_src_rect
@@ -1370,10 +1475,131 @@ class Sprite
       @logical_src_rect.owner = self
       mf_take(:x, :y, :ox, :oy, :zoom_x, :zoom_y, :bush_depth, :wave_amp, :wave_length)
     end
-    @bitmap_scale = bitmap ? bitmap.mf_scale_value : 1
     @mf_factor = Mod_Framework::Screen::Layer.factor_of(@mf_ui, @mf_world, @mf_share)
+    mf_show(bitmap)
+    mf_take_bitmap_scale
     mf_set(@mf_factor, :x, :y, :bush_depth, :wave_amp, :wave_length)
     mf_scale_source
+  end
+
+  # Tells the bitmap the sprite shows, the painted art itself where it shows a smooth copy of it.
+  #
+  # @return [Bitmap, nil] The bitmap.
+  def bitmap
+    @mf_art_copy ? @mf_art : mf_native_bitmap
+  end
+
+  # Puts a bitmap on the canvas: painted art (Bitmap#mf_smooth?) as the smooth copy its picture
+  # shares at the scale it shows at (mf_art_scale) where that is not 1; else the bitmap itself. Art
+  # that took the place of other art, or whose scale changed, before it held still (Layer.steady?)
+  # shows whole pixels until it does, unless its copy is kept already.
+  #
+  # @remarks Pictures swapped or zoomed every few frames, as in an animation or a Move Picture,
+  #   made a copy each frame.
+  # @param value [Bitmap, nil] The bitmap.
+  def mf_show(value)
+    art = value && !value.disposed? && value.mf_smooth? ? value : nil
+    scale = art ? mf_art_scale : 1
+    @mf_art_wanted = scale
+    shown = @mf_art_copy
+    return if shown && !shown.disposed? && art.equal?(@mf_art) && shown.mf_scale_value == scale
+
+    steady = art ? mf_steady_art?(art, scale) : true
+    copy = scale != 1 ? art.mf_take_copy(scale, steady) : nil
+    mf_release_art
+    @mf_art = art
+    @mf_art_copy = copy
+    @mf_art_waiting = scale != 1 && !copy && !@mf_art_steady
+    self.mf_native_bitmap = copy || value
+  end
+
+  # Tells the scale painted art shows at on the canvas: the sprite's factor, no larger than the
+  # screen's, times its zoom up to whole size, rounded to MF_SCALE_STEPS; 1 while that factor is
+  # not above 1, so art keeps its own pixels without the bigger sizes and HD Text.
+  #
+  # @remarks A copy past whole size took the memory of the whole zoomed picture for no gain the
+  #   engine's own enlarging of it lacks.
+  # @return [Numeric] The scale.
+  def mf_art_scale
+    return 1 unless @logical
+
+    factor = @mf_factor
+    screen = Mod_Framework::Screen.factor
+    factor = screen if screen < factor
+    return 1 unless factor > 1
+
+    zoom = @logical_zoom_x
+    zoom = @logical_zoom_y if @logical_zoom_y > zoom
+    zoom = 1 if zoom > 1
+    scale = (factor * zoom * MF_SCALE_STEPS).round / MF_SCALE_STEPS.to_f
+    scale > 0 && scale != 1 ? scale : 1
+  end
+
+  # Updates the sprite as Sprite#update does, its painted art shown smooth once it stayed long
+  # enough or anew at a changed zoom, see mf_show.
+  def update
+    if @mf_art && !@mf_art.disposed? && (@mf_art_waiting || (mf_art_moved? && mf_art_scale != @mf_art_wanted))
+      before = mf_native_bitmap
+      mf_show(@mf_art)
+      if @logical && !mf_native_bitmap.equal?(before)
+        mf_take_bitmap_scale
+        mf_scale_source
+      end
+    end
+    mf_native_update
+  end
+
+  # Tells whether the zoom or the factor painted art shows at changed since the sprite last looked,
+  # noting them.
+  #
+  # @remarks Working the scale out every frame for every sprite made garbage the game's collector
+  #   swept as a stutter.
+  # @return [Boolean] Whether they did.
+  def mf_art_moved?
+    return false if @logical_zoom_x == @mf_seen_zoom_x && @logical_zoom_y == @mf_seen_zoom_y && @mf_factor == @mf_seen_factor
+
+    @mf_seen_zoom_x = @logical_zoom_x
+    @mf_seen_zoom_y = @logical_zoom_y
+    @mf_seen_factor = @mf_factor
+    true
+  end
+
+  # Takes the scale of the bitmap the sprite puts on the canvas, which its source box, origin and
+  # zoom draw at (mf_scale_source).
+  def mf_take_bitmap_scale
+    @bitmap_scale = mf_native_bitmap ? mf_native_bitmap.mf_scale_value : 1
+  end
+
+  # Tells whether painted art stays on the sprite at one scale long enough to show a smooth copy
+  # of it (Layer.steady?), noting when it came or its scale changed: art that took the place of
+  # other art before it held still that long, and art whose scale changed at all, as a zoom moves it,
+  # waits that long again.
+  #
+  # @param art [Bitmap] The art.
+  # @param scale [Numeric] The scale it shows at, see mf_art_scale.
+  # @return [Boolean] Whether it does.
+  def mf_steady_art?(art, scale)
+    now = Mod_Framework::UI::Engine::Key.frame
+    unless art.equal?(@mf_art) && scale == @mf_art_scale
+      zoomed = art.equal?(@mf_art) && @mf_art_scale
+      @mf_art_swapped = zoomed || !Mod_Framework::Screen::Layer.steady?(@mf_art_since) ? true : false
+      @mf_art_since = now
+      @mf_art_scale = scale
+    end
+    @mf_art_steady = !@mf_art_swapped || Mod_Framework::Screen::Layer.steady?(@mf_art_since)
+  end
+
+  # Frees the sprite and lets go of the smooth copy it shows.
+  def dispose
+    mf_release_art
+    @mf_art = nil
+    mf_native_dispose
+  end
+
+  # Lets go of the smooth copy the sprite shows, see Bitmap#mf_take_copy.
+  def mf_release_art
+    @mf_art.mf_release_copy(@mf_art_copy) if @mf_art_copy && !@mf_art.disposed?
+    @mf_art_copy = nil
   end
 
   # Sets the source box, the origin and the zoom on the canvas for the bitmap's scale.
@@ -1484,14 +1710,15 @@ class Sprite
     @logical_src_rect.set(rect.x, rect.y, rect.width, rect.height)
   end
 
-  # Shows a bitmap, its whole box as the source, as Sprite#bitmap= does.
+  # Shows a bitmap, its whole box as the source, as Sprite#bitmap= does, painted art as a smooth
+  # copy (mf_show).
   #
   # @param value [Bitmap, nil] The bitmap.
   def bitmap=(value)
-    self.mf_native_bitmap = value
+    mf_show(value)
     return unless @logical
 
-    @bitmap_scale = value ? value.mf_scale_value : 1
+    mf_take_bitmap_scale
     if value
       @logical_src_rect.owner = nil
       @logical_src_rect.set(0, 0, value.width, value.height)

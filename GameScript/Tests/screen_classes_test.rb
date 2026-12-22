@@ -11,9 +11,14 @@
 #                            - Checked that a frame's piece a pixel short of its box keeps its outer line one pixel
 #                            - Checked that a clipped part with a text flush with a root's side lands where it is drawn whole
 #                            - Drew the box in the screen's corner on the root's picture itself, as a root draws it
-#      Paulinchen  2026-12-22: Checked that a party frame's face and bars meet its border line at 1280x960
+#      Paulinchen  2026-12-22: Checked that sprites share one smooth copy of a CG, and that a CG changing every frame makes none
+#                            - Checked that a CG zoomed every frame shows whole pixels until its zoom stays, then a copy at its zoom
+#                            - Checked that a party frame's face and bars meet its border line at 1280x960
 #                            - Checked that an icon flush with a reached side keeps its whole-pixel size
 #                            - Checked that the party frame drawn anew on a spare picture lands on the pixels it takes drawn whole
+#                            - Checked the signs of a skin painted above scale 1, and the frame of the game's own look painted there,
+#                              a real pixel per line
+#                            - Stood in for the engine's sprite freeing and updating, which the framework now wraps
 #      Paulinchen  2026-12-21: Checked that a box drawn anew on a spare picture lands on the canvas columns it takes drawn whole
 #                            - Stood in for the engine's freeze, which the framework now wraps
 #      Paulinchen  2026-12-14: Checked that a Bar slot's key at the share of 640x480 starts where it starts at scale 1
@@ -23,13 +28,23 @@
 #
 #----------------------------------------------------------------
 
-# Covers a window skin painted in a look at UI Size Medium, 1.5: each part it keeps from the game's
-# skin, such as a frame of the pause sign, holds its own pixels and none beside it in the game's
-# skin, and the copies made to draw them are freed. And a box's picture at the UI's share of 640x480
+# Covers window skins painted at UI Size Medium, 1.5: a look's keeps each text color of the game's
+# skin on its own pixels, draws a sign that is a triangle as that triangle and any other as its own
+# picture; the game's own look draws its frame's lit and shaded halves meeting with no see-through
+# pixel; and the copies made to draw them are freed. And a box's picture at the UI's share of 640x480
 # in the screen's bottom right corner, drawn whole, reaches the canvas' right edge; at that share a
 # text smaller than the framework's normal text draws at the nearest font size, and its line starts
 # where it starts at scale 1, not a pixel above it on the edge over its box. A box drawn anew on the
-# spare picture of a part of its picture lands on the canvas columns it takes drawn whole.
+# spare picture of a part of its picture lands on the canvas columns it takes drawn whole. A party
+# frame's face and bars meet its border line at a fractional factor, an icon there keeps its size;
+# its two bars reach its top and right lines, and a part inside padding stays off them.
+# Sprites share one smooth copy of a CG, and a CG that changes or zooms every frame is shown as it
+# is. A box's picture rounds where it stands once it held still, and draws anew whole only then
+# and when it starts to move; a game window does the same, painted once where a scene first puts
+# it, and a title box in fullscreen at 1920x1440 shows its frame, its back and its cursor whole,
+# their lines a real pixel each. A clipped part drawn anew lands where it is drawn whole. A game
+# window whose skin is refused its pictures works on without its skin, and one the game dropped
+# while its skin waited goes with the collector.
 
 require_relative "support"
 
@@ -193,6 +208,12 @@ class Sprite
     @src_rect = Rect.new(0, 0, 0, 0)
   end
 
+  # Frees the sprite.
+  def dispose; end
+
+  # Updates the sprite.
+  def update; end
+
   # Tells the width it shows, its source box's.
   #
   # @return [Integer] The width.
@@ -248,28 +269,54 @@ Mod_Framework::UI.define_singleton_method(:living) do |id, kind|
     nil
   end
 end
-load_scripts "roots_surfaces", "style"
+load_scripts "roots_surfaces", "style", "glyph_cache", "colors", "tree_canvas", "theme_skin_shapes"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 Mod_Framework::UI::Engine::Style.define_singleton_method(:draw_frame) { |*_args| nil }
 
 theme = Mod_Framework::UI::Engine::Theme
 layer = Mod_Framework::Screen::Layer
-kept = theme.kept_parts
-kept.each_with_index { |part, index| GAME_SKIN.fill_rect(*(part + [[:kept, index]])) }
+# The game's skin as the test paints it: each text color's square in a color of its own; the frame
+# a band six lines deep, its top and left lit, its bottom and right shaded; the cursor see-through;
+# the pause sign's first frame a triangle and the up arrow a square, which is no triangle.
+clear, lit, shaded, sign, block = [0, 0, 0, 0], [255, 255, 255, 255], [80, 80, 80, 255], [200, 200, 200, 255], [9, 9, 9, 255]
+clear, lit, shaded, sign, block = [clear, lit, shaded, sign, block].map { |values| Color.new(*values) }
+GAME_SKIN.fill_rect(0, 0, 128, 128, clear)
+GAME_SKIN.define_singleton_method(:get_pixel) { |x, y| read(x, y) }
+colors = theme.color_parts
+colors.each_with_index { |part, index| GAME_SKIN.fill_rect(*(part + [Color.new(index, 1, 2, 255)])) }
+64.times { |y| 64.times { |x| GAME_SKIN.fill_rect(64 + x, y, 1, 1, x + y < 64 ? lit : shaded) if [x, y, 63 - x, 63 - y].min < 6 } }
+GAME_SKIN.fill_rect(64, 64, 32, 32, Color.new(255, 255, 255, 32))
+(6..12).each { |row| GAME_SKIN.fill_rect(96 + row - 5, 64 + row, 13 - 2 * (row - 6), 1, sign) }
+GAME_SKIN.fill_rect(91, 17, 10, 6, block)
+Mod_Framework::UI::Engine.const_set(:Scaled, Module.new).define_singleton_method(:plan) { |*_args| nil }
+Mod_Framework.define_singleton_method(:available?) { false } unless Mod_Framework.respond_to?(:available?)
 
 # UI Size Medium at 1280x960.
 medium = 1.5
 layer.instance_variable_set(:@factor, medium)
 layer.instance_variable_set(:@on, true)
+real = lambda { |picture, x, y| picture.read(*layer.box(x, y, 1, 1, medium).first(2)) }
 made_before = Bitmap::MADE.size
-painted = theme.send(:paint_skin, Struct.new(:back, :picked).new(Color.new(0, 0, 0, 255), :picked))
-foreign = kept.each_index.reject do |index|
-  left, top, width, height = layer.box(*(kept[index] + [medium]))
-  (top...(top + height)).all? { |y| (left...(left + width)).all? { |x| painted.read(x, y) == [:kept, index] } }
+preset = Struct.new(:game, :colors)
+palette = Struct.new(:back, :picked, :preset)
+painted = theme.send(:paint_skin, palette.new(Color.new(0, 0, 0, 255), Color.new(0, 0, 0, 255), preset.new(false, {})))
+foreign = colors.each_index.reject do |index|
+  left, top, width, height = layer.box(*(colors[index] + [medium]))
+  (top...(top + height)).all? { |y| (left...(left + width)).all? { |x| painted.read(x, y) == Color.new(index, 1, 2, 255) } }
 end
-check("each part a skin painted at Medium keeps from the game's skin, the pause sign's frames first, holds its own pixels alone",
-      foreign.map { |index| kept[index] }, [])
-check("painting the skin frees every bitmap it made to copy the parts", Bitmap::MADE[made_before..-1].reject { |each| each.equal?(painted) || each.disposed? }, [])
+check("a skin painted at Medium keeps each text color of the game's skin on its own pixels, draws the pause sign, a triangle, as " \
+      "that triangle, and the arrow, a square, as its own picture [colors not kept alone, the sign's middle, a spot of its box " \
+      "outside the triangle, the square's corner]",
+      [foreign.map { |index| colors[index] }, real.call(painted, 103, 72), real.call(painted, 97, 76), real.call(painted, 91, 22)],
+      [[], sign, :clear, block])
+game = theme.send(:paint_skin, palette.new(nil, nil, preset.new(true, {})))
+band = (0...96).to_a.product((0...96).to_a).select { |x, y| [x, y, 95 - x, 95 - y].min < 6 }
+check("the game's own look painted at Medium draws its frame from the game's skin, a real pixel for each of its 6 lines, the lit " \
+      "and the shaded half meeting with no see-through pixel [pixels of the band neither lit nor shaded, the top's middle, the right " \
+      "side's middle, the first pixel inside it]",
+      [band.count { |x, y| ![lit, shaded].include?(game.read(96 + x, y)) }, game.read(144, 2), game.read(189, 48), game.read(144, 6)],
+      [0, lit, shaded, :clear])
+check("painting the skins frees every bitmap it made to copy the parts", Bitmap::MADE[made_before..-1].reject { |each| each.equal?(painted) || each.equal?(game) || each.disposed? }, [])
 
 # At 640x480 the UI draws at a share of 0.9023 in a screen of 709x532 UI pixels. A box 150 wide in
 # the bottom right corner, at x 559, ends on the canvas at round(709 x 0.9023) = 640; its left and
@@ -450,6 +497,66 @@ check("split bars filling a frame meet its lines on all four sides, a part insid
        (0...padded.mf_native_width).find { |x| padded.read(x, 40) == :face }],
       [[:line, :hp, :mp, :line], [:clear, :line, :hp, :line, :clear], [:clear, :line, :mp, :line, :clear], true,
        padded.mf_real_box(13, 13, 1, 1)[0]])
+
+# Two sprites showing one CG at 1280x960 with HD Text on show one smooth copy at twice its size,
+# made once and freed with the last sprite that shows it. A sprite whose CG changes every frame, as
+# in an animation, shows the CGs themselves until one stays a third of a second, then its copy.
+made = []
+scaled = Mod_Framework::UI::Engine::Scaled
+scaled.define_singleton_method(:plan) { |_width, _height, room, _fit, _sampling| room }
+scaled.define_singleton_method(:picture) { |_sheet, _part, room, _sampling| made << Bitmap.new(*room) and made.last }
+frame = 0
+Mod_Framework::UI::Engine.const_set(:Key, Module.new).define_singleton_method(:frame) { frame }
+layer.instance_variable_set(:@share, nil)
+layer.instance_variable_set(:@factor, 2)
+layer.hd = true
+cg = Bitmap.new("Graphics/Pictures/cg")
+first, second = Array.new(2) { Sprite.new }
+[first, second].each { |each| each.bitmap = cg }
+copies = [first, second].map { |each| each.mf_native_bitmap }
+first.dispose
+kept = !copies[0].disposed?
+second.dispose
+check("two sprites showing one CG at twice its size [copies made, one shared, its width, kept while one shows it, freed after]",
+      [made.size, copies[0].equal?(copies[1]), copies[0].mf_native_width, kept, copies[0].disposed?], [1, true, 256, true, true])
+made.clear
+cgs = [Bitmap.new("Graphics/Pictures/a"), Bitmap.new("Graphics/Pictures/b")]
+flipping = Sprite.new
+30.times do |count|
+  frame += 1
+  flipping.bitmap = cgs[count % 2]
+  flipping.update
+end
+flipped = [made.size, flipping.mf_native_bitmap.equal?(cgs[1])]
+20.times do
+  frame += 1
+  flipping.update
+end
+shown = flipping.mf_native_src_rect
+check("a sprite whose CG changes every frame [copies made over 30 frames, shows the CG itself, copies once it stayed, shows the " \
+      "copy, its whole source box, at the zoom that keeps its size]",
+      flipped + [made.size, flipping.mf_native_bitmap.equal?(made.last), [shown.width, shown.height], flipping.mf_native_zoom_x],
+      [1, true, 2, true, [256, 256], 1.0])
+
+# A CG zoomed from whole size to three quarters over half a second, as a Move Picture does, shows
+# whole pixels while its zoom changes, making and keeping no copy, and once its zoom stayed a third
+# of a second shows a copy at the scale it shows at.
+made.clear
+zoomed = Sprite.new
+zoomed.bitmap = cg = Bitmap.new("Graphics/Pictures/cg")
+25.times { frame += 1; zoomed.update }
+most_kept = 0
+30.times do |count|
+  frame += 1
+  zoomed.zoom_x = zoomed.zoom_y = 1 - 0.25 * (count + 1) / 30
+  zoomed.update
+  most_kept = [most_kept, cg.instance_variable_get(:@mf_copies).size].max
+end
+moving = [made.size, zoomed.mf_native_bitmap.equal?(cg), most_kept]
+20.times { frame += 1; zoomed.update }
+check("a CG zoomed every frame [copies made by the end of the zoom, the first before it, shows the CG itself, most copies kept, copies once " \
+      "its zoom stayed, the copy's width, the zoom that keeps its size]",
+      moving + [made.size, zoomed.mf_native_bitmap.mf_native_width, zoomed.mf_native_zoom_x], [1, true, 0, 2, 192, 1.0])
 
 # A box's picture at the UI factor of 1280x960 standing at each of nine places shows its right
 # line one real pixel thick; it rounded by its own top left and showed a spare pixel past it. A
