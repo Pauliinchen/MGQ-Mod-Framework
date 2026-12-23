@@ -55,6 +55,11 @@
     <EmbeddedResource Include="..\GameScript\Mod_Framework\theme_follows.json" LogicalName="theme_follows.json" />
   </ItemGroup>
 
+  <!-- The speaker list the framework ships (SpeakerList.Shipped). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Ui\Messages\speakers.json" LogicalName="speakers.json" />
+  </ItemGroup>
+
   <!-- Version.txt beside the published DLL names the version the loader picks a copy by and compares
        with the DLL's build, so both come from <Version> above. -->
   <Target Name="WriteVersionFile" AfterTargets="Publish">

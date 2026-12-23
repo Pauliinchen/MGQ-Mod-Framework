@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-22: Told a text without its codes
+//                            - Shared the code point that starts an escape code
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-05: Read a color code's color name as well as its number
 //      Paulinchen  2026-10-29: Broke lines at no-break spaces too
@@ -69,7 +70,7 @@ public static class Escapes
     /// <summary>
     /// The code point that starts an escape code.
     /// </summary>
-    private const int EscapePoint = 0x1B;
+    internal const int EscapePoint = 0x1B;
 
     /// <summary>
     /// The code point of a line break.

@@ -2,14 +2,25 @@
 //  MessageTopics.cs
 //
 //  Changelog:
-//      Paulinchen  2026-12-23: Named the topic that picks a screen half for a speaker's bubble after the half, as the plate is gone
-//      Paulinchen  2026-12-22: Created
+//      Paulinchen  2026-12-23: Left out whether the game writes names as first rows, told of each message now, and the hero's name, the first actor's
+//                            - Took how many Show Texts there are where a line is written
+//                            - Took a page's Show Texts as its commands, grouped as those of the maps are
+//                            - Asked for a speaker with the map the line's event started on, where each event stands, and the faces of each page's lines
+//                            - Took the map of a figure the speaker list binds
+//                            - Added the topic that parts the name row of the untranslated game from its message
+//                            - Named the topic that picks a screen half for a speaker's bubble after the half, as the plate is gone
+//      Paulinchen  2026-12-22: Found speakers by the speaker list and by the sheets the game's maps give them, which mods add to and the maps are read for
+//                            - Bound common events' lines in the speaker list
+//                            - Created
 //
 //----------------------------------------------------------------
 
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Runtime;
 using MGQParadox.ModFramework.Ui.Layout;
 using MGQParadox.ModFramework.Ui.Messages;
 
@@ -23,17 +34,45 @@ internal static class MessageTopics
 {
     /// <summary>
     /// The topic that finds a speaker (<see cref="Speakers.Find"/>): { "name" => the name box's
-    /// text, "face" => the line's face file, "face_index", "members" => the party, each [name,
-    /// shown], "running" => the place of the event that runs the line or -1, "events" => the map's
-    /// events nearest the player first, each [own name, sheet, index, shows a character] } in;
+    /// text, "face" => the line's face file, "face_index", "map" => the id of the map shown, "members"
+    /// => the battle members, each [name, shown], "party" => the names of all the members, "running"
+    /// => the place of the event that runs the line or -1, "source" => where it is written, [map,
+    /// event, page, common event] (<see cref="LineSource"/>), "text" => which Show Text there it is,
+    /// "texts" => how many Show Texts there are, "player" => [x, y], "events" => the map's events,
+    /// each [id, the Show Text commands of its page, each [code, parameters], or nil for those sent
+    /// before (<see cref="SpeakerSources.Names"/>), sheet, index, tile, see-through, x, y] } in;
     /// { "name" => the plain name, "member" => the member's place, "event" => the event's place,
-    /// -1 for none } out. Without "members" it only reads the plain name.
+    /// -1 for none, "by" => what found them } out. Without "members" it only reads the plain name.
     /// </summary>
     public const string SpeakerTopic = "ui.messages.speaker";
 
     /// <summary>
+    /// The topic that has the game's maps read for the sheets they give each speaker (<see
+    /// cref="SpeakerSheets"/>), once, after <see cref="ActorsTopic"/>: { "maps" => the map files as the
+    /// game names them } in, an empty list starting nothing; the number of speakers it knows sheets of
+    /// so far, 0 until they are read, out.
+    /// </summary>
+    public const string MapsTopic = "ui.messages.maps";
+
+    /// <summary>
+    /// The topic that adds lines to the speaker list (<see cref="SpeakerList.Add"/>): { "map",
+    /// "event", "page", "common" => where they are written (<see cref="LineSource"/>), "texts" =>
+    /// their Show Texts or nil for all, "figure" => an event id, "player", "this_event" or "box",
+    /// "figure_map" => the map that event is on or 0 for that of the lines } in; true, or why it was
+    /// refused, out.
+    /// </summary>
+    public const string BindTopic = "ui.messages.bind";
+
+    /// <summary>
+    /// The topic that parts a name in the first row from a message without a name box (<see
+    /// cref="Speakers.FirstRow"/>): the message in; [the plain name, the text after the row], or nil
+    /// for a message whose first row is no name, out.
+    /// </summary>
+    public const string NameRowTopic = "ui.messages.name_row";
+
+    /// <summary>
     /// The topic that hands over the database's actors once, each [name, face file, face index,
-    /// character sheet, character index], whose sheets find a speaker's figure.
+    /// character sheet, character index], in the order of their ids from 1, whose sheets find a speaker's figure.
     /// </summary>
     public const string ActorsTopic = "ui.messages.actors";
 
@@ -85,19 +124,46 @@ internal static class MessageTopics
     public static void Register(BridgeContext context)
     {
         var log = new MessageLog();
-        var actors = new List<ActorSheet>();
+        var sources = new SpeakerSources();
+        bool mapsAsked = false;
         context.Register(ActorsTopic, (_, request) =>
         {
-            actors.Clear();
+            var actors = new List<ActorSheet>();
             foreach (RubyValue each in request.AsArray())
             {
                 RubyArray actor = each.AsArray();
                 actors.Add(new ActorSheet(TextAt(actor, 0), TextAt(actor, 1), actor[2].AsInt(), TextAt(actor, 3), actor[4].AsInt()));
             }
 
+            sources.SetActors(actors);
+
             return RubyNil.Value;
         });
-        context.Register(SpeakerTopic, (_, request) => Speaker(request.AsHash(), actors));
+        context.Register(MapsTopic, (_, request) =>
+        {
+            RubyHash fields = request.AsHash();
+            List<string> maps = ListAt(fields, "maps").Select(map => map.AsText()).ToList();
+            if (!mapsAsked && maps.Count > 0)
+            {
+                mapsAsked = SpeakerSheets.ReadInBackground(ModFolder.GameRoot, maps, sources.Actors, read => sources.Sheets = read);
+            }
+
+            return sources.Sheets.Count;
+        });
+        context.Register(BindTopic, (_, request) =>
+        {
+            RubyHash entry = request.AsHash();
+            var source = new LineSource(NumberOr(entry, "map", 0), NumberOr(entry, "event", 0), NumberOr(entry, "page", 0), NumberOr(entry, "common", 0));
+            List<int> texts = ListAt(entry, "texts").Select(text => text is RubyInteger ? text.AsInt() : 0).ToList();
+            string? refusal = sources.List.Add(source, texts, entry.TryGetValue("figure", out RubyValue? figure) ? FigureText(figure) : "", NumberOr(entry, "figure_map", 0));
+            return refusal is null ? RubyBool.True : refusal;
+        });
+        context.Register(SpeakerTopic, (_, request) => Speaker(request.AsHash(), sources));
+        context.Register(NameRowTopic, (_, request) =>
+        {
+            (string name, string text) = Speakers.FirstRow(request.AsText());
+            return name.Length > 0 ? new RubyArray { name, text } : RubyNil.Value;
+        });
         context.Register(PictureTopic, (_, request) => Picture(request.AsHash()));
         context.Register(HalfSideTopic, (_, request) => HalfSide(request.AsArray()));
         context.Register(LineTopic, (_, request) => Line(log, request.AsHash()));
@@ -119,9 +185,9 @@ internal static class MessageTopics
     /// Answers <see cref="SpeakerTopic"/>.
     /// </summary>
     /// <param name="fields">The request.</param>
-    /// <param name="actors">The actors <see cref="ActorsTopic"/> handed over.</param>
+    /// <param name="sources">The actors, the speaker list and the sheets of the maps.</param>
     /// <returns>The plain name and the match.</returns>
-    internal static RubyHash Speaker(RubyHash fields, IReadOnlyList<ActorSheet> actors)
+    internal static RubyHash Speaker(RubyHash fields, SpeakerSources sources)
     {
         string name = Text(fields, "name");
         SpeakerMatch match = Speakers.Nobody;
@@ -134,20 +200,35 @@ internal static class MessageTopics
                 members.Add(new ShownMember(TextAt(member, 0), member[1] is RubyBool { Flag: true }));
             }
 
+            int map = NumberOr(fields, "map", 0);
             var events = new List<MapFigure>();
             foreach (RubyValue each in ListAt(fields, "events"))
             {
                 RubyArray figure = each.AsArray();
-                events.Add(new MapFigure(TextAt(figure, 0), TextAt(figure, 1), figure[2].AsInt(), figure[3] is RubyBool { Flag: true }));
+                string sheet = TextAt(figure, 2);
+                IEnumerable<PageMessage>? sent = figure[1].IsNil ? null : SpeakerSheets.Messages(figure[1].AsArray().Select(command => Command(command.AsArray())));
+                events.Add(new MapFigure(figure[0].AsInt(), sources.Names(map, figure[0].AsInt(), sent), sheet, figure[3].AsInt(),
+                    Speakers.ShowsFigure(sheet, figure[4].AsInt(), figure[5] is RubyBool { Flag: true }), new MapTile(figure[6].AsInt(), figure[7].AsInt())));
             }
 
-            int faceIndex = fields.TryGetValue("face_index", out RubyValue? index) && !index.IsNil ? index.AsInt() : 0;
-            int running = fields.TryGetValue("running", out RubyValue? runner) && !runner.IsNil ? runner.AsInt() : -1;
-            match = Speakers.Find(name, Text(fields, "face"), faceIndex, members, running, events, actors);
+            var names = ListAt(fields, "party").Select(member => Speakers.PlainName(member.AsText())).ToList();
+            RubyArray at = ListAt(fields, "source");
+            RubyArray player = ListAt(fields, "player");
+            var line = new SpeakerLine(name, Text(fields, "face"), NumberOr(fields, "face_index", 0),
+                new LineSource(at[0].AsInt(), at[1].AsInt(), at[2].AsInt(), at[3].AsInt()), NumberOr(fields, "text", 0), map,
+                NumberOr(fields, "running", -1), new MapTile(player[0].AsInt(), player[1].AsInt()), NumberOr(fields, "texts", 0));
+            match = Speakers.Find(line, members, names, events, sources);
         }
 
-        return new RubyHash { { "name", Speakers.PlainName(name) }, { "member", match.Member }, { "event", match.Event } };
+        return new RubyHash { { "name", Speakers.PlainName(name) }, { "member", match.Member }, { "event", match.Event }, { "by", match.By } };
     }
+
+    /// <summary>
+    /// Reads a command of a page as the scripts send it.
+    /// </summary>
+    /// <param name="command">The command, [code, parameters].</param>
+    /// <returns>The command.</returns>
+    private static PageCommand Command(RubyArray command) => new(command[0].AsInt(), command[1].AsArray());
 
     /// <summary>
     /// Answers <see cref="PictureTopic"/>.
@@ -241,6 +322,24 @@ internal static class MessageTopics
     /// <param name="place">The text's place.</param>
     /// <returns>Its text, "" where it is nil.</returns>
     private static string TextAt(RubyArray row, int place) => row[place].IsNil ? "" : row[place].AsText();
+
+    /// <summary>
+    /// Reads a number field of a request.
+    /// </summary>
+    /// <param name="fields">The request.</param>
+    /// <param name="key">The field.</param>
+    /// <param name="missing">The number where it is missing or nil.</param>
+    /// <returns>Its number.</returns>
+    private static int NumberOr(RubyHash fields, string key, int missing) =>
+        fields.TryGetValue(key, out RubyValue? value) && !value.IsNil ? value.AsInt() : missing;
+
+    /// <summary>
+    /// Reads a figure of the speaker list as text: an event id or a word.
+    /// </summary>
+    /// <param name="figure">The figure as the scripts give it, a number or a text.</param>
+    /// <returns>The text.</returns>
+    private static string FigureText(RubyValue figure) =>
+        figure is RubyInteger ? figure.AsInt().ToString(CultureInfo.InvariantCulture) : figure.IsNil ? "" : figure.AsText();
 
     /// <summary>
     /// Reads a list field of a request.

@@ -2,8 +2,20 @@
 #  game_speech.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Sized the text of a bubble with a pin as wide as it draws, so its sides keep the same room
+#      Paulinchen  2026-12-23: Kept the last row of a text in the box over the Bar on its page
+#                            - Read a name in a message's first row in every game, where it has no name box code
+#                            - Sized the message to its page in the untranslated game too, and back once it closed
+#                            - Broke a row too wide for the bubble between two Japanese letters
+#                            - Left Speech Bubbles out of a game whose message lacks what they change
+#                            - Sized the text of a bubble with a pin as wide as it draws, so its sides keep the same room
 #                            - Hung a speaker's bubble from the pin at a corner, above and below stretching right or left of it, the text clear of the cut round the head
+#                            - Told C# how many Show Texts there are where a line is written, so the speaker list knows a page that changed
+#                            - Handed C# a page's Show Text commands as they are, which it groups as it does the maps' own
+#                            - Took no event for a line's runner once the map's events have ended, so a parallel event's line has none
+#                            - Knew a line by the map its event started on once the event moved the party, and took no event of the new map for the one that runs it
+#                            - Read the name the untranslated game writes as a message's first row, the row left out of the text
+#                            - Told C# where each event stands and the faces of each page's lines, to find more speakers
+#                            - Bound a line in the speaker list to a figure on another map than the line's
 #                            - Drew a speaker's map sprite in the pin at whole screen pixels per pixel, its figure whole in the head
 #                            - Widened a bubble to its name label where the name is wider than the text
 #                            - Showed a named speaker whose figure does not show in a bubble without a pointer in the middle of a screen half, in place of the plate and the box
@@ -16,7 +28,9 @@
 #                            - Kept the side or the half the first page of a message took for its next pages, while it lies clear
 #                            - Showed the pause sign right after the last letter, the page one sign wider where its last line leaves no room
 #                            - Typed a page's letters at 35 a second, each fading in, as visual novels do
-#      Paulinchen  2026-12-22: Kept a line without a name at the message's own place
+#      Paulinchen  2026-12-22: Bound common events' lines in the speaker list, the common event a line runs in followed as the game calls it
+#                            - Found more speakers: by the speaker list mods add to, by an event's own name past the party's lines, by the sheets of the game's maps
+#                            - Kept a line without a name at the message's own place
 #                            - Placed the box of a speaker without a figure in the middle of a screen half, as the plate
 #                            - Created
 #
@@ -59,6 +73,9 @@ module Mod_Framework
     # The topics of C#'s MessageTopics.
     SPEAKER_TOPIC = "ui.messages.speaker"
     ACTORS_TOPIC = "ui.messages.actors"
+    MAPS_TOPIC = "ui.messages.maps"
+    BIND_TOPIC = "ui.messages.bind"
+    NAME_ROW_TOPIC = "ui.messages.name_row"
     PICTURE_TOPIC = "ui.messages.picture"
     HALF_SIDE_TOPIC = "ui.messages.half_side"
     LINE_TOPIC = "ui.message_log.line"
@@ -68,10 +85,12 @@ module Mod_Framework
 
     # The font size and line height the game's message takes in a bubble and a box (20
     # pixels high at 1280x960, as in the decided pictures), and in the box over the Bar (31 pixels).
+    # The game moves on by the font's size where the line is lower, so a lower line would push a
+    # page's last row to a page of its own.
     FONT = 17
     LINE = 18
     FULL_FONT = 26
-    FULL_LINE = 25
+    FULL_LINE = 26
 
     # The side of a face, 48 pixels of a 1280x960 screen.
     FACE = 27
@@ -119,51 +138,86 @@ module Mod_Framework
     # The look of a page's box: the theme's paper with its room, in a root without a frame of its own.
     PAPER = { :padding => PADDING }
 
+    # What Speech Bubbles changes in the game's message that versions before 3 do not have.
+    NEEDED = [:draw_face_hue, :text_auto_reduce?].freeze
+
     # A message's background that the game draws as its window, the others dim or clear.
     NORMAL_BACKGROUND = 0
 
-    # The event command of a line of a Show Text.
+    # The event commands of a Show Text and of each of its lines.
+    SHOW_TEXT = 101
     SHOW_TEXT_LINE = 401
 
-    # A name box's text, as the game's events write it: \n<Name>, \nc<Name> and the other places.
-    NAMED = /\\n[1-5cr]?<(.+?)>/i
-
-    # What a page draws: its kind (:bubble, :plate, :box or :full), the speaker's plain name, the
-    # face [file, index, hue] or nil, the character a bubble follows, the width of its text and its
-    # rows, its font and line height, its serial, the half a plate or a box stands in once picked,
-    # the sides a bubble may take in the order a tie prefers them, whether it was logged, and the
-    # log's picture of the speaker [kind, file, index].
-    Page = Struct.new(:kind, :name, :face, :character, :width, :rows, :font, :line, :serial, :side, :sides, :logged, :picture)
+    # What a page draws: its kind (:bubble beside its speaker, :half in a screen half, :box at the
+    # message's place or :full over the Bar), the speaker's plain name, the face [file, index, hue]
+    # or nil, the character a bubble follows, the width of its text and its rows, its font and line
+    # height, its serial, the half a :half page stands in once picked,
+    # the sides a bubble may take in the order a tie prefers them, whether it was logged, the log's
+    # picture of the speaker [kind, file, index], what found the speaker, such as "the speaker
+    # list", the number of the game's message it is a page of, where the line is written, for the
+    # log, and the width its text draws in at the scale, the room for the pause sign after its last
+    # line too (column).
+    Page = Struct.new(:kind, :name, :face, :character, :width, :rows, :font, :line, :serial, :side, :sides, :logged, :picture, :by, :message, :written, :column)
 
     # The sides of its speaker a bubble may take, in the order a tie prefers them: away from the
     # leader at the left or at the right first, then above and below.
     BUBBLE_SIDES_LEFT = [:left, :right, :top, :bottom].freeze
     BUBBLE_SIDES_RIGHT = [:right, :left, :top, :bottom].freeze
 
-    # The first characters of a character sheet's name that make it an object sheet, such as
-    # !Flame or !$Door, as the game reads them.
-    OBJECT_SHEET = /\A[!$]?!/
+    # The places of its speaker a bubble with a pin may take, as BUBBLE_SIDES_LEFT and
+    # BUBBLE_SIDES_RIGHT order them, above and below stretching right of the pin before left.
+    PIN_SIDES_LEFT = [:left, :right, :top_right, :top_left, :bottom_right, :bottom_left].freeze
+    PIN_SIDES_RIGHT = [:right, :left, :top_right, :top_left, :bottom_right, :bottom_left].freeze
 
     @serial = 0
 
-    # The own names of the shown map's events by their ids, each [page, name], and the map's id.
-    @names = {}
-    @names_map = nil
+    # The side or the half the first page of a message took that its next pages start from:
+    # [the message's number, who speaks (speaker), the side], nil before one.
+    @kept_side = nil
 
-    # Whether C# has the database's actors, whose sheets find a speaker's figure.
+    # The number of the game's message that shows now, counted on as the game clears each, over
+    # every new game and load, so a page of a message after a load never takes a side kept before.
+    @message = 0
+
+    # The pages of the shown map's events whose Show Text lines C# has, by the events' ids, and the
+    # map's id.
+    @sent_pages = {}
+    @sent_map = nil
+
+    # Where a line is written that no page or common event holds, as C#'s speaker list takes it: [map,
+    # event, page, common event].
+    NOWHERE = [0, 0, 0, 0].freeze
+
+    # Whether C# has the database's actors and the game's map files, whose sheets find a speaker's
+    # figure.
     @actors_sent = false
 
     # Hooks the game's message and offers the Speech Bubbles row.
     def self.install
       return unless defined?(::Window_Message) && defined?(::Game_Interpreter)
 
+      lacking = NEEDED.reject { |name| ::Window_Message.method_defined?(name) }
+      return left_out(lacking) unless lacking.empty?
+
       UI.replace_window(::Window_Message, SpeechView, :if => lambda { Mod_Framework::Speech.drawn_here? },
                                                        :params => lambda { |_window| { :box => (UI::Engine::ReplacedWindows.scene_box || [nil])[0] } })
       hook_window
       hook_log
+      hook_common_events
+      Hooks.after(::Scene_Title, :start, TAG) { Mod_Framework::Speech.hand_over } if defined?(::Scene_Title)
       Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] }, lambda { on? ? ON : OFF },
                    lambda { |value| pick(value == ON) }, :tab => Options::DISPLAY_TAB)
     end
+
+    # Leaves Speech Bubbles out of a game whose message it can not change: no row, and Off whatever
+    # the settings kept.
+    #
+    # @param lacking [Array<Symbol>] The methods the game's message does not have.
+    def self.left_out(lacking)
+      @on = false
+      log("Speech Bubbles is left out: this version of the game has no Window_Message##{lacking.join(' and no Window_Message#')}")
+    end
+    private_class_method :left_out
 
     # Tells whether the Speech Bubbles row says On.
     #
@@ -180,6 +234,7 @@ module Mod_Framework
       @on = on
       kept = Settings.store(SETTING, on ? 1 : 0)
       log("Speech Bubbles is #{on ? ON : OFF} from the next line#{kept ? '' : ', not kept'}")
+      hand_over
     end
     private_class_method :pick
 
@@ -264,8 +319,58 @@ module Mod_Framework
     end
     private_class_method :hook_log
 
+    # Follows the common events the game's interpreters call: the game runs a called common event in
+    # an interpreter of its own that it keeps nowhere, so the caller notes it as the interpreter is
+    # made, and forgets it as the call or the caller ends. Notes where each interpreter's page is
+    # written too, as the game leaves its map (see leaving).
+    def self.hook_common_events
+      Hooks.around(::Game_Interpreter, :command_117, TAG) { |interpreter, _args, original| Mod_Framework::Speech.calling(interpreter, original) }
+      Hooks.after(::Game_Interpreter, :initialize, TAG) { |*_args| Mod_Framework::Speech.called(self) }
+      Hooks.after(::Game_Interpreter, :clear, TAG) { @mf_child = @mf_written = nil }
+      Hooks.before(::Game_Map, :setup, TAG) { |*_args| Mod_Framework::Speech.leaving }
+    end
+    private_class_method :hook_common_events
+
+    # Runs a Call Common Event of an interpreter, which notes the interpreter the game makes for the
+    # common event (see called) until the call ends.
+    #
+    # @param interpreter [Game_Interpreter] The caller.
+    # @param original [Hooks::Original] The game's command.
+    # @return [Object] What the command returns.
+    def self.calling(interpreter, original)
+      @calling = interpreter
+      original.call
+    ensure
+      @calling = nil
+      interpreter.instance_variable_set(:@mf_child, nil)
+    end
+
+    # Notes a new interpreter as the one of the common event its caller calls, where a call made it.
+    #
+    # @param child [Game_Interpreter] The new interpreter.
+    def self.called(child)
+      caller = @calling
+      return unless caller
+
+      @calling = nil
+      caller.instance_variable_set(:@mf_child, child)
+    end
+
+    # Notes on the interpreters that run on where their pages are written, as the game leaves the
+    # map: the next map's events are not theirs, though one may have the same id.
+    def self.leaving
+      interpreter = $game_map.interpreter
+      while interpreter
+        written = written_at(interpreter)
+        interpreter.instance_variable_set(:@mf_written, written) unless written.equal?(NOWHERE)
+        interpreter = interpreter.instance_variable_get(:@mf_child)
+      end
+    rescue => e
+      log_once([:leaving, e.class], "noting where the running event started FAILED: #{Logging.failure(e)}")
+    end
+
     # Picks where a page of the game's message draws, sizes the window to its text and logs the
-    # story's line as its first page starts.
+    # story's line as its first page starts, a name the text's first row holds read and left out.
     #
     # @param window [Window_Message] The window.
     # @param text [String] The page's text with the game's codes, and the pages after it.
@@ -273,10 +378,16 @@ module Mod_Framework
       fresh = window.instance_variable_get(:@mf_fresh)
       window.instance_variable_set(:@mf_fresh, nil)
       sized_for = window.instance_variable_get(:@mf_speech)
-      page = decide(window, text)
+      name, body = named(window, text, fresh)
+      shown = body.dup
+      page = decide(window, shown, name)
       window.instance_variable_set(:@mf_speech, page)
-      resize(window, page) if page || sized_for
-      window.instance_variable_set(:@mf_logged, logged_line(window, text, page)) if fresh
+      text.replace(shown) if page
+      if page || sized_for
+        resize(window)
+        name_box(window, page)
+      end
+      window.instance_variable_set(:@mf_logged, logged_line(window, body, page, name)) if fresh
       page.logged = window.instance_variable_get(:@mf_logged) ? true : false if page
       UI::Engine::Serials.bump_id(:windows, window.object_id)
     rescue => e
@@ -284,28 +395,59 @@ module Mod_Framework
       log_once([:paged, e.class], "placing the game's message as speech FAILED, so it draws as the game's: #{Logging.failure(e)}")
     end
 
-    # Sizes the message to its page anew, and closes the name box the game opened for it where the
-    # page shows the name itself.
+    # Tells the speaker's name and the text a page of the game's message shows: the name box's, else
+    # the one the message's first row holds, read as the message starts and kept for its next pages,
+    # as the untranslated game writes every name and a translation those it has not reached yet.
     #
-    # @remarks The game's message plugin loads after the framework's hooks, so its new_page sizes the
-    #   window for the page before, ahead of this hook.
     # @param window [Window_Message] The window.
-    # @param page [Page, nil] The page, nil for the game's look.
-    def self.resize(window, page)
-      return unless window.respond_to?(:adjust_message_window_size, true)
+    # @param text [String] The page's text with the game's codes, and the pages after it.
+    # @param fresh [Boolean] Whether the message starts.
+    # @return [Array<String>] [the name, "" for none, the text without the name's row].
+    def self.named(window, text, fresh)
+      name = window.instance_variable_get(:@name_text).to_s
+      return [name, text] unless name.empty?
+      return [window.instance_variable_get(:@mf_name).to_s, text] unless fresh
 
-      window.send(:adjust_message_window_size)
-      name = window.instance_variable_get(:@name_window)
-      name.force_close if page && name && name.respond_to?(:force_close)
+      row = Mod_Framework.bridge.call(NAME_ROW_TOPIC, text)
+      window.instance_variable_set(:@mf_name, row ? row[0] : "")
+      row || ["", text]
+    end
+    private_class_method :named
+
+    # Sizes the message to its page, or to the game's own size without one, with contents to match,
+    # and places it through the game's placement, which MessageRoom keeps in the free room.
+    #
+    # @remarks The translations' message script loads after the framework's hooks, so its new_page sizes
+    #   the window for the page before, ahead of this hook; the untranslated game never sizes it anew.
+    # @param window [Window_Message] The window.
+    def self.resize(window)
+      window.height = window.window_height
+      window.width = window.window_width
+      window.create_contents
+      window.update_placement
     end
     private_class_method :resize
 
-    # Ends a message's speech once the game closed it.
+    # Closes the name box the game opened for a page that shows the name itself, and opens it for
+    # one in the game's look, where the game has a name box.
+    #
+    # @param window [Window_Message] The window.
+    # @param page [Page, nil] The page, nil for the game's look.
+    def self.name_box(window, page)
+      return unless window.respond_to?(:start_name_window)
+
+      page ? window.instance_variable_get(:@name_window).force_close : window.start_name_window
+    end
+    private_class_method :name_box
+
+    # Ends a message's speech once the game closed it, the window its own size again.
     #
     # @param window [Window_Message] The window.
     def self.closed(window)
+      spoken = page_of(window)
       window.instance_variable_set(:@mf_speech, nil)
       window.instance_variable_set(:@mf_logged, nil)
+      resize(window) if spoken
     end
 
     # Waits after a letter of a speech page through the game's own wait, a frame each time, for the
@@ -372,10 +514,7 @@ module Mod_Framework
     #
     # @return [Boolean] Whether it does.
     def self.story_line?
-      interpreter = $game_party.in_battle ? $game_troop.interpreter : $game_map.interpreter
-      while (child = interpreter.instance_variable_get(:@child)) && child.running?
-        interpreter = child
-      end
+      interpreter = innermost($game_party.in_battle ? $game_troop.interpreter : $game_map.interpreter)
       list = interpreter.instance_variable_get(:@list)
       command = list && list[interpreter.instance_variable_get(:@index).to_i]
       command && command.code == SHOW_TEXT_LINE ? true : false
@@ -387,13 +526,13 @@ module Mod_Framework
     #
     # @param window [Window_Message] The window.
     # @param text [String] The page's text.
+    # @param name [String] The speaker's name.
     # @return [Page, nil] The page, nil for the game's look.
-    def self.decide(window, text)
+    def self.decide(window, text, name)
       return nil unless on? && window.instance_of?(::Window_Message) && $game_message
       return refused(:drawn, "Game Screens says Old Look or the framework does not draw this screen's windows") unless drawn_here?
       return refused(:background, "the message's background is dim or see-through") unless normal_background?
 
-      name = window.instance_variable_get(:@name_text).to_s
       shown = Mod_Framework.bridge.call(PICTURE_TOPIC, "pictures" => shown_pictures, "face" => $game_message.face_name.to_s) || {}
       page = Page.new
       page.face = message_face
@@ -408,7 +547,7 @@ module Mod_Framework
       page.serial = (@serial += 1)
       page.message = @message
       page.sides = bubble_sides(page) if page.kind == :bubble
-      log("page #{page.serial}: #{page.kind}#{page.name.empty? ? '' : " for #{page.name}"}#{page.character.is_a?(::Game_Event) ? " beside event #{page.character.id}" : ''}, #{page.width}x#{page.rows} rows")
+      log("page #{page.serial}: #{page.kind}#{page.name.empty? ? '' : " for #{page.name}"}#{page.character.is_a?(::Game_Event) ? " beside event #{page.character.id}" : ''}#{page.by.to_s.empty? ? '' : " (#{page.by}; #{page.written})"}, #{page.width}x#{page.rows} rows")
       page
     end
 
@@ -448,12 +587,18 @@ module Mod_Framework
       members = $game_party.members
       shown = members.map { |actor| member_character(actor) }
       events = map_events
-      running = running_event_id
+      running, source, text, texts = running_line
       answer = Mod_Framework.bridge.call(SPEAKER_TOPIC, "name" => name, "face" => $game_message.face_name.to_s, "face_index" => $game_message.face_index.to_i,
+                                                        "map" => $game_map.map_id, "party" => $game_party.all_members.map { |actor| actor.name.to_s },
                                                         "members" => members.each_with_index.map { |actor, place| [actor.name.to_s, shown[place] ? true : false] },
-                                                        "running" => events.index { |each| each[0].id == running } || -1,
-                                                        "events" => events.map { |each| each.drop(1) }) || {}
+                                                        "running" => events.index { |each| each[0].id == running } || -1, "source" => source, "text" => text, "texts" => texts,
+                                                        "player" => [$game_player.x, $game_player.y],
+                                                        "events" => events.map { |each| [each[0].id] + each.drop(1) })
+      sent_lines(events) if answer
+      answer ||= {}
       page.name = answer["name"].to_s
+      page.by = answer["by"].to_s
+      page.written = source_text(source, text)
       member = answer["member"].to_i
       found = answer["event"].to_i
       character = if member >= 0 then shown[member]
@@ -468,35 +613,118 @@ module Mod_Framework
     end
     private_class_method :placed
 
-    # Hands C# the database's actors once, each [name, face file, face index, character sheet,
-    # character index], whose sheets find a speaker's figure.
+    # Hands C# the database's actors and the game's map files while Speech Bubbles is On, as the
+    # title shows or the row turns On, so the maps are read before the first line asks for a
+    # speaker, and never while it is Off.
+    def self.hand_over
+      send_actors if on?
+    rescue => e
+      log_once([:title, e.class], "handing C# the actors and the map files FAILED: #{Logging.failure(e)}")
+    end
+
+    # Hands C# the database's actors once, in the order of their ids from 1, each [name, face file,
+    # face index, character sheet, character index], and the game's map files as the game names them,
+    # which C# reads in the background for the sheets they give each speaker; both find a speaker's
+    # figure.
     def self.send_actors
       return if @actors_sent
 
-      actors = Array($data_actors).compact.map do |actor|
-        [actor.name.to_s, actor.face_name.to_s, actor.face_index.to_i, actor.character_name.to_s, actor.character_index.to_i]
+      actors = Array($data_actors).drop(1).map do |actor|
+        actor ? [actor.name.to_s, actor.face_name.to_s, actor.face_index.to_i, actor.character_name.to_s, actor.character_index.to_i] : ["", "", 0, "", 0]
       end
       Mod_Framework.bridge.call(ACTORS_TOPIC, actors)
+      files = map_files
+      Mod_Framework.bridge.call(MAPS_TOPIC, "maps" => files)
       @actors_sent = true
-      log("handed C# the sheets of #{actors.size} actors")
+      log("handed C# the sheets of #{actors.size} actors and #{files.size} map files to read")
     end
     private_class_method :send_actors
 
-    # Tells the id of the map's event that runs the current line: that of the innermost running
-    # interpreter of the map, as a common event it calls runs for it; a parallel event's own
-    # interpreter is not read, so its lines skip that source.
+    # Lists the game's map files as the game names them (DataManager.map_file_name), for the maps
+    # its map infos hold, those of the other map folders too.
     #
-    # @return [Integer] The id, 0 for none.
-    def self.running_event_id
-      return 0 if $game_party.in_battle
+    # @return [Array<String>] The files, relative to the game's folder.
+    def self.map_files
+      infos = $data_mapinfos.instance_variable_get(:@data) || [$data_mapinfos]
+      ids = []
+      infos.each_with_index { |each, folder| each.keys.each { |id| ids << folder * 1000 + id } if each.respond_to?(:keys) }
+      ids.map { |id| ::DataManager.map_file_name(id) }
+    end
+    private_class_method :map_files
 
-      interpreter = $game_map.interpreter
-      while (child = interpreter.instance_variable_get(:@child)) && child.running?
+    # Tells the line the map's events run now: the id of the event of the innermost running
+    # interpreter of the map, as a common event it calls runs for it, while the map it started on
+    # shows; where the line is written, in the common event that shows it, called, reserved or run by
+    # itself, else on the event's page (see written_at); and, for a line of a Show Text (see
+    # story_line?), which Show Text there it is, which the speaker list knows a line by, and how many
+    # there are, by which it knows a page that changed. The interpreter stands on the line's last row
+    # or the choices after it, past no other Show Text. A parallel event's own interpreter is not
+    # read, so its lines, said while the map's own interpreter has ended, have no runner and no source.
+    #
+    # @return [Array] [event id or 0, [map, event, page, common event], Show Text or 0, Show Texts].
+    def self.running_line
+      return [0, NOWHERE, 0, 0] if $game_party.in_battle || !$game_map.interpreter.running?
+
+      interpreter = innermost($game_map.interpreter)
+      list = interpreter.instance_variable_get(:@list)
+      shown = list && $game_message.instance_variable_get(:@mf_story)
+      text = shown ? show_texts(list[0..interpreter.instance_variable_get(:@index).to_i]) : 0
+      common = UI::Game.common_event_of(list).to_i
+      [interpreter.same_map? ? interpreter.event_id.to_i : 0, common > 0 ? [$game_map.map_id, 0, 0, common] : written_at(interpreter), text, show_texts(list)]
+    end
+    private_class_method :running_line
+
+    # Counts the Show Texts among an interpreter's commands.
+    #
+    # @param list [Array<RPG::EventCommand>, nil] The commands, nil for none.
+    # @return [Integer] The Show Texts.
+    def self.show_texts(list)
+      Array(list).count { |command| command.code == SHOW_TEXT }
+    end
+    private_class_method :show_texts
+
+    # Tells where an interpreter's page is written: noted as the game left the map its event started
+    # on (see leaving), else the page of the shown map's event whose commands it runs.
+    #
+    # @param interpreter [Game_Interpreter] The interpreter.
+    # @return [Array<Integer>] [map, event, page as the editor numbers it, 0], NOWHERE for commands
+    #   of no event's page.
+    def self.written_at(interpreter)
+      written = interpreter.instance_variable_get(:@mf_written)
+      return written if written
+
+      id = interpreter.event_id.to_i
+      list = interpreter.instance_variable_get(:@list)
+      event = list && id > 0 && interpreter.same_map? ? $game_map.events[id] : nil
+      page = event ? Array(event.instance_variable_get(:@event).pages).index { |each| each.list.equal?(list) } : nil
+      page ? [$game_map.map_id, id, page + 1, 0] : NOWHERE
+    end
+    private_class_method :written_at
+
+    # Tells where a line is written, for the log.
+    #
+    # @param source [Array<Integer>] Where, as running_line tells it.
+    # @param text [Integer] Which Show Text there.
+    # @return [String] The place.
+    def self.source_text(source, text)
+      return "no Show Text" if source.equal?(NOWHERE) || text == 0
+
+      "Show Text #{text} of #{source[3] > 0 ? "common event #{source[3]}" : "event #{source[1]}, page #{source[2]}"}, map #{source[0]}"
+    end
+    private_class_method :source_text
+
+    # Tells the interpreter that runs now: the deepest of the common events an interpreter calls
+    # (see hook_common_events).
+    #
+    # @param interpreter [Game_Interpreter] The interpreter.
+    # @return [Game_Interpreter] The one that runs.
+    def self.innermost(interpreter)
+      while (child = interpreter.instance_variable_get(:@mf_child))
         interpreter = child
       end
-      interpreter.event_id.to_i
+      interpreter
     end
-    private_class_method :running_event_id
+    private_class_method :innermost
 
     # Finds the character of a party member on the map: the player for the leader, else a follower
     # that shows them.
@@ -511,42 +739,42 @@ module Mod_Framework
     end
     private_class_method :member_character
 
-    # Lists the map's events nearest the player first, each with its own name (that of the first
-    # named line of its page, as the story names an event's figure), the sheet it shows now and
-    # whether it shows a character: a sheet that is no object sheet, no tile, not see-through.
+    # Lists the map's events, each with the Show Text commands of its page, whose names C# reads for the
+    # event's own name, nil where C# has them already (see sent_lines), its graphic, which C# tells a
+    # character by, and where it stands.
     #
-    # @return [Array] Each [event, own name or "", sheet, index, shows a character].
+    # @return [Array] Each [event, commands or nil, sheet, index, tile, see-through, x, y].
     def self.map_events
-      found = $game_map.events.values.map do |event|
-        sheet = event.character_name.to_s
-        figure = !sheet.empty? && sheet !~ OBJECT_SHEET && event.tile_id.to_i == 0 && !event.transparent
-        [event, own_name(event).to_s, sheet, event.character_index.to_i, figure]
+      @sent_pages.clear unless @sent_map == $game_map.map_id
+      @sent_map = $game_map.map_id
+      $game_map.events.values.map do |event|
+        [event, page_lines(event), event.character_name.to_s, event.character_index.to_i, event.tile_id.to_i, event.transparent ? true : false, event.x, event.y]
       end
-      found.sort_by { |each| (each[0].x - $game_player.x).abs + (each[0].y - $game_player.y).abs }
     end
     private_class_method :map_events
 
-    # Tells an event's own name: that of the first named line of its page, kept per page for the
-    # map shown, so the pages of maps left behind are let go.
+    # Tells the Show Text commands of an event's page for C#, which keeps the names in them per event
+    # of the shown map, so a map's long pages cross the bridge once.
     #
     # @param event [Game_Event] The event.
-    # @return [String, nil] The name, nil for none.
-    def self.own_name(event)
+    # @return [Array<Array>, nil] Each [code, parameters], none for an event without a page; nil
+    #   where C# has them.
+    def self.page_lines(event)
       page = event.instance_variable_get(:@page)
-      return nil unless page
+      return nil if page && @sent_pages[event.id].equal?(page)
 
-      @names.clear unless @names_map == $game_map.map_id
-      @names_map = $game_map.map_id
-      key = event.id
-      known = @names[key]
-      return known[1] if known && known[0].equal?(page)
-
-      line = Array(page.list).find { |command| command.code == SHOW_TEXT_LINE && command.parameters[0].to_s =~ NAMED }
-      name = line ? line.parameters[0].to_s[NAMED, 1] : nil
-      @names[key] = [page, name]
-      name
+      shown = page ? Array(page.list).select { |command| command.code == SHOW_TEXT || command.code == SHOW_TEXT_LINE } : []
+      shown.map { |command| [command.code, command.parameters] }
     end
-    private_class_method :own_name
+    private_class_method :page_lines
+
+    # Notes the pages whose Show Text lines C# got with a speaker's question.
+    #
+    # @param events [Array] The events as map_events lists them.
+    def self.sent_lines(events)
+      events.each { |each| @sent_pages[each[0].id] = each[0].instance_variable_get(:@page) }
+    end
+    private_class_method :sent_lines
 
     # Tells the log's picture of a speaker without a face: its map sprite.
     #
@@ -570,18 +798,19 @@ module Mod_Framework
     private_class_method :shown_pictures
 
     # Sizes a page: the box over the Bar as wide as the screen leaves, the others as narrow as
-    # holds the page in the game's rows, no wider than WIDEST, with room for the pause sign after
-    # its last line (signed), and as high as its lines.
+    # holds the page in the game's rows, no wider than WIDEST and no narrower than the rows broken
+    # as Japanese (Measure#break_rows), with room for the pause sign after its last line (signed),
+    # and as high as its lines.
     #
     # @param window [Window_Message] The window.
     # @param page [Page] The page, whose width, rows, font and line it sets.
-    # @param text [String] The page's text.
+    # @param text [String] The page's text, which takes the breaks.
     def self.size(window, page, text)
       full = page.kind == :full
       page.font = full ? FULL_FONT : FONT
       page.line = full ? FULL_LINE : LINE
       widest = full ? full_text_width(page) : WIDEST
-      width = full ? widest : NARROWEST
+      width = [full ? widest : NARROWEST, measure.break_rows(window.contents, text, widest, page.font)].max
       loop do
         width = [width, widest].min
         fitted = measure.fit(window.contents, text, width, page.font, ROWS)
@@ -844,12 +1073,13 @@ module Mod_Framework
     # @param window [Window_Message] The window.
     # @param text [String] The text with the game's codes.
     # @param page [Page, nil] The page.
+    # @param name [String] The speaker's name.
     # @return [Boolean] Whether the line was logged.
-    def self.logged_line(window, text, page)
+    def self.logged_line(window, text, page, name)
       return false if defined?(::Window_NovelMessage) && window.is_a?(::Window_NovelMessage)
       return false unless $game_message && $game_message.instance_variable_get(:@mf_story)
 
-      name = page ? page.name : plain_name(window.instance_variable_get(:@name_text).to_s)
+      name = page ? page.name : plain_name(name)
       picture = speaker_picture(message_face, page && page.picture)
       logged = Mod_Framework.bridge.call(LINE_TOPIC, "name" => name, "picture" => picture ? picture[0].to_s : "", "file" => picture ? picture[1] : "",
                                                      "index" => picture ? picture[2] : 0, "text" => text)
@@ -966,6 +1196,8 @@ module Mod_Framework
       free = UI.free_rect
       middle = leader ? leader[:x] : free[0] + free[2] / 2
       toward_left = at && (leader ? at[:x] < middle : at[:x] > middle)
+      return (toward_left ? PIN_SIDES_LEFT : PIN_SIDES_RIGHT) if head_of(page)
+
       toward_left ? BUBBLE_SIDES_LEFT : BUBBLE_SIDES_RIGHT
     end
     private_class_method :bubble_sides
@@ -998,6 +1230,19 @@ module Mod_Framework
     # A window that runs the game's wrap of a text without drawing it, so a page's width is what the
     # game's own wrap, codes and icons make of it.
     class Measure < ::Window_Base
+      # The letters Japanese may break a row before and after: kana, kanji, and the marks that end a
+      # sentence or a part of it.
+      JAPANESE = /[\u3001\u3002\u3005-\u3007\u3041-\u3096\u309D-\u309F\u30A1-\u30FA\u30FC-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/
+
+      # The letters no row starts with: closing marks, small letters, marks that go on and spaces.
+      NO_START = " \u3000\u3001\u3002,.\uFF0C\uFF0E\u30FB\uFF65:;\uFF1A\uFF1B?!\uFF1F\uFF01\u203C\u2047\u2048\u2049" \
+                 "\u30FC\uFF70\u2010\u2013\u2014\u2015\u301C\uFF5E~\u2025\u2026\u3005\u303B\u309D\u309E\u30FD\u30FE\u309B\u309C" \
+                 ")]}\u2019\u201D\u3009\u300B\u300D\u300F\u3011\u3015\u3017\u3019\u301F\uFF09\uFF3D\uFF5D\uFF63\u266A\u2661\u2665" \
+                 "\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308E\u3095\u3096\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3\u30E3\u30E5\u30E7\u30EE\u30F5\u30F6"
+
+      # The letters no row ends with: opening marks.
+      NO_END = "([{\u2018\u201C\u3008\u300A\u300C\u300E\u3010\u3014\u3016\u3018\u301D\uFF08\uFF3B\uFF5B\uFF62"
+
       # What the wrap reads as the window's contents: its font, its width and its text widths.
       Sheet = Struct.new(:bitmap, :width) do
         # Tells the font.
@@ -1052,16 +1297,12 @@ module Mod_Framework
       #   width of the page's last line, the letters the page holds where it needs more than rows,
       #   else nil].
       def fit(bitmap, text, width, size, rows)
-        @sheet.bitmap = bitmap
-        @sheet.width = width
-        @sheet.bitmap.font.size = size
+        ready(bitmap, width, size)
         @rows = rows
         @lines = 1
         @widest = 0
         @last = nil
-        @lastc = "\n"
         @held = nil
-        @drawn = []
         @drawn_widest = 0
         @drawn_row = nil
         @failed = false
@@ -1079,6 +1320,67 @@ module Mod_Framework
         @failed = true
         Speech.log_once([:measure, e.class], "measuring a page FAILED, so it takes the widest box: #{Logging.failure(e)}")
         [width, nil, 0, nil]
+      end
+
+      # Breaks the rows of a text that are wider than a width where Japanese may break them, by its
+      # rules for the marks a row must not start or end with, as the game's own wrap breaks at
+      # spaces alone, and in the untranslated game nowhere, where a space breaks a row here too. The
+      # breaks go into the text.
+      #
+      # @param bitmap [Bitmap] The message's contents.
+      # @param text [String] The text with the game's codes, and the pages after it, changed in place.
+      # @param width [Integer] The width.
+      # @param size [Integer] The font size.
+      # @return [Integer] The width of the widest row with a Japanese letter, 0 for none.
+      def break_rows(bitmap, text, width, size)
+        ready(bitmap, width, size)
+        @row = []
+        @breaks = []
+        @widest_broken = 0
+        left = text.dup
+        pos = { :x => 0, :y => 0, :new_x => 0, :height => size }
+        until left.empty?
+          @place = text.size - left.size
+          process_character(left.slice!(0, 1), left, pos)
+        end
+        break_row(pos)
+        @breaks.reverse_each { |place| text.insert(place, "\n") }
+        @widest_broken
+      rescue => e
+        Speech.log_once([:break, e.class], "breaking the rows of a page FAILED, so they stay as the game writes them: #{Logging.failure(e)}")
+        0
+      ensure
+        @row = nil
+      end
+
+      # Moves on past a letter, and breaks the row before it grows too wide.
+      #
+      # @param c [String] The letter.
+      # @param pos [Hash] Where it stands.
+      def process_normal_character(c, pos)
+        x = pos[:x]
+        super
+        note_letter(c, x, pos) if @row && !c.empty?
+      end
+
+      # Moves on past an icon, and breaks the row before it grows too wide.
+      #
+      # @param icon_index [Integer] The icon.
+      # @param pos [Hash] Where it stands.
+      def process_draw_icon(icon_index, pos)
+        x = pos[:x]
+        super
+        note_letter(nil, x, pos) if @row
+      end
+
+      # Tells the wrap of the translations how wide the next word is: nothing for one with a
+      # Japanese letter while the rows are broken as Japanese, so the row runs on into it.
+      #
+      # @param c [String] The space before the word.
+      # @param text [String] The text after it.
+      # @return [Integer] The width.
+      def get_next_word_size(c, text)
+        @row && text[/\A\S*/] =~ JAPANESE ? 0 : super
       end
 
       # Tells where the line being fitted ends as the canvas draws it: right of its last icon, or of
@@ -1143,11 +1445,16 @@ module Mod_Framework
       end
 
       # Counts a line, and stops past the rows, the line that ends there the page's last, noting
-      # the letters the page holds.
+      # the letters the page holds; while the rows are broken (break_rows) it only ends the row.
       #
       # @param text [String] The text left.
       # @param pos [Hash] Where the text stands.
       def process_new_line(text, pos)
+        if @row
+          break_row(pos)
+          return super
+        end
+
         @widest = [@widest, pos[:x]].max
         @last = pos[:x] if @lines == @rows
         ended = line_end
@@ -1162,12 +1469,96 @@ module Mod_Framework
         throw :full, true
       end
 
-      # Ends the page at a page break, so the page is the text before it, in its own lines.
+      # Ends the page at a page break, so the page is the text before it, in its own lines; while the
+      # rows are broken (break_rows) the next page's rows follow.
       #
-      # @param _text [String] The text left.
-      # @param _pos [Hash] Where the text stands.
-      def process_new_page(_text, _pos)
-        throw :full, false
+      # @param text [String] The text left.
+      # @param pos [Hash] Where the text stands.
+      def process_new_page(text, pos)
+        @row ? process_new_line(text, pos) : throw(:full, false)
+      end
+
+      private
+
+      # Sets the contents the wrap reads for a text from its start.
+      #
+      # @param bitmap [Bitmap] The message's contents.
+      # @param width [Integer] The width.
+      # @param size [Integer] The font size.
+      def ready(bitmap, width, size)
+        @sheet.bitmap = bitmap
+        @sheet.width = width
+        @sheet.bitmap.font.size = size
+        @lastc = "\n"
+        @drawn = []
+      end
+
+      # Notes a letter of the row being broken, and breaks the row once it is too wide.
+      #
+      # @param letter [String, nil] The letter, nil for an icon.
+      # @param x [Integer] Its left.
+      # @param pos [Hash] Where the text after it stands.
+      def note_letter(letter, x, pos)
+        @row << [letter, @place, x]
+        while pos[:x] > @sheet.width && (at = last_break)
+          left = @row[at][2]
+          @breaks << @row[at][1]
+          widen(left)
+          @row = @row.drop(at).map { |each, place, from| [each, place, from - left] }
+          pos[:x] -= left
+        end
+      end
+
+      # Ends the row being broken.
+      #
+      # @param pos [Hash] Where the text after it stands.
+      def break_row(pos)
+        widen(pos[:x])
+        @row = []
+      end
+
+      # Notes how wide a row with a Japanese letter is, no wider than a row may be.
+      #
+      # @param width [Integer] Its width.
+      def widen(width)
+        @widest_broken = [@widest_broken, [width, @sheet.width].min].max if japanese_row?
+      end
+
+      # Tells whether the row being broken holds a Japanese letter.
+      #
+      # @return [Boolean] Whether it does.
+      def japanese_row?
+        @row.any? { |letter, _place, _x| letter =~ JAPANESE }
+      end
+
+      # Finds the last letter of the row a row may start with; where the row has none, as in a long
+      # run of dots, its last letter, unless its words are the game's wrap's.
+      #
+      # @return [Integer, nil] The letter's place in the row, nil for none.
+      def last_break
+        last = @row.size - 1
+        last.downto(1) { |at| return at if break_between?(@row[at - 1][0], @row[at][0]) }
+        last > 0 && (japanese_row? || !words_wrapped?) ? last : nil
+      end
+
+      # Tells whether a row may end after a letter and the next start with the one behind it: beside a
+      # Japanese letter, and after a space where the game wraps no words; an icon stays with the text
+      # after it, which it belongs to.
+      #
+      # @param before [String, nil] The letter, nil for an icon.
+      # @param after [String, nil] The one behind it.
+      # @return [Boolean] Whether it may.
+      def break_between?(before, after)
+        return false if before.nil? || NO_END.include?(before) || (after && NO_START.include?(after))
+
+        before =~ JAPANESE || after =~ JAPANESE || (before == " " && !words_wrapped?) ? true : false
+      end
+
+      # Tells whether the game wraps a text's words, as the word wrap of the translations does.
+      #
+      # @return [Boolean] Whether it does.
+      def words_wrapped?
+        ::Window_Base.method_defined?(:get_next_word_size)
       end
     end
 
@@ -1420,5 +1811,61 @@ module Mod_Framework
     end
 
     Run.on_start("speech", :dll => true) { Mod_Framework::Speech.install }
+  end
+
+  module UI
+    # Binds story lines of an event's page to the figure that speaks them, in the speaker list, which
+    # wins over every guess of where a speaker stands. A line is known by its map, its event, the
+    # event's page as the editor numbers it and which Show Text of the page it is, from 1, never by
+    # the speaker's name, which a translation changes.
+    #
+    #   UI.speaker(12, 37, 1, 40, [4])
+    #
+    # @param map_id [Integer] The map's id.
+    # @param event_id [Integer] The event's id.
+    # @param page [Integer] The event's page, from 1.
+    # @param figure [Integer, Symbol] The id of the event that shows the speaker, :player,
+    #   :this_event for the event that runs the page, or :box for no figure.
+    # @param texts [Array<Integer>, nil] Which Show Texts of the page, from 1; nil for every named
+    #   line of the page no party member speaks.
+    # @param figure_map [Integer, nil] The map the figure's event is on, for lines the page shows
+    #   after it moved the party there; nil for the event's own map.
+    # @return [Boolean] Whether the lines were bound; the log says why not.
+    def self.speaker(map_id, event_id, page, figure, texts = nil, figure_map = nil)
+      bind_lines("event #{event_id}, page #{page} on map #{map_id}", { "map" => map_id.to_i, "event" => event_id.to_i, "page" => page.to_i, "figure_map" => figure_map.to_i }, figure, texts)
+    end
+
+    # Binds story lines of a common event to the figure that speaks them, in the speaker list, on
+    # one map or on every map that calls it.
+    #
+    #   UI.common_speaker(360, :player, [1])
+    #
+    # @param common_event_id [Integer] The common event's id.
+    # @param figure [Integer, Symbol] The id of the event that shows the speaker, which needs a map,
+    #   :player, :this_event for the event that runs the common event, or :box for no figure.
+    # @param texts [Array<Integer>, nil] Which Show Texts of the common event, from 1; nil for every
+    #   named line of it no party member speaks.
+    # @param map_id [Integer, nil] The map the lines are bound on, nil for every map.
+    # @return [Boolean] Whether the lines were bound; the log says why not.
+    def self.common_speaker(common_event_id, figure, texts = nil, map_id = nil)
+      bind_lines("common event #{common_event_id}#{map_id ? " on map #{map_id}" : ''}", { "common" => common_event_id.to_i, "map" => map_id.to_i }, figure, texts)
+    end
+
+    # Adds lines to the speaker list and logs what became of them.
+    #
+    # @param where [String] Where the lines are written, for the log.
+    # @param source [Hash] Where they are written, as C#'s speaker list takes it.
+    # @param figure [Integer, Symbol] The figure.
+    # @param texts [Array<Integer>, nil] Their Show Texts, nil for all.
+    # @return [Boolean] Whether they were bound.
+    def self.bind_lines(where, source, figure, texts)
+      where += ", Show Texts #{Array(texts).join(', ')}" if texts
+      answer = Mod_Framework.bridge.call(Speech::BIND_TOPIC, source.merge("texts" => texts ? Array(texts).map { |each| each.to_i } : nil,
+                                                                         "figure" => figure.is_a?(Symbol) ? figure.to_s : figure))
+      bound = answer == true
+      Speech.log(bound ? "the speaker list bound the lines of #{where} to #{figure}" : "the speaker list left out the lines of #{where}: #{answer || 'the framework did not answer'}")
+      bound
+    end
+    private_class_method :bind_lines
   end
 end

@@ -2,8 +2,10 @@
 #  speech_support.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Drew an icon of a text's \I code as the game's message does, its room after it
+#      Paulinchen  2026-12-23: Sized the message's contents, placed it and set its font on each page, as the game does
+#                            - Drew an icon of a text's \I code as the game's message does, its room after it
 #                            - Handed out a character sheet from the game's cache, as a speaker's pin reads its figure from it
+#                            - Let an interpreter run an event's page and tell its map and whether it runs, as the game's does
 #                            - Shared the game's map, its party and their characters as Speech Bubbles reads them
 #                            - Let an event lose its sheet, as an erased event does
 #                            - Measured a letter on the canvas as wide as a test tells, and lined a text up on it
@@ -53,8 +55,7 @@ SPEECH_GAME = lambda do
         when "\\f" then process_new_page(text, pos)
         when "\\e"
           text.slice!(/\\AI\\[\\d+\\]/)
-          draw_icon(0, pos[:x], pos[:y])
-          pos[:x] += 24
+          process_draw_icon(0, pos)
         when " "
           word = text[/\\A\\S*/]
           pos[:x] + text_size(c + word).width > contents.width ? process_new_line(text, pos) : process_normal_character(c, pos)
@@ -66,6 +67,7 @@ SPEECH_GAME = lambda do
         draw_text(pos[:x], pos[:y], width * 2, pos[:height], c)
         pos[:x] += width
       end
+      def process_draw_icon(index, pos); draw_icon(index, pos[:x], pos[:y]); pos[:x] += 24; end
       def draw_icon(_index, _x, _y, _enabled = true); end
       def process_new_line(text, pos); pos[:x] = pos[:new_x]; pos[:y] += pos[:height]; end
       def process_new_page(text, pos); end
@@ -74,11 +76,15 @@ SPEECH_GAME = lambda do
     class Window_Message < Window_Base
       LETTER = 12
       def initialize; super(0, 0, 344, 120); self.contents = Bitmap.new(320, 96); end
-      def new_page(text, pos); end
+      def new_page(text, pos); reset_font_settings; pos[:height] = [line_height, contents.font.size].max; end
       def process_all_text; end
       def close_and_wait; end
       def window_width; 344; end
       def window_height; 120; end
+      def standard_padding; 12; end
+      def fitting_height(lines); lines * line_height + 2 * standard_padding; end
+      def create_contents; self.contents = Bitmap.new(width - 2 * standard_padding, height - 2 * standard_padding); end
+      def update_placement; self.y = Graphics.height - height; end
       def line_height; 24; end
       def new_line_x; 0; end
       def draw_face_hue(*args); end
@@ -198,7 +204,12 @@ SPEECH_MAP = lambda do
         @openness, @visible, @opacity, @contents_opacity, @active, @pause, @arrows_visible, @ox, @oy = 255, true, 255, 255, false, false, true, 0, 0
       end
     end
-    class Game_Interpreter; def event_id; 0; end; end
+    class Game_Interpreter
+      def setup(list, event_id = 0); clear; @map_id, @event_id, @list, @index = $game_map.map_id, event_id, list, 0; @fiber = true; end
+      def running?; !@fiber.nil?; end
+      def event_id; @event_id.to_i; end
+      def same_map?; @map_id == $game_map.map_id; end
+    end
     class Game_Message; attr_accessor :face_index, :face_hue; end
     class Game_Event < FakeCharacter
       attr_reader :id

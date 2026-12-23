@@ -302,6 +302,7 @@ The calls beyond the parts, each on a page of its own:
 - [Replace scene](replace_scene.md): `UI.replace_scene`, a component of your own in the place of a game scene
 - [Redraw scene](redraw_scene.md): `UI.redraw_scene`, a game scene drawn by a component of your own while it runs on
 - [Patch](patch.md): `UI.patch`, changes to another mod's window, a framework screen or a game window
+- [Speaker list](speaker_list.md): `UI.speaker`, the figure a story line is spoken by
 -->
 <!-- grid -->
 <table>
@@ -323,6 +324,7 @@ The calls beyond the parts, each on a page of its own:
 <tr>
 <td align="center" valign="top" width="33%"><a href="redraw_scene.md"><b>Redraw scene</b></a><br><code>UI.redraw_scene</code>, a game scene drawn by a component of your own while it runs on</td>
 <td align="center" valign="top" width="33%"><a href="patch.md"><img src="images/patch-menu.png" width="73" height="120" alt="Patch"></a><br><a href="patch.md"><b>Patch</b></a><br><code>UI.patch</code>, changes to another mod's window, a framework screen or a game window</td>
+<td align="center" valign="top" width="33%"><a href="speaker_list.md"><b>Speaker list</b></a><br><code>UI.speaker</code>, the figure a story line is spoken by</td>
 </tr>
 </table>
 <!-- /grid -->

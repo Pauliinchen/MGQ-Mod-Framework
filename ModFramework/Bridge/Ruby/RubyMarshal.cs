@@ -2,6 +2,7 @@
 //  RubyMarshal.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Read the game's data files again, such as its maps
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //                            - Read plain values only, without the game data reading no one called
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
@@ -40,6 +41,20 @@ public static class RubyMarshal
     public static RubyValue Read(ReadOnlySpan<byte> data)
     {
         var reader = new MarshalReader(data);
+        return reader.ReadDump();
+    }
+
+    /// <summary>
+    /// Reads a game's data file, such as a map's: its objects and Structs as Hashes of their instance
+    /// variables or members with their class under "class", symbols as Strings, and nil for the
+    /// values the engine loads itself (a Table, a Color, a Tone), Floats, Regexps and classes.
+    /// </summary>
+    /// <param name="data">The file's bytes.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="RubyValueException">The data is broken.</exception>
+    public static RubyValue ReadGameData(ReadOnlySpan<byte> data)
+    {
+        var reader = new MarshalReader(data, gameData: true);
         return reader.ReadDump();
     }
 

@@ -2,6 +2,7 @@
 //  MarshalReader.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Read the game's data files too, their objects as Hashes of their instance variables
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //                            - Read plain values only, without the game data reading no one called
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
@@ -66,6 +67,12 @@ internal ref struct MarshalReader
     private readonly HashSet<int> _open = [];
 
     /// <summary>
+    /// Whether it reads a game's data file (<see cref="RubyMarshal.ReadGameData"/>) instead of a
+    /// plain value.
+    /// </summary>
+    private readonly bool _gameData;
+
+    /// <summary>
     /// The place of the next byte.
     /// </summary>
     private int _position;
@@ -79,9 +86,11 @@ internal ref struct MarshalReader
     /// Starts reading.
     /// </summary>
     /// <param name="data">The dump.</param>
-    public MarshalReader(ReadOnlySpan<byte> data)
+    /// <param name="gameData">Whether it is a game's data file, see <see cref="RubyMarshal.ReadGameData"/>.</param>
+    public MarshalReader(ReadOnlySpan<byte> data, bool gameData = false)
     {
         _data = data;
+        _gameData = gameData;
     }
 
     /// <summary>
@@ -141,6 +150,11 @@ internal ref struct MarshalReader
     {
         int start = _position;
         char type = (char)ReadByte();
+        if (_gameData && ReadGameValue(type) is RubyValue read)
+        {
+            return read;
+        }
+
         switch (type)
         {
             case '0': return RubyNil.Value;
@@ -175,7 +189,76 @@ internal ref struct MarshalReader
     }
 
     /// <summary>
-    /// Reads a String followed by the instance variables that name its encoding.
+    /// Reads what only a game's data file holds: a symbol as a String; an object or a Struct as a
+    /// Hash of its instance variables or members, and its class under "class"; and nil for a value
+    /// the engine loads itself (a Table, a Color or a Tone), a Float, a Regexp or a class.
+    /// </summary>
+    /// <param name="type">The value's type byte.</param>
+    /// <returns>The value, null for a type a plain value reads too.</returns>
+    private RubyValue? ReadGameValue(char type)
+    {
+        switch (type)
+        {
+            case ':': return RubyString.Utf8(ReadSymbolBody());
+            case ';': return RubyString.Utf8(EarlierSymbol(ReadCount()));
+            case 'o':
+            case 'S': return ReadObject();
+            case 'C':
+            case 'e':
+                ReadSymbol();
+                return ReadValue();
+            case 'u':
+                ReadSymbol();
+                ReadBytes();
+                return Register(RubyNil.Value);
+            case 'U':
+                int place = Register(RubyNil.Value, open: false);
+                ReadSymbol();
+                ReadValue();
+                return _objects[place];
+            case 'f':
+            case 'c':
+            case 'm':
+            case 'M':
+                ReadBytes();
+                return Register(RubyNil.Value);
+            case '/':
+                ReadBytes();
+                ReadByte();
+                return Register(RubyNil.Value);
+            case '}':
+                RubyHash hash = ReadHash();
+                ReadValue();
+                return hash;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Reads an object or a Struct of a game's data file as a Hash: its class under "class", and
+    /// each instance variable or member under its name.
+    /// </summary>
+    /// <returns>The Hash.</returns>
+    private RubyHash ReadObject()
+    {
+        string name = ReadSymbol();
+        int count = ReadCount(bytesEach: 2);
+        var fields = new RubyHash(Math.Min(count + 1, MaxReservedEntries)) { { "class", name } };
+        int place = Register(fields, open: true);
+        for (int index = 0; index < count; index++)
+        {
+            string field = ReadSymbol();
+            fields[field] = ReadValue();
+        }
+
+        _open.Remove(place);
+        return fields;
+    }
+
+    /// <summary>
+    /// Reads a String followed by the instance variables that name its encoding; in a game's data
+    /// file also any other value with instance variables, which it leaves out.
     /// </summary>
     /// <returns>The String.</returns>
     private RubyValue ReadWithIvars()
@@ -185,7 +268,18 @@ internal ref struct MarshalReader
         int count = ReadCount();
         if (value is not RubyString text)
         {
-            throw Refused(value.KindName + " with instance variables");
+            if (!_gameData)
+            {
+                throw Refused(value.KindName + " with instance variables");
+            }
+
+            for (int index = 0; index < count; index++)
+            {
+                ReadSymbol();
+                ReadValue();
+            }
+
+            return value;
         }
 
         text = ReadEncoding(text, count);
@@ -225,8 +319,17 @@ internal ref struct MarshalReader
             }
         }
 
+        if (_gameData && encoding == RubyEncoding.Other)
+        {
+            return text;
+        }
+
         RubyString marked = text.Marked(encoding, name);
-        CheckText(marked);
+        if (!_gameData)
+        {
+            CheckText(marked);
+        }
+
         return marked;
     }
 
@@ -283,7 +386,8 @@ internal ref struct MarshalReader
             RubyValue key = ReadValue();
             if (key is not (RubyString or RubyInteger))
             {
-                throw Refused(key.KindName + " as a Hash key");
+                _ = _gameData ? ReadValue() : throw Refused(key.KindName + " as a Hash key");
+                continue;
             }
 
             hash[key] = ReadValue();

@@ -2,6 +2,7 @@
 //  ModCache.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Let other parts of the framework keep their files in the cache
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-06: Removed the relay's catalog and the GitHub releases as sources of mods; the website is the only one
 //                            - Kept the website's lists as plain JSON, without a signature
@@ -24,7 +25,8 @@ namespace MGQParadox.ModFramework.Mods;
 
 /// <summary>
 /// Keeps the website's list and its collections as last fetched, so the title
-/// sorts the mods and knows their tags and requirements without the network.
+/// sorts the mods and knows their tags and requirements without the network, and the files other
+/// parts of the framework keep, such as the speakers' sheets.
 /// </summary>
 internal static class ModCache
 {
@@ -168,7 +170,7 @@ internal static class ModCache
     /// <param name="name">The file's name.</param>
     /// <param name="bytes">Its bytes.</param>
     /// <returns>Whether it was written.</returns>
-    private static bool Store(string gameFolder, string name, byte[] bytes)
+    internal static bool Store(string gameFolder, string name, byte[] bytes)
     {
         var full = Path.Combine(gameFolder, Folder, name);
         var temporary = full + IniFile.TempSuffix;
@@ -193,7 +195,7 @@ internal static class ModCache
     /// <param name="gameFolder">The game's folder.</param>
     /// <param name="name">The file's name.</param>
     /// <returns>Its bytes; <see langword="null"/> when it is missing or cannot be read.</returns>
-    private static byte[]? ReadFile(string gameFolder, string name)
+    internal static byte[]? ReadFile(string gameFolder, string name)
     {
         var full = Path.Combine(gameFolder, Folder, name);
 
