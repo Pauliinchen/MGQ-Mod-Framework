@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-23: Read a name in a message's first row in every game
 //                            - Learned which actor a Japanese name is, by the affection beside it and by the hero's face
+//                            - Read how many branches a command lies in, for the messages that show as toasts too
 //                            - Grouped the Show Texts of the shown map's pages too, which the scripts did beside it
 //                            - Read the maps anew where the cache holds a number it cannot read
 //                            - Learned the sheets of each face too, and left out a sheet that mostly belongs to others
@@ -69,12 +70,12 @@ internal sealed class SpeakerSheets
     /// <summary>
     /// The event command of a Show Text, whose first parameters are its face.
     /// </summary>
-    private const int ShowText = 101;
+    internal const int ShowText = 101;
 
     /// <summary>
     /// The event command of a row of a Show Text.
     /// </summary>
-    private const int ShowTextRow = 401;
+    internal const int ShowTextRow = 401;
 
     /// <summary>
     /// The most names on a page that can be one speaker besides the hero, each by an actor's name and
@@ -345,17 +346,17 @@ internal sealed class SpeakerSheets
     }
 
     /// <summary>
-    /// Reads the commands of a map file's page.
+    /// Reads the commands of a page or a common event.
     /// </summary>
-    /// <param name="list">The commands as the file holds them.</param>
+    /// <param name="list">The commands as <see cref="RubyMarshal.ReadGameData"/> reads them.</param>
     /// <returns>The commands, in order.</returns>
-    private static IEnumerable<PageCommand> Commands(RubyArray list)
+    public static IEnumerable<PageCommand> Commands(RubyArray list)
     {
         foreach (RubyValue each in list)
         {
             if (each is RubyHash command && command["@parameters"] is RubyArray parameters)
             {
-                yield return new PageCommand(IntOf(command["@code"]), parameters);
+                yield return new PageCommand(IntOf(command["@code"]), parameters, IntOf(command["@indent"]));
             }
         }
     }
@@ -531,14 +532,14 @@ internal sealed class SpeakerSheets
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns>The text.</returns>
-    private static string TextOf(RubyValue value) => value is RubyString text ? text.Text : "";
+    internal static string TextOf(RubyValue value) => value is RubyString text ? text.Text : "";
 
     /// <summary>
     /// Reads a number of a map, 0 for none.
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns>The number.</returns>
-    private static int IntOf(RubyValue value) => value is RubyInteger ? value.AsInt() : 0;
+    internal static int IntOf(RubyValue value) => value is RubyInteger ? value.AsInt() : 0;
 
     /// <summary>
     /// An event's page as its map holds it.

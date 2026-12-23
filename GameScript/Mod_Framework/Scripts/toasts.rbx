@@ -2,6 +2,7 @@
 #  toasts.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Told whether a toast was queued
 #      Paulinchen  2026-11-09: Added UI.toasts, which defines a stack of toasts of a mod, and the stack: option of a toast
 #      Paulinchen  2026-11-06: Added UI.release_offer, which shows an accepted offer again at once
 #                            - Added UI.notices_shown?, which a render reads like a serial
@@ -28,7 +29,7 @@ module Mod_Framework
   #   :severity_icons gave its severity), :key (a newer toast of its stack with the same key takes
   #   its place), :group (UI.drop_group takes a group's toasts away), :stack (the name your mod
   #   gave UI.toasts).
-  # @return [nil] Nothing.
+  # @return [Boolean] Whether it was queued; the framework's log says why not.
   def self.toast(text, options = {})
     UI::Engine::Notices.show(text, UI::Engine::Looks.toast_icon(options, caller))
   end
@@ -305,7 +306,8 @@ module Mod_Framework
           scene = defined?(::SceneManager) ? ::SceneManager.scene : nil
           unless character && defined?(::Scene_Map) && scene.is_a?(::Scene_Map)
             log("bubble shown as a toast, #{character ? 'outside the map' : "no character #{target.inspect} on this map"}: #{text}")
-            return Notices.show(text, :seconds => options[:seconds], :key => options[:key])
+            Notices.show(text, :seconds => options[:seconds], :key => options[:key])
+            return nil
           end
 
           key = options[:key]

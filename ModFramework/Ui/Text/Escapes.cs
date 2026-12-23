@@ -2,6 +2,8 @@
 //  Escapes.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-23: Told the first icon of a text
+//                            - Left a space where a text without its codes had an icon
 //      Paulinchen  2026-12-22: Told a text without its codes
 //                            - Shared the code point that starts an escape code
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -103,7 +105,8 @@ public static class Escapes
     }
 
     /// <summary>
-    /// Tells a text as it reads: its <c>\e</c> codes left out, each line break a space.
+    /// Tells a text as it reads: its <c>\e</c> codes left out, each line break and each icon a space,
+    /// as an icon parts what stands beside it, such as a count and an item's name.
     /// </summary>
     /// <param name="text">The text with its <c>\e</c> codes.</param>
     /// <returns>The text without them.</returns>
@@ -117,7 +120,8 @@ public static class Escapes
             int point = points[at++];
             if (point == EscapePoint)
             {
-                at = CodeAt(points, at).Next;
+                (string code, _, at) = CodeAt(points, at);
+                plain.Append(code == IconCode ? " " : "");
             }
             else if (point == NewLinePoint)
             {
@@ -130,6 +134,25 @@ public static class Escapes
         }
 
         return plain.ToString();
+    }
+
+    /// <summary>
+    /// Tells the first icon a text draws.
+    /// </summary>
+    /// <param name="text">The text with its <c>\e</c> codes.</param>
+    /// <returns>Its IconSet index, null for a text without one; icon 0 is blank.</returns>
+    public static int? FirstIcon(string text)
+    {
+        int[] points = CodePoints.Of(text);
+        for (int at = 0; at < points.Length; at++)
+        {
+            if (points[at] == EscapePoint && CodeAt(points, at + 1) is { Code: IconCode, Parameter: string parameter } && NumberOf(parameter) is int icon and > 0)
+            {
+                return icon;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

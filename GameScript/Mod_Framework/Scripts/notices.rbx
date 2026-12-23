@@ -2,6 +2,7 @@
 #  notices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Told whether a toast was queued
 #      Paulinchen  2026-12-20: Told every caller whether the notices hide on a scene
 #      Paulinchen  2026-12-02: Put Notice Corner on the Display tab of Settings
 #      Paulinchen  2026-11-18: Placed the notices in the UI's space
@@ -237,14 +238,14 @@ module Mod_Framework
         #   path }), :key (a newer toast of its stack with the same key takes its place and starts
         #   its time again), :group (see drop_group), :stack (the name a mod gave UI.toasts; nil
         #   for the general stack).
-        # @return [nil] Nothing.
+        # @return [Boolean] Whether it was queued.
         def self.show(text, options = {})
-          return nil unless Mod_Framework.available?
+          return false unless Mod_Framework.available?
 
           stack = options[:stack]
           unless stack.nil? || @stacks.key?(stack)
             log_once([:no_stack, stack], "toasts into the stack #{stack.inspect} were refused: no mod defined it with UI.toasts, so they do not show")
-            return nil
+            return false
           end
 
           tell_corner if stack.nil?
@@ -256,12 +257,12 @@ module Mod_Framework
           milliseconds = options[:seconds].nil? ? nil : (options[:seconds].to_f * 1000).round
           shows = Mod_Framework.bridge.call(TOAST_TOPIC, [id, milliseconds, key.nil? ? nil : key.inspect, options[:group].nil? ? nil : options[:group].inspect,
                                                           toast[:size][0], toast[:size][1], stack.nil? ? nil : stack.inspect])
-          return nil unless shows
+          return false unless shows
 
           @toasts[id] = toast
           @queued = true
           log("toast #{id}#{stack.nil? ? '' : " into #{stack.inspect}"} for #{shows / 1000.0} s#{key.nil? ? '' : " (#{key})"}: #{text}")
-          nil
+          true
         end
 
         # Defines a stack of toasts of a mod, or defines it anew; C# reads its options, logs each

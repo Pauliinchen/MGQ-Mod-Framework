@@ -10,6 +10,8 @@
 #                            - Sized the text of a bubble with a pin as wide as it draws, so its sides keep the same room
 #                            - Hung a speaker's bubble from the pin at a corner, above and below stretching right or left of it, the text clear of the cut round the head
 #                            - Told C# how many Show Texts there are where a line is written, so the speaker list knows a page that changed
+#                            - Told the interpreter that called a common event
+#                            - Named the messages that show as toasts in the help of Speech Bubbles
 #                            - Handed C# a page's Show Text commands as they are, which it groups as it does the maps' own
 #                            - Took no event for a line's runner once the map's events have ended, so a parallel event's line has none
 #                            - Knew a line by the map its event started on once the event moved the party, and took no event of the new map for the one that runs it
@@ -66,7 +68,8 @@ module Mod_Framework
     OPTION = :mf_ui_speech_bubbles
     OPTION_NAME = "Speech Bubbles"
     OPTION_HELP = "Experimental. On: the story's lines show beside the character who speaks, in the middle of the screen's left or right half " \
-                  "while they are not on the screen, and over the Bar in scenes with a full-body picture.\nOff: the game's message box."
+                  "while they are not on the screen, and over the Bar in scenes with a full-body picture. Items gained, full heals and locked chests " \
+                  "show as notices that need no key.\nOff: the game's message box."
     ON = "On"
     OFF = "Off"
 
@@ -345,7 +348,8 @@ module Mod_Framework
       interpreter.instance_variable_set(:@mf_child, nil)
     end
 
-    # Notes a new interpreter as the one of the common event its caller calls, where a call made it.
+    # Notes a new interpreter as the one of the common event its caller calls, where a call made it,
+    # and its caller on it (see caller_of).
     #
     # @param child [Game_Interpreter] The new interpreter.
     def self.called(child)
@@ -354,6 +358,15 @@ module Mod_Framework
 
       @calling = nil
       caller.instance_variable_set(:@mf_child, child)
+      child.instance_variable_set(:@mf_caller, caller)
+    end
+
+    # Tells the interpreter that called the common event an interpreter runs.
+    #
+    # @param interpreter [Game_Interpreter] The interpreter.
+    # @return [Game_Interpreter, nil] The caller, nil for one no call made.
+    def self.caller_of(interpreter)
+      interpreter.instance_variable_get(:@mf_caller)
     end
 
     # Notes on the interpreters that run on where their pages are written, as the game leaves the

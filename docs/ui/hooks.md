@@ -99,6 +99,28 @@ module Statues
 end
 ```
 
+## The notices of the game's messages
+
+While Speech Bubbles is on, the game's messages of gains, full heals and locked chests show as
+[toasts](toast.md#an-events-messages) and never reach `$game_message`. Each goes through
+`Mod_Framework::MessageNotices.notice(text, icon, key)`, so a mod that follows the game's messages,
+such as one that shows them to other players, hooks after it:
+
+```ruby
+module Notice_Log
+  Mod_Framework::Hooks.after(Mod_Framework::MessageNotices.singleton_class, :notice, "Notice Log") do |text, icon, _key|
+    Mod_Framework.log("Notice Log: #{text} (icon #{icon.inspect})")
+  end
+end
+```
+
+- `text` is what the toast says, without the game's codes; `icon` is its IconSet index, nil for none;
+  `key` is what a later toast of the same message replaces it by, nil for an item's own toast.
+- `notice` answers whether the toast was queued. An after block does not get the answer; where the DLL
+  refused a toast, which the log names, the message shows in its box too. A `Hooks.around` can read it.
+- Only the game's own `Game_Interpreter` shows notices. The messages of an interpreter of your mod's
+  own class, such as one that replays an event, and of the common events it calls stay messages.
+
 ## The game's run
 
 The game ends through its own `ExitProcess`, so Ruby's `at_exit` never runs. Work for the game's end

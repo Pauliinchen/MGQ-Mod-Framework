@@ -114,6 +114,32 @@ default; the framework's log in `Logs` names both.
 on the map for its seconds of real time; outside the map it shows as a toast. See
 [Bubble](bubble.md).
 
+### An event's messages
+
+While the player has Speech Bubbles on (Settings > Display), some messages of the game's events, and
+of any mod's, show as toasts of the general stack by themselves, so the player walks on without
+pressing a key. A message does when all of this holds:
+
+1. Nobody speaks it: it has no face and no name.
+2. It is the game's own message of an item a Change Items, Change Weapons or Change Armor command
+   gives, or a Show Text that tells
+   - a gain: the nearest gain or sound before it is a Change Gold that adds, a Change Skills that
+     teaches, a script with `gain_gold` or `gain_item`, or a sound named `Item`, such as `Item1`;
+   - a full heal: a Recover All and a sound named `Heal`, such as `Heal7`, stand before it; or
+   - a locked chest: it stands in a Conditional Branch whose script reads `unlock_level`.
+3. Nothing after a Show Text waits for it: the event ends with it, or only switches, variables,
+   gains, sounds, waits and fades follow, in the event that called its common event too.
+
+Every other message keeps its box: a line of talk, a question, a sign, a mimic, a new party member, a
+line after an item the game told itself, or a gain with more talk after it. Only the event's commands
+count, never the words, so a translation changes nothing. In a battle, while the notices hide and
+while Game Screens says Old Look, every message keeps its box.
+
+The toast shows the text without its codes and with the first icon it holds. Each item of a chest gets
+its own toast; the same Show Text again, such as a locked chest pressed twice, takes the place of its
+toast. The event plays its own sound. The Message log leaves these messages out, and the framework's
+log in `Logs` names for each message without a speaker whether it became a toast, and why.
+
 ### Offers
 
 <!-- example: toast-offers -->

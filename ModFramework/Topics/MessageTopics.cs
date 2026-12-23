@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-23: Left out whether the game writes names as first rows, told of each message now, and the hero's name, the first actor's
 //                            - Took how many Show Texts there are where a line is written
+//                            - Added the topics that tell whether a message shows as a toast and what the toast shows
 //                            - Took a page's Show Texts as its commands, grouped as those of the maps are
 //                            - Asked for a speaker with the map the line's event started on, where each event stands, and the faces of each page's lines
 //                            - Took the map of a figure the speaker list binds
@@ -23,12 +24,13 @@ using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Runtime;
 using MGQParadox.ModFramework.Ui.Layout;
 using MGQParadox.ModFramework.Ui.Messages;
+using MGQParadox.ModFramework.Ui.Text;
 
 namespace MGQParadox.ModFramework.Topics;
 
 /// <summary>
-/// The topics of the story's messages: who speaks a line (<see cref="Speakers"/>) and the message
-/// log (<see cref="MessageLog"/>), one log for each run of the game.
+/// The topics of the story's messages: who speaks a line (<see cref="Speakers"/>), which messages
+/// show as a toast (<see cref="MessageNotices"/>) and the message log (<see cref="MessageLog"/>), one log for each run of the game.
 /// </summary>
 internal static class MessageTopics
 {
@@ -69,6 +71,20 @@ internal static class MessageTopics
     /// for a message whose first row is no name, out.
     /// </summary>
     public const string NameRowTopic = "ui.messages.name_row";
+
+    /// <summary>
+    /// The topic that tells whether the message an interpreter's command shows is a toast (<see
+    /// cref="MessageNotices.Of"/>): the interpreter that runs, then the one that called its common
+    /// event, and so on, each [its commands as Ruby's Marshal, the place of the one that runs], in;
+    /// [whether it is a toast, why] out.
+    /// </summary>
+    public const string NoticeTopic = "ui.messages.notice";
+
+    /// <summary>
+    /// The topic that turns a message into what a toast shows: the message, its codes as the game's
+    /// windows converted them, in; [its text without codes on one line, its first icon or nil] out.
+    /// </summary>
+    public const string NoticeTextTopic = "ui.messages.notice_text";
 
     /// <summary>
     /// The topic that hands over the database's actors once, each [name, face file, face index,
@@ -164,6 +180,12 @@ internal static class MessageTopics
             (string name, string text) = Speakers.FirstRow(request.AsText());
             return name.Length > 0 ? new RubyArray { name, text } : RubyNil.Value;
         });
+        context.Register(NoticeTopic, (_, request) => Notice(request.AsArray()));
+        context.Register(NoticeTextTopic, (_, request) => new RubyArray
+        {
+            Speakers.PlainText(request.AsText()),
+            Escapes.FirstIcon(request.AsText()) is int icon ? icon : RubyNil.Value,
+        });
         context.Register(PictureTopic, (_, request) => Picture(request.AsHash()));
         context.Register(HalfSideTopic, (_, request) => HalfSide(request.AsArray()));
         context.Register(LineTopic, (_, request) => Line(log, request.AsHash()));
@@ -229,6 +251,19 @@ internal static class MessageTopics
     /// <param name="command">The command, [code, parameters].</param>
     /// <returns>The command.</returns>
     private static PageCommand Command(RubyArray command) => new(command[0].AsInt(), command[1].AsArray());
+
+    /// <summary>
+    /// Answers <see cref="NoticeTopic"/>.
+    /// </summary>
+    /// <param name="running">The request.</param>
+    /// <returns>Whether the message is a toast, and why.</returns>
+    private static RubyArray Notice(RubyArray running)
+    {
+        List<RunningCommands> interpreters = running.Select(each => each.AsArray())
+            .Select(each => new RunningCommands(SpeakerSheets.Commands(RubyMarshal.ReadGameData(each[0].AsBytes().Span).AsArray()).ToList(), each[1].AsInt())).ToList();
+        NoticeAnswer answer = MessageNotices.Of(interpreters);
+        return new RubyArray { answer.Toast, answer.Why };
+    }
 
     /// <summary>
     /// Answers <see cref="PictureTopic"/>.

@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-23: Read a name in a message's first row in every game, where it has no name box code
 //                            - Joined the speakers a page names in two languages
+//                            - Told how many branches a page's command lies in
 //                            - Took a page's commands as the map files and the scripts both hand them over
 //                            - Created
 //
@@ -28,7 +29,23 @@ internal readonly record struct LineFace(string File, int Index);
 /// </summary>
 /// <param name="Code">Its code, as the editor numbers them.</param>
 /// <param name="Parameters">Its parameters.</param>
-internal readonly record struct PageCommand(int Code, RubyArray Parameters);
+/// <param name="Indent">How many branches it lies in.</param>
+internal readonly record struct PageCommand(int Code, RubyArray Parameters, int Indent = 0)
+{
+    /// <summary>
+    /// Reads a parameter that is a text.
+    /// </summary>
+    /// <param name="place">Its place.</param>
+    /// <returns>The text, "" for none.</returns>
+    public string Text(int place) => place < Parameters.Count ? SpeakerSheets.TextOf(Parameters[place]) : "";
+
+    /// <summary>
+    /// Reads a parameter that is a number.
+    /// </summary>
+    /// <param name="place">Its place.</param>
+    /// <returns>The number, 0 for none.</returns>
+    public int Number(int place) => place < Parameters.Count ? SpeakerSheets.IntOf(Parameters[place]) : 0;
+}
 
 /// <summary>
 /// A Show Text as its page holds it.
