@@ -2,6 +2,8 @@
 #  components_choices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Removed a chip's shape: :tab, which nothing draws any more
+#                            - Drew a filled chip of shape: :tab in the frame every part has, as a filled pill
 #      Paulinchen  2026-12-22: Drew a chip of shape: :tab square at the left and slanted at the right
 #      Paulinchen  2026-12-11: Ringed a chip in the frame every part has, drew a check box's mark through Canvas#check, a switch's
 #                              track while on in the on color, and a focused or hovered box's picked plate in the frame
@@ -403,7 +405,7 @@ module Mod_Framework
           Array(@options[:items]).each do |item|
             own = item.is_a?(Hash) ? item : { :text => item.to_s }
             add(Chip.new(self, :text => own[:text].to_s, :icon => own[:icon], :icons => own[:icons], :tooltip => own[:tooltip], :font_size => @options[:font_size],
-                               :height => HEIGHT, :color => own[:color], :variant => own[:variant] || :filled, :shape => own[:shape]))
+                               :height => HEIGHT, :color => own[:color], :variant => own[:variant] || :filled))
           end
           @more = add(Chip.new(self, :font_size => @options[:font_size], :height => HEIGHT, :visible => false, :variant => :filled))
           fold if @rect
@@ -504,18 +506,7 @@ module Mod_Framework
         # @param canvas [Canvas] Where it draws.
         # @param look [Hash] The look, see Theme.button_look.
         def draw_look(canvas, look)
-          return draw_tab(canvas, look[:fill]) if @options[:shape] == :tab && look[:fill]
-
           canvas.pill(0, 0, canvas.width, canvas.height, :fill => look[:fill], :edge => look[:fill] || look[:edge] ? :theme : nil)
-        end
-
-        # Draws its :tab outline, square at the left and slanted at the right, filled.
-        #
-        # @param canvas [Canvas] Where it draws.
-        # @param fill [Color, Symbol] Its fill, see Canvas#color.
-        def draw_tab(canvas, fill)
-          slant = canvas.height / 2.0
-          canvas.polygon([[0, 0], [canvas.width, 0], [canvas.width - slant, canvas.height], [0, canvas.height]], fill)
         end
 
         private
@@ -540,8 +531,6 @@ module Mod_Framework
         #
         # @param canvas [Canvas] Where it draws.
         def draw_plate(canvas)
-          return draw_tab(canvas, plate_fill) if @options[:shape] == :tab
-
           canvas.pill(0, 0, canvas.width, canvas.height, :fill => plate_fill, :edge => :theme)
         end
 

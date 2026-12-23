@@ -2,6 +2,7 @@
 //  MessageTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-23: Named the topic that picks a screen half for a speaker's bubble after the half, as the plate is gone
 //      Paulinchen  2026-12-22: Created
 //
 //----------------------------------------------------------------
@@ -44,10 +45,10 @@ internal static class MessageTopics
     public const string PictureTopic = "ui.messages.picture";
 
     /// <summary>
-    /// The topic that picks a plate's side: [left box, right box, sprite boxes, leader x, middle],
+    /// The topic that picks a bubble's screen half: [left box, right box, sprite boxes, leader x, middle],
     /// each box [x, y, width, height], in; "left" or "right" out.
     /// </summary>
-    public const string PlateSideTopic = "ui.messages.plate_side";
+    public const string HalfSideTopic = "ui.messages.half_side";
 
     /// <summary>
     /// The topic that adds a line to the log: { "name", "picture", "file", "index", "text" }, the
@@ -98,7 +99,7 @@ internal static class MessageTopics
         });
         context.Register(SpeakerTopic, (_, request) => Speaker(request.AsHash(), actors));
         context.Register(PictureTopic, (_, request) => Picture(request.AsHash()));
-        context.Register(PlateSideTopic, (_, request) => PlateSide(request.AsArray()));
+        context.Register(HalfSideTopic, (_, request) => HalfSide(request.AsArray()));
         context.Register(LineTopic, (_, request) => Line(log, request.AsHash()));
         context.Register(PlaceTopic, (_, request) =>
         {
@@ -172,11 +173,11 @@ internal static class MessageTopics
     }
 
     /// <summary>
-    /// Answers <see cref="PlateSideTopic"/>.
+    /// Answers <see cref="HalfSideTopic"/>.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>"left" or "right".</returns>
-    internal static RubyValue PlateSide(RubyArray request)
+    internal static RubyValue HalfSide(RubyArray request)
     {
         var sprites = new List<LayoutRect>();
         foreach (RubyValue each in request[2].AsArray())
@@ -184,7 +185,7 @@ internal static class MessageTopics
             sprites.Add(LayoutRect.Of(each.AsArray()));
         }
 
-        return Speakers.PlateSide(LayoutRect.Of(request[0].AsArray()), LayoutRect.Of(request[1].AsArray()), sprites, request[3].AsInt(), request[4].AsInt());
+        return Speakers.HalfSide(LayoutRect.Of(request[0].AsArray()), LayoutRect.Of(request[1].AsArray()), sprites, request[3].AsInt(), request[4].AsInt());
     }
 
     /// <summary>

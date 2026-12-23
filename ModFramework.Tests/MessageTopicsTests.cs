@@ -2,6 +2,7 @@
 //  MessageTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-23: Covered the pick of a screen half for a speaker's bubble under its new name
 //      Paulinchen  2026-12-22: Created
 //
 //----------------------------------------------------------------
@@ -15,7 +16,7 @@ namespace MGQParadox.ModFramework.Tests;
 
 /// <summary>
 /// Covers what the speech of the game's message asks C#: who speaks, whether a full-body picture
-/// shows, the half of the screen the plate stands in, and the Message log the story's lines feed.
+/// shows, the half of the screen a speaker's bubble stands in, and the Message log the story's lines feed.
 /// </summary>
 public sealed class MessageTopicsTests
 {
@@ -103,19 +104,19 @@ public sealed class MessageTopicsTests
     }
 
     /// <summary>
-    /// Asserts that the plate stands in the half that covers fewer characters, and with none covered
+    /// Asserts that a bubble stands in the half that covers fewer characters, and with none covered
     /// on either side in the half away from the leader.
     /// </summary>
     [Fact]
-    public void PlateSide_TakesTheHalfThatCoversFewerCharacters()
+    public void HalfSide_TakesTheHalfThatCoversFewerCharacters()
     {
         var ui = Context();
         var left = new RubyArray { 100, 200, 160, 80 };
         var right = new RubyArray { 450, 200, 160, 80 };
         var crowdOnTheRight = new RubyArray { Box(470, 210), Box(520, 230), Box(150, 400) };
 
-        Assert.Equal("left", ui.Value(MessageTopics.PlateSideTopic, new RubyArray { left, right, crowdOnTheRight, 300, 354 }).AsText());
-        Assert.Equal("right", ui.Value(MessageTopics.PlateSideTopic, new RubyArray { left, right, new RubyArray(), 300, 354 }).AsText());
+        Assert.Equal("left", ui.Value(MessageTopics.HalfSideTopic, new RubyArray { left, right, crowdOnTheRight, 300, 354 }).AsText());
+        Assert.Equal("right", ui.Value(MessageTopics.HalfSideTopic, new RubyArray { left, right, new RubyArray(), 300, 354 }).AsText());
     }
 
     /// <summary>

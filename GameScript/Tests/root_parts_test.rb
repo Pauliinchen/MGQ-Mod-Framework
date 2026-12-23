@@ -2,7 +2,8 @@
 #  root_parts_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Checked that a bubble takes its preferred side while it lies clear
+#      Paulinchen  2026-12-23: Checked that a bubble moved off a HUD keeps a gap to it, less where only less fits
+#                            - Checked that a bubble takes its preferred side while it lies clear
 #                            - Took the map characters from character_support.rb, which the speech tests share
 #      Paulinchen  2026-12-22: Checked that a bubble pushed past the grace turns to the other side of its character
 #                            - Checked that a bubble moves off a HUD within the grace on the side it takes
@@ -389,7 +390,7 @@ in_game_folder do
     frame
     Graphics.update
     check("a bubble takes the side it lies clear of the HUDs on within the grace, moved off the HUD there [side, place]",
-          [bubble.send(:followed_side), place.call(bubble)[0, 2]], [:above, [280, 124]])
+          [bubble.send(:followed_side), place.call(bubble)[0, 2]], [:above, [282, 124]])
     [hud, bar, bubble].each(&:close)
 
     # The next page of a message prefers the side its first page took: below while that side lies
@@ -405,6 +406,38 @@ in_game_folder do
     end
     covering = ui::Engine::Box.new(:at => [260, 230], :size => [80, 60], :frame => false, :keep => true)
     check("a bubble takes its preferred side where it lies clear, else the side sides: picks [clear, under a HUD]", [preferring.call([]), preferring.call([covering])], [:below, :above])
+
+    # Slime Girl A's bubble at 1280x960, beside a Leader HUD that ends at 248: far off it stays at
+    # its spot, and where the HUD covers 6 pixels of it, as in the bunny scene, it moves off with
+    # the gap. It keeps its side with a pixel of gap and with none as she nears the HUD, until
+    # clearing it takes more than the grace of 22.
+    layer.instance_variable_set(:@factor, 2)
+    layer.pick_share(0.90226)
+    ui::Engine::Root.forget_grace
+    slime = FakeCharacter.new(300, 124)
+    $scene_now = CharacterScene.new([slime])
+    $scene_now.map.ox = 0
+    beside_hud = lambda do |hud_width, spots|
+      leader_hud = ui::Engine::Box.new(:at => [8, 8], :size => [hud_width, 96], :frame => false, :keep => true)
+      leader_hud.add(TestPart.new)
+      leader_hud.open
+      yay = ui::Engine::Box.new(:at => [0, 0], :size => [156, 88], :frame => false, :follow => slime, :follow_gap => 8, :sides => [:above, :below], :keep => true).open
+      places = spots.map do |spot|
+        slime.screen_x = spot
+        frame
+        Graphics.update
+        [yay.send(:followed_side), place.call(yay)[0]]
+      end
+      [leader_hud, yay].each(&:close)
+      places
+    end
+    check("a bubble moved off a HUD keeps 2 pixels to it, or as many as the grace leaves, and its side [side, left: far off, in the bunny scene, 21 and 22 pixels to clear, too near]",
+          beside_hud.call(240, [300, 289, 275, 274, 273]), [[:above, 254], [:above, 250], [:above, 249], [:above, 248], [:below, 225]])
+    check("a bubble that just fits between a HUD and the screen's edge takes no gap that would push it off the screen [side, left]",
+          beside_hud.call(545, [565]), [[:above, 553]])
+    layer.instance_variable_set(:@factor, 1)
+    layer.pick_share(1)
+    ui::Engine::Root.forget_grace
     $scene_now = baker_scene
 
     # A prompt that follows a character and opens while its :hide_while hides it, which C# places

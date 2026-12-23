@@ -4,7 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
-#      Paulinchen  2026-12-23: Showed the pause sign once the last letter typed is whole, right after where the canvas draws it
+#      Paulinchen  2026-12-23: Joined the letters of a text into runs by one rule for every list of drawings, such as the measure of a speech page's text
+#                            - Showed the pause sign once the last letter typed is whole, right after where the canvas draws it
 #                            - Drew the pause sign right after the window's last letter with pause_at: :text_end, in place of :right
 #                            - Faded in each letter a window types over a few frames, whole at once where the game writes on at once
 #      Paulinchen  2026-12-22: Drew the pause sign in the corner of a contents part with pause_at: :right
@@ -512,23 +513,36 @@ module Mod_Framework
           shown = shown.to_s
           return if shown.empty?
 
+          join(bitmap.instance_variable_get(:@mf_ops), bitmap, [x, y, width, height], shown, align.to_i)
+          changed(bitmap)
+        end
+
+        # Adds a text drawn on a picture to a list of drawings, joined to the text before it where
+        # the game draws a text letter by letter: the same row, color and size, each letter where the
+        # one before it ends, so it draws as one run, as the canvas draws it (written_end).
+        #
+        # @param ops [Array] The drawings, see ops.
+        # @param bitmap [Bitmap] The picture, its font as the text draws.
+        # @param box [Array<Integer>] The text's x, y, width and height.
+        # @param shown [String] The text.
+        # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
+        def self.join(ops, bitmap, box, shown, align)
+          x, y, width, height = box
           font = bitmap.font
           color = font.color
           color = [color.red.to_i, color.green.to_i, color.blue.to_i, color.alpha.to_i]
           natural = bitmap.text_size(shown).width
           advance = shown.size <= LETTER ? natural : nil
-          ops = bitmap.instance_variable_get(:@mf_ops)
           last = ops.last
-          if advance && align.to_i == 0 && last && last[0] == :text && last[9] && last[6] == 0 && last[2] == y && last[4] == height &&
+          if advance && align == 0 && last && last[0] == :text && last[9] && last[6] == 0 && last[2] == y && last[4] == height &&
              last[7] == color && last[8] == font.size && last[1] + last[9] == x
             last[5] += shown
             last[3] = x + width - last[1]
             last[9] += advance
             last[10] += advance
           else
-            ops << [:text, x, y, width, height, shown, align.to_i, color, font.size, advance, natural]
+            ops << [:text, x, y, width, height, shown, align, color, font.size, advance, natural]
           end
-          changed(bitmap)
         end
 
         # Notes the letter a window drew last, the last of its last text, as typed in a frame, so it

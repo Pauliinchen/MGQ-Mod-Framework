@@ -2,7 +2,17 @@
 #  game_speech.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Sized a page by its own rows where a page break or more rows than fit follow it
+#      Paulinchen  2026-12-23: Sized the text of a bubble with a pin as wide as it draws, so its sides keep the same room
+#                            - Hung a speaker's bubble from the pin at a corner, above and below stretching right or left of it, the text clear of the cut round the head
+#                            - Drew a speaker's map sprite in the pin at whole screen pixels per pixel, its figure whole in the head
+#                            - Widened a bubble to its name label where the name is wider than the text
+#                            - Showed a named speaker whose figure does not show in a bubble without a pointer in the middle of a screen half, in place of the plate and the box
+#                            - Kept a speaker's bubble where it was once their figure stops showing during the page, its pin's head alone
+#                            - Showed the face beside the text of the box over the Bar and of a line without a name in a pin's head alone
+#                            - Showed the speaker's face, else their map sprite, in a map pin pointing at them from a bubble, the face left out of a box
+#                            - Showed the speaker's name over the Bar on the name label of the other pages
+#                            - Filled the speaker's name label with the theme's background, as the box it names
+#                            - Sized a page by its own rows where a page break or more rows than fit follow it
 #                            - Kept the side or the half the first page of a message took for its next pages, while it lies clear
 #                            - Showed the pause sign right after the last letter, the page one sign wider where its last line leaves no room
 #                            - Typed a page's letters at 35 a second, each fading in, as visual novels do
@@ -15,13 +25,13 @@
 module Mod_Framework
   # Speech Bubbles, an experimental row of Settings > Display: the game's own message, its text,
   # name, pause sign, choices and the other boxes it keeps, drawn in the theme's look where the
-  # speaker is: in a bubble beside a speaker on the map, on a plate in the middle of a screen half
-  # for a party member not on the map, over the Bar in a scene with a full-body picture, and in a
-  # box placed as the plate for a speaker the map does not show, at the message's own place for a
-  # line without a name. The game's window still runs every rule, key and timing; this script only
-  # sizes it to the text, types its letters at a visual novel's pace, each fading in, and tells its
-  # view where it draws. Off, or for a message with a dim or see-through background, the message
-  # draws and types as before.
+  # speaker is: in a bubble beside a speaker whose figure shows on the map, its pin pointing at
+  # them; in the same bubble without a pointer in the middle of a screen half for a named speaker
+  # whose figure does not show; over the Bar in a scene with a full-body picture; and at the
+  # message's own place for a line without a name. The game's window still runs every rule, key
+  # and timing; this script only sizes it to the text, types its letters at a visual novel's pace,
+  # each fading in, and tells its view where it draws. Off, or for a message with a dim or
+  # see-through background, the message draws and types as before.
   #
   # It must never interrupt the game, so every entry point rescues.
   module Speech
@@ -41,8 +51,8 @@ module Mod_Framework
     # The Settings > Display row's key, name, help and values.
     OPTION = :mf_ui_speech_bubbles
     OPTION_NAME = "Speech Bubbles"
-    OPTION_HELP = "Experimental. On: the story's lines show beside the character who speaks, a companion's beside the leader, " \
-                  "and over the Bar in scenes with a full-body picture.\nOff: the game's message box."
+    OPTION_HELP = "Experimental. On: the story's lines show beside the character who speaks, in the middle of the screen's left or right half " \
+                  "while they are not on the screen, and over the Bar in scenes with a full-body picture.\nOff: the game's message box."
     ON = "On"
     OFF = "Off"
 
@@ -50,13 +60,13 @@ module Mod_Framework
     SPEAKER_TOPIC = "ui.messages.speaker"
     ACTORS_TOPIC = "ui.messages.actors"
     PICTURE_TOPIC = "ui.messages.picture"
-    PLATE_SIDE_TOPIC = "ui.messages.plate_side"
+    HALF_SIDE_TOPIC = "ui.messages.half_side"
     LINE_TOPIC = "ui.message_log.line"
     PLACE_TOPIC = "ui.message_log.place"
     LAST_TOPIC = "ui.message_log.last"
     CLEAR_TOPIC = "ui.message_log.clear"
 
-    # The font size and line height the game's message takes in a bubble, a plate and a box (20
+    # The font size and line height the game's message takes in a bubble and a box (20
     # pixels high at 1280x960, as in the decided pictures), and in the box over the Bar (31 pixels).
     FONT = 17
     LINE = 18
@@ -65,6 +75,13 @@ module Mod_Framework
 
     # The side of a face, 48 pixels of a 1280x960 screen.
     FACE = 27
+
+    # Letters that reach as high and as low as a line's letters reach, which a line's room round
+    # its letters is measured by (line_room).
+    INK_SAMPLE = "Hgjpqy"
+
+    # The side of the head of a bubble's map pin: a face inside its edge.
+    PIN = FACE + 2 * UI::Engine::Avatar::PIN_INSET
 
     # The narrowest text of a bubble, how much wider each try makes it until the page fits the
     # game's rows, and the widest, where the game pages on as it does.
@@ -377,10 +394,9 @@ module Mod_Framework
       return refused(:background, "the message's background is dim or see-through") unless normal_background?
 
       name = window.instance_variable_get(:@name_text).to_s
-      face = $game_message.face_name.to_s
-      shown = Mod_Framework.bridge.call(PICTURE_TOPIC, "pictures" => shown_pictures, "face" => face) || {}
+      shown = Mod_Framework.bridge.call(PICTURE_TOPIC, "pictures" => shown_pictures, "face" => $game_message.face_name.to_s) || {}
       page = Page.new
-      page.face = face.empty? ? nil : [face, $game_message.face_index.to_i, $game_message.face_hue.to_i]
+      page.face = message_face
       if shown["full_body"]
         page.kind = :full
         page.name = plain_name(name)
@@ -420,9 +436,10 @@ module Mod_Framework
     private_class_method :plain_name
 
     # Picks where a speaker's page draws by the party member or the map's event C#'s
-    # Speakers.Find picks: in a bubble beside their character while it shows on the screen; on the
-    # plate for a party member the map does not show; else in the box. The log's
-    # picture of a speaker without a face is the sprite of that same character.
+    # Speakers.Find picks: in a bubble beside their character while its figure shows on the
+    # screen (Game.figure_shows?); a named speaker's else in a bubble in a screen half; a line
+    # without a name in the box. The log's picture of a speaker without a face is the sprite of
+    # that same character.
     #
     # @param page [Page] The page, whose kind, name, character and picture it sets.
     # @param name [String] The name box's text.
@@ -443,9 +460,9 @@ module Mod_Framework
                   elsif found >= 0 then events[found][0]
                   end
       page.picture = sprite_of(character) unless page.face
-      page.kind = if character && on_screen?(character) then :bubble
-                  elsif member >= 0 then :plate
-                  else :box
+      page.kind = if character && UI::Game.figure_shows?(character) then :bubble
+                  elsif page.name.empty? then :box
+                  else :half
                   end
       page.character = page.kind == :bubble ? character : nil
     end
@@ -531,17 +548,6 @@ module Mod_Framework
     end
     private_class_method :own_name
 
-    # Tells whether a character shows on the game's screen, its feet at most a tile below it.
-    #
-    # @param character [Game_Character] The character.
-    # @return [Boolean] Whether it does.
-    def self.on_screen?(character)
-      return false unless UI::Game.anchor_of(character)
-
-      character.screen_x.between?(0, Graphics.width) && character.screen_y.between?(0, Graphics.height + Screen::Tilemap::TILE)
-    end
-    private_class_method :on_screen?
-
     # Tells the log's picture of a speaker without a face: its map sprite.
     #
     # @param character [Game_Character, nil] The speaker's character.
@@ -584,12 +590,30 @@ module Mod_Framework
           width, lines = signed(window, page, text, snug(window, page, text, fitted, width), lines) unless full
           page.width = width
           page.rows = [lines || ROWS, full ? FULL_ROWS : 1].max
+          page.column = full ? width : column(window, page, text)
           return
         end
         width += WIDTH_STEP
       end
     end
     private_class_method :size
+
+    # Tells the width a page's text draws in at the scale, where the game wraps it at the page's
+    # width: right of its widest line as the canvas draws its last letters (Measure#drawn_ends),
+    # and of its last line with the pause sign's room after it.
+    #
+    # @param window [Window_Message] The window.
+    # @param page [Page] The page, its width and font set.
+    # @param text [String] The page's text.
+    # @return [Integer] The width.
+    def self.column(window, page, text)
+      measure.fit(window.contents, text, page.width, page.font, ROWS)
+      widest, last = measure.drawn_ends
+      return page.width unless widest
+
+      [widest, last + UI::Engine::GameDrawing::PAUSE_SIZE + UI::Engine::GameDrawing::PAUSE_GAP].max
+    end
+    private_class_method :column
 
     # Widens a page whose last line leaves no room for the pause sign after it by what it lacks,
     # measured again at each width, since the game's wrap may take a word up into the room; up to
@@ -641,24 +665,169 @@ module Mod_Framework
     # @return [Integer] The width.
     def self.full_text_width(page)
       screen = Screen::Layer.screen(true)
-      screen[0] - 2 * MARGIN - 2 * UI::Engine::Builtins.spacing(PADDING) - (page.face ? FACE + FACE_GAP : 0)
+      screen[0] - 2 * MARGIN - 2 * UI::Engine::Builtins.spacing(PADDING) - (head_beside(page) ? PIN + FACE_GAP : 0)
     end
     private_class_method :full_text_width
 
-    # Tells how wide a page's box is: its text, the face and the room around them.
-    #
-    # @param page [Page] The page.
-    # @return [Integer] The width.
-    def self.box_width(page)
-      page.width + (page.face ? FACE + FACE_GAP : 0) + 2 * UI::Engine::Builtins.spacing(PADDING)
-    end
-
-    # Tells how wide a page's bubble is: its box and the room its tail takes at each side.
+    # Tells how wide a page's bubble is: what it holds (content_width), and the room its tail takes
+    # at each side (Bubble.pointer), or with a pin the room around it at its places
+    # (Bubble.padding), without the point in a screen half.
     #
     # @param page [Page] The page.
     # @return [Integer] The width.
     def self.bubble_width(page)
-      box_width(page) + 2 * UI::Engine::Bubble::THEME_TAIL
+      pin = pin_of(page)
+      return content_width(page, true) + 2 * UI::Engine::Bubble.pointer(:color => :theme, :point => page.kind == :bubble).inject(:+) unless pin
+
+      sides = page.sides && page.sides.map { |side| UI::Engine::Builtins::FOLLOW_SIDES[side] }
+      room = UI::Engine::Bubble.padding(:pin => pin, :sides => sides, :side => page.side || :left, :point => page.kind == :bubble, :straddle => !page.name.to_s.empty?,
+                                        :line_room => line_room)
+      content_width(page, true) + room[1] + room[3]
+    end
+
+    # Tells how wide what a page's bubble holds is: the wider of its text and its name label, with a
+    # pin at least as wide as keeps the label clear of the cut round the pin's head
+    # (Bubble.label_room), its text as wide as it draws (Page#column); or the widest it may grow,
+    # the game's width of its text, so the boxes the message keeps inside it, such as its choices,
+    # are never squeezed.
+    #
+    # @param page [Page] The page.
+    # @param widest [Boolean] Whether it tells the widest it may grow.
+    # @return [Integer] The width.
+    def self.content_width(page, widest = false)
+      pin = pin_of(page)
+      label = name_width(page)
+      text = pin && page.column ? (widest ? [page.column, page.width].max : page.column) : page.width
+      [text, pin ? UI::Engine::Bubble.label_room(pin, label) : label].max
+    end
+
+    # Tells the room between a page's name label and its text, in units of the theme's spacing: 1,
+    # or in a bubble with a pin the least of the stack's spacings that keeps its first line's
+    # letters clear of a top corner cut round the pin's head (Bubble.corner_drop).
+    #
+    # @param page [Page] The page.
+    # @return [Numeric] The units.
+    def self.label_gap(page)
+      pin = pin_of(page)
+      return 1 unless pin && !page.name.to_s.empty?
+
+      units = (UI::Engine::Bubble.corner_drop(pin) - UI::Engine::Chips::HEIGHT / 2.0 - line_room[0]) / UI::Engine::Theme.spacing
+      UI::Engine::Builtins::STACK_SPACINGS.find { |each| each >= units && each >= 1 } || UI::Engine::Builtins::STACK_SPACINGS.last
+    end
+
+    # Hands out a picture in the UI's space, at its scale, set to the font a bubble's canvas draws
+    # the game's text in at a size, which a line's drawn width is measured on (LabelCache.drawn_width),
+    # as the canvas measures where the text ends (GameDrawing.written_end); made anew once the UI's
+    # scale changed.
+    #
+    # @param size [Integer] The font's size.
+    # @return [Bitmap] The picture.
+    def self.text_picture(size)
+      factor = Screen::Layer.ui_factor
+      @text_picture = nil if @text_picture && (@text_picture[0] != factor || @text_picture[1].disposed?)
+      @text_picture ||= [factor, Screen::Layer.in_ui { ::Bitmap.new(1, 1) }]
+      UI::Engine::Style.use_font(@text_picture[1], size, UI::Engine::Style::TEXT)
+      @text_picture[1]
+    end
+
+    # Tells the rows a line of a bubble's text leaves above and below its letters, measured once
+    # on INK_SAMPLE in the game's font at FONT drawn into a line of LINE pixels; none where the
+    # pixels cannot be read.
+    #
+    # @return [Array<Integer>] The rows above and below.
+    def self.line_room
+      @line_room ||= begin
+        picture = Screen::Layer.plain { ::Bitmap.new(LINE * INK_SAMPLE.size, LINE) }
+        begin
+          picture.font.size = FONT
+          picture.draw_text(0, 0, picture.width, LINE, INK_SAMPLE)
+          drawn = picture.respond_to?(:get_pixel) ? UI::Engine::Trim.scanned(picture, picture.rect) : picture.rect
+          [drawn.y, LINE - drawn.y - drawn.height].freeze
+        ensure
+          picture.dispose
+        end
+      end
+    end
+
+    # Tells the engine's avatar of the pin a page's bubble hangs from, as the bubble takes it.
+    #
+    # @param page [Page] The page.
+    # @return [Hash, nil] The avatar, see Builtins.cell_avatar; nil for a page that is no bubble or
+    #   shows no picture.
+    def self.pin_of(page)
+      head = (page.kind == :bubble || page.kind == :half) && head_of(page)
+      head ? UI::Engine::Builtins.cell_avatar(head) : nil
+    end
+
+    # Tells how wide a page's name label is, as its chip measures itself.
+    #
+    # @param page [Page] The page.
+    # @return [Integer] The width, 0 without a name.
+    def self.name_width(page)
+      name = page.name.to_s
+      return 0 if name.empty?
+
+      @name_label ||= UI::Engine::Chip.new(nil, :font_size => UI::Engine::Chips.defaults[:font_size], :height => UI::Engine::Chips::HEIGHT)
+      @name_label.measured_width(name)
+    end
+    private_class_method :name_width
+
+    # Tells the avatar of the map pin that shows a speaker: their face, else their map sprite, as
+    # the Message log shows them (picture_params), the sprite at whole screen pixels per pixel, its
+    # figure whole in the pin's head; nil for a speaker with neither.
+    #
+    # @param page [Page] The page.
+    # @return [Hash, nil] The avatar's params.
+    def self.head_of(page)
+      picture = speaker_picture(page.face, page.picture)
+      return nil unless picture
+
+      head = picture_params(*picture).merge(:shape => :pin, :width => PIN, :height => PIN)
+      head[:scale] = :pixel if head[:image] == :sprite
+      head
+    end
+
+    # Tells the pin's head a box shows beside its text, the box over the Bar and a line without a
+    # name, which hold no bubble.
+    #
+    # @param page [Page] The page.
+    # @return [Hash, nil] The avatar's params, nil for a page that shows none.
+    def self.head_beside(page)
+      page.kind == :box || page.kind == :full ? head_of(page) : nil
+    end
+
+    # Tells the face the game's message shows.
+    #
+    # @return [Array, nil] [file, index, hue], nil for none.
+    def self.message_face
+      face = $game_message.face_name.to_s
+      face.empty? ? nil : [face, $game_message.face_index.to_i, $game_message.face_hue.to_i]
+    end
+    private_class_method :message_face
+
+    # Tells a speaker's picture: their face, else their map sprite.
+    #
+    # @param face [Array, nil] Their face: [file, index, hue].
+    # @param sprite [Array, nil] Their map sprite: [:sprite, file, index].
+    # @return [Array, nil] [:face, file, index, hue] or the sprite, nil for neither.
+    def self.speaker_picture(face, sprite)
+      face ? [:face, face[0], face[1], face[2]] : sprite
+    end
+    private_class_method :speaker_picture
+
+    # Tells the avatar's params of a speaker's picture: their face, scaled smooth, or their map
+    # sprite, which keeps its pixels sharp.
+    #
+    # @param kind [Symbol, String] :face or :sprite.
+    # @param file [String] The face's or the sprite's file.
+    # @param index [Integer] Its place in the file.
+    # @param hue [Integer] The hue a face draws in, 0 for its own colors.
+    # @return [Hash, nil] The params, nil for another kind.
+    def self.picture_params(kind, file, index, hue = 0)
+      case kind.to_s
+      when "face" then { :face => [file, index], :hue => hue.to_i, :scale => :auto, :sampling => :smooth }
+      when "sprite" then { :character => { :sprite => file, :index => index }, :image => :sprite, :scale => :auto, :sampling => :sharp }
+      end
     end
 
     # Hands out the measure of the game's wrap.
@@ -681,9 +850,7 @@ module Mod_Framework
       return false unless $game_message && $game_message.instance_variable_get(:@mf_story)
 
       name = page ? page.name : plain_name(window.instance_variable_get(:@name_text).to_s)
-      picture = if !$game_message.face_name.to_s.empty? then [:face, $game_message.face_name.to_s, $game_message.face_index.to_i]
-                elsif page && page.picture then page.picture
-                end
+      picture = speaker_picture(message_face, page && page.picture)
       logged = Mod_Framework.bridge.call(LINE_TOPIC, "name" => name, "picture" => picture ? picture[0].to_s : "", "file" => picture ? picture[1] : "",
                                                      "index" => picture ? picture[2] : 0, "text" => text)
       return false if logged.to_s.empty?
@@ -728,12 +895,12 @@ module Mod_Framework
       []
     end
 
-    # Picks the half of the screen a plate or a box stands in: the one the message's first page
-    # took (kept_side), else, see C#'s Speakers.PlateSide, the one whose middle covers fewer of the
-    # characters that show, by number and then by area.
+    # Picks the half of the screen a bubble without a pointer stands in: the one the message's first
+    # page took (kept_side), else, see C#'s Speakers.HalfSide, the one whose middle covers fewer of
+    # the characters that show, by number and then by area.
     #
     # @param page [Page] The page, whose side it keeps.
-    # @param size [Array<Integer>] The plate's or the box's [width, height].
+    # @param size [Array<Integer>] The bubble's [width, height].
     # @return [Symbol] :left or :right.
     def self.half_side(page, size)
       return page.side if page.side
@@ -760,7 +927,7 @@ module Mod_Framework
     #
     # @param page [Page] The page shown before.
     # @param side [Symbol, nil] The side of its speaker a bubble took, as the bubble names it, or
-    #   the half of a plate or a box; nil for none.
+    #   the half of a bubble in a screen half; nil for none.
     def self.passed(page, side)
       return if side.nil? || (@kept_side && @kept_side[0] == page.message)
 
@@ -803,7 +970,7 @@ module Mod_Framework
     end
     private_class_method :bubble_sides
 
-    # Asks C#'s Speakers.PlateSide which of two boxes covers fewer of the characters that show.
+    # Asks C#'s Speakers.HalfSide which of two boxes covers fewer of the characters that show.
     #
     # @param left [Array<Integer>] The box at the left, [x, y, width, height].
     # @param right [Array<Integer>] The box at the right.
@@ -812,12 +979,11 @@ module Mod_Framework
     # @param middle [Integer] Where the tie's sides part.
     # @return [Symbol] :left or :right.
     def self.side_of(left, right, except, leader_x, middle)
-      Mod_Framework.bridge.call(PLATE_SIDE_TOPIC, [left, right, UI::Game.character_boxes(except), leader_x, middle]).to_s == "left" ? :left : :right
+      Mod_Framework.bridge.call(HALF_SIDE_TOPIC, [left, right, UI::Game.character_boxes(except), leader_x, middle]).to_s == "left" ? :left : :right
     end
     private_class_method :side_of
 
-    # Tells the place of a plate or a box in the middle of a half of the room the docked boxes
-    # leave.
+    # Tells the place of a bubble in the middle of a half of the room the docked boxes leave.
     #
     # @param side [Symbol] :left or :right.
     # @param size [Array<Integer>] Its [width, height].
@@ -895,6 +1061,10 @@ module Mod_Framework
         @last = nil
         @lastc = "\n"
         @held = nil
+        @drawn = []
+        @drawn_widest = 0
+        @drawn_row = nil
+        @failed = false
         # The game ends each line of a page with a line break, which starts no row after the last.
         text = text.sub(/\n+\z/, "")
         @length = text.size
@@ -906,8 +1076,23 @@ module Mod_Framework
         @widest = [@widest, pos[:x]].max
         [@widest, full ? nil : @lines, @last || pos[:x], @held]
       rescue => e
+        @failed = true
         Speech.log_once([:measure, e.class], "measuring a page FAILED, so it takes the widest box: #{Logging.failure(e)}")
         [width, nil, 0, nil]
+      end
+
+      # Tells where the line being fitted ends as the canvas draws it: right of its last icon, or of
+      # its last run of text, which draws its own drawn width (LabelCache.drawn_width) from where
+      # the game put it, measured in the canvas's font at the UI's scale (Speech.text_picture), as
+      # GameDrawing.written_end tells it.
+      #
+      # @return [Integer] The pixels from the line's start, 0 for a line that draws nothing.
+      def line_end
+        last = @drawn.last
+        return 0 unless last
+        return last[1] if last[0] == :icon
+
+        last[1] + UI::Engine::LabelCache.drawn_width(Speech.text_picture(last[8]), last[5], last[8])
       end
 
       # Tells the contents the wrap reads.
@@ -917,15 +1102,37 @@ module Mod_Framework
         @sheet
       end
 
-      # Draws nothing.
+      # Notes a text the line draws, which draws nothing: joined into runs as the game's drawings
+      # are (GameDrawing.join), see drawn_ends.
       #
-      # @param _args [Array] The game's arguments.
-      def draw_text(*_args); end
+      # @param args [Array] The game's arguments: x, y, width, height, the text and how it lines
+      #   up, or a rect for the first four.
+      def draw_text(*args)
+        shown, align = args[0].is_a?(Rect) ? [args[1], args[2]] : [args[4], args[5]]
+        shown = shown.to_s
+        UI::Engine::GameDrawing.join(@drawn, @sheet.bitmap, UI::Engine::GameDrawing.box(args), shown, align.to_i) unless shown.empty?
+      end
 
-      # Draws nothing.
+      # Notes an icon the line draws, which draws nothing, see drawn_ends.
       #
-      # @param _args [Array] The game's arguments.
-      def draw_icon(*_args); end
+      # @param _index [Integer] The icon.
+      # @param x [Integer] Its left.
+      # @param _args [Array] The game's other arguments.
+      def draw_icon(_index, x, *_args)
+        @drawn << [:icon, x + UI::Game::ICON_SIDE]
+      end
+
+      # Tells where the lines of the text fitted last end as the canvas draws them at the scale (see
+      # line_end): the widest line's end, and the page's last line's, the last row's where the text
+      # pages on; nil where the fit failed.
+      #
+      # @return [Array<Integer>, nil] The widest line's end and the last line's.
+      def drawn_ends
+        return nil if @failed
+
+        last = @drawn_row || line_end
+        [[@drawn_widest, last].max, last]
+      end
 
       # Tells a color without the window's skin.
       #
@@ -943,6 +1150,10 @@ module Mod_Framework
       def process_new_line(text, pos)
         @widest = [@widest, pos[:x]].max
         @last = pos[:x] if @lines == @rows
+        ended = line_end
+        @drawn_widest = [@drawn_widest, ended].max
+        @drawn_row = ended if @lines == @rows
+        @drawn.clear
         super
         @lines += 1
         return unless @lines > @rows
@@ -963,9 +1174,8 @@ module Mod_Framework
     # The game's message in the theme's look where the speaker is, see Speech; the game's message
     # as the framework draws it (WindowView) while no speech page shows.
     class SpeechView < UI::Engine::WindowView
-      # The ids of the bubble, the plate, the box and the box over the Bar.
+      # The ids of the bubble, the box and the box over the Bar.
       BUBBLE_ID = :mf_speech_bubble
-      PLATE_ID = :mf_speech_plate
       BOX_ID = :mf_speech_box
       FULL_ID = :mf_speech_full
 
@@ -979,9 +1189,8 @@ module Mod_Framework
       # The look of a box the message keeps inside the speech box: no frame, and no room around it.
       BARE = PLAIN.merge(:padding => 0)
 
-      # The names of the plate and the box while the player moves them.
-      PLATE_NAME = "Message plate"
-      BOX_NAME = "Message box"
+      # The name of a bubble in a screen half while the player moves it.
+      BUBBLE_NAME = "Message bubble"
 
       # The text of the button that opens the Message log.
       LOG_BUTTON = "Log"
@@ -996,10 +1205,9 @@ module Mod_Framework
         return super unless page
 
         case page.kind
-        when :bubble then bubble_page(window, page)
-        when :plate then plate_page(window, page)
+        when :bubble, :half then bubble_page(window, page)
         when :full then full_page(window, page)
-        else box_page(window, page)
+        else usual_box(window, page)
         end
       end
 
@@ -1017,44 +1225,48 @@ module Mod_Framework
         Speech.passed(shown, shown.kind == :bubble ? own_side : shown.side) if shown && page && page.message == shown.message
       end
 
-      # Describes a bubble beside the speaker, on the side with room, the side the message's first
-      # page took while it lies clear, following them as they walk, off the other bubbles.
+      # Describes the bubble of a page hanging from the pin with the speaker's face: beside the
+      # speaker whose figure shows or above or below them, at the place with room, the place the
+      # message's first page took while it lies clear, following them as they walk, off the other
+      # bubbles, the pin's point aimed at them and staying where it was once their figure stops
+      # showing; else without a point in the middle of the screen's half that covers fewer
+      # characters, the pin's head on its top corner toward the screen's middle, moved with Alt
+      # until the next line.
       #
       # @param window [Window_Message] The window.
       # @param page [Page] The page.
       def bubble_page(window, page)
-        bubble follow: page.character, sides: page.sides, preferred_side: Speech.kept_side(page), on_screen: true, stacking: true, color: :theme, straddle: !page.name.to_s.empty?, mouse: :parts, id: BUBBLE_ID,
-               key: page.serial, width: outer_width(page), motion_frames: MOTION, hide_while: hidden do
-          body(window, page)
+        look = { color: :theme, straddle: !page.name.to_s.empty?, mouse: :parts, id: BUBBLE_ID, key: page.serial, width: outer_width(page), pin: Speech.head_of(page),
+                 line_room: Speech.line_room, motion_frames: MOTION, hide_while: hidden }
+        if page.kind == :bubble
+          bubble(look.merge(follow: page.character, sides: page.sides, preferred_side: Speech.kept_side(page), on_screen: true, stacking: true, stay: true)) { body(window, page) }
+        else
+          size = own_size
+          @half_size = size if size && size[0] > 0
+          half = Speech.half_side(page, @half_size || estimated_size(page))
+          bubble(look.merge(at: lambda { half_spot(page, @half_size) }, side: half, place_name: BUBBLE_NAME, save_place: false)) { body(window, page) }
         end
       end
 
-      # Describes the plate of a party member not on the map: in the middle of the screen's half
-      # that covers fewer characters, moved with Alt until the next line.
+      # Tells where a bubble in a screen half stands: in the middle of its half.
       #
-      # @param window [Window_Message] The window.
-      # @param page [Page] The page.
-      def plate_page(window, page)
-        size = own_size
-        @plate_size = size if size && size[0] > 0
-        hud id: PLATE_ID, place_name: PLATE_NAME, key: page.serial, at: lambda { half_spot(:plate, page, @plate_size) }, save_place: false, layer: :over,
-            frame: false, link: :player, mouse: :parts, motion_frames: MOTION, hide_while: hidden do
-          paper(PAPER) { body(window, page) }
-        end
-      end
-
-      # Tells where a plate or a box stands: in the middle of its half.
-      #
-      # @param name [Symbol] :plate or :box, the spot's name.
       # @param page [Page] The page.
       # @param size [Array<Integer>, nil] The size it was laid out at, nil before.
       # @return [Array<Integer>] [x, y].
-      def half_spot(name, page, size)
-        kept_spot(name, page, size) do
-          size ||= [outer_width(page), page.rows * page.line]
+      def half_spot(page, size)
+        kept_spot(:half, page, size) do
+          size ||= estimated_size(page)
           box = Speech.half_box(Speech.half_side(page, size), size)
           [box[0], box[1]]
         end
+      end
+
+      # Tells the size a page's bubble takes before it was laid out: its widest and its rows.
+      #
+      # @param page [Page] The page.
+      # @return [Array<Integer>] [width, height].
+      def estimated_size(page)
+        [outer_width(page), page.rows * page.line]
       end
 
       # Hands out the spot the block works out, kept while the page and the size it was worked out
@@ -1070,22 +1282,6 @@ module Mod_Framework
         return kept[2] if kept && kept[0].equal?(page) && kept[1].equal?(size)
 
         (@spots[name] = [page, size, yield])[2]
-      end
-
-      # Describes the box of a speaker the map does not show: placed as the plate, without its line,
-      # as there is no figure to point at; a line without a name keeps the message's own place.
-      #
-      # @param window [Window_Message] The window.
-      # @param page [Page] The page.
-      def box_page(window, page)
-        return usual_box(window, page) if page.name.to_s.empty?
-
-        size = own_size
-        @box_size = size if size && size[0] > 0
-        hud id: BOX_ID, place_name: BOX_NAME, key: page.serial, at: lambda { half_spot(:box, page, @box_size) }, save_place: false, layer: :over,
-            frame: false, mouse: :parts, motion_frames: MOTION, hide_while: hidden do
-          paper(PAPER) { body(window, page) }
-        end
       end
 
       # Describes the box of a line without a name where the game places its message, as its own view
@@ -1120,8 +1316,8 @@ module Mod_Framework
               end
             end
             paper(PAPER) do
-              stack row: true, justify: :space_between do
-                text page.name.to_s, color: :primary
+              stack row: true, justify: page.name.to_s.empty? ? :end : :space_between do
+                name_chip(page)
                 button LOG_BUTTON, variant: :filled, color: :primary, size: :small, on_click: -> { MessageLogView.open_log }
               end
               text_row(window, page)
@@ -1141,44 +1337,56 @@ module Mod_Framework
         end
       end
 
-      # Describes what a bubble, a plate and a box hold: the name in the corner, and the face beside
-      # the text and the boxes the message keeps, such as its choices.
+      # Describes what a bubble and a box hold: the name in the corner, and the text with the pin's
+      # head of a box beside it and the boxes the message keeps, such as its choices.
       #
       # @param window [Window_Message] The window.
       # @param page [Page] The page.
       def body(window, page)
-        stack spacing: 1 do
+        stack spacing: Speech.label_gap(page), min_size: [Speech.content_width(page), 0] do
           name_chip(page)
           text_row(window, page)
         end
       end
 
-      # Describes the speaker's name on a label in the theme's main color: a chip on a bubble and a
-      # box, a slanted tab on a plate.
+      # Describes the speaker's name on a chip in the theme's background, as the box it names.
       #
       # @param page [Page] The page.
       def name_chip(page)
         return if page.name.to_s.empty?
 
-        chip_set { chip page.name, color: :primary, shape: page.kind == :plate ? :tab : :pill }
+        chip_set { chip page.name, color: :back }
       end
 
-      # Describes the face beside the column of the text the game draws and the boxes the message
-      # keeps under it.
+      # Describes the pin's head beside the column of the text the game draws, where a box shows it
+      # there (Speech.head_beside), and the boxes the message keeps under it.
       #
       # @param window [Window_Message] The window.
       # @param page [Page] The page.
       def text_row(window, page)
         beside, inner = kept_of(window)
+        head = Speech.head_beside(page)
         stack row: true, gap: Speech::FACE_GAP do
-          if page.face
-            avatar face: page.face[0, 2], hue: page.face[2], shape: :box, width: Speech::FACE, height: Speech::FACE, scale: :auto, sampling: :smooth
-          end
+          avatar head.merge(point: :none) if head
           stack spacing: 0 do
-            contents UI::Engine::WindowView.contents_params(window, inner).merge(:pause_at => :text_end)
+            contents column_params(window, page, inner)
             kept(window, beside)
           end
         end
+      end
+
+      # Tells the params of the part that draws the game's text: the window's (contents_params), its
+      # pause sign after the last letter, and in a bubble with a pin as wide as the text draws
+      # (Page#column), so its sides keep the same room, while the window keeps the width it wraps at.
+      #
+      # @param window [Window_Message] The window.
+      # @param page [Page] The page.
+      # @param inner [Boolean] Whether the windows it keeps inside it draw too.
+      # @return [Hash] The params.
+      def column_params(window, page, inner)
+        params = UI::Engine::WindowView.contents_params(window, inner).merge(:pause_at => :text_end)
+        params[:shown_width] = page.column if params[:width] && page.column && Speech.pin_of(page)
+        params
       end
 
       # Describes the boxes the message keeps beside it, such as its choices, inside the speech box
@@ -1195,7 +1403,7 @@ module Mod_Framework
         end
       end
 
-      # Tells the widest a bubble grows: its text, the face and the room around them.
+      # Tells the widest a bubble grows: its text and the room around it, see Speech.bubble_width.
       #
       # @param page [Page] The page.
       # @return [Integer] The width.

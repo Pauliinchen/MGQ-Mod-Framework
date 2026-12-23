@@ -2,6 +2,7 @@
 #  message_log.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Took a line's picture from the speech's picture of a speaker, which a bubble's pin shows too
 #      Paulinchen  2026-12-22: Created
 #
 #----------------------------------------------------------------
@@ -234,11 +235,10 @@ module Mod_Framework
       # @param row [Array] The line.
       def picture(row)
         face = Speech::FACE
-        case row[2]
-        when "face" then avatar face: [row[3], row[4]], shape: :box, width: face, height: face, scale: :auto, sampling: :smooth, border: :edge, border_width: 1
-        when "sprite" then avatar character: { :sprite => row[3], :index => row[4] }, image: :sprite, shape: :box, width: face, height: face, scale: :auto, sampling: :sharp, border: :edge, border_width: 1
-        else stack width: face, height: face do; end
-        end
+        params = Speech.picture_params(row[2], row[3], row[4])
+        return stack(width: face, height: face) {} unless params
+
+        avatar params.merge(shape: :box, width: face, height: face, border: :edge, border_width: 1)
       end
     end
 

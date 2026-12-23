@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Placed a bubble that stands at at: as a hud, at its own depth among the bubbles
 #      Paulinchen  2026-12-22: Kept no place of a root with save_place: false
 #      Paulinchen  2026-12-21: Told where the game's screen puts a game window a view lays in the band so its box lands at a place
 #      Paulinchen  2026-12-14: Told the room in the places the game's windows take on the screen their game screen opened at, the
@@ -182,7 +183,8 @@ module Mod_Framework
           end
         end
 
-        # Adds what places a root to the engine options its params give.
+        # Adds what places a root to the engine options its params give: a bubble's only where it
+        # stands at at:, at the depth its own options name.
         #
         # @param part [Layer::Part] The root's part.
         # @param options [Hash] The engine options.
@@ -191,9 +193,10 @@ module Mod_Framework
         def self.apply(part, options, params = part.node.params)
           type = part.node.type
           return options.merge(:at => game_window_spot(part)) if game_window_part?(part)
-          return options unless ROOTS.include?(type)
+          return options unless ROOTS.include?(type) || (type == :bubble && params[:at])
 
-          z = if !params[:opened_from] then depth(type, params, part)
+          z = if type == :bubble then options[:z]
+              elsif !params[:opened_from] then depth(type, params, part)
               elsif part.engine then part.engine.z
               else Popup.depth(params[:opened_from])
               end

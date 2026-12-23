@@ -2,7 +2,11 @@
 #  roots.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Took :preferred_side of :sides where that side lies clear or none does
+#      Paulinchen  2026-12-23: Judged a place by the boxes a root draws in there, for the characters it covers and the HUDs it keeps clear of
+#                            - Let a root that follows lie at a corner place above or below its character, as a bubble with a pin hangs from its corner
+#                            - Kept a gap between a root that follows and the root that stays put it moved off
+#                            - Let a root stay where it is instead of following its character, as it tells by the anchor found
+#                            - Took :preferred_side of :sides where that side lies clear or none does
 #                            - Grew a part drawn anew to the root's edge only on sides with no padding past its border
 #                            - Drew a part anew where its picture stands on the screen
 #                            - Copied a clipped part over the pixels its edges take, from a spare picture a pixel larger
@@ -281,6 +285,10 @@ module Mod_Framework
         # The sides of a character a root that follows it lies on.
         SIDES = [:above, :below, :middle, :left, :right]
 
+        # The places above and below a character a bubble with a pin hangs from by a corner, its body
+        # stretching right or left of the pin, by the side of the character they lie on.
+        CORNER_PLACES = { :above_right => :above, :above_left => :above, :below_right => :below, :below_left => :below }.freeze
+
         # The sides across from each other that :flip turns a root that follows to.
         FLIPPED = { :above => :below, :below => :above, :left => :right, :right => :left }
 
@@ -289,6 +297,10 @@ module Mod_Framework
 
         # Room between two roots that follow one tile.
         STACK_GAP = 4
+
+        # The room a root that follows keeps to a root that stays put as it moves off it, such as a
+        # bubble beside the HUD in a corner, so their frames do not read as one double line.
+        HUD_GAP = 2
 
         # The room of a root that follows that stays empty at no side.
         NO_EMPTY_ROOM = [0, 0, 0, 0].freeze
@@ -953,8 +965,8 @@ module Mod_Framework
         # Follows the character of :follow for the frame: where it shows, it lies on its side of it,
         # turned to the other side with :flip where the screen has no room and kept whole on the
         # screen with :on_screen, above the shown roots following the same tile that opened before it;
-        # where it does not show, or :follow is nil, it hides. C# learns the shift, so the pointer hits
-        # it where it is drawn.
+        # where it does not show, or :follow is nil, it hides, unless it stays where it is (stays?). C#
+        # learns the shift, so the pointer hits it where it is drawn.
         #
         # Lost is the character alone: C# places no root that is hidden, so one that opened hidden
         # has no place until it shows, and counting that as lost would keep it hidden for good.
@@ -964,6 +976,8 @@ module Mod_Framework
           return unless follows?
 
           anchor = target ? Game.anchor_of(target, @options[:lift]) : nil
+          return if stays?(target, anchor)
+
           lost = anchor.nil?
           @follow_viewport = anchor && anchor[:viewport]
           if lost != (@follow_lost ? true : false)
@@ -981,6 +995,15 @@ module Mod_Framework
           Tree.set(self, "offset" => draw_shift)
         end
 
+        # Tells whether it stays where it is this frame instead of following its character: never.
+        #
+        # @param _target [Object] Its :follow.
+        # @param _anchor [Hash, nil] Where the character shows, see Game.anchor_of.
+        # @return [Boolean] False.
+        def stays?(_target, _anchor)
+          false
+        end
+
         # Finds where its top left corner lies beside a character's spot, into @spot_x and @spot_y,
         # by its side, its gap, the roots following the same tile and the screen's room; with
         # :sides on the side picked among them (picked_side); with :flip on the other side where its
@@ -992,7 +1015,7 @@ module Mod_Framework
           width, height = @rect.width, @rect.height
           gap = @options[:follow_gap].to_i
           side = @options[:sides] ? picked_side(anchor, width, height, gap) : @options[:side] || default_side
-          side = UI.choice(side, SIDES, :above, SIDE_WHAT).to_sym unless SIDES.include?(side)
+          side = UI.choice(side, SIDES, :above, SIDE_WHAT).to_sym unless Root.place?(side)
           if @options[:flip] && !@options[:sides] && FLIPPED.key?(side)
             side = FLIPPED[side] if !side_fits?(side, anchor, width, height, gap) && side_fits?(FLIPPED[side], anchor, width, height, gap)
             side = @pushed_to if @pushed_to == FLIPPED[side] && side_fits?(@pushed_to, anchor, width, height, gap)
@@ -1024,7 +1047,7 @@ module Mod_Framework
             return kept if @picked_unclear && !any_clear_side?(anchor, width, height, gap)
           end
 
-          sides = @options[:sides].select { |side| SIDES.include?(side) }
+          sides = @options[:sides].select { |side| Root.place?(side) }
           return @options[:side] || default_side if sides.empty?
 
           @picked_side = nil
@@ -1055,7 +1078,7 @@ module Mod_Framework
           place = 0
           while place < sides.size
             side = sides[place]
-            return true if SIDES.include?(side) && clear_side?(side, anchor, width, height, gap)
+            return true if Root.place?(side) && clear_side?(side, anchor, width, height, gap)
 
             place += 1
           end
@@ -1078,9 +1101,11 @@ module Mod_Framework
         end
 
         # Asks C# which place covers the fewest other characters on the screen (LayoutRect.
-        # LeastCovering), its tail's room too: each side at the places within GRACE that keep it clear
-        # of the HUDs, its own place there (side_shift) and those that set it edge to edge with a
-        # character (covering_shifts), each where it would lie (spot_on).
+        # LeastCovering), each place by the boxes it draws in there (place_boxes), a character under
+        # any of them counted once, such as a bubble's body and its pin: each side at the places
+        # within GRACE that keep it clear of the HUDs, its own place there (side_shift) and those
+        # that set it edge to edge with a character (covering_shifts), each where it would lie
+        # (spot_on).
         #
         # @param sides [Array<Symbol>] The sides, in the order a tie prefers them.
         # @param anchor [Hash] Where the character shows.
@@ -1095,8 +1120,7 @@ module Mod_Framework
           places = near unless near.empty?
           boxes = places.map do |side, shift|
             spot_on(side, anchor, width, height, gap, false, shift)
-            room = cover_room(side)
-            [@spot_x + room[3], @spot_y + room[0], width - room[1] - room[3], height - room[0] - room[2]]
+            place_boxes(side, true).map { |box| [@spot_x + box[0], @spot_y + box[1], box[2], box[3]] }
           end
           bridge = Mod_Framework.respond_to?(:bridge) ? Mod_Framework.bridge : nil
           index = bridge && places.size > 1 ? bridge.call(LEAST_COVERING_TOPIC, [boxes, figures]) : 0
@@ -1134,6 +1158,24 @@ module Mod_Framework
           [own] + (moves.uniq - [own]).sort_by(&:abs)
         end
 
+        # Tells whether a root that follows a character can lie at a place: one of SIDES, or a corner
+        # place above or below it (CORNER_PLACES).
+        #
+        # @param place [Symbol] The place.
+        # @return [Boolean] Whether it can.
+        def self.place?(place)
+          SIDES.include?(place) || CORNER_PLACES.key?(place)
+        end
+
+        # Tells the side of its character a root at a place lies on: the place itself for one of
+        # SIDES, above or below for a corner place.
+        #
+        # @param place [Symbol] One of SIDES or of CORNER_PLACES.
+        # @return [Symbol] One of SIDES.
+        def self.side_of(place)
+          CORNER_PLACES[place] || place
+        end
+
         # Tells GRACE in the UI's pixels at the screen's size and UI Size now, which the roots that
         # follow are placed in.
         #
@@ -1168,7 +1210,7 @@ module Mod_Framework
           room = empty_room(side)
           width -= room[1] + room[3]
           height -= room[0] + room[2]
-          stacked = anchor[:tile] && visible? ? Tree.stack_follow(anchor[:tile], SIDES.index(side), height + STACK_GAP, keep) : 0
+          stacked = anchor[:tile] && visible? ? Tree.stack_follow(anchor[:tile], SIDES.index(Root.side_of(side)), height + STACK_GAP, keep) : 0
           # A stacking root keeps its room in its tile's stack for the roots after it, while only the
           # stacking pass moves it, so the screen's top can send it down under the others.
           stacked = 0 if @options[:stacking]
@@ -1181,7 +1223,7 @@ module Mod_Framework
             x = UI.within(x, 0, [Graphics.width - width, 0].max)
             y = UI.within(y, 0, [Graphics.height - height, 0].max)
           end
-          y += Tree.stack_clear(side == :below, x, y, width, height, keep) if @options[:stacking] && visible?
+          y += Tree.stack_clear(Root.side_of(side) == :below, x, y, width, height, keep) if @options[:stacking] && visible?
           @spot_x = x - room[3]
           @spot_y = y - room[0]
           moved_across = (x - left).abs
@@ -1203,8 +1245,8 @@ module Mod_Framework
         end
 
         # Tells how far it moves along a side of a character, at most GRACE, to lie clear of the roots
-        # that stay put: the move wanted where that keeps it clear, else the shortest that does
-        # (Tree.clear_shift); left or right above and below it, up or down beside it.
+        # that stay put: the move wanted where that keeps HUD_GAP to them, else the shortest that
+        # clears them (Tree.clear_shift); left or right above and below it, up or down beside it.
         #
         # @param side [Symbol] One of SIDES.
         # @param anchor [Hash] Where the character shows.
@@ -1222,11 +1264,29 @@ module Mod_Framework
           top = side_top(side, anchor, height, gap, 0)
           across = side != :left && side != :right
           return nil unless across ? top >= 0 && top + height <= Graphics.height : left >= 0 && left + width <= Graphics.width
-          if wanted && wanted.abs <= Root.grace && !Tree.covers_fixed?(self, across ? left + wanted : left, across ? top : top + wanted, width, height)
-            return wanted
-          end
+          boxes = place_boxes(side, false)
+          x = left - room[3]
+          y = top - room[0]
+          return wanted if wanted && wanted.abs <= Root.grace && Tree.boxes_clear?(self, boxes, across ? x + wanted : x, across ? y : y + wanted, across, HUD_GAP)
 
-          Tree.clear_shift(self, left, top, width, height, across, Root.grace)
+          Tree.clear_shift(self, boxes, x, y, across, Root.grace)
+        end
+
+        # Tells the boxes it draws in at a side of its character, from its own corner: its place less
+        # the room it leaves empty there (empty_room), or to count the characters it covers less the
+        # room that covers nothing (cover_room); kept while that room stays the same.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @param covering [Boolean] Whether they count the characters it covers.
+        # @return [Array<Array<Integer>>] The boxes, each [x, y, width, height].
+        def place_boxes(side, covering)
+          room = covering ? cover_room(side) : empty_room(side)
+          kept = (@place_boxes ||= {})[covering ? -side.object_id : side.object_id]
+          return kept[1] if kept && kept[0].equal?(room) && kept[2] == @rect.width && kept[3] == @rect.height
+
+          boxes = [[room[3], room[0], @rect.width - room[1] - room[3], @rect.height - room[0] - room[2]].freeze].freeze
+          @place_boxes[covering ? -side.object_id : side.object_id] = [room, boxes, @rect.width, @rect.height]
+          boxes
         end
 
         # Tells the room at each side of it that stays empty on a side of its character, which its
@@ -1299,7 +1359,7 @@ module Mod_Framework
         # @param gap [Integer] The pixels between it and the character.
         # @return [Integer] The left.
         def side_left(side, anchor, width, gap)
-          case side
+          case Root.side_of(side)
           when :left then anchor[:x] - anchor[:width] / 2 - gap - width
           when :right then anchor[:x] + anchor[:width] / 2 + gap
           else anchor[:x] - width / 2
@@ -1318,7 +1378,7 @@ module Mod_Framework
         # @return [Integer] The top.
         def side_top(side, anchor, height, gap, stacked)
           lifted = lifted_spot(anchor)
-          case side
+          case Root.side_of(side)
           when :below then (lifted || anchor[:y] + gap) + stacked
           when :middle then (lifted || anchor[:y] - anchor[:height] / 2) - height / 2
           when :left, :right then beside_middle(anchor) - height / 2 - stacked

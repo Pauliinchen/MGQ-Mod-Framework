@@ -2,6 +2,8 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Told the box a character's figure draws in over all its walk frames and directions to the parts that point at it
+#                            - Told whether a map character's figure shows on the screen, which an erased event's does not
 #      Paulinchen  2026-12-22: Listed the boxes of the map characters that show, for a box that keeps clear of them
 #                            - Measured each character's box where its figure draws in its frame
 #      Paulinchen  2026-12-11: Counted a sprite on a hidden viewport as not shown, such as on a map an instant menu keeps behind it
@@ -711,6 +713,75 @@ module Mod_Framework
       end
       private_class_method :drawn_box
 
+      # Tells the box the figure of a map character draws in over all its walk frames and its four
+      # directions, in the pixels of its anchor, so what is placed by it stays put as the character
+      # steps or turns (figure_insets); its whole frame where its sheet cannot be read.
+      #
+      # @param character [Game_Character] The character.
+      # @param anchor [Hash] Where it shows, see anchor_of.
+      # @return [Array<Integer>] [x, y, width, height].
+      def self.figure_bounds(character, anchor)
+        left = anchor[:x] - anchor[:width] / 2
+        top = anchor[:y] - anchor[:height]
+        insets = figure_insets(character)
+        return [left, top, anchor[:width], anchor[:height]] unless insets
+
+        across = anchor[:width].to_f / insets[4]
+        down = anchor[:height].to_f / insets[5]
+        [left + (insets[0] * across).floor, top + (insets[1] * down).floor, (insets[2] * across).ceil, (insets[3] * down).ceil]
+      end
+
+      # Tells where the figure of a character draws in its frame over all its walk frames and
+      # directions, each frame scanned once (Engine::Trim), kept per sheet and character.
+      #
+      # @param character [Game_Character] The character.
+      # @return [Array<Integer>, nil] The left, top, width and height in a frame and the frame's
+      #   width and height, in the sheet's pixels; nil without a sheet whose pixels can be read.
+      def self.figure_insets(character)
+        name = character.respond_to?(:character_name) ? character.character_name.to_s : ""
+        return nil if name.empty?
+
+        index = character.respond_to?(:character_index) ? character.character_index.to_i : 0
+        kept = ((@figure_insets ||= {})[name] ||= {})
+        return kept[index] if kept.key?(index)
+
+        sheet = Cache.character(name)
+        kept[index] = sheet.respond_to?(:get_pixel) ? union_insets(sheet, name, index) : nil
+      rescue Errno::ENOENT
+        nil
+      end
+      private_class_method :figure_insets
+
+      # Scans a character's frames, its walk frames in its four directions, for the box that holds
+      # its figure in each, see figure_insets.
+      #
+      # @param sheet [Bitmap] The sheet.
+      # @param name [String] Its file name.
+      # @param index [Integer] The character's place in it.
+      # @return [Array<Integer>] See figure_insets.
+      def self.union_insets(sheet, name, index)
+        standing = Engine::Figure.frame_rect(sheet, name, index)
+        width = standing.width
+        height = standing.height
+        first = standing.x - Engine::Figure::STANDING_FRAME * width
+        left = width
+        top = height
+        right = 0
+        bottom = 0
+        Engine::Figure::DIRECTIONS.times do |direction|
+          Engine::Figure::WALK_FRAMES.times do |step|
+            frame = Rect.new(first + step * width, standing.y + direction * height, width, height)
+            drawn = Engine::Trim.of([:character_sheet, name], sheet, frame)
+            left = [left, drawn.x - frame.x].min
+            top = [top, drawn.y - frame.y].min
+            right = [right, drawn.x - frame.x + drawn.width].max
+            bottom = [bottom, drawn.y - frame.y + drawn.height].max
+          end
+        end
+        [left, top, right - left, bottom - top, width, height]
+      end
+      private_class_method :union_insets
+
       # Tells whether a value is a map character, such as an event, the player, a follower or a
       # mod's own, which tells its place on the screen.
       #
@@ -720,13 +791,40 @@ module Mod_Framework
         value.respond_to?(:screen_x)
       end
 
+      # Tells whether a map character's figure shows on the screen: its sprite shows (anchor_of), it
+      # has a picture, a character sheet or a tile, which an erased event has not, and its feet lie
+      # on the screen, at most a tile below it; a sprite of no character shows while its anchor does.
+      #
+      # @param target [Symbol, Integer, Game_Character, Sprite] The character, as anchor_of takes it.
+      # @param anchor [Hash, nil] Where it shows, as anchor_of tells it.
+      # @return [Boolean] Whether it does.
+      def self.figure_shows?(target, anchor = anchor_of(target))
+        return false unless anchor
+
+        character = character_of(target)
+        character = character.character if Object.const_defined?(:Sprite) && character.is_a?(::Sprite) && character.respond_to?(:character)
+        return true unless character.respond_to?(:character_name) && character.respond_to?(:screen_x)
+
+        picture = !character.character_name.to_s.empty? || (character.respond_to?(:tile_id) && character.tile_id.to_i > 0)
+        picture && character.screen_x.between?(0, Graphics.width) && character.screen_y.between?(0, Graphics.height + Screen::Tilemap::TILE)
+      end
+
+      # Finds the character the player (:player) or an event's id on this map names.
+      #
+      # @param target [Object] The player, an id or anything else, which it hands back.
+      # @return [Object, nil] The character, nil for an id this map has no event of.
+      def self.character_of(target)
+        return $game_player if target == :player
+
+        target.is_a?(Integer) ? $game_map && $game_map.events[target] : target
+      end
+
       # Finds where a map character, the player or a sprite shows on the map's world, see anchor_of.
       #
       # @param target [Symbol, Integer, Game_Character, Sprite] What is followed.
       # @return [Hash, nil] See anchor_of.
       def self.world_anchor(target)
-        target = $game_player if target == :player
-        target = $game_map && $game_map.events[target] if target.is_a?(Integer)
+        target = character_of(target)
         return nil if target.nil?
         if Object.const_defined?(:Sprite) && target.is_a?(::Sprite)
           return sprite_anchor(target) unless target.disposed? && target.respond_to?(:character) && target.character

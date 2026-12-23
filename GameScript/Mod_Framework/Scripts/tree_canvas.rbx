@@ -2,7 +2,11 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Drew a text see-through as one picture copied at :alpha, for letters fading in
+#      Paulinchen  2026-12-23: Bit a corner of a rounded box out round its corner point, and led a teardrop's sides from given degrees of its circle
+#                            - Copied a picture at the screen's real pixels, its middle on a spot
+#                            - Told the corners of a teardrop, a circle with a point of a piece with it, such as a map pin's
+#                            - Cut a hole into a closed shape drawn in the frame every part has, keeping what lies under it
+#                            - Drew a text see-through as one picture copied at :alpha, for letters fading in
 #                            - Drew a round spot and a ring at scale 1 from one set of circle rows, a spot with an odd side inside its own square
 #                            - Filled a split bar box from edge to edge, the last bar taking the pixel an even split leaves over
 #                            - Took a bar's edges from the bitmap's own box at the real pixels, so bars reach the border lines too
@@ -1014,20 +1018,26 @@ module Mod_Framework
         end
 
         # Draws a closed shape in the frame every part has, as Style.draw_frame draws a box's: the rim
-        # its outer pixel where the rim shows and the edge within it, filled inside both.
+        # its outer pixel where the rim shows and the edge within it, filled inside both, in one pass;
+        # a hole inside it keeps what lies under it, such as a picture drawn before.
         #
         # @param fill [Color, Symbol, Integer] The fill, see color.
+        # @param hole [Array<Array<Float>>, nil] The hole's corners in order in the component, inside
+        #   the fill; nil for none.
         # @yieldparam inset [Numeric] The pixels of the component the shape lies inside its outer
         #   edge, a line a real pixel above scale 1.
         # @yieldreturn [Array<Array<Float>>] Its corners in order at that inset.
-        def framed_polygon(fill)
+        def framed_polygon(fill, hole = nil)
           line = line_px
           if real_scale == 1
-            framed_looks(fill).each { |look, inset| polygon(yield(inset), look) if look }
-            return
+            layers = framed_looks(fill).map { |look, inset| [look, yield(inset)] }
+            layers << [nil, hole] if hole
+            return Canvas.hard_layers(layers) { |look, left, row, width| @bitmap.fill_rect(@left + left, @top + row, width, 1, color(look)) }
           end
 
-          real_layers(0, 0, @width, @height, framed_looks(fill).map { |look, inset| [look, real_corners(yield(inset * line))] })
+          layers = framed_looks(fill).map { |look, inset| [look, real_corners(yield(inset * line))] }
+          layers << [nil, real_corners(hole)] if hole
+          real_layers(0, 0, @width, @height, layers)
         end
 
         # Draws a check box: a square in the field's color in the frame every part has, its middle
@@ -1402,7 +1412,8 @@ module Mod_Framework
         end
 
         # Tells the corners of a box with rounded corners going round it clockwise, and of a tail that
-        # leaves one of its edges and is of a piece with it, such as a speech bubble's.
+        # leaves one of its edges and is of a piece with it, such as a speech bubble's; one corner
+        # may instead be bitten out round a spot near it, such as round a map pin's head.
         #
         # @param box [Array<Numeric>] Its left, top, right and bottom.
         # @param radius [Numeric] The radius of its corners.
@@ -1411,24 +1422,58 @@ module Mod_Framework
         #   none.
         # @param inset [Numeric] The pixels the shape lies inside the box's edge.
         # @param steps [Integer] The straight pieces of each corner, see quarter_steps.
+        # @param bite [Array, nil] The corner bitten out (one of BITES), the bite's radius and its
+        #   middle's left and top; nil for none.
         # @return [Array<Array<Float>>] The corners in order.
-        def self.rounded_box(box, radius, tail, inset = 0, steps = QUARTER_STEPS)
+        def self.rounded_box(box, radius, tail, inset = 0, steps = QUARTER_STEPS, bite = nil)
           left, top, right, bottom = box[0] + inset, box[1] + inset, box[2] - inset, box[3] - inset
           radius = [radius - inset, 0].max
           edge, length, half, along = tail
           half = [half.to_i - inset, 0].max
           across = along || (left + right) / 2.0
           down = along || (top + bottom) / 2.0
+          bitten, bite_radius, bite_x, bite_y = bite
+          bite_radius = bite_radius.to_f + inset if bite
           corners = []
           corners.concat(tail_corners([across, top], [0, -1], length, half)) if edge == :top
-          corners.concat(quarter(right - radius, top + radius, radius, -90, steps))
+          corners.concat(bitten == :top_right ? bite_arc(bite_x, bite_y, bite_radius, :top_right, right, top, steps) : quarter(right - radius, top + radius, radius, -90, steps))
           corners.concat(tail_corners([right, down], [1, 0], length, half)) if edge == :right
-          corners.concat(quarter(right - radius, bottom - radius, radius, 0, steps))
+          corners.concat(bitten == :bottom_right ? bite_arc(bite_x, bite_y, bite_radius, :bottom_right, right, bottom, steps) : quarter(right - radius, bottom - radius, radius, 0, steps))
           corners.concat(tail_corners([across, bottom], [0, 1], length, half)) if edge == :bottom
-          corners.concat(quarter(left + radius, bottom - radius, radius, 90, steps))
+          corners.concat(bitten == :bottom_left ? bite_arc(bite_x, bite_y, bite_radius, :bottom_left, left, bottom, steps) : quarter(left + radius, bottom - radius, radius, 90, steps))
           corners.concat(tail_corners([left, down], [-1, 0], length, half)) if edge == :left
-          corners.concat(quarter(left + radius, top + radius, radius, 180, steps))
+          corners.concat(bitten == :top_left ? bite_arc(bite_x, bite_y, bite_radius, :top_left, left, top, steps) : quarter(left + radius, top + radius, radius, 180, steps))
           corners
+        end
+
+        # The corners of a box a bite may take out, see rounded_box.
+        BITES = [:top_left, :top_right, :bottom_right, :bottom_left].freeze
+
+        # Tells the corners of the arc a bite out of a box's corner leaves, going round the box
+        # clockwise from where the bite meets the edge before the corner to where it meets the edge
+        # after it.
+        #
+        # @param x [Numeric] The bite's middle's left.
+        # @param y [Numeric] Its middle's top.
+        # @param radius [Numeric] Its radius.
+        # @param corner [Symbol] The corner, one of BITES.
+        # @param across [Numeric] The left or right edge at the corner.
+        # @param down [Numeric] The top or bottom edge at the corner.
+        # @param steps [Integer] The arc's straight pieces.
+        # @return [Array<Array<Float>>] The corners.
+        def self.bite_arc(x, y, radius, corner, across, down, steps)
+          side = Math.acos(UI.within((across - x) / radius, -1.0, 1.0))
+          edge = Math.asin(UI.within((down - y) / radius, -1.0, 1.0))
+          first, last = case corner
+                        when :top_left then [side, edge]
+                        when :top_right then [Math::PI - edge, side]
+                        when :bottom_right then [2 * Math::PI - side, Math::PI - edge]
+                        else [2 * Math::PI + edge, 2 * Math::PI - side]
+                        end
+          (0..steps).map do |step|
+            angle = first + (last - first) * step / steps
+            [x + radius * Math.cos(angle), y + radius * Math.sin(angle)]
+          end
         end
 
         # The steps of a rounded corner's quarter circle at scale 1.
@@ -1460,6 +1505,39 @@ module Mod_Framework
           along = [-way[1], way[0]]
           [[spot[0] - along[0] * half, spot[1] - along[1] * half], [spot[0] + way[0] * length, spot[1] + way[1] * length],
            [spot[0] + along[0] * half, spot[1] + along[1] * half]]
+        end
+
+        # Tells the corners of a teardrop going round it clockwise: a circle and a point of a piece with
+        # it, such as a map pin's, its sides running straight from the circle, where they leave it some
+        # degrees to either side of the point's way, to the tip; inside its outer edge the same shape
+        # with its circle shrunk and its sides moved in square to themselves.
+        #
+        # @param x [Numeric] The circle's middle's left.
+        # @param y [Numeric] Its middle's top.
+        # @param radius [Numeric] Its radius.
+        # @param way [Array<Numeric>] Which way the point points, such as [1, 0] for right.
+        # @param length [Numeric] The middle to the tip, more than the radius.
+        # @param spread [Numeric] The radians to either side of the way where the sides leave the circle.
+        # @param inset [Numeric] The pixels the shape lies inside its outer edge.
+        # @param steps [Integer] The straight pieces of a quarter circle, see quarter_steps.
+        # @return [Array<Array<Float>>] The corners in order, none for a shape inset to nothing.
+        def self.teardrop(x, y, radius, way, length, spread, inset = 0, steps = QUARTER_STEPS)
+          shrunk = radius - inset
+          return [] if shrunk <= 0
+
+          angle = Math.atan2(way[1], way[0])
+          along = [radius * Math.cos(spread) - length, radius * Math.sin(spread)]
+          size = Math.hypot(along[0], along[1])
+          along = [along[0] / size, along[1] / size]
+          reach = [length - inset / along[1], shrunk].max
+          meet = along[0] * reach
+          ahead = meet * meet - (reach * reach - shrunk * shrunk)
+          leave = ahead > 0 ? -meet - Math.sqrt(ahead) : 0
+          start = Math.atan2(along[1] * leave, reach + along[0] * leave)
+          sweep = 2 * Math::PI - 2 * start
+          pieces = [(steps * 2 * sweep / Math::PI).ceil, 1].max
+          [[x + Math.cos(angle) * reach, y + Math.sin(angle) * reach]] +
+            (0..pieces).map { |piece| [x + shrunk * Math.cos(angle + start + sweep * piece / pieces), y + shrunk * Math.sin(angle + start + sweep * piece / pieces)] }
         end
 
         # Tells how much a hexagon's middle to a corner shrinks for its sides to move in by some
@@ -1750,6 +1828,21 @@ module Mod_Framework
         def picture(source, x, y, width, height, part = source.rect, opacity = nil)
           source, part = @palette.picture_source(source, part)
           @bitmap.stretch_blt(Rect.new(@left + x, @top + y, width, height), source, part, opacity || Motion::OPAQUE)
+        end
+
+        # Copies a picture at the screen's real pixels, its middle on a spot of the component, so each
+        # of its own pixels takes one real pixel; greyed out while disabled.
+        #
+        # @param source [Bitmap] The picture.
+        # @param x [Numeric] The spot's x in the component.
+        # @param y [Numeric] Its y.
+        # @param part [Rect] The part copied, the whole picture by default.
+        def real_picture(source, x, y, part = source.rect)
+          source, part = @palette.picture_source(source, part)
+          own = source.respond_to?(:mf_scale_value) ? Screen::Layer.rect(part, source.mf_scale_value) : part
+          spot = @bitmap.respond_to?(:mf_real_spot) ? @bitmap.mf_real_spot(@left + x, @top + y) : [@left + x, @top + y]
+          copy = @bitmap.respond_to?(:mf_native_blt) ? :mf_native_blt : :blt
+          @bitmap.send(copy, (spot[0] - own.width / 2.0).round, (spot[1] - own.height / 2.0).round, source, own)
         end
 
         # Copies a picture whole as it is, at the opacity it was drawn in, such as a part drawn once on

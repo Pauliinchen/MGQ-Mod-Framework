@@ -2,7 +2,8 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Gave contents pause_at: :text_end, the pause sign right after the last letter, in place of :right
+#      Paulinchen  2026-12-23: Gave contents shown_width:, a part narrower than the width its window keeps
+#                            - Gave contents pause_at: :text_end, the pause sign right after the last letter, in place of :right
 #      Paulinchen  2026-12-22: Added pause_at: to contents, the pause sign in the corner
 #      Paulinchen  2026-12-12: Sized the window of a contents part that grows to the height it got, so it shows the rows that fit
 #                            - Added whole_rows: to contents, the window's list in whole rows only
@@ -121,6 +122,9 @@ module Mod_Framework
                                          :inner => { :type => :bool, :default => false,
                                                      :doc => "the windows without a frame the game window holds that lie inside it draw too while they show, where they lie, such as the question and the Yes and No of the game's question box; " \
                                                              "the pointer works the one with the cursor" },
+                                         :shown_width => { :type => :int,
+                                                           :doc => "the part's width where it shows less of the window than the window's width:, which the window keeps, such as a speech bubble as wide as its text draws at the scale; " \
+                                                                   "what the window draws past it is cut" },
                                          :pause_at => { :values => [:middle, :text_end], :default => :middle,
                                                         :doc => "where the pause sign shows: :middle at the middle of the part's foot, as the engine draws it, :text_end right after the window's last letter or icon, in the middle of its line" },
                                          :fills => { :type => :bool, :default => true,
@@ -172,6 +176,7 @@ module Mod_Framework
                                                              :drawn => windows.map { |each| GamePanes.signature(each) + [each.ox, each.oy] })
                               # height: sizes the game window; the part is as high as it measures, or to its lowest drawing.
                               options.delete(:height)
+                              options[:width] = params[:shown_width] if params[:shown_width]
                               next GamePanes.pane_options(options, params) unless params[:game_windows]
 
                               sight = windows.select { |each| GamePanes.in_sight?(each) && GamePanes.draws?(each) }.map { |each| each.object_id }

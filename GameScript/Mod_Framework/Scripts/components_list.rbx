@@ -2,6 +2,7 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Pointed a pin avatar in a cell toward its point:
 #      Paulinchen  2026-12-14: Kept a row's text a pixel past the frame of the cursor's plate, so its outline keeps off it
 #      Paulinchen  2026-12-11: Drew a stepping value of :game_rows between its arrows, and a value with :arrows false without them
 #                            - Drew the value arrows in the theme's primary color
@@ -1980,7 +1981,7 @@ module Mod_Framework
           height = UI.whole(avatar[:height])
           @avatar_copies ||= Scaled::Copies.new(false)
           Avatar.paint(canvas, [x, y + (line_height - height) / 2, [width, edge - x].min, height], avatar[:actor], avatar[:image], avatar[:shape], :well, avatar[:hue].to_i,
-                       avatar[:sampling], @avatar_copies)
+                       avatar[:sampling], @avatar_copies, avatar[:point])
           x + width + Style::GAP
         end
 

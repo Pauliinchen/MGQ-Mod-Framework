@@ -2,6 +2,7 @@
 //  LayoutModelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-23: Checked that a place counts a figure under its body or its pin, once
 //      Paulinchen  2026-12-21: Checked the sizes a box of a zone leaves out beside a box of the next zone and shows again
 //      Paulinchen  2026-12-14: Checked a docked box that lands near a corner of its edge lying flush in it, on a larger screen too
 //                            - Checked that an Alt double click puts a box docked near a corner back on its edge
@@ -67,6 +68,25 @@ public sealed class LayoutModelTests
         _layout = new LayoutModel(host, input);
         host.Add(input);
         host.Add(_layout);
+    }
+
+    /// <summary>
+    /// Asserts that a place lying in two boxes, such as a bubble's body and its pin, counts a figure
+    /// under either of them, and one under both once.
+    /// </summary>
+    [Fact]
+    public void LeastCovering_CountsAFigureUnderAnyBoxOnce()
+    {
+        LayoutRect neighbour = new(100, 36, 36, 36);
+        LayoutRect other = new(300, 0, 20, 20);
+        IReadOnlyList<LayoutRect> others = [neighbour, other];
+        IReadOnlyList<LayoutRect> pinOnNeighbour = [new(150, 0, 100, 40), new(110, 40, 30, 50)];
+        IReadOnlyList<LayoutRect> clear = [new(150, 100, 100, 40), new(150, 140, 30, 30)];
+        IReadOnlyList<LayoutRect> bothOnNeighbour = [new(90, 30, 30, 30), new(110, 50, 30, 30)];
+        IReadOnlyList<LayoutRect> overBoth = [new(100, 0, 220, 40)];
+
+        Assert.Equal(1, LayoutRect.LeastCovering([pinOnNeighbour, clear], others));
+        Assert.Equal(0, LayoutRect.LeastCovering([bothOnNeighbour, overBoth], others));
     }
 
     /// <summary>

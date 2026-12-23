@@ -2,6 +2,8 @@
 //  Speakers.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-23: Handed each half's bubble to the pick of the place that covers fewest as a place of one box
+//                            - Named the pick of a screen half for a speaker's bubble after the half, as the plate is gone
 //      Paulinchen  2026-12-22: Created
 //
 //----------------------------------------------------------------
@@ -51,7 +53,7 @@ internal readonly record struct SpeakerMatch(int Member, int Event);
 /// <summary>
 /// The rules that tie a story line to who speaks it and where its box goes: a speaker's plain
 /// name, the party member or the map's event that speaks it, whether a shown picture is a
-/// full-body picture and of whom, and the side of the screen a plate covers the fewest sprites on.
+/// full-body picture and of whom, and the half of the screen a bubble covers the fewest sprites in.
 /// </summary>
 internal static partial class Speakers
 {
@@ -61,13 +63,13 @@ internal static partial class Speakers
     public static readonly SpeakerMatch Nobody = new(-1, -1);
 
     /// <summary>
-    /// The side a plate takes where both cover as many sprites as each other and the leader stands
+    /// The half a bubble takes where both cover as many sprites as each other and the leader stands
     /// in the middle.
     /// </summary>
     public const string Left = "left";
 
     /// <summary>
-    /// The other side of a plate.
+    /// The other half.
     /// </summary>
     public const string Right = "right";
 
@@ -234,20 +236,20 @@ internal static partial class Speakers
     }
 
     /// <summary>
-    /// Picks the half of the screen whose plate covers the fewest sprites (<see
+    /// Picks the half of the screen whose bubble covers the fewest sprites (<see
     /// cref="LayoutRect.LeastCovering"/>); on a tie the half away from the leader, the left one
     /// where the leader stands at the middle.
     /// </summary>
-    /// <param name="left">The plate in the middle of the left half.</param>
-    /// <param name="right">The plate in the middle of the right half.</param>
+    /// <param name="left">The bubble in the middle of the left half.</param>
+    /// <param name="right">The bubble in the middle of the right half.</param>
     /// <param name="sprites">The sprites that matter, such as the party's and the events' on the screen.</param>
     /// <param name="leaderX">The leader's middle on the screen.</param>
     /// <param name="middle">Where the halves part.</param>
     /// <returns><see cref="Left"/> or <see cref="Right"/>.</returns>
-    public static string PlateSide(LayoutRect left, LayoutRect right, IReadOnlyList<LayoutRect> sprites, int leaderX, int middle)
+    public static string HalfSide(LayoutRect left, LayoutRect right, IReadOnlyList<LayoutRect> sprites, int leaderX, int middle)
     {
         bool rightFirst = leaderX < middle;
-        int least = LayoutRect.LeastCovering(rightFirst ? [right, left] : [left, right], sprites);
+        int least = LayoutRect.LeastCovering(rightFirst ? [[right], [left]] : [[left], [right]], sprites);
         return (least == 0) == rightFirst ? Right : Left;
     }
 

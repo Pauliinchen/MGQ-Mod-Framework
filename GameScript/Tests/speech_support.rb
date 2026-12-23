@@ -2,7 +2,11 @@
 #  speech_support.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Measured a letter on the canvas as wide as a test tells, and lined a text up on it
+#      Paulinchen  2026-12-23: Drew an icon of a text's \I code as the game's message does, its room after it
+#                            - Handed out a character sheet from the game's cache, as a speaker's pin reads its figure from it
+#                            - Shared the game's map, its party and their characters as Speech Bubbles reads them
+#                            - Let an event lose its sheet, as an erased event does
+#                            - Measured a letter on the canvas as wide as a test tells, and lined a text up on it
 #                            - Created
 #
 #----------------------------------------------------------------
@@ -11,6 +15,19 @@
 # a canvas that notes what the framework draws of it.
 
 require_relative "layer_support"
+require_relative "character_support"
+
+# The game's cache of the character sheets: a sheet of eight characters, whose pixels these tests
+# do not read.
+module Cache
+  # Hands out a character sheet.
+  #
+  # @param _name [String] The sheet's name.
+  # @return [Bitmap] An empty sheet.
+  def self.character(_name)
+    Bitmap.new(96, 128)
+  end
+end
 
 # The game's message as far as Speech Bubbles hooks it, with the game's wait for one letter as the
 # battle replay's script last defines it, the skip key passing over it, and a line written letter
@@ -34,6 +51,10 @@ SPEECH_GAME = lambda do
         case c
         when "\\n" then process_new_line(text, pos)
         when "\\f" then process_new_page(text, pos)
+        when "\\e"
+          text.slice!(/\\AI\\[\\d+\\]/)
+          draw_icon(0, pos[:x], pos[:y])
+          pos[:x] += 24
         when " "
           word = text[/\\A\\S*/]
           pos[:x] + text_size(c + word).width > contents.width ? process_new_line(text, pos) : process_normal_character(c, pos)
@@ -45,6 +66,7 @@ SPEECH_GAME = lambda do
         draw_text(pos[:x], pos[:y], width * 2, pos[:height], c)
         pos[:x] += width
       end
+      def draw_icon(_index, _x, _y, _enabled = true); end
       def process_new_line(text, pos); pos[:x] = pos[:new_x]; pos[:y] += pos[:height]; end
       def process_new_page(text, pos); end
     end
@@ -158,5 +180,52 @@ class SpeechCanvas
   # @return [Array<Integer>] The text's left and its width.
   def text_span(x, width, text, _options = {})
     [x, [shown_width(text), width].min]
+  end
+end
+
+# The game's map, its party and their characters as far as Speech Bubbles reads them, and the
+# game's message open, as the game opens it to show a page.
+SPEECH_MAP = lambda do
+  SPEECH_GAME.call
+  %w[Scene_Map Game_Event].each { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
+  Object.class_eval <<-RUBY
+    class Scene_Map < CharacterScene; def start; end; end
+    class Window_Message
+      attr_accessor :viewport, :active, :pause, :arrows_visible, :ox, :oy
+      alias_method :closed_initialize, :initialize
+      def initialize
+        closed_initialize
+        @openness, @visible, @opacity, @contents_opacity, @active, @pause, @arrows_visible, @ox, @oy = 255, true, 255, 255, false, false, true, 0, 0
+      end
+    end
+    class Game_Interpreter; def event_id; 0; end; end
+    class Game_Message; attr_accessor :face_index, :face_hue; end
+    class Game_Event < FakeCharacter
+      attr_reader :id
+      attr_accessor :character_name
+      def initialize(id, screen_x, screen_y); super(screen_x, screen_y); @id = id; @character_name = "Slime"; end
+      def character_index; 0; end
+      def tile_id; 0; end
+    end
+  RUBY
+end
+
+# A party member: its name.
+Member = Struct.new(:name)
+
+# The game's player: a character with the party's followers, none of whom shows.
+class SpeechPlayer < FakeCharacter
+  # Tells the followers.
+  #
+  # @return [Array] None.
+  def followers
+    []
+  end
+
+  # Tells its sheet.
+  #
+  # @return [String] The sheet.
+  def character_name
+    "Hero"
   end
 end

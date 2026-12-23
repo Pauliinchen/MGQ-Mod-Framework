@@ -2,6 +2,7 @@
 #  layer_parts.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Removed a chip's shape:, which nothing draws any more
 #      Paulinchen  2026-12-22: Handed a chip its shape:
 #      Paulinchen  2026-12-11: Gave a tab the color of its badge
 #      Paulinchen  2026-12-02: Let the handle of every part forget the tallest height a steady part held
@@ -1085,7 +1086,6 @@ module Mod_Framework
             chip[:tooltip] = params[:tooltip].to_s if params[:tooltip]
             chip[:color] = Builtins.color(params[:color]) if params[:color]
             chip[:variant] = params[:variant] if params[:variant]
-            chip[:shape] = params[:shape] if params[:shape] && params[:shape] != :pill
             chip
           end
           part.engine.items = chips unless part.engine.items == chips

@@ -2,6 +2,8 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Moved the boxes a root draws in at a place clear of the roots that stay put together, such as a bubble's body and its pin
+#                            - Left a gap between a place and the roots it is moved clear of, as much of it as fits
 #      Paulinchen  2026-12-22: Told whether a place covers a shown root that stays put, such as a HUD
 #                            - Found the shortest move within some pixels that keeps a place clear of those roots, edge to edge with one of them
 #                            - Let a root ask where the stacking would put it without taking that place
@@ -340,50 +342,118 @@ module Mod_Framework
           false
         end
 
-        # Finds the shortest move along one axis, at most some pixels either way, that keeps a place
-        # clear of the shown roots that stay put (covers_fixed?): none where it is clear already, else
-        # one that sets it edge to edge with one of them.
+        # Tells whether a place keeps some pixels along one axis to the shown roots that stay put
+        # (covers_fixed?).
         #
         # @param asker [Component] The root asking.
         # @param left [Integer] The place's left.
         # @param top [Integer] Its top.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
+        # @param across [Boolean] True to keep them at its left and right, false above and below it.
+        # @param room [Integer] The pixels, 0 where it may touch them.
+        # @return [Boolean] Whether it does.
+        def self.clears?(asker, left, top, width, height, across, room)
+          return !covers_fixed?(asker, left - room, top, width + 2 * room, height) if across
+
+          !covers_fixed?(asker, left, top - room, width, height + 2 * room)
+        end
+
+        # Tells whether the boxes a root draws in at a place keep some pixels along one axis to the
+        # shown roots that stay put (clears?).
+        #
+        # @param asker [Component] The root asking.
+        # @param boxes [Array<Array<Integer>>] Its boxes, each [x, y, width, height] from its corner.
+        # @param x [Integer] Its corner's left.
+        # @param y [Integer] Its corner's top.
+        # @param across [Boolean] True to keep them at the left and right, false above and below.
+        # @param room [Integer] The pixels, 0 where they may touch.
+        # @return [Boolean] Whether every box does.
+        def self.boxes_clear?(asker, boxes, x, y, across, room)
+          place = 0
+          while place < boxes.size
+            box = boxes[place]
+            return false unless clears?(asker, x + box[0], y + box[1], box[2], box[3], across, room)
+
+            place += 1
+          end
+          true
+        end
+
+        # Finds the shortest move along one axis, at most some pixels either way, that keeps the
+        # boxes a root draws in at a place clear of the shown roots that stay put (covers_fixed?):
+        # none where they touch none already, else one that leaves Root::HUD_GAP to them, or as much
+        # of it as fits.
+        #
+        # @param asker [Component] The root asking.
+        # @param boxes [Array<Array<Integer>>] Its boxes, see boxes_clear?.
+        # @param x [Integer] Its corner's left.
+        # @param y [Integer] Its corner's top.
         # @param across [Boolean] True to move it left or right, false to move it up or down.
         # @param most [Integer] The most pixels it may move.
         # @return [Integer, nil] The pixels it moves, below zero to the left or up; nil where no move
         #   within most clears it.
-        def self.clear_shift(asker, left, top, width, height, across, most)
-          return 0 unless covers_fixed?(asker, left, top, width, height)
+        def self.clear_shift(asker, boxes, x, y, across, most)
+          return 0 if boxes_clear?(asker, boxes, x, y, across, 1)
 
-          start = across ? left : top
-          size = across ? width : height
+          room = Root::HUD_GAP
+          while room >= 0
+            shift = shortest_clear(asker, boxes, x, y, across, most, room)
+            return shift if shift
+
+            room -= 1
+          end
+          nil
+        end
+
+        # Finds the shortest move of a root's boxes that sets one of them some pixels off a root that
+        # stays put and keeps them all that far from every other, see clear_shift.
+        #
+        # @param asker [Component] The root asking.
+        # @param boxes [Array<Array<Integer>>] Its boxes, see boxes_clear?.
+        # @param x [Integer] Its corner's left.
+        # @param y [Integer] Its corner's top.
+        # @param across [Boolean] True to move it left or right.
+        # @param most [Integer] The most pixels it may move.
+        # @param room [Integer] The pixels it keeps.
+        # @return [Integer, nil] The move, nil where none within most does.
+        def self.shortest_clear(asker, boxes, x, y, across, most, room)
           best = nil
-          each_fixed(asker) do |rect|
-            near = across ? rect.x : rect.y
-            length = across ? rect.width : rect.height
-            best = nearer_clear(asker, best, edge_move(near, length, start, size, true), left, top, width, height, across, most)
-            best = nearer_clear(asker, best, edge_move(near, length, start, size, false), left, top, width, height, across, most)
+          boxes.each do |box|
+            start = across ? x + box[0] : y + box[1]
+            size = across ? box[2] : box[3]
+            each_fixed(asker) do |rect|
+              near = across ? rect.x : rect.y
+              length = across ? rect.width : rect.height
+              best = nearer_clear(asker, best, edge_move(near, length, start, size, true) + room, boxes, x, y, across, most, room)
+              best = nearer_clear(asker, best, edge_move(near, length, start, size, false) - room, boxes, x, y, across, most, room)
+            end
           end
           best
         end
 
-        # Tells the shorter of two moves of a place that keep it clear, see clear_shift.
+        # Tells the shorter of two moves of a root's boxes that keep them clear, see shortest_clear;
+        # one that keeps room counts only with every box on the screen, so the room pushes no place
+        # off it.
         #
         # @param asker [Component] The root asking.
         # @param best [Integer, nil] The shortest move found so far.
         # @param shift [Integer] The move to try.
-        # @param left [Integer] The place's left.
-        # @param top [Integer] Its top.
-        # @param width [Integer] Its width.
-        # @param height [Integer] Its height.
+        # @param boxes [Array<Array<Integer>>] Its boxes, see boxes_clear?.
+        # @param x [Integer] Its corner's left.
+        # @param y [Integer] Its corner's top.
         # @param across [Boolean] True to move it left or right.
         # @param most [Integer] The most pixels it may move.
+        # @param room [Integer] The pixels it keeps.
         # @return [Integer, nil] The shorter move that clears it.
-        def self.nearer_clear(asker, best, shift, left, top, width, height, across, most)
+        def self.nearer_clear(asker, best, shift, boxes, x, y, across, most, room)
           return best if shift.abs > most || (best && best.abs <= shift.abs)
 
-          covers_fixed?(asker, across ? left + shift : left, across ? top : top + shift, width, height) ? best : shift
+          x += shift if across
+          y += shift unless across
+          return best if room > 0 && !boxes.all? { |box| across ? x + box[0] >= 0 && x + box[0] + box[2] <= Graphics.width : y + box[1] >= 0 && y + box[1] + box[3] <= Graphics.height }
+
+          boxes_clear?(asker, boxes, x, y, across, room) ? shift : best
         end
 
         # Tells how far a place along one axis moves to lie edge to edge with another: past its far

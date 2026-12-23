@@ -2,7 +2,10 @@
 #  layer_builtins_hud.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Gave a bubble preferred_side:, as a hud has
+#      Paulinchen  2026-12-23: Gave a bubble line_room:, the rows its text's lines leave round their letters, which the cut round its pin may reach into
+#                            - Let a bubble stand at at: in place of following a character, moved with Alt, and stay where it was with stay:
+#                            - Gave a bubble pin:, a map pin holding a picture in place of its tail
+#                            - Gave a bubble preferred_side:, as a hud has
 #      Paulinchen  2026-12-22: Gave a bubble color: :theme, the theme's box, and mouse:, for parts inside it that take clicks
 #                            - Gave a bubble width:, its widest, and stacking:, off the bubbles and huds placed before it
 #                            - Gave a bubble motion_frames:, as a hud has, and straddle:, a first part across its top edge
@@ -141,8 +144,8 @@ module Mod_Framework
                             :wire => lambda { |part| wire_root(part) })
 
         # Turns a bubble's params into the engine's options: a speech bubble that follows its
-        # character in the map's band, fading in and out, never taking the keys or the pointer, so no
-        # press closes it and it closes quietly.
+        # character in the map's band, or stands at at: without pointing, fading in and out, never
+        # taking the keys or the pointer, so no press closes it and it closes quietly.
         #
         # @param params [Hash] The params, live values read.
         # @return [Hash] The options.
@@ -156,6 +159,13 @@ module Mod_Framework
           options[:color] = params[:color] == THEME_BUBBLE ? THEME_BUBBLE : color(params[:color]) if params[:color]
           options[:mouse] = HUD_MOUSE[params[:mouse]] if params[:mouse]
           options[:straddle] = true if params[:straddle]
+          options[:pin] = cell_avatar(params[:pin]) if params[:pin]
+          options[:line_room] = params[:line_room] if params[:line_room]
+          options[:stay] = true if params[:stay]
+          return options if params[:at].nil?
+
+          options.update(:follow => nil, :point => false, :movable => params[:movable] != false)
+          options[:place_name] = params[:place_name].to_s if params[:place_name]
           options
         end
 
@@ -163,10 +173,18 @@ module Mod_Framework
         THEME_BUBBLE = :theme
 
         Declarations.define(:bubble,
-                            :summary => "A speech bubble that follows a map character and holds any parts, such as a line, a face or a bar. UI.show shows a component whose top part is one.",
+                            :summary => "A speech bubble that follows a map character, or stands at a spot, and holds any parts, such as a line, a face or a bar. UI.show shows a component whose top part is one.",
                             :root => :show, :content => true,
-                            :params => { :follow => { :type => :character, :required => true,
-                                                      :doc => "the map character it lies beside, above the map's pictures; it hides while the character is gone, see-through or on another map, and shows over a CG; bubbles over one tile stack upward in the order they opened" },
+                            :one_of => [[:follow, :at]],
+                            :params => { :follow => { :type => :character,
+                                                      :doc => "the map character it lies beside, above the map's pictures; it hides while the character is gone, see-through or on another map, and shows over a CG; bubbles over one tile stack upward in the order they opened; it or at: is needed" },
+                                         :at => { :kind => :live, :type => :point,
+                                                  :doc => "a spot [x, y] on the screen it stands at in place of following a character, without a tail, a pin showing its head alone on the top corner toward the screen's middle by side:, such as the top right corner for side: :left; " \
+                                                          "a lambda is read every frame and answers a spot each time; the player moves it with Alt" },
+                                         :movable => ROOT[:movable], :save_place => ROOT[:save_place], :place_name => ROOT[:place_name],
+                                         :stay => { :type => :bool, :default => false,
+                                                    :doc => "once its character's figure no longer shows, off the screen, hidden, see-through or erased, it stays where it was instead of hiding, " \
+                                                            "its pin's head without the point and no tail" },
                                          :side => FOLLOW[:side], :sides => FOLLOW[:sides], :preferred_side => FOLLOW[:preferred_side], :flip => FOLLOW[:flip], :on_screen => FOLLOW[:on_screen], :lift => FOLLOW[:lift], :stacking => FOLLOW[:stacking],
                                          :width => { :type => :int, :doc => "its widest in pixels, 240 by default; it is as wide as what it holds up to it" },
                                          :color => { :type => :color, :values => [THEME_BUBBLE], :doc => "its fill; white by default; :theme draws it as the theme's box with rounded corners, its tail of a piece with it" },
@@ -175,7 +193,14 @@ module Mod_Framework
                                          :seconds => { :doc => "the seconds of real time it shows, counted while the game is in front; then it closes with :script; without it, it shows until hidden" },
                                          :hide_while => { :type => :while, :doc => "asked every frame: while it answers true it fades out without closing; :top_message hides it while the game's message shows at the top of the screen" },
                                          :straddle => { :type => :bool, :default => false,
-                                                        :doc => "with color: :theme, its frame starts at the middle of its first part, which so straddles its top edge, such as a name chip" },
+                                                        :doc => "with color: :theme, its frame starts at the middle of its first part, which so straddles its top edge, such as a name chip; " \
+                                                                "with pin:, that part lies at the end of the top edge away from the pin" },
+                                         :pin => { :doc => "an avatar's params, such as { face: [file, index], width: 29, height: 29, scale: :auto }: a map pin holding that picture in place of the tail, " \
+                                                           "as the avatar's shape: :pin draws it; its head lies at the character, beside it level with its head or over or under its middle, its point aimed at its figure, " \
+                                                           "and the bubble hangs from it by a corner of its body cut round the head, its text 12 pixels of a 1280x960 screen in from its sides and clear of the cut" },
+                                         :line_room => { :type => :array,
+                                                         :doc => "with pin:, the pixels the first and the last line of its text leave above and below their letters, [top, bottom], " \
+                                                                 "which the cut round the pin's head may reach into; none by default" },
                                          :if => ROOT[:if], :motion_frames => MOTION_FRAMES,
                                          :z => { :type => :int, :doc => "which bubble lies above which among the parts that follow characters, 0 by default" } },
                             :events => ROOT_EVENTS, :keys => "none", :mouse => "as mouse: says, none by default: the pointer passes through it",

@@ -2,7 +2,9 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Gave a hud that follows a character preferred_side:, the side of sides: it takes while that side lies clear
+#      Paulinchen  2026-12-23: Let a bubble with a pin take the corner places above and below its character in sides:
+#                            - Removed a chip's shape:, which nothing draws any more
+#                            - Gave a hud that follows a character preferred_side:, the side of sides: it takes while that side lies clear
 #      Paulinchen  2026-12-22: Let a hud or a bubble that follows a character lie at its left or right side
 #                            - Gave every root save_place:, false for a place the player's move keeps only until it opens again
 #                            - Gave a text italic:, which draws it slanted, and faint:, at half its opacity
@@ -1000,8 +1002,10 @@ module Mod_Framework
         # What a hud's at: names to lay its parts where the game places the windows they draw.
         GAME_WINDOW_PLACE = :game_window
 
-        # The side of a character a root that follows it lies on, by the names a mod gives.
-        FOLLOW_SIDES = { :top => :above, :bottom => :below, :middle => :middle, :left => :left, :right => :right }
+        # The side of a character a root that follows it lies on, by the names a mod gives, and the
+        # corner places above and below it a bubble with a pin hangs from (Root::CORNER_PLACES).
+        FOLLOW_SIDES = { :top => :above, :bottom => :below, :middle => :middle, :left => :left, :right => :right,
+                         :top_right => :above_right, :top_left => :above_left, :bottom_right => :below_right, :bottom_left => :below_left }
 
         # The hiding of hide_while: :top_message, asked every frame.
         TOP_MESSAGE = lambda { Game.top_message? }
@@ -1018,8 +1022,9 @@ module Mod_Framework
           :flip => { :type => :bool, :default => false, :doc => "with follow:, it takes the other side where its own leaves the screen or a HUD that stays put covers it even moved along that side by up to 40 pixels of a 1280x960 screen, or where the screen's edge and the boxes before it would push it more than 40 pixels of a 1280x960 screen from its character and the other side pushes it less: the bottom for the top, the right for the left, and back" },
           :sides => { :type => :array,
                       :doc => "with follow:, the sides of the character it may take, such as [:left, :right, :top, :bottom], in place of side: and flip:: it takes the one that covers the fewest other characters " \
-                              "among those on the screen, clear of the HUDs that stay put and moved no more than 40 pixels of a 1280x960 screen, each judged where it would lie moved off the HUDs and the figures drawn there, the earlier on a tie, and keeps it while it stays so" },
-          :preferred_side => { :values => [:top, :bottom, :left, :right],
+                              "among those on the screen, clear of the HUDs that stay put and moved no more than 40 pixels of a 1280x960 screen, each judged where it would lie moved off the HUDs and the figures drawn there, the earlier on a tie, and keeps it while it stays so; " \
+                              "a bubble with pin: also takes :top_right, :top_left, :bottom_right and :bottom_left, above or below the character with its body stretching right or left of its pin" },
+          :preferred_side => { :values => [:top, :bottom, :left, :right, :top_right, :top_left, :bottom_right, :bottom_left],
                                :doc => "with sides:, the side among them it takes where that side lies clear as sides: judges it, or where no side does, such as the side the one before it took; else it picks among the clear sides as without it" },
           :on_screen => { :type => :bool, :default => false, :doc => "with follow:, it slides back onto the screen whole at the screen's edges" },
           :lift => { :type => :int,
@@ -1103,7 +1108,7 @@ module Mod_Framework
                                                   :order => { :type => :int, :default => 0, :doc => "its place in its zone's stack, lower nearer the edge; notices are 100" },
                                                   :link => { :type => :character,
                                                              :doc => "a map character a thin line in the theme's edge color runs to from its edge, up or down to the character's feet and across to its side, " \
-                                                                     "such as from a plate to the leader who speaks for a companion not on the map; it shows while the character shows" },
+                                                                     "such as from a box to the character it speaks for; it shows while the character shows" },
                                                   :column => { :type => :id,
                                                                :doc => "the name of a column UI.column defined, which it joins as it shows: the column stacks its huds down from its spot, the newest on top, " \
                                                                        "and one that leaves keeps its place until its leave: ends; anchor:, dock: and at: give way, and it does not move with Alt; " \
@@ -1864,8 +1869,6 @@ module Mod_Framework
                                          :variant => { :values => [:filled, :outlined, :text], :default => :filled,
                                                        :doc => "its look, which the theme draws in its color: :filled the chip in it, :outlined its edge and text in it, :text its text in it" },
                                          :color => { :type => :color, :doc => "its color, which fills it; the theme's primary color without one" },
-                                         :shape => { :values => [:pill, :tab], :default => :pill,
-                                                     :doc => "its outline: :pill with round ends, :tab square at the left with a slanted right edge, such as a name tab in a box's corner; a tab needs a fill, so a chip without one keeps the pill" },
                                          :tooltip => Declarations::COMMON[:tooltip], :key => Declarations::COMMON[:key] },
                             :make => HELD, :options => NO_OPTIONS)
 

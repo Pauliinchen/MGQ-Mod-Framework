@@ -104,7 +104,6 @@ It goes inside `chip_set`.
 | `icons:` | an Array |  |  | several icons side by side in place of icon:, such as the elements a weapon strikes with |
 | `variant:` | `:filled`, `:outlined`, `:text` | `:filled` |  | its look, which the theme draws in its color: :filled the chip in it, :outlined its edge and text in it, :text its text in it |
 | `color:` | a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  |  | its color, which fills it; the theme's primary color without one |
-| `shape:` | `:pill`, `:tab` | `:pill` |  | its outline: :pill with round ends, :tab square at the left with a slanted right edge, such as a name tab in a box's corner; a tab needs a fill, so a chip without one keeps the pill |
 <!-- /generated -->
 
 <!-- nav -->

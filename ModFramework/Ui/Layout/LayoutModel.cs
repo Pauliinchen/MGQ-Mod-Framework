@@ -2,6 +2,7 @@
 //  LayoutModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-23: Picked the place that covers the fewest others by all the boxes it lies in, each other counted once
 //      Paulinchen  2026-12-22: Told where two places overlap
 //                            - Picked the place that covers the fewest of some others
 //      Paulinchen  2026-12-21: Left out the sizes of a box of a zone that would end less than its neighbor gap before a box of the next zone
@@ -86,18 +87,19 @@ internal readonly record struct LayoutRect(int X, int Y, int Width, int Height)
     /// <summary>
     /// Picks the place that covers the fewest of some others, such as the side of a character a
     /// bubble covers the fewest other characters at: fewer of them first, then less of their area;
-    /// on a tie the earlier place.
+    /// on a tie the earlier place. A place may lie in several boxes, such as a bubble's body and
+    /// its pin, and another under any of them counts once.
     /// </summary>
-    /// <param name="places">The places, in the order a tie prefers them.</param>
+    /// <param name="places">The places, each its boxes, in the order a tie prefers them.</param>
     /// <param name="others">What they should keep clear of.</param>
     /// <returns>The index of the place, -1 for none.</returns>
-    public static int LeastCovering(IReadOnlyList<LayoutRect> places, IReadOnlyList<LayoutRect> others)
+    public static int LeastCovering(IReadOnlyList<IReadOnlyList<LayoutRect>> places, IReadOnlyList<LayoutRect> others)
     {
         int best = -1;
         (int Count, long Area) least = (int.MaxValue, long.MaxValue);
         for (int index = 0; index < places.Count; index++)
         {
-            (int Count, long Area) covered = places[index].Covered(others);
+            (int Count, long Area) covered = Covered(places[index], others);
             if (covered.Count < least.Count || (covered.Count == least.Count && covered.Area < least.Area))
             {
                 best = index;
@@ -109,21 +111,31 @@ internal readonly record struct LayoutRect(int X, int Y, int Width, int Height)
     }
 
     /// <summary>
-    /// Counts the others it covers and how much of them.
+    /// Counts the others some boxes cover, each once, and how much of them all the boxes cover.
     /// </summary>
+    /// <param name="boxes">The boxes.</param>
     /// <param name="others">The others.</param>
     /// <returns>Their count and the area covered.</returns>
-    private (int Count, long Area) Covered(IReadOnlyList<LayoutRect> others)
+    private static (int Count, long Area) Covered(IReadOnlyList<LayoutRect> boxes, IReadOnlyList<LayoutRect> others)
     {
         int count = 0;
         long area = 0;
         foreach (LayoutRect other in others)
         {
-            LayoutRect covered = Overlap(other);
-            if (covered.Width > 0 && covered.Height > 0)
+            bool under = false;
+            foreach (LayoutRect box in boxes)
+            {
+                LayoutRect covered = box.Overlap(other);
+                if (covered.Width > 0 && covered.Height > 0)
+                {
+                    under = true;
+                    area += (long)covered.Width * covered.Height;
+                }
+            }
+
+            if (under)
             {
                 count++;
-                area += (long)covered.Width * covered.Height;
             }
         }
 
@@ -250,8 +262,9 @@ internal sealed class LayoutModel : IUiModel
     public const string ResetTopic = "ui.layout.reset";
 
     /// <summary>
-    /// Picks the place that covers the fewest of some others: [places, others], each a list of
-    /// [x, y, width, height], answering the place's index (<see cref="LayoutRect.LeastCovering"/>).
+    /// Picks the place that covers the fewest of some others: [places, others], each place a list
+    /// of its boxes and the others a list, each box [x, y, width, height], answering the place's
+    /// index (<see cref="LayoutRect.LeastCovering"/>).
     /// </summary>
     public const string LeastCoveringTopic = "ui.layout.least_covering";
 
@@ -438,7 +451,14 @@ internal sealed class LayoutModel : IUiModel
         context.Register(LeastCoveringTopic, (_, request) =>
         {
             RubyArray args = request.AsArray();
-            return LayoutRect.LeastCovering(PlacesOf(args[0].AsArray()), PlacesOf(args[1].AsArray()));
+            RubyArray places = args[0].AsArray();
+            var boxes = new List<IReadOnlyList<LayoutRect>>(places.Count);
+            foreach (RubyValue place in places)
+            {
+                boxes.Add(PlacesOf(place.AsArray()));
+            }
+
+            return LayoutRect.LeastCovering(boxes, PlacesOf(args[1].AsArray()));
         });
         context.Register(ResetTopic, (_, request) =>
         {
