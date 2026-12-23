@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Told the side of its character the root a component lies in takes
 #      Paulinchen  2026-12-20: Told why a component closed as it opened, such as its gate's answer, as why it did not open
 #                            - Left a window's class hotkey to the part that claimed it
 #      Paulinchen  2026-12-10: Counted the time of a mod's watches and live values for the mod
@@ -510,6 +511,18 @@ module Mod_Framework
           root = mount.top && mount.top.root
           rect = root && root.engine.rect
           rect ? [rect.width, rect.height] : nil
+        end
+
+        # Tells the side of its character the root a component lies in takes, by the names a mod
+        # gives, such as :left; nil for a root that follows none or before it first took a side.
+        #
+        # @param component [UI::Component] The component.
+        # @return [Symbol, nil] :top, :bottom, :middle, :left or :right.
+        def self.own_side(component)
+          mount = component.__send__(:__mount)
+          root = mount && mount.top && mount.top.root
+          side = root && root.engine.__send__(:followed_side)
+          side ? Builtins::FOLLOW_SIDES.key(side) : nil
         end
 
         # Follows a root whose size changed: every component of it that read own_size renders again

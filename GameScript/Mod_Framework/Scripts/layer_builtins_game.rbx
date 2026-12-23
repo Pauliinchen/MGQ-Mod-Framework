@@ -2,6 +2,7 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Added pause_at: to contents, the pause sign in the corner
 #      Paulinchen  2026-12-12: Sized the window of a contents part that grows to the height it got, so it shows the rows that fit
 #                            - Added whole_rows: to contents, the window's list in whole rows only
 #      Paulinchen  2026-12-11: Added steps: to contents, the value arrows of the rows whose help names Left and Right
@@ -119,6 +120,8 @@ module Mod_Framework
                                          :inner => { :type => :bool, :default => false,
                                                      :doc => "the windows without a frame the game window holds that lie inside it draw too while they show, where they lie, such as the question and the Yes and No of the game's question box; " \
                                                              "the pointer works the one with the cursor" },
+                                         :pause_at => { :values => [:middle, :right], :default => :middle,
+                                                        :doc => "where the pause sign shows at the part's foot: :middle as the engine draws it, :right in its corner, clear of the middle of the last line" },
                                          :fills => { :type => :bool, :default => true,
                                                      :doc => "false leaves out the fills and gradients the window draws, such as the dark strip behind the map's name, where the part's own background takes their place" },
                                          :pages => { :type => :bool, :default => false,
@@ -158,7 +161,7 @@ module Mod_Framework
                               windows = GamePanes.followed(params)
                               window = params[:game_windows] ? nil : windows.first
                               options = common(params).merge(:window => window, :windows => params[:game_windows] ? windows : nil, :inner => params[:inner] == true, :fills => params[:fills] != false,
-                                                             :pages => params[:pages] == true, :scroll => params[:scroll].to_i, :roll => params[:roll],
+                                                             :pages => params[:pages] == true, :scroll => params[:scroll].to_i, :roll => params[:roll], :pause_at => params[:pause_at],
                                                              :area => windows.map { |each| [each.width, each.height] },
                                                              :bar => window ? GameDrawing.bar_room(window, params) : 0,
                                                              :whole_rows => window && params[:whole_rows] == true ? GameDrawing.rows_of(window) : nil,

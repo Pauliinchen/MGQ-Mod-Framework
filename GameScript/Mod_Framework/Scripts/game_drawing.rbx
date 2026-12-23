@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
+#      Paulinchen  2026-12-22: Drew the pause sign in the corner of a contents part with pause_at: :right
 #      Paulinchen  2026-12-21: Kept whether a text draws whole by the scale of the picture it is measured on, which HD Text changes
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
 #                            - Measured a contents part that grows at the height the game gave its window, and told the height it got
@@ -1379,7 +1380,7 @@ module Mod_Framework
                       :whole_rows => ["whole_rows", "rows_top", "row_height"])
         end
 
-        options :window, :windows, :inner, :pages, :scroll, :roll, :drawn, :area, :sight, :most, :bar, :bottom, :left, :fills, :steps, :whole_rows
+        options :window, :windows, :inner, :pages, :scroll, :roll, :drawn, :area, :sight, :most, :bar, :bottom, :left, :fills, :steps, :whole_rows, :pause_at
 
         # Tells the properties C#'s tree lays it out by: where it shows its window's list in whole
         # rows only, the room above them and a row's height (GameDrawing.rows_of).
@@ -1627,7 +1628,8 @@ module Mod_Framework
         end
 
         # Draws the pause sign of a window that waits for a key, from its windowskin, at the middle
-        # of the part's foot, stepping through its frames as the engine does.
+        # of the part's foot or with :pause_at => :right in its corner, stepping through its frames as
+        # the engine does.
         #
         # @param canvas [Canvas] Where it draws.
         # @param window [Window_Base] The window.
@@ -1637,7 +1639,8 @@ module Mod_Framework
 
           left, top = GameDrawing::PAUSE_FRAMES[GameDrawing.pause_step(window)]
           side = GameDrawing::PAUSE_SIZE
-          canvas.blt((canvas.width - side) / 2, canvas.height - side, skin, ::Rect.new(left, top, side, side))
+          x = @options[:pause_at] == :right ? canvas.width - side : (canvas.width - side) / 2
+          canvas.blt(x, canvas.height - side, skin, ::Rect.new(left, top, side, side))
         end
 
         # Draws the engine's down arrow of a window whose contents reach below its inside, from its

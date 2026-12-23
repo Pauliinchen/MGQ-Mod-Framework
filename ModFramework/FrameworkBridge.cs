@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Handed the text box the clipboard's text for a Ctrl+V that opened it
+//      Paulinchen  2026-12-22: Registered the topics of the story's messages
 //      Paulinchen  2026-12-21: Registered the topic of the unit frame
 //                            - Registered the topics of the Bar's shapes and its quickslots
 //      Paulinchen  2026-12-10: Registered the topic that greys a picture
@@ -126,6 +127,7 @@ internal static class FrameworkBridge
         CharacterTopics.Register(context);
         WalkTopics.Register(context);
         UnitFrameTopics.Register(context);
+        MessageTopics.Register(context);
         BarTopics.Register(context);
         QuickslotTopics.Register(context);
         AppliedEffectsTopics.Register(context);

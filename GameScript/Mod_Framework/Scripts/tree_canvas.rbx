@@ -2,6 +2,9 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Drew a closed shape in the frame every part has, and told the corners of a box with rounded corners and a tail
+#                            - Drew a text slanted with :italic
+#                            - Drew a hexagon in the frame through the closed shape's drawing
 #      Paulinchen  2026-12-21: Rounded a bar's thickness to the nearest whole real pixel
 #                            - Laid the bars a box splits into side by side, equally thick and touching
 #                            - Laid a gauge's box onto the real pixels once and filled it inside, so bars of one size draw equally thick inside their boxes and
@@ -149,8 +152,9 @@ module Mod_Framework
         # @param height [Integer] Its height.
         # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
         # @param mode [Symbol, nil] :cut, :squeeze or nil to draw it whole.
+        # @param italic [Boolean] Whether it draws slanted.
         # @return [Label] The text drawn.
-        def self.draw(text, size, color, outline, opacity, width, height, align, mode)
+        def self.draw(text, size, color, outline, opacity, width, height, align, mode, italic = false)
           measure = UI.font_bitmap(size)
           measure.font.outline = !outline.equal?(false)
           shown = mode ? cut_to(measure, text, mode == :squeeze ? (width / Canvas::SQUEEZE).floor : width) : text
@@ -163,6 +167,7 @@ module Mod_Framework
           sheet, x, y = @sheets.place(wide + GAP, tall + GAP) || [nil, 0, 0]
           bitmap = sheet ? sheet.bitmap : Bitmap.new(wide, tall)
           Style.use_font(bitmap, size, color, outline)
+          bitmap.font.italic = italic ? true : false
           bitmap.font.outline = false if outline.equal?(false)
           fade(bitmap.font, opacity) if opacity
           if narrow
@@ -472,7 +477,8 @@ module Mod_Framework
         # @param options [Hash] :color (see text_color; the plain text color by default), :size (:tiny, :small, :normal, :large or pixels; :normal by default), :align (:left,
         #   :center or :right), :cut (true cuts the text with "..." to the width), :squeeze (true
         #   draws a text too wide narrower, down to SQUEEZE of its width, and cuts it only past that),
-        #   :opacity (0 to 255, the text and its outline see-through), :outline (false draws it
+        #   :opacity (0 to 255, the text and its outline see-through), :italic (true draws it
+        #   slanted), :outline (false draws it
         #   without its outline, else see outline_of; the component's :outline by default, else
         #   that of the nearest component around it),
         #   :highlight (a text whose places in it, found ignoring case, draw on the theme's primary
@@ -498,8 +504,9 @@ module Mod_Framework
           mode = options[:squeeze] ? :squeeze : (options[:cut] ? :cut : nil)
           outline = outline_of(options[:outline])
           shade = outline.is_a?(Color) ? (outline.red.to_i << 24) | (outline.green.to_i << 16) | (outline.blue.to_i << 8) | outline.alpha.to_i : outline
-          key = [full, size, color.red, color.green, color.blue, color.alpha, shade, options[:opacity], width, height, align, mode]
-          label = LabelCache.find(key) { LabelCache.draw(full, size, color, outline, options[:opacity], width, height, align, mode) }
+          italic = options[:italic] ? true : false
+          key = [full, size, color.red, color.green, color.blue, color.alpha, shade, options[:opacity], width, height, align, mode, italic]
+          label = LabelCache.find(key) { LabelCache.draw(full, size, color, outline, options[:opacity], width, height, align, mode, italic) }
           left = @left + x - label.left
           part = label.rect
           if options[:span]
@@ -860,10 +867,20 @@ module Mod_Framework
         # @param side [Float] Its middle to a corner.
         # @param fill [Color, Symbol, Integer] The fill, see color.
         def framed_hexagon(x, y, side, fill)
+          framed_polygon(fill) { |inset| Canvas.round_corners(x, y, side - Canvas.hexagon_inset(inset), 6) }
+        end
+
+        # Draws a closed shape in the frame every part has, as Style.draw_frame draws a box's: the rim
+        # its outer pixel where the rim shows and the edge within it, filled inside both.
+        #
+        # @param fill [Color, Symbol, Integer] The fill, see color.
+        # @yieldparam inset [Integer] The pixels the shape lies inside its outer edge.
+        # @yieldreturn [Array<Array<Float>>] Its corners in order at that inset.
+        def framed_polygon(fill)
           deep = Style.frame_width(@palette)
-          polygon(Canvas.round_corners(x, y, side, 6), :rim) if deep > 1
-          polygon(Canvas.round_corners(x, y, side - Canvas.hexagon_inset(deep - 1), 6), :edge)
-          polygon(Canvas.round_corners(x, y, side - Canvas.hexagon_inset(deep), 6), fill)
+          polygon(yield(0), :rim) if deep > 1
+          polygon(yield(deep - 1), :edge)
+          polygon(yield(deep), fill)
         end
 
         # Draws a check box: a square in the field's color in the frame every part has, its middle
@@ -981,6 +998,65 @@ module Mod_Framework
         # @return [Array<Array<Float>>] The corners in order.
         def self.round_corners(x, y, radius, count)
           (0...count).map { |corner| [x + radius * Math.cos(corner * 2 * Math::PI / count), y + radius * Math.sin(corner * 2 * Math::PI / count)] }
+        end
+
+        # Tells the corners of a box with rounded corners going round it clockwise, and of a tail that
+        # leaves one of its edges and is of a piece with it, such as a speech bubble's.
+        #
+        # @param box [Array<Numeric>] Its left, top, right and bottom.
+        # @param radius [Numeric] The radius of its corners.
+        # @param tail [Array, nil] The edge it leaves (:top, :right, :bottom or :left), its length,
+        #   half its base and where along the edge it leaves, nil or left out for the middle; nil for
+        #   none.
+        # @param inset [Numeric] The pixels the shape lies inside the box's edge.
+        # @return [Array<Array<Float>>] The corners in order.
+        def self.rounded_box(box, radius, tail, inset = 0)
+          left, top, right, bottom = box[0] + inset, box[1] + inset, box[2] - inset, box[3] - inset
+          radius = [radius - inset, 0].max
+          edge, length, half, along = tail
+          half = [half.to_i - inset, 0].max
+          across = along || (left + right) / 2.0
+          down = along || (top + bottom) / 2.0
+          corners = []
+          corners.concat(tail_corners([across, top], [0, -1], length, half)) if edge == :top
+          corners.concat(quarter(right - radius, top + radius, radius, -90))
+          corners.concat(tail_corners([right, down], [1, 0], length, half)) if edge == :right
+          corners.concat(quarter(right - radius, bottom - radius, radius, 0))
+          corners.concat(tail_corners([across, bottom], [0, 1], length, half)) if edge == :bottom
+          corners.concat(quarter(left + radius, bottom - radius, radius, 90))
+          corners.concat(tail_corners([left, down], [-1, 0], length, half)) if edge == :left
+          corners.concat(quarter(left + radius, top + radius, radius, 180))
+          corners
+        end
+
+        # The steps of a rounded corner's quarter circle.
+        QUARTER_STEPS = 4
+
+        # Tells the corners of a quarter circle going round clockwise.
+        #
+        # @param x [Numeric] Its middle's left.
+        # @param y [Numeric] Its middle's top.
+        # @param radius [Numeric] Its radius.
+        # @param from [Integer] The degrees it starts at, 0 straight right of its middle.
+        # @return [Array<Array<Float>>] The corners.
+        def self.quarter(x, y, radius, from)
+          (0..QUARTER_STEPS).map do |step|
+            angle = (from + 90.0 * step / QUARTER_STEPS) * Math::PI / 180
+            [x + radius * Math.cos(angle), y + radius * Math.sin(angle)]
+          end
+        end
+
+        # Tells the corners of a tail that leaves an edge at a spot, going round clockwise.
+        #
+        # @param spot [Array<Float>] Where its base's middle lies on the edge.
+        # @param way [Array<Integer>] Which way it points, out of the shape.
+        # @param length [Numeric] Its length.
+        # @param half [Numeric] Half its base.
+        # @return [Array<Array<Float>>] Its corners.
+        def self.tail_corners(spot, way, length, half)
+          along = [-way[1], way[0]]
+          [[spot[0] - along[0] * half, spot[1] - along[1] * half], [spot[0] + way[0] * length, spot[1] + way[1] * length],
+           [spot[0] + along[0] * half, spot[1] + along[1] * half]]
         end
 
         # Tells how much a hexagon's middle to a corner shrinks for its sides to move in by some

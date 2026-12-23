@@ -2,6 +2,8 @@
 //  LayoutModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Told where two places overlap
+//                            - Picked the place that covers the fewest of some others
 //      Paulinchen  2026-12-21: Left out the sizes of a box of a zone that would end less than its neighbor gap before a box of the next zone
 //      Paulinchen  2026-12-14: Put a docked box that lands near a corner of its edge flush in that corner, kept there on a screen of
 //                              another size
@@ -55,10 +57,78 @@ internal readonly record struct LayoutRect(int X, int Y, int Width, int Height)
     public bool Contains(int x, int y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
 
     /// <summary>
+    /// Tells where it and another place overlap.
+    /// </summary>
+    /// <param name="other">The other place.</param>
+    /// <returns>The overlap, empty when they do not.</returns>
+    public LayoutRect Overlap(LayoutRect other)
+    {
+        int left = Math.Max(X, other.X);
+        int top = Math.Max(Y, other.Y);
+        int right = Math.Min(X + Width, other.X + other.Width);
+        int bottom = Math.Min(Y + Height, other.Y + other.Height);
+        return new LayoutRect(left, top, Math.Max(right - left, 0), Math.Max(bottom - top, 0));
+    }
+
+    /// <summary>
     /// Writes the place as the scripts read it.
     /// </summary>
     /// <returns>[x, y, width, height].</returns>
     public RubyArray ToValue() => [X, Y, Width, Height];
+
+    /// <summary>
+    /// Reads a place as the scripts write it.
+    /// </summary>
+    /// <param name="place">[x, y, width, height].</param>
+    /// <returns>The place.</returns>
+    public static LayoutRect Of(RubyArray place) => new(place[0].AsInt(), place[1].AsInt(), place[2].AsInt(), place[3].AsInt());
+
+    /// <summary>
+    /// Picks the place that covers the fewest of some others, such as the side of a character a
+    /// bubble covers the fewest other characters at: fewer of them first, then less of their area;
+    /// on a tie the earlier place.
+    /// </summary>
+    /// <param name="places">The places, in the order a tie prefers them.</param>
+    /// <param name="others">What they should keep clear of.</param>
+    /// <returns>The index of the place, -1 for none.</returns>
+    public static int LeastCovering(IReadOnlyList<LayoutRect> places, IReadOnlyList<LayoutRect> others)
+    {
+        int best = -1;
+        (int Count, long Area) least = (int.MaxValue, long.MaxValue);
+        for (int index = 0; index < places.Count; index++)
+        {
+            (int Count, long Area) covered = places[index].Covered(others);
+            if (covered.Count < least.Count || (covered.Count == least.Count && covered.Area < least.Area))
+            {
+                best = index;
+                least = covered;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Counts the others it covers and how much of them.
+    /// </summary>
+    /// <param name="others">The others.</param>
+    /// <returns>Their count and the area covered.</returns>
+    private (int Count, long Area) Covered(IReadOnlyList<LayoutRect> others)
+    {
+        int count = 0;
+        long area = 0;
+        foreach (LayoutRect other in others)
+        {
+            LayoutRect covered = Overlap(other);
+            if (covered.Width > 0 && covered.Height > 0)
+            {
+                count++;
+                area += (long)covered.Width * covered.Height;
+            }
+        }
+
+        return (count, area);
+    }
 }
 
 /// <summary>
@@ -178,6 +248,12 @@ internal sealed class LayoutModel : IUiModel
     /// Puts a box back where it starts: [id], answering where it draws then.
     /// </summary>
     public const string ResetTopic = "ui.layout.reset";
+
+    /// <summary>
+    /// Picks the place that covers the fewest of some others: [places, others], each a list of
+    /// [x, y, width, height], answering the place's index (<see cref="LayoutRect.LeastCovering"/>).
+    /// </summary>
+    public const string LeastCoveringTopic = "ui.layout.least_covering";
 
     /// <summary>
     /// The zone a box beside a part keeps its place in, as the offset from the part.
@@ -358,6 +434,11 @@ internal sealed class LayoutModel : IUiModel
             place.Add(Moved(id));
             place.Add(turned);
             return place;
+        });
+        context.Register(LeastCoveringTopic, (_, request) =>
+        {
+            RubyArray args = request.AsArray();
+            return LayoutRect.LeastCovering(PlacesOf(args[0].AsArray()), PlacesOf(args[1].AsArray()));
         });
         context.Register(ResetTopic, (_, request) =>
         {
@@ -1341,6 +1422,22 @@ internal sealed class LayoutModel : IUiModel
         }
 
         return sized;
+    }
+
+    /// <summary>
+    /// Reads places as the scripts write them.
+    /// </summary>
+    /// <param name="places">Each [x, y, width, height].</param>
+    /// <returns>The places.</returns>
+    private static List<LayoutRect> PlacesOf(RubyArray places)
+    {
+        var read = new List<LayoutRect>(places.Count);
+        foreach (RubyValue place in places)
+        {
+            read.Add(LayoutRect.Of(place.AsArray()));
+        }
+
+        return read;
     }
 
     /// <summary>

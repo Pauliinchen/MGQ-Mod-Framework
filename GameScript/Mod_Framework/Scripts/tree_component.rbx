@@ -2,6 +2,8 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Told a part's id
+#                            - Told whether a rectangle covers part of a place without making one
 #      Paulinchen  2026-12-12: Moved a component added again to the one it lies in, keeping its node
 #      Paulinchen  2026-12-11: Drew every component inside one anew once its theme changed
 #                            - Kept the room a border of the theme draws in, its rim included
@@ -355,6 +357,13 @@ module Mod_Framework
         # @return [Component] The root, itself for a root.
         def root
           @parent ? @parent.root : self
+        end
+
+        # Tells its id.
+        #
+        # @return [Symbol, String, nil] The id, nil for none.
+        def part_id
+          @options[:id]
         end
 
         # Tells its place among its parent's children.
@@ -1350,6 +1359,19 @@ module Mod_Framework
       fits ? object : nil
     rescue RangeError
       nil
+    end
+
+    # Tells whether a rectangle, or anything with its x, y, width and height such as a window,
+    # covers part of a place, without making a rectangle.
+    #
+    # @param one [#x, #y, #width, #height] The rectangle.
+    # @param left [Integer] The place's left.
+    # @param top [Integer] Its top.
+    # @param width [Integer] Its width.
+    # @param height [Integer] Its height.
+    # @return [Boolean] Whether it does.
+    def self.overlaps?(one, left, top, width, height)
+      one.x < left + width && left < one.x + one.width && one.y < top + height && top < one.y + one.height
     end
 
     # Tells where two rectangles overlap.

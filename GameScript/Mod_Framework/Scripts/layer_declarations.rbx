@@ -2,6 +2,7 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Let motion_frames: take nil in its pair for the look's frames
 #      Paulinchen  2026-12-21: Added the param type of a game list window
 #                            - Named the Mods tab of Settings in the text of the type of rows
 #      Paulinchen  2026-12-11: Let beside: take a map character
@@ -249,7 +250,7 @@ module Mod_Framework
             when :text then "a text"
             when :texts then "a text, or an Array of ever shorter texts"
             when :measure then "pixels, or an Array of texts of which the widest sets it"
-            when :frames then "a whole number of frames, or [in, out]"
+            when :frames then "a whole number of frames, or [in, out], nil in either for the look's"
             when :face_file then "[file, index]: a face file of Graphics/Faces and the face's place in it, from 0"
             when :color then (Array(@values).map { |each| "`#{each.inspect}`" } + ["a color name such as :primary or :rainbow, \"#RRGGBB\", [r, g, b] or a game text color such as 2"]).join(", ")
             when :theme then ":game, or a preset's name such as \"Legacy\""
@@ -335,8 +336,9 @@ module Mod_Framework
               texts = value.is_a?(Array) && !value.empty? && value.all? { |each| each.is_a?(String) || each.is_a?(Numeric) || each.is_a?(Symbol) }
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless texts || (value.is_a?(Integer) && value >= 0)
             when :frames
-              frames = value.is_a?(Array) && value.size == 2 ? value : [value]
-              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless frames.all? { |each| each.is_a?(Integer) && each > 0 }
+              pair = value.is_a?(Array) && value.size == 2
+              frames = pair ? value : [value]
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless frames.all? { |each| (pair && each.nil?) || (each.is_a?(Integer) && each > 0) }
             when :face_file
               fits = value.is_a?(Array) && value.size == 2 && value[0].is_a?(String) && value[1].is_a?(Integer) && value[1] >= 0
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits

@@ -2,6 +2,10 @@
 #  root_parts_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Checked that a bubble takes its preferred side while it lies clear
+#                            - Took the map characters from character_support.rb, which the speech tests share
+#      Paulinchen  2026-12-22: Checked that a bubble pushed past the grace turns to the other side of its character
+#                            - Checked that a bubble moves off a HUD within the grace on the side it takes
 #      Paulinchen  2026-12-21: Checked that a stacking hud over the same character near the screen's top goes down under the first
 #      Paulinchen  2026-12-12: Checked that a root that follows at UI Size Small shows at its place over a viewport the map scrolls
 #      Paulinchen  2026-12-03: Checked that huds stacking off each other and kept on the screen overlap none at its top
@@ -45,7 +49,7 @@
 # booted game against FakeTree: viewports a scene freed, a menu scene of its own, and roots that
 # follow a map character.
 
-require_relative "tree_support"
+require_relative "character_support"
 
 # The engine's sprite noting the space it is made in, as the scale layer's drawing classes do.
 class Sprite
@@ -138,56 +142,6 @@ class Plane
   # @return [Boolean] Never, here.
   def disposed?
     false
-  end
-end
-
-# A map character as the scenes' sprites show it: its place on the screen and on the map.
-class FakeCharacter
-  attr_accessor :screen_x, :screen_y, :x, :y, :transparent
-
-  # Makes a character standing at a place.
-  #
-  # @param screen_x [Integer] Its middle on the screen.
-  # @param screen_y [Integer] Its feet on the screen.
-  def initialize(screen_x, screen_y)
-    @screen_x, @screen_y, @x, @y = screen_x, screen_y, 5, 7
-  end
-end
-
-# A character's sprite, 32 pixels high.
-class FakeCharacterSprite < Sprite
-  attr_reader :character
-
-  # Makes the sprite of a character on a viewport.
-  #
-  # @param character [FakeCharacter] The character.
-  # @param viewport [Viewport] The viewport.
-  def initialize(character, viewport)
-    super(viewport)
-    @character = character
-    @src_rect = Rect.new(0, 0, 32, 32)
-  end
-end
-
-# A map scene with a spriteset of characters on a viewport the map shakes and tints, under its top
-# viewport.
-class CharacterScene
-  # @return [Viewport] The viewport of the map and its characters.
-  attr_reader :map
-
-  # @return [Viewport] Its top viewport, which the map neither shakes nor tints.
-  attr_reader :top
-
-  # Makes the scene with the characters' sprites.
-  #
-  # @param characters [Array<FakeCharacter>] The characters.
-  def initialize(characters)
-    @map = Viewport.new
-    @top = Viewport.new
-    @spriteset = Object.new
-    @spriteset.instance_variable_set(:@viewport1, @map)
-    @spriteset.instance_variable_set(:@viewport3, @top)
-    @spriteset.instance_variable_set(:@character_sprites, characters.map { |character| FakeCharacterSprite.new(character, @map) })
   end
 end
 
@@ -411,6 +365,46 @@ in_game_folder do
     Graphics.update
     check("a second stacking plate over one character near the screen's top goes down under the first [tops]", plates.map { |plate| place.call(plate)[1] }, [4, 28])
     plates.each(&:close)
+
+    # Two bubbles at the left of one character: the second would have to move more than GRACE up off
+    # the first, so it turns to the character's right side and stays at its spot there.
+    speaker = FakeCharacter.new(300, 200)
+    $scene_now = CharacterScene.new([speaker])
+    $scene_now.map.ox = 0
+    bubbles = 2.times.map { ui::Engine::Box.new(:at => [0, 0], :size => [60, 40], :frame => false, :follow => speaker, :side => :left, :flip => true, :stacking => true, :keep => true).open }
+    frame
+    Graphics.update
+    frame
+    Graphics.update
+    check("a second bubble pushed past the grace turns to the other side and stays there [sides, second beside the character]",
+          [bubbles.map { |bubble| bubble.send(:followed_side) }, place.call(bubbles[1])[0] > place.call(bubbles[0])[0] + 60], [[:left, :right], true])
+    bubbles.each(&:close)
+
+    # A bubble whose spot below its character lies under a HUD and above it only partly under
+    # another, near enough to move clear within GRACE: it takes the side above, moved off that HUD.
+    hud = ui::Engine::Box.new(:at => [200, 100], :size => [80, 40], :frame => false, :keep => true)
+    bar = ui::Engine::Box.new(:at => [200, 195], :size => [200, 60], :frame => false, :keep => true)
+    [hud, bar].each { |fixed| fixed.add(TestPart.new); fixed.open }
+    bubble = ui::Engine::Box.new(:at => [0, 0], :size => [60, 40], :frame => false, :follow => speaker, :sides => [:below, :above], :keep => true).open
+    frame
+    Graphics.update
+    check("a bubble takes the side it lies clear of the HUDs on within the grace, moved off the HUD there [side, place]",
+          [bubble.send(:followed_side), place.call(bubble)[0, 2]], [:above, [280, 124]])
+    [hud, bar, bubble].each(&:close)
+
+    # The next page of a message prefers the side its first page took: below while that side lies
+    # clear, though a tie takes above first; with a HUD over it there, it takes above after all.
+    preferring = lambda do |fixed|
+      fixed.each { |box| box.add(TestPart.new); box.open }
+      next_page = ui::Engine::Box.new(:at => [0, 0], :size => [60, 40], :frame => false, :follow => speaker, :sides => [:above, :below], :preferred_side => :below, :keep => true).open
+      frame
+      Graphics.update
+      side = next_page.send(:followed_side)
+      (fixed + [next_page]).each(&:close)
+      side
+    end
+    covering = ui::Engine::Box.new(:at => [260, 230], :size => [80, 60], :frame => false, :keep => true)
+    check("a bubble takes its preferred side where it lies clear, else the side sides: picks [clear, under a HUD]", [preferring.call([]), preferring.call([covering])], [:below, :above])
     $scene_now = baker_scene
 
     # A prompt that follows a character and opens while its :hide_while hides it, which C# places

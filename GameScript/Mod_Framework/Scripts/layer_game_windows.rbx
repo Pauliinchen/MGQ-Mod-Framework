@@ -4,6 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
 #                            - Told whether the component of a mod draws a window now
+#      Paulinchen  2026-12-22: Kept the windows a window keeps in its view also where a replacement built on WindowView draws it
+#                            - Let a view draw a window's box in a look it gives
 #      Paulinchen  2026-12-21: Kept the map name and medal windows below the top left boxes and right of a left dock under Old Look
 #                            - Made the windows of a class movable through one adoption per class, also for the framework's own rules
 #      Paulinchen  2026-12-12: Read a command's look given as a block, its text and whether it can be picked the same way for the game's
@@ -2231,9 +2233,9 @@ module Mod_Framework
         # view of their own goes. A window that keeps the holder itself stays its own, so two
         # windows that name each other do not both lose their views.
         #
-        # @param holder [Window_Base] The window, one the default rule draws.
+        # @param holder [Window_Base] The window, one the default rule or a replacement built on WindowView draws.
         def self.mark_kept(holder)
-          return if @rules.key?(holder.class) || GameWindows.sets(holder)[:draw] == :game
+          return if own_drawing?(holder.class) || GameWindows.sets(holder)[:draw] == :game
 
           scene = Game.current_scene
           shared = scene ? scene.instance_variables.map { |name| scene.instance_variable_get(name) }.flatten : []
@@ -2252,6 +2254,17 @@ module Mod_Framework
           end
         end
         private_class_method :mark_kept
+
+        # Tells whether a replacement draws a window class through a component that does not draw the
+        # windows it keeps, unlike WindowView and the views built on it.
+        #
+        # @param klass [Class] The window class.
+        # @return [Boolean] Whether it does.
+        def self.own_drawing?(klass)
+          rule = @rules[klass]
+          rule && !(rule.component <= WindowView) ? true : false
+        end
+        private_class_method :own_drawing?
 
         # Opens the default view of a window just made: unless it is gone, a window keeps it, a mod
         # replaces its class or a patch leaves it to the game (draw: :game).
@@ -2579,14 +2592,14 @@ module Mod_Framework
 
         private
 
-        # Describes the box of a window in its look.
+        # Describes the box of a window in its look, or in the look given.
         #
         # @param window [Window_Base] The window.
         # @param id [Symbol] The box's id.
         # @param visible [Boolean] Whether it shows.
         # @param inner [Boolean] Whether the windows it keeps inside it draw in its contents.
-        def box_of(window, id, visible, inner)
-          look = WindowView.look(window)
+        # @param look [Hash] The params of the box, such as PLAIN inside a box that has a frame.
+        def box_of(window, id, visible, inner, look = WindowView.look(window))
           ReplacedWindows.log_once([:look, id, window.class], "##{id} draws #{window.class}") if visible
           paper look.merge(:id => id, :visible => visible) do
             contents WindowView.contents_params(window, inner)

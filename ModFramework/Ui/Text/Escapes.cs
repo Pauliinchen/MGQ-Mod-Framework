@@ -2,6 +2,7 @@
 //  Escapes.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Told a text without its codes
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-05: Read a color code's color name as well as its number
 //      Paulinchen  2026-10-29: Broke lines at no-break spaces too
@@ -98,6 +99,36 @@ public static class Escapes
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// Tells a text as it reads: its <c>\e</c> codes left out, each line break a space.
+    /// </summary>
+    /// <param name="text">The text with its <c>\e</c> codes.</param>
+    /// <returns>The text without them.</returns>
+    public static string Plain(string text)
+    {
+        int[] points = CodePoints.Of(text);
+        var plain = new StringBuilder(points.Length);
+        int at = 0;
+        while (at < points.Length)
+        {
+            int point = points[at++];
+            if (point == EscapePoint)
+            {
+                at = CodeAt(points, at).Next;
+            }
+            else if (point == NewLinePoint)
+            {
+                plain.Append(' ');
+            }
+            else if (!CodePoints.IsControl(point))
+            {
+                plain.Append(char.ConvertFromUtf32(point));
+            }
+        }
+
+        return plain.ToString();
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
 #  game_message_room.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Took the shared test of whether a box covers the message
 #      Paulinchen  2026-12-21: Let the player move the game's message with Alt, the boxes with it following it, kept in its room
 #                            - Moved into the Mod Framework for every box docked along an edge
 #      Paulinchen  2026-12-14: Told the game's message and its boxes the room in the places the Mod Framework gives the game's windows (UI.game_room)
@@ -347,19 +348,9 @@ module Mod_Framework
     def self.raise_over(box, message)
       game_z = box.instance_variable_get(:@mf_game_z) || box.z
       box.instance_variable_set(:@mf_game_z, game_z)
-      box.z = overlap?(box, message) ? [game_z, message.z + 1].max : game_z
+      box.z = UI.overlaps?(box, message.x, message.y, message.width, message.height) ? [game_z, message.z + 1].max : game_z
     end
     private_class_method :raise_over
-
-    # Tells whether two windows cover part of each other.
-    #
-    # @param one [Window] The one window.
-    # @param other [Window] The other.
-    # @return [Boolean] Whether they do.
-    def self.overlap?(one, other)
-      one.x < other.x + other.width && other.x < one.x + one.width && one.y < other.y + other.height && other.y < one.y + one.height
-    end
-    private_class_method :overlap?
 
     # Keeps a side of a box inside a span, at its start where the box is longer.
     #

@@ -224,6 +224,14 @@ module Camp_Leader
 end
 ```
 
+### Its side
+
+`own_side` tells the side of its character the HUD or bubble the component lies in takes as it
+follows one with `follow:`: `:top`, `:bottom`, `:middle`, `:left` or `:right`, nil before it first
+took one. Reading it does not render the component again. The game's speech bubbles read it as the
+next page of a message shows and give it to that page's bubble as `preferred_side:`, so all pages
+of one message stay on one side while it lies clear.
+
 ### Keeping what a render makes
 
 A lambda written in `render` is a new object on every render, so a part that takes it, such as a

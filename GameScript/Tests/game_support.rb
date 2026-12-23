@@ -2,6 +2,7 @@
 #  game_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Gave a window its pause sign shown, as RGSS has it
 #      Paulinchen  2026-12-21: Let a picture be told where it lies on the picture it is copied into, as the framework tells a spare picture
 #      Paulinchen  2026-12-10: Let a color take new values, as RGSS does
 #      Paulinchen  2026-11-19: Gave a window its scroll and its arrows shown, as RGSS has them
@@ -424,7 +425,8 @@ def define_game_windows
   Object.send(:remove_const, :DataManager) if defined?(DataManager)
   Object.class_eval <<-RUBY
     class Window_Base
-      attr_accessor :back_opacity, :tone, :x, :y, :z, :width, :height, :visible, :openness, :contents, :padding, :opacity, :contents_opacity, :ox, :oy, :arrows_visible
+      attr_accessor :back_opacity, :tone, :x, :y, :z, :width, :height, :visible, :openness, :contents, :padding, :opacity, :contents_opacity, :ox, :oy, :arrows_visible,
+                    :pause
       attr_reader :windowskin, :skins_given
       def initialize(x = 0, y = 0, width = 32, height = 32)
         @x, @y, @width, @height, @z, @visible, @openness, @padding = x, y, width, height, 100, true, 255, 12

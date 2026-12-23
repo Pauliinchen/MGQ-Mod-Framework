@@ -2,6 +2,7 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Added the elbow line from a box to a map character, edged dark on both sides
 #      Paulinchen  2026-12-21: Told a spare picture where the picture it is copied into stands
 #                            - Told the spare picture itself where it lies on that picture, which every box drawn on it rounds by
 #      Paulinchen  2026-12-14: Made and showed a box's picture by the edges of its box on the canvas
@@ -681,6 +682,170 @@ module Mod_Framework
           picture.fill_rect(left - x, 0, 1, height, half) if left < 0 && left >= x && left < x + width
           picture.fill_rect(0, bottom - 1 - y, width, 1, half) if bottom > @height && bottom - 1 >= y && bottom - 1 < y + height
           picture.fill_rect(0, top - y, width, 1, half) if top < 0 && top >= y && top < y + height
+        end
+      end
+
+      # A thin elbow line from a box to a map character, such as from a plate to the leader who
+      # speaks for a companion not on the map: up or down from the box's edge to the character's
+      # feet, then across to the character's side; across alone where the feet lie beside the box.
+      # A dark edge runs along both its sides, so it reads on any ground.
+      class LinkSprite
+        # How far the line keeps from the box's corners, how thick it is, and how thick its dark edge
+        # is at each side, in pixels.
+        INSET = 24
+        THICK = 2
+        EDGE = 1
+
+        # Makes a line that shows nothing until placed.
+        #
+        # @param viewport [Viewport, nil] The viewport its strips lie on, nil for the screen.
+        def initialize(viewport)
+          @viewport = viewport
+          @strips = []
+          @surfaces = []
+          @color = nil
+          @edge = nil
+          @from = []
+          @built = 0
+        end
+
+        # Tells how many times it laid its strips out, which it does only as the box, the character
+        # or the color changed.
+        #
+        # @return [Integer] The count.
+        attr_reader :built
+
+        # Tells the strips of the line, each [left, top, width, height] on the screen.
+        #
+        # @param box [Array<Integer>] The box's left, top, width and height.
+        # @param anchor [Hash] Where the character shows, see Game.anchor_of.
+        # @return [Array<Array<Integer>>] The strips, none where the character stands on the box.
+        def self.strips(box, anchor)
+          x, y, width, height = box
+          feet_x = anchor[:x].to_i
+          feet_y = anchor[:y].to_i
+          half = anchor[:width].to_i / 2
+          beside = feet_x > x + width ? x + width : feet_x < x ? feet_x + half : nil
+          if feet_y >= y && feet_y <= y + height
+            return [] unless beside
+
+            from = feet_x > x + width ? x + width : feet_x + half
+            to = feet_x > x + width ? feet_x - half : x
+            return to > from ? [[from, feet_y - THICK / 2, to - from, THICK]] : []
+          end
+
+          across = UI.within(feet_x, x + INSET, [x + width - INSET - THICK, x + INSET].max)
+          edge = feet_y < y ? y : y + height
+          straight = (feet_x - across).abs <= half
+          reach = straight && feet_y > edge ? feet_y - anchor[:height].to_i : feet_y
+          strips = [[across, [edge, reach].min, THICK, (reach - edge).abs]]
+          return strips if straight
+
+          side = feet_x > across ? feet_x - half : feet_x + half
+          strips << [[across, side].min, feet_y - THICK / 2, (side - across).abs + THICK, THICK]
+          strips.select { |strip| strip[2] > 0 && strip[3] > 0 }
+        end
+
+        # Places it from a box to a character, with new strips only when either moved or the color
+        # changed, setting only what changed, since this runs every frame.
+        #
+        # @param x [Integer] The box's left on the screen.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param anchor [Hash, nil] Where the character shows, nil while it does not.
+        # @param z [Integer] Its depth among the pictures, right under the box's.
+        # @param color [Color] Its color.
+        # @param edge [Color] The color of its dark edge.
+        # @param opacity [Integer] How opaque the box draws, 0 to 255.
+        # @param shown [Boolean] Whether it shows.
+        def place(x, y, width, height, anchor, z, color, edge, opacity, shown)
+          forget_freed
+          return show(false) unless anchor
+
+          lay_out(x, y, width, height, anchor, color, edge) unless same?(x, y, width, height, anchor, color) && edge.equal?(@edge)
+          count = @strips.size
+          @surfaces.each_with_index do |surface, index|
+            edged = index < count
+            strip = @strips[edged ? index : index - count]
+            grow = edged ? EDGE : 0
+            surface.place(strip[0] - grow, strip[1] - grow, strip[2] + 2 * grow, strip[3] + 2 * grow, z, nil, nil, opacity)
+            paint(surface, edged ? @edge : @color) if surface.dirty
+            surface.show(shown)
+          end
+        end
+
+        # Shows or hides it.
+        #
+        # @param on [Boolean] Whether it shows.
+        def show(on)
+          @surfaces.each { |surface| surface.show(on) unless surface.disposed? }
+        end
+
+        # Frees its sprites and pictures.
+        def dispose
+          @surfaces.each(&:dispose)
+          @surfaces.clear
+          @strips = []
+          @from.clear
+        end
+
+        private
+
+        # Drops its strips once one of them was freed outside it, as at an F12 reset, so the next
+        # placing makes them anew.
+        def forget_freed
+          dispose if @surfaces.any? { |surface| surface.disposed? }
+        end
+
+        # Tells whether the box, the character and the color are those its strips were laid out for.
+        #
+        # @param x [Integer] The box's left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param anchor [Hash] Where the character shows.
+        # @param color [Color] The color.
+        # @return [Boolean] Whether they are.
+        def same?(x, y, width, height, anchor, color)
+          from = @from
+          from.size == 8 && from[0] == x && from[1] == y && from[2] == width && from[3] == height && from[4] == anchor[:x] &&
+            from[5] == anchor[:y] && from[6] == anchor[:width] && from[7] == anchor[:height] && color.equal?(@color)
+        end
+
+        # Lays its strips out for a box and a character in a color, two sprites each, every one drawn
+        # anew: first the dark edges of all strips, then their lines, made again in that order once
+        # the count of strips changed, since sprites of one depth stack in the order they were made.
+        #
+        # @param x [Integer] The box's left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param anchor [Hash] Where the character shows.
+        # @param color [Color] The color.
+        # @param edge [Color] The color of the dark edge.
+        def lay_out(x, y, width, height, anchor, color, edge)
+          @from.replace([x, y, width, height, anchor[:x], anchor[:y], anchor[:width], anchor[:height]])
+          @built += 1
+          strips = LinkSprite.strips([x, y, width, height], anchor)
+          @strips = strips
+          @color = color
+          @edge = edge
+          unless @surfaces.size == 2 * strips.size
+            @surfaces.each(&:dispose)
+            @surfaces = Array.new(2 * strips.size) { SpriteSurface.new(nil, @viewport) }
+          end
+          @surfaces.each { |surface| surface.dirty = true }
+        end
+
+        # Fills a strip's picture in a color.
+        #
+        # @param surface [SpriteSurface] The strip's picture.
+        # @param color [Color] The color.
+        def paint(surface, color)
+          picture = surface.bitmap
+          picture.fill_rect(0, 0, picture.width, picture.height, color)
+          surface.dirty = false
         end
       end
 

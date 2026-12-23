@@ -2,6 +2,9 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Told whether a place covers a shown root that stays put, such as a HUD
+#                            - Found the shortest move within some pixels that keeps a place clear of those roots, edge to edge with one of them
+#                            - Let a root ask where the stacking would put it without taking that place
 #      Paulinchen  2026-12-21: Kept the room the edge docks left free before the game showed a CG, for a part that must not jump meanwhile
 #                            - Kept the places of the huds with stacking: in lists of numbers written over each frame, so a frame makes no list
 #      Paulinchen  2026-12-12: Moved a component among its siblings in C#'s tree, keeping its node
@@ -314,6 +317,112 @@ module Mod_Framework
         # @return [Component, nil] The component, nil for a node no longer in the tree.
         def self.component(node)
           @nodes[node]
+        end
+
+        # Tells whether a place covers part of a shown root that stays put, such as the HUD in a
+        # corner or the Bar, other than the one asking; a root that follows a character moves itself
+        # and never counts.
+        #
+        # @param asker [Component] The root asking.
+        # @param left [Integer] The place's left.
+        # @param top [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @return [Boolean] Whether it does.
+        def self.covers_fixed?(asker, left, top, width, height)
+          place = 0
+          while place < @roots.size
+            rect = fixed_rect(@roots[place], asker)
+            return true if rect && UI.overlaps?(rect, left, top, width, height)
+
+            place += 1
+          end
+          false
+        end
+
+        # Finds the shortest move along one axis, at most some pixels either way, that keeps a place
+        # clear of the shown roots that stay put (covers_fixed?): none where it is clear already, else
+        # one that sets it edge to edge with one of them.
+        #
+        # @param asker [Component] The root asking.
+        # @param left [Integer] The place's left.
+        # @param top [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param across [Boolean] True to move it left or right, false to move it up or down.
+        # @param most [Integer] The most pixels it may move.
+        # @return [Integer, nil] The pixels it moves, below zero to the left or up; nil where no move
+        #   within most clears it.
+        def self.clear_shift(asker, left, top, width, height, across, most)
+          return 0 unless covers_fixed?(asker, left, top, width, height)
+
+          start = across ? left : top
+          size = across ? width : height
+          best = nil
+          each_fixed(asker) do |rect|
+            near = across ? rect.x : rect.y
+            length = across ? rect.width : rect.height
+            best = nearer_clear(asker, best, edge_move(near, length, start, size, true), left, top, width, height, across, most)
+            best = nearer_clear(asker, best, edge_move(near, length, start, size, false), left, top, width, height, across, most)
+          end
+          best
+        end
+
+        # Tells the shorter of two moves of a place that keep it clear, see clear_shift.
+        #
+        # @param asker [Component] The root asking.
+        # @param best [Integer, nil] The shortest move found so far.
+        # @param shift [Integer] The move to try.
+        # @param left [Integer] The place's left.
+        # @param top [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param across [Boolean] True to move it left or right.
+        # @param most [Integer] The most pixels it may move.
+        # @return [Integer, nil] The shorter move that clears it.
+        def self.nearer_clear(asker, best, shift, left, top, width, height, across, most)
+          return best if shift.abs > most || (best && best.abs <= shift.abs)
+
+          covers_fixed?(asker, across ? left + shift : left, across ? top : top + shift, width, height) ? best : shift
+        end
+
+        # Tells how far a place along one axis moves to lie edge to edge with another: past its far
+        # end or before its near end.
+        #
+        # @param near [Integer] Where the other starts along the axis.
+        # @param length [Integer] Its length along the axis.
+        # @param start [Integer] Where the place starts.
+        # @param size [Integer] The place's length.
+        # @param after [Boolean] True to lie past the other's far end, false before its near end.
+        # @return [Integer] The pixels, below zero to the left or up.
+        def self.edge_move(near, length, start, size, after)
+          after ? near + length - start : near - size - start
+        end
+
+        # Hands each shown root that stays put but the one asking its place (fixed_rect).
+        #
+        # @param asker [Component] The root asking.
+        # @yieldparam rect [Rect] Where the root lies.
+        def self.each_fixed(asker)
+          @roots.each do |root|
+            rect = fixed_rect(root, asker)
+            yield rect if rect
+          end
+        end
+
+        # Tells where a root lies that stays put and shows, other than the one asking: one that
+        # follows a character moves itself, one with nothing in it shows nothing, and a game window a
+        # view of the framework draws counts by that view alone.
+        #
+        # @param root [Component] The root.
+        # @param asker [Component] The root asking.
+        # @return [Rect, nil] Where it lies, nil where it does not count.
+        def self.fixed_rect(root, asker)
+          return nil if root.equal?(asker) || (root.respond_to?(:follows?) && root.follows?) || !root.shown?
+          return nil if root.container? && root.children.empty?
+          return nil if root.respond_to?(:drawn_by_view?) && root.drawn_by_view?
+
+          root.rect
         end
 
         # Tells the roots open, in the order they opened.
@@ -914,11 +1023,12 @@ module Mod_Framework
         # @param tile [Array<Integer>] The tile's x and y.
         # @param side [Integer] The side's place among Root::SIDES.
         # @param height [Integer] The root's height with the room after it.
+        # @param keep [Boolean] Whether it adds the root's room, false to only ask.
         # @return [Integer] The room taken before it.
-        def self.stack_follow(tile, side, height)
+        def self.stack_follow(tile, side, height, keep = true)
           key = (tile[0] * FOLLOW_ROWS + tile[1]) * Root::SIDES.size + side
           taken = @follow_stack[key].to_i
-          @follow_stack[key] = taken + height
+          @follow_stack[key] = taken + height if keep
           taken
         end
 
@@ -939,13 +1049,16 @@ module Mod_Framework
         # @param top [Integer] Its top where it would lie.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
+        # @param keep [Boolean] Whether it keeps its place for the roots after it, false to only ask.
         # @return [Integer] The pixels it moves down, below 0 for up.
-        def self.stack_clear(below, left, top, width, height)
+        def self.stack_clear(below, left, top, width, height, keep = true)
           side = below ? 1 : 0
           placed = @stacking[side]
           count = @stacked[side]
           y = stack_way(placed, count, left, top, width, height, below)
           y = stack_way(placed, count, left, top, width, height, true) if y < 0 && !below
+          return y - top unless keep
+
           at = count * 4
           placed[at] = left
           placed[at + 1] = y

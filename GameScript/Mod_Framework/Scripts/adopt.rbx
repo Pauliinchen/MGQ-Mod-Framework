@@ -2,6 +2,7 @@
 #  adopt.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Told whether a view of the framework draws the game window an adoption lies on
 #      Paulinchen  2026-12-21: Let a block place an adopted window where the player arranged it, and an adoption leave the classes built on its class
 #                            - Laid a window a view draws out at the box that draws it, so the player arranges that box
 #      Paulinchen  2026-12-11: Drew every badge as a pill in its color with its text on it, the primary color by default
@@ -198,6 +199,14 @@ module Mod_Framework
         # @return [Boolean] Whether it does.
         def bound?
           @window && !@window.disposed? ? true : false
+        end
+
+        # Tells whether a view of the framework draws the game window it lies on, whose box then
+        # stands for it on the screen.
+        #
+        # @return [Boolean] Whether one does.
+        def drawn_by_view?
+          bound? && !drawn_box.nil?
         end
 
         # Puts it on a game window: moves, sizes and dresses the window by its options, gives the

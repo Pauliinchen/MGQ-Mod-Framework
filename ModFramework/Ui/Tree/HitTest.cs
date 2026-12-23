@@ -2,6 +2,7 @@
 //  HitTest.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-22: Took the overlap of two places from the place itself
 //      Paulinchen  2026-12-02: Took the pointer on a plane
 //      Paulinchen  2026-11-20: Took the pointer on a dial
 //      Paulinchen  2026-11-18: Took the pointer under a root with its mouse on its parts also on a box whose content
@@ -131,7 +132,7 @@ internal static class HitTest
             return null;
         }
 
-        LayoutRect inside = node.Scroll ? Within(clip, node.Room.Inside(node.Rect ?? clip)) : clip;
+        LayoutRect inside = node.Scroll ? clip.Overlap(node.Room.Inside(node.Rect ?? clip)) : clip;
         for (int index = node.Children.Count - 1; index >= 0; index--)
         {
             Node child = node.Children[index];
@@ -141,7 +142,7 @@ internal static class HitTest
             }
 
             (int dx, int dy) = child.Offset;
-            LayoutRect shown = Within(new LayoutRect(inside.X - dx, inside.Y - dy, inside.Width, inside.Height), rect);
+            LayoutRect shown = new LayoutRect(inside.X - dx, inside.Y - dy, inside.Width, inside.Height).Overlap(rect);
             if (shown.Contains(x - dx, y - dy))
             {
                 return child.Clickable ? child : Deepest(child, shown, x - dx, y - dy) ?? child;
@@ -149,20 +150,5 @@ internal static class HitTest
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Tells where two places overlap.
-    /// </summary>
-    /// <param name="one">One place.</param>
-    /// <param name="other">The other.</param>
-    /// <returns>The overlap, empty when they do not.</returns>
-    private static LayoutRect Within(LayoutRect one, LayoutRect other)
-    {
-        int left = Math.Max(one.X, other.X);
-        int top = Math.Max(one.Y, other.Y);
-        int right = Math.Min(one.X + one.Width, other.X + other.Width);
-        int bottom = Math.Min(one.Y + one.Height, other.Y + other.Height);
-        return new LayoutRect(left, top, Math.Max(right - left, 0), Math.Max(bottom - top, 0));
     }
 }

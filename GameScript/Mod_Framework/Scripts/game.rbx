@@ -2,6 +2,8 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Listed the boxes of the map characters that show, for a box that keeps clear of them
+#                            - Measured each character's box where its figure draws in its frame
 #      Paulinchen  2026-12-11: Counted a sprite on a hidden viewport as not shown, such as on a map an instant menu keeps behind it
 #                            - Told the width of a map character's sprite with where it shows, for a root beside it
 #                            - Told whether a value is a map character in one place
@@ -667,6 +669,47 @@ module Mod_Framework
           MapZoom.anchor_on_screen(place, target)
         end
       end
+
+      # Lists the boxes of the map characters that show on the screen, each where its figure draws
+      # (drawn_box): the player, the visible followers and the events with a sheet.
+      #
+      # @param except [Game_Character, nil] A character left out, such as one a box stands beside.
+      # @return [Array<Array<Integer>>] Each [x, y, width, height].
+      def self.character_boxes(except = nil)
+        return [] unless $game_map && $game_player
+
+        characters = [$game_player]
+        $game_player.followers.each { |follower| characters << follower if follower.visible? }
+        $game_map.events.each_value { |event| characters << event unless event.character_name.to_s.empty? }
+        characters.reject! { |character| character.equal?(except) }
+        characters.map do |character|
+          anchor = anchor_of(character)
+          anchor && drawn_box(character, anchor)
+        end.compact
+      end
+
+      # Tells the box of where a character's figure draws inside the frame it shows, scanned once
+      # per sheet and frame (Engine::Trim), in the pixels of its anchor; its whole frame where its
+      # sprite shows no picture.
+      #
+      # @param character [Game_Character] The character.
+      # @param anchor [Hash] Where it shows, see anchor_of.
+      # @return [Array<Integer>] [x, y, width, height].
+      def self.drawn_box(character, anchor)
+        left = anchor[:x] - anchor[:width] / 2
+        top = anchor[:y] - anchor[:height]
+        sprite = character_sprite(character)
+        sheet = sprite && sprite.bitmap
+        frame = sheet && !sheet.disposed? && sprite.src_rect
+        return [left, top, anchor[:width], anchor[:height]] unless frame && frame.width > 0 && frame.height > 0
+
+        drawn = Engine::Trim.of([:character_sheet, character.character_name.to_s], sheet, frame)
+        across = anchor[:width].to_f / frame.width
+        down = anchor[:height].to_f / frame.height
+        from_left = sprite.mirror ? frame.x + frame.width - drawn.x - drawn.width : drawn.x - frame.x
+        [left + (from_left * across).floor, top + ((drawn.y - frame.y) * down).floor, (drawn.width * across).ceil, (drawn.height * down).ceil]
+      end
+      private_class_method :drawn_box
 
       # Tells whether a value is a map character, such as an event, the player, a follower or a
       # mod's own, which tells its place on the screen.

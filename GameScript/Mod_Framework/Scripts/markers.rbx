@@ -2,6 +2,13 @@
 #  markers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Drew a bubble at the left or right of its character, its tail on the side it took, also where :flip turned it
+#                            - Gave a bubble with :sides its tail's room on each of them
+#                            - Told the tail's room a bubble keeps empty on a side, which its place there leaves out
+#                            - Pointed a bubble's tail at its character where the bubble moved along its side
+#                            - Told the room a bubble covers nothing in, above its body beside its name chip
+#                            - Drew a bubble of :color => :theme as the theme's box with rounded corners, its tail of a piece with it, longer and wider
+#                            - Let a theme's bubble start its frame at the middle of its first part with :straddle
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #                            - Asked C# for a marker's place only once what it places by changed
 #      Paulinchen  2026-11-18: Placed markers in the pixels of the code that asks and at the map's zoom
@@ -195,17 +202,52 @@ module Mod_Framework
 
         options :color, :seconds
 
-        # Makes the bubble.
+        # Makes the bubble, with room for its tail on the side toward the character, on both sides
+        # of that axis where :flip may turn it.
         #
-        # @param options [Hash] :follow, :side (:above, :below or :middle), :color, :width (the
-        #   widest), :seconds and the options of a root.
+        # @param options [Hash] :follow, :side (:above, :below, :middle, :left or :right), :color
+        #   (:theme for the theme's box), :width (the widest), :seconds and the options of a root.
         def initialize(options = {})
           widest = options[:width] || WIDTH
-          side = options[:side] || :above
-          tail = side == :middle ? 0 : TAIL
-          padding = side == :below ? [INSET + tail, INSET, INSET, INSET] : [INSET, INSET, INSET + tail, INSET]
-          super({ :min_size => [2 * (INSET + TAIL), 0] }.merge(options.reject { |key, _value| key == :width }).merge(:max_size => [widest, nil], :padding => padding))
+          super({ :min_size => [2 * (INSET + Bubble.tail(options)), 0] }.merge(options.reject { |key, _value| key == :width }).merge(:max_size => [widest, nil], :padding => Bubble.padding(options)))
         end
+
+        # Tells the room around what a bubble holds: INSET, and its tail's room on the side toward
+        # its character, on both sides of that axis where :flip may turn it, or on each of :sides.
+        #
+        # @param options [Hash] Its :side, :flip and :sides.
+        # @return [Array<Integer>] Top, right, bottom and left.
+        def self.padding(options)
+          side = options[:side] || :above
+          sides = options[:sides] || (options[:flip] ? [side, Root::FLIPPED[side]] : [side])
+          sides = sides.select { |each| TAIL_SIDES.key?(each) }
+          return [INSET] * 4 if sides.empty?
+
+          room = TAIL_SIDES.values_at(*sides).inject { |sum, each| sum.zip(each).map { |one, other| [one, other].max } }
+          tail = Bubble.tail(options)
+          room.map { |each| INSET + each * tail }
+        end
+
+        # Tells how far a bubble's tail reaches toward its character: further for the theme's box.
+        #
+        # @param options [Hash] Its :color.
+        # @return [Integer] The pixels.
+        def self.tail(options)
+          options[:color] == :theme ? THEME_TAIL : TAIL
+        end
+
+        # The sides of its body its tail takes room at, by the side of the character the bubble lies
+        # on: top, right, bottom and left.
+        TAIL_SIDES = { :above => [0, 0, 1, 0], :below => [1, 0, 0, 0], :left => [0, 1, 0, 0], :right => [0, 0, 0, 1] }
+
+        # Pixels the tail of a theme's bubble reaches toward the character.
+        THEME_TAIL = 14
+
+        # The pixels a theme's bubble rounds its corners by.
+        CORNER = 6
+
+        # Half the width of the tail of a theme's bubble where it leaves the body.
+        TAIL_BASE = 10
 
         # Tells its fill's color.
         #
@@ -221,7 +263,7 @@ module Mod_Framework
         def palette
           own = @options[:theme]
           source = Theme.palette(own.nil? ? (@parent ? @parent.theme_value : true) : own)
-          return source unless contrast?
+          return source unless contrast? && @options[:color] != :theme
 
           @filled = nil unless @filled && @filled.source.equal?(source) && @filled_for == [fill, Theme.serial]
           @filled_for = [fill, Theme.serial]
@@ -257,27 +299,141 @@ module Mod_Framework
         end
 
         # Draws its body in its color with a dark edge and its tail toward the character, a little
-        # see-through, and what it holds whole.
+        # see-through, and what it holds whole; with :color => :theme the theme's box with rounded
+        # corners, its tail of a piece with it.
         #
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
-          side = @options[:side] || :above
-          tail = side == :middle ? 0 : TAIL
-          top = side == :below ? tail : 0
-          height = canvas.height - tail
-          body = body_color(canvas)
-          canvas.fill(0, top, canvas.width, height, body)
-          canvas.outline(0, top, canvas.width, height, Style.see_through(DARK, OPACITY))
-          draw_container(canvas)
-          return if tail == 0
+          side = followed_side || @options[:side] || :above
+          return draw_themed(canvas, side) if @options[:color] == :theme
 
-          middle = canvas.width / 2
-          tail.times do |step|
-            width = 2 * (tail - step) - 1
-            y = side == :below ? tail - 1 - step : height + step
-            canvas.fill(middle - width / 2, y, width, 1, body)
+          room = tail_room(side)
+          body = [room[3], room[0], canvas.width - room[1] - room[3], canvas.height - room[0] - room[2]]
+          fill = body_color(canvas)
+          canvas.fill(body[0], body[1], body[2], body[3], fill)
+          canvas.outline(body[0], body[1], body[2], body[3], Style.see_through(DARK, OPACITY))
+          draw_container(canvas)
+          return if side == :middle
+
+          along = tail_spot(side, canvas.width, canvas.height, followed_aim)
+          TAIL.times do |step|
+            width = 2 * (TAIL - step) - 1
+            case side
+            when :above then canvas.fill(along - width / 2, body[1] + body[3] + step, width, 1, fill)
+            when :below then canvas.fill(along - width / 2, body[1] - 1 - step, width, 1, fill)
+            when :left then canvas.fill(body[0] + body[2] + step, along - width / 2, 1, width, fill)
+            else canvas.fill(body[0] - 1 - step, along - width / 2, 1, width, fill)
+            end
           end
         end
+
+        # Draws its body as the theme's box with rounded corners and its tail of a piece with it, in
+        # the frame every part has.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param side [Symbol] The side of its character it lies on.
+        def draw_themed(canvas, side)
+          room = tail_room(side)
+          body = [room[3], [room[0], straddled].max, canvas.width - room[1], canvas.height - room[2]]
+          tail = side == :middle ? nil : [TAIL_EDGES[side], THEME_TAIL, TAIL_BASE, tail_spot(side, canvas.width, canvas.height, followed_aim)]
+          canvas.framed_polygon(:back) { |inset| Canvas.rounded_box(body, CORNER, tail, inset) }
+          draw_container(canvas)
+        end
+
+        # Tells where along the edge of its body its tail leaves from on a side of its character: at
+        # a spot it aims at, kept a margin inside the edge's straight part, else at its middle.
+        #
+        # @param side [Symbol] One of Root::SIDES but :middle.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param aim [Integer, nil] The spot, from its left above or below its character, from its
+        #   top beside it; nil for the middle.
+        # @return [Integer] Where along the edge.
+        def tail_spot(side, width, height, aim)
+          room = tail_room(side)
+          themed = @options[:color] == :theme
+          if side == :left || side == :right
+            low = themed && straddled > room[0] ? straddled : room[0]
+            high = height - room[2]
+          else
+            low = room[3]
+            high = width - room[1]
+          end
+          return (low + high) / 2 if aim.nil?
+
+          margin = themed ? CORNER + TAIL_BASE : TAIL
+          high - margin < low + margin ? low + margin : UI.within(aim, low + margin, high - margin)
+        end
+
+        # Tells where its tail leaves its body toward its character's spot (tail_spot), which it
+        # draws anew only once that changed.
+        #
+        # @param aim [Integer] The character's spot along the side, see Root#taken.
+        # @param side [Symbol] One of Root::SIDES.
+        # @return [Integer, nil] The spot, nil without a tail or before it was laid out.
+        def kept_aim(aim, side)
+          side == :middle || @rect.nil? ? nil : tail_spot(side, @rect.width, @rect.height, aim)
+        end
+
+        # Tells where its body's top lies with :straddle: at the middle of its first part, such as a
+        # name chip, which so straddles the top edge; at its own top without.
+        #
+        # @return [Integer] The pixels below its own top.
+        def straddled
+          return 0 unless @options[:straddle] && @rect
+
+          first = self
+          first = first.children.first while first.respond_to?(:children) && !first.children.empty?
+          rect = first.equal?(self) ? nil : first.rect
+          rect ? rect.y + rect.height / 2 - @rect.y : 0
+        end
+
+        # Tells the room its tail takes at each side of its body, by the side of its character it
+        # lies on: none on its character.
+        #
+        # @param side [Symbol] The side.
+        # @return [Array<Integer>] Top, right, bottom and left.
+        def tail_room(side)
+          return NO_TAIL_ROOM if side == :middle
+
+          @tail_room = nil unless @tail_room_for.equal?(@options)
+          @tail_room_for = @options
+          @tail_room ||= Bubble.padding(@options).map { |each| each - INSET }.freeze
+        end
+
+        # Tells the room its tail keeps at the edges it does not leave from on a side of its
+        # character, which stays empty: the room :flip or :sides keep for the other sides.
+        #
+        # @param side [Symbol] One of Root::SIDES.
+        # @return [Array<Integer>] Top, right, bottom and left.
+        def empty_room(side)
+          @empty_rooms = {} unless @empty_for.equal?(@options)
+          @empty_for = @options
+          @empty_rooms[side] ||= tail_room(side).each_with_index.map { |room, edge| EDGE_ORDER[edge] == TAIL_EDGES[side] ? 0 : room }.freeze
+        end
+
+        # Tells the room it covers nothing in on a side of its character: its empty room, and with
+        # :straddle what lies above its body and its tail but its first part, such as a name chip,
+        # which so counts by its lower half alone.
+        #
+        # @param side [Symbol] One of Root::SIDES.
+        # @return [Array<Integer>] Top, right, bottom and left.
+        def cover_room(side)
+          room = empty_room(side)
+          return room unless @options[:straddle]
+
+          body = straddled - (TAIL_EDGES[side] == :top ? THEME_TAIL : 0)
+          body > room[0] ? [body, room[1], room[2], room[3]] : room
+        end
+
+        # The edge of a bubble its tail leaves from, by the side of its character it lies on.
+        TAIL_EDGES = { :above => :bottom, :below => :top, :left => :right, :right => :left }
+
+        # The edges of a bubble in the order of its room: top, right, bottom and left.
+        EDGE_ORDER = [:top, :right, :bottom, :left].freeze
+
+        # The room of a bubble without a tail.
+        NO_TAIL_ROOM = [0, 0, 0, 0].freeze
 
         private
 

@@ -73,6 +73,7 @@ Opened by `UI.open`.
 |---|---|---|---|---|
 | `at:` | [x, y] |  | yes | an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes |
 | `movable:` | true, false | `true` |  | false keeps the player from moving it with Alt |
+| `save_place:` | true, false | `true` |  | false keeps the place the player moved it to only until it opens again, never in the settings, such as a box that finds its own place for each line |
 | `shown_in:` | scene classes or patterns of their names |  |  | the only scenes it shows in; elsewhere it fades out without closing and keeps its place |
 | `place_name:` | a text |  |  | the name the player sees for its stored place |
 | `if:` | a lambda answering true or why not, or :map_free |  |  | asked every frame; anything but true closes it, the answer its reason |

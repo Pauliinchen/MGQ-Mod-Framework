@@ -2,6 +2,7 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Gave a hud that follows a character preferred_side:, the side of sides: it takes while that side lies clear
 #      Paulinchen  2026-12-22: Let a hud or a bubble that follows a character lie at its left or right side
 #                            - Gave every root save_place:, false for a place the player's move keeps only until it opens again
 #                            - Gave a text italic:, which draws it slanted, and faint:, at half its opacity
@@ -1018,6 +1019,8 @@ module Mod_Framework
           :sides => { :type => :array,
                       :doc => "with follow:, the sides of the character it may take, such as [:left, :right, :top, :bottom], in place of side: and flip:: it takes the one that covers the fewest other characters " \
                               "among those on the screen, clear of the HUDs that stay put and moved no more than 40 pixels of a 1280x960 screen, each judged where it would lie moved off the HUDs and the figures drawn there, the earlier on a tie, and keeps it while it stays so" },
+          :preferred_side => { :values => [:top, :bottom, :left, :right],
+                               :doc => "with sides:, the side among them it takes where that side lies clear as sides: judges it, or where no side does, such as the side the one before it took; else it picks among the clear sides as without it" },
           :on_screen => { :type => :bool, :default => false, :doc => "with follow:, it slides back onto the screen whole at the screen's edges" },
           :lift => { :type => :int,
                      :doc => "with follow:, the pixels of the character above its feet its side lies at, in place of the top of the character's frame, such as just above the head of a figure shorter than its frame; they grow with the map's zoom" },
@@ -1060,7 +1063,7 @@ module Mod_Framework
           options[:link] = params[:link] if params[:link]
           return options if params[:follow].nil?
 
-          options.merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top], :sides => follow_sides(params),
+          options.merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top], :sides => follow_sides(params), :preferred_side => FOLLOW_SIDES[params[:preferred_side]],
                         :flip => params[:flip] == true, :on_screen => params[:on_screen] == true, :lift => params[:lift], :stacking => params[:stacking] == true,
                         :movable => false, :resizable => false)
         end

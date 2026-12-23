@@ -2,6 +2,7 @@
 #  layer_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Added own_side, the side of its character the root the component lies in takes
 #      Paulinchen  2026-12-10: Counted the time of a watch for its mod
 #      Paulinchen  2026-12-02: Took a lone empty Hash after a param as its default, which is refused as shared
 #      Paulinchen  2026-11-18: Added scene_window, a window of the running game scene
@@ -114,7 +115,7 @@ module Mod_Framework
 
       # The methods every component has, which no markup name, param or state may hide.
       OWN = [:render, :setup, :mounted, :unmounted, :children, :children?, :emit, :close, :toast, :bubble, :back, :forward, :part, :memo, :component, :markup_owner,
-             :own_size, :scene_window]
+             :own_size, :own_side, :scene_window]
 
       # What a declaration without a default holds.
       NONE = Object.new.freeze
@@ -519,6 +520,16 @@ module Mod_Framework
       # @return [Array<Integer>, nil] Its width and height, nil before it has a place.
       def own_size
         Engine::Layer.own_size(self)
+      end
+
+      # Tells the side of its character the hud or bubble the component lies in takes as it
+      # follows one, such as the side sides: picked; the component does not render again as it
+      # changes.
+      #
+      # @return [Symbol, nil] :top, :bottom, :middle, :left or :right; nil for one that follows no
+      #   character or before it first took a side.
+      def own_side
+        Engine::Layer.own_side(self)
       end
 
       # Finds a window of the running game scene, such as the one a part follows with game_window:;

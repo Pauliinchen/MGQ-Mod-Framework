@@ -2,11 +2,17 @@
 #  layer_builtins_hud.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Gave a bubble preferred_side:, as a hud has
+#      Paulinchen  2026-12-22: Gave a bubble color: :theme, the theme's box, and mouse:, for parts inside it that take clicks
+#                            - Gave a bubble width:, its widest, and stacking:, off the bubbles and huds placed before it
+#                            - Gave a bubble motion_frames:, as a hud has, and straddle:, a first part across its top edge
+#                            - Gave a bubble sides:, as a hud has
 #      Paulinchen  2026-12-21: Added unit_frame, a character in a frame of six steps whose look follows its width, its picture filling its square
 #                            - Gave progress fill_from:, :bottom filling it upward
 #                            - Gave progress split:, one of the equally thick bars its size splits into side by side
 #                            - Left the colors of its bars to the Leader HUD of UI Additions
 #                            - Laid a unit frame's gaps out in the pixels C# counts its steps with, at any spacing unit of the look
+#                            - Closed a bubble quietly, so one whose seconds end as confirm goes down leaves that press to the game
 #      Paulinchen  2026-12-03: Gave a bubble lift:, the pixels above its character's feet it lies at
 #      Paulinchen  2026-11-16: Gave progress font_size:, the size of its texts in any whole pixels
 #      Paulinchen  2026-11-09: Gave progress border:, a line of one pixel around it in a color of its own or a shade of its fill
@@ -135,33 +141,44 @@ module Mod_Framework
                             :wire => lambda { |part| wire_root(part) })
 
         # Turns a bubble's params into the engine's options: a speech bubble that follows its
-        # character in the map's band, fading in and out, never taking the keys or the pointer.
+        # character in the map's band, fading in and out, never taking the keys or the pointer, so no
+        # press closes it and it closes quietly.
         #
         # @param params [Hash] The params, live values read.
         # @return [Hash] The options.
         def self.bubble(params)
-          options = common(params).merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top],
-                                         :flip => params[:flip] == true, :on_screen => params[:on_screen] == true, :lift => params[:lift],
+          options = common(params).merge(:follow => params[:follow], :side => FOLLOW_SIDES[params[:side] || :top], :sides => follow_sides(params), :preferred_side => FOLLOW_SIDES[params[:preferred_side]],
+                                         :flip => params[:flip] == true, :on_screen => params[:on_screen] == true, :lift => params[:lift], :stacking => params[:stacking] == true,
                                          :seconds => params[:seconds].nil? ? nil : params[:seconds].to_f, :hide_while => hiding(params[:hide_while]),
-                                         :keep => true, :hidden_in => hud_scenes, :layer => true, :aside => true, :at => [0, 0], :fade => true,
-                                         :z => UI.within(Z[:bubbles] + params[:z].to_i, BANDS[:map].first, BANDS[:map].last))
+                                         :keep => true, :hidden_in => hud_scenes, :layer => true, :aside => true, :at => [0, 0], :fade => true, :quiet_close => true,
+                                         :motion_frames => params[:motion_frames], :z => UI.within(Z[:bubbles] + params[:z].to_i, BANDS[:map].first, BANDS[:map].last))
           options[:if] = params[:if] if params[:if]
-          options[:color] = color(params[:color]) if params[:color]
+          options[:color] = params[:color] == THEME_BUBBLE ? THEME_BUBBLE : color(params[:color]) if params[:color]
+          options[:mouse] = HUD_MOUSE[params[:mouse]] if params[:mouse]
+          options[:straddle] = true if params[:straddle]
           options
         end
+
+        # The color: of a bubble drawn as the theme's box.
+        THEME_BUBBLE = :theme
 
         Declarations.define(:bubble,
                             :summary => "A speech bubble that follows a map character and holds any parts, such as a line, a face or a bar. UI.show shows a component whose top part is one.",
                             :root => :show, :content => true,
                             :params => { :follow => { :type => :character, :required => true,
                                                       :doc => "the map character it lies beside, above the map's pictures; it hides while the character is gone, see-through or on another map, and shows over a CG; bubbles over one tile stack upward in the order they opened" },
-                                         :side => FOLLOW[:side], :flip => FOLLOW[:flip], :on_screen => FOLLOW[:on_screen], :lift => FOLLOW[:lift],
-                                         :color => { :type => :color, :doc => "its fill; white by default" },
+                                         :side => FOLLOW[:side], :sides => FOLLOW[:sides], :preferred_side => FOLLOW[:preferred_side], :flip => FOLLOW[:flip], :on_screen => FOLLOW[:on_screen], :lift => FOLLOW[:lift], :stacking => FOLLOW[:stacking],
+                                         :width => { :type => :int, :doc => "its widest in pixels, 240 by default; it is as wide as what it holds up to it" },
+                                         :color => { :type => :color, :values => [THEME_BUBBLE], :doc => "its fill; white by default; :theme draws it as the theme's box with rounded corners, its tail of a piece with it" },
+                                         :mouse => { :values => [:parts, :all, :none], :default => :none,
+                                                     :doc => ":parts takes the pointer on its parts that take clicks, such as a list of choices inside it, and lets it through elsewhere; :none nowhere" },
                                          :seconds => { :doc => "the seconds of real time it shows, counted while the game is in front; then it closes with :script; without it, it shows until hidden" },
                                          :hide_while => { :type => :while, :doc => "asked every frame: while it answers true it fades out without closing; :top_message hides it while the game's message shows at the top of the screen" },
-                                         :if => ROOT[:if],
+                                         :straddle => { :type => :bool, :default => false,
+                                                        :doc => "with color: :theme, its frame starts at the middle of its first part, which so straddles its top edge, such as a name chip" },
+                                         :if => ROOT[:if], :motion_frames => MOTION_FRAMES,
                                          :z => { :type => :int, :doc => "which bubble lies above which among the parts that follow characters, 0 by default" } },
-                            :events => ROOT_EVENTS, :keys => "none", :mouse => "none: the pointer passes through it",
+                            :events => ROOT_EVENTS, :keys => "none", :mouse => "as mouse: says, none by default: the pointer passes through it",
                             :make => lambda { |options| Bubble.new(options) },
                             :options => lambda { |params| bubble(params) },
                             :wire => lambda { |part| wire_root(part) })

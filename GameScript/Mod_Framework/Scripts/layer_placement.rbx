@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Kept no place of a root with save_place: false
 #      Paulinchen  2026-12-21: Told where the game's screen puts a game window a view lays in the band so its box lands at a place
 #      Paulinchen  2026-12-14: Told the room in the places the game's windows take on the screen their game screen opened at, the
 #                              framework's own below Large
@@ -662,10 +663,11 @@ module Mod_Framework
         def self.storage(part, params)
           mod = Layer.mod_of(part)
           id = params[:id]
-          return { :place_key => Layout.place_key(mod, id), :stores_place => true } if id
+          kept = params[:save_place] != false
+          return { :place_key => Layout.place_key(mod, id), :stores_place => kept } if id
 
           owner = part.top ? part.top.mount.component.class.name : part.node.owner.class.name
-          { :place_key => Layout.place_key(mod, owner), :stores_place => true }
+          { :place_key => Layout.place_key(mod, owner), :stores_place => kept }
         end
 
         # Hands out a root's finder of what it lies beside, the same while the selector or the map

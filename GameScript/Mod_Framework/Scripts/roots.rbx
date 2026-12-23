@@ -2,6 +2,18 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Took :preferred_side of :sides where that side lies clear or none does
+#      Paulinchen  2026-12-22: Followed a character at its left or right side too, turned to the other side with :flip where the screen has no room
+#                              or a root that stays put lies, and only where the other side has room
+#                            - Noted the side a root that follows took, for a root that draws toward its character
+#                            - Drew the line of a hud with :link from its box to its character
+#                            - Turned a root that follows to the other side with :flip where the others and the screen's edge would move it more than 40 px
+#                            - Drew a window's title_note: at the right end of its title row
+#                            - Picked the side of :sides that covers the fewest other characters, clear of the HUDs and within the grace
+#                            - Moved a root that follows along its side by up to 40 px to clear the HUDs, and judged each side there
+#                            - Left the room a root that follows keeps empty on a side, such as a tail's, out of its place there
+#                            - Noted where along its side its character's spot lies, for a root that draws toward it
+#                            - Judged each side of :sides at the moves within the grace that set it edge to edge with a character too, counted without its room that covers nothing
 #      Paulinchen  2026-12-21: Drew a part anew with a pixel of margin all round, so a bar that reaches a real pixel past its box leaves no line
 #                            - Moved a hud with stacking: off the others by the stacking pass alone, so one near the screen's top goes down under them
 #                            - Handed the layout a root's neighbor gap
@@ -263,13 +275,27 @@ module Mod_Framework
         MOUSE_PARTS = :parts
 
         # The sides of a character a root that follows it lies on.
-        SIDES = [:above, :below, :middle]
+        SIDES = [:above, :below, :middle, :left, :right]
+
+        # The sides across from each other that :flip turns a root that follows to.
+        FLIPPED = { :above => :below, :below => :above, :left => :right, :right => :left }
 
         # What a :side that is none of SIDES is named in the log.
         SIDE_WHAT = "side"
 
         # Room between two roots that follow one tile.
         STACK_GAP = 4
+
+        # The room of a root that follows that stays empty at no side.
+        NO_EMPTY_ROOM = [0, 0, 0, 0].freeze
+
+        # The most pixels of the 1280x960 screen the roots before it and the screen's edges move a
+        # root that follows a character from its spot beside it; past that, :flip turns it to the
+        # other side where that moves it no farther, so it stays with its character.
+        GRACE = 40
+
+        # The topic of C#'s layout that picks the box covering the fewest others.
+        LEAST_COVERING_TOPIC = "ui.layout.least_covering"
 
         # Why a root closes, as its close blocks hear it: the player's cancel, a click outside it, a
         # button with :closes, its hotkey, a pick of a wheel or a menu, close from a script, the
@@ -798,6 +824,7 @@ module Mod_Framework
           @base.dispose if @base
           @base = nil
           release_shadow
+          release_link
         end
 
         # Takes the place and the size of the game window it lies over anew, which a change of the
@@ -941,57 +968,374 @@ module Mod_Framework
           end
           return if lost || @rect.nil?
 
-          x, y = follow_spot(anchor)
-          dx = x - @rect.x
-          dy = y - @rect.y
+          follow_spot(anchor)
+          dx = @spot_x - @rect.x
+          dy = @spot_y - @rect.y
           return if @follow_shift && @follow_shift[0] == dx && @follow_shift[1] == dy
 
           @follow_shift = [dx, dy]
           Tree.set(self, "offset" => draw_shift)
         end
 
-        # Tells where its top left corner lies beside a character's spot, by its side, its gap, the
-        # roots following the same tile and the screen's room; with :stacking it moves off the others
-        # from where it is kept on the screen, so the screen's edge never pushes it back over them.
+        # Finds where its top left corner lies beside a character's spot, into @spot_x and @spot_y,
+        # by its side, its gap, the roots following the same tile and the screen's room; with
+        # :sides on the side picked among them (picked_side); with :flip on the other side where its
+        # own has no room, or where they would move it more than GRACE from its spot and the other
+        # side not, keeping a side it was moved to that way while it fits.
         #
         # @param anchor [Hash] Where the character shows, see Game.anchor_of.
-        # @return [Array<Integer>] The left and the top.
         def follow_spot(anchor)
           width, height = @rect.width, @rect.height
           gap = @options[:follow_gap].to_i
-          side = @options[:side] || default_side
+          side = @options[:sides] ? picked_side(anchor, width, height, gap) : @options[:side] || default_side
           side = UI.choice(side, SIDES, :above, SIDE_WHAT).to_sym unless SIDES.include?(side)
-          top = side_top(side, anchor, height, gap, 0)
-          side = side == :above ? :below : :above if @options[:flip] && side != :middle && (top < 0 || top + height > Graphics.height)
-          stacked = anchor[:tile] && visible? ? Tree.stack_follow(anchor[:tile], SIDES.index(side), height + STACK_GAP) : 0
+          if @options[:flip] && !@options[:sides] && FLIPPED.key?(side)
+            side = FLIPPED[side] if !side_fits?(side, anchor, width, height, gap) && side_fits?(FLIPPED[side], anchor, width, height, gap)
+            side = @pushed_to if @pushed_to == FLIPPED[side] && side_fits?(@pushed_to, anchor, width, height, gap)
+            grace = Root.grace
+            if spot_on(side, anchor, width, height, gap, false) > grace && clear_side?(FLIPPED[side], anchor, width, height, gap)
+              side = @pushed_to = FLIPPED[side]
+            end
+          end
+          spot_on(side, anchor, width, height, gap, true)
+          taken(side, side == :left || side == :right ? beside_middle(anchor) - @spot_y : anchor[:x] - @spot_x)
+        end
+
+        # Picks the side of :sides it lies on and how far it moves along it: the ones it took while it
+        # still fits clear of the HUDs that stay put and within GRACE of its spot at its size, or
+        # while no side does where none did as it picked them, else :preferred_side where it is
+        # among the sides that do or where none does, else among the sides that do, or all where
+        # none does, each at its places within GRACE, the one that covers the fewest other
+        # characters on the screen (least_covering).
+        #
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @return [Symbol] One of SIDES.
+        def picked_side(anchor, width, height, gap)
+          kept = @picked_side
+          if kept && @picked_size == width * 65_536 + height
+            return kept if clear_side?(kept, anchor, width, height, gap)
+            return kept if @picked_unclear && !any_clear_side?(anchor, width, height, gap)
+          end
+
+          sides = @options[:sides].select { |side| SIDES.include?(side) }
+          return @options[:side] || default_side if sides.empty?
+
+          @picked_side = nil
+          clear = sides.select { |side| clear_side?(side, anchor, width, height, gap) }
+          clear = sides if clear.empty?
+          preferred = @options[:preferred_side]
+          clear = [preferred] if preferred && clear.include?(preferred)
+          side, shift = least_covering(clear, anchor, width, height, gap)
+          if side != kept || shift != @picked_shift
+            Tree.log("#{describe} takes the #{side} side of its character among #{clear.join(', ')}, moved #{shift} px along it")
+          end
+          @picked_side = side
+          @picked_shift = shift
+          @picked_size = width * 65_536 + height
+          @picked_unclear = !clear_side?(side, anchor, width, height, gap)
+          side
+        end
+
+        # Tells whether any side of :sides holds it clear of the HUDs within GRACE (clear_side?).
+        #
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @return [Boolean] Whether one does.
+        def any_clear_side?(anchor, width, height, gap)
+          sides = @options[:sides]
+          place = 0
+          while place < sides.size
+            side = sides[place]
+            return true if SIDES.include?(side) && clear_side?(side, anchor, width, height, gap)
+
+            place += 1
+          end
+          false
+        end
+
+        # Tells whether a side holds it on the screen, clear of the HUDs that stay put and within
+        # GRACE of its spot there, at the move picked with it where it is the side picked.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @return [Boolean] Whether it does.
+        def clear_side?(side, anchor, width, height, gap)
+          wanted = side == @picked_side ? @picked_shift : nil
+          shift = side_shift(side, anchor, width, height, gap, wanted)
+          !shift.nil? && (wanted.nil? || shift == wanted) && spot_on(side, anchor, width, height, gap, false, shift) <= Root.grace
+        end
+
+        # Asks C# which place covers the fewest other characters on the screen (LayoutRect.
+        # LeastCovering), its tail's room too: each side at the places within GRACE that keep it clear
+        # of the HUDs, its own place there (side_shift) and those that set it edge to edge with a
+        # character (covering_shifts), each where it would lie (spot_on).
+        #
+        # @param sides [Array<Symbol>] The sides, in the order a tie prefers them.
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @return [Array] The side and the pixels it moves along it.
+        def least_covering(sides, anchor, width, height, gap)
+          figures = Game.character_boxes(@options[:follow])
+          places = sides.map { |side| covering_shifts(side, anchor, width, height, gap, figures).map { |shift| [side, shift] } }.flatten(1)
+          near = places.select { |side, shift| spot_on(side, anchor, width, height, gap, false, shift) <= Root.grace }
+          places = near unless near.empty?
+          boxes = places.map do |side, shift|
+            spot_on(side, anchor, width, height, gap, false, shift)
+            room = cover_room(side)
+            [@spot_x + room[3], @spot_y + room[0], width - room[1] - room[3], height - room[0] - room[2]]
+          end
+          bridge = Mod_Framework.respond_to?(:bridge) ? Mod_Framework.bridge : nil
+          index = bridge && places.size > 1 ? bridge.call(LEAST_COVERING_TOPIC, [boxes, figures]) : 0
+          places[index.is_a?(Integer) && index >= 0 && index < places.size ? index : 0]
+        end
+
+        # Lists the moves along a side within GRACE that keep it clear of the HUDs that stay put: its
+        # own place there (side_shift) first, then those that set it edge to edge with a character,
+        # shortest first.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @param figures [Array<Array<Integer>>] The characters' boxes, see Game.character_boxes.
+        # @return [Array<Integer>] The pixels, below zero to the left or up.
+        def covering_shifts(side, anchor, width, height, gap, figures)
+          own = side_shift(side, anchor, width, height, gap) || 0
+          empty = empty_room(side)
+          room = cover_room(side)
+          across = side != :left && side != :right
+          size = across ? width - room[1] - room[3] : height - room[0] - room[2]
+          start = if across
+                    side_left(side, anchor, width - empty[1] - empty[3], gap) - empty[3] + room[3]
+                  else
+                    side_top(side, anchor, height - empty[0] - empty[2], gap, 0) - empty[0] + room[0]
+                  end
+          edges = figures.map do |figure|
+            near = across ? figure[0] : figure[1]
+            length = across ? figure[2] : figure[3]
+            [Tree.edge_move(near, length, start, size, true), Tree.edge_move(near, length, start, size, false)]
+          end.flatten
+          moves = edges.select { |shift| shift.abs <= Root.grace && side_shift(side, anchor, width, height, gap, shift) == shift }
+          [own] + (moves.uniq - [own]).sort_by(&:abs)
+        end
+
+        # Tells GRACE in the UI's pixels at the screen's size and UI Size now, which the roots that
+        # follow are placed in.
+        #
+        # @return [Integer] The pixels.
+        def self.grace
+          @grace ||= defined?(Screen::Layer) ? (GRACE / Screen::Layer.ui_factor).round : GRACE
+        end
+
+        # Forgets GRACE in the UI's pixels, once the screen's size or the UI Size changed.
+        def self.forget_grace
+          @grace = nil
+        end
+
+        # Finds where its top left corner lies on a side of a character, into @spot_x and @spot_y,
+        # and tells how far the HUDs that stay put (side_shift), the roots before it and the screen's
+        # edges moved it from its spot there; with :stacking it moves off the others from where it is
+        # kept on the screen, so the screen's edge never pushes it back over them. Its room that stays
+        # empty there (empty_room) lies outside the place it takes.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @param keep [Boolean] Whether it takes that place for the roots after it, false to only ask.
+        # @param wanted [Integer, nil] The pixels it would move along the side, see side_shift; the
+        #   move picked with its side by default.
+        # @return [Integer] The pixels it moved along the farther axis.
+        def spot_on(side, anchor, width, height, gap, keep, wanted = nil)
+          wanted = @picked_shift if wanted.nil? && side == @picked_side
+          shift = side_shift(side, anchor, width, height, gap, wanted) || 0
+          room = empty_room(side)
+          width -= room[1] + room[3]
+          height -= room[0] + room[2]
+          stacked = anchor[:tile] && visible? ? Tree.stack_follow(anchor[:tile], SIDES.index(side), height + STACK_GAP, keep) : 0
           # A stacking root keeps its room in its tile's stack for the roots after it, while only the
           # stacking pass moves it, so the screen's top can send it down under the others.
           stacked = 0 if @options[:stacking]
-          x = anchor[:x] - width / 2
-          y = side_top(side, anchor, height, gap, stacked)
+          left = side_left(side, anchor, width, gap)
+          top = side_top(side, anchor, height, gap, 0)
+          across = side != :left && side != :right
+          x = across ? left + shift : left
+          y = side_top(side, anchor, height, gap, stacked) + (across ? 0 : shift)
           if @options[:on_screen]
             x = UI.within(x, 0, [Graphics.width - width, 0].max)
             y = UI.within(y, 0, [Graphics.height - height, 0].max)
           end
-          y += Tree.stack_clear(side == :below, x, y, width, height) if @options[:stacking] && visible?
-          [x, y]
+          y += Tree.stack_clear(side == :below, x, y, width, height, keep) if @options[:stacking] && visible?
+          @spot_x = x - room[3]
+          @spot_y = y - room[0]
+          moved_across = (x - left).abs
+          moved_down = (y - top).abs
+          moved_across > moved_down ? moved_across : moved_down
         end
 
-        # Tells its top on a side of a character, or of the spot the anchor's :lift above its feet.
+        # Tells whether it lies whole on the screen on a side of a character, clear of the roots that
+        # stay put, such as the HUD in a corner, where it may move along that side by GRACE.
         #
-        # @param side [Symbol] :above, :below or :middle.
+        # @param side [Symbol] One of SIDES.
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @return [Boolean] Whether it does.
+        def side_fits?(side, anchor, width, height, gap)
+          !side_shift(side, anchor, width, height, gap).nil?
+        end
+
+        # Tells how far it moves along a side of a character, at most GRACE, to lie clear of the roots
+        # that stay put: the move wanted where that keeps it clear, else the shortest that does
+        # (Tree.clear_shift); left or right above and below it, up or down beside it.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param gap [Integer] The pixels between it and the character.
+        # @param wanted [Integer, nil] The move wanted, such as the one picked with its side.
+        # @return [Integer, nil] The pixels, below zero to the left or up; nil where it lies off the
+        #   screen toward the character's side or no move within GRACE clears it.
+        def side_shift(side, anchor, width, height, gap, wanted = nil)
+          room = empty_room(side)
+          width -= room[1] + room[3]
+          height -= room[0] + room[2]
+          left = side_left(side, anchor, width, gap)
+          top = side_top(side, anchor, height, gap, 0)
+          across = side != :left && side != :right
+          return nil unless across ? top >= 0 && top + height <= Graphics.height : left >= 0 && left + width <= Graphics.width
+          if wanted && wanted.abs <= Root.grace && !Tree.covers_fixed?(self, across ? left + wanted : left, across ? top : top + wanted, width, height)
+            return wanted
+          end
+
+          Tree.clear_shift(self, left, top, width, height, across, Root.grace)
+        end
+
+        # Tells the room at each side of it that stays empty on a side of its character, which its
+        # place there leaves out: none.
+        #
+        # @param _side [Symbol] One of SIDES.
+        # @return [Array<Integer>] Top, right, bottom and left.
+        def empty_room(_side)
+          NO_EMPTY_ROOM
+        end
+
+        # Tells the room at each side of it that covers nothing on a side of its character, which the
+        # characters it covers are counted without (least_covering): its empty room.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @return [Array<Integer>] Top, right, bottom and left.
+        def cover_room(side)
+          empty_room(side)
+        end
+
+        # Notes the side it took of its character, the other one where :flip turned it, and where
+        # along that side its character's spot lies from its own corner, which a root that draws
+        # toward its character reads (followed_side, followed_aim), and draws it anew once either
+        # changed; a root keeps the spot as it draws toward it (kept_aim), so a move along its side
+        # that leaves its drawing the same draws nothing anew.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @param aim [Integer] The pixels from its left above or below its character, from its top
+        #   beside it.
+        def taken(side, aim)
+          aim = kept_aim(aim, side)
+          return if @followed_side == side && @followed_aim == aim
+
+          @followed_side = side
+          @followed_aim = aim
+          redraw
+        end
+
+        # Tells the spot along a side of its character it draws toward, which it draws anew once that
+        # changed: none.
+        #
+        # @param _aim [Integer] The character's spot along the side, see taken.
+        # @param _side [Symbol] One of SIDES.
+        # @return [Integer, nil] The spot, nil for a root that draws toward none.
+        def kept_aim(_aim, _side)
+          nil
+        end
+
+        # Tells the spot along its side it draws toward, see taken; nil for a root that draws toward
+        # none.
+        #
+        # @return [Integer, nil] The pixels.
+        def followed_aim
+          @followed_aim
+        end
+
+        # Tells the side of its character it lies on now, nil before it first followed one.
+        #
+        # @return [Symbol, nil] One of SIDES.
+        def followed_side
+          @followed_side
+        end
+
+        # Tells its left on a side of a character: beside it at the left or the right, else over its
+        # middle.
+        #
+        # @param side [Symbol] One of SIDES.
+        # @param anchor [Hash] Where the character shows.
+        # @param width [Integer] Its width.
+        # @param gap [Integer] The pixels between it and the character.
+        # @return [Integer] The left.
+        def side_left(side, anchor, width, gap)
+          case side
+          when :left then anchor[:x] - anchor[:width] / 2 - gap - width
+          when :right then anchor[:x] + anchor[:width] / 2 + gap
+          else anchor[:x] - width / 2
+          end
+        end
+
+        # Tells its top on a side of a character, or of the spot the anchor's :lift above its feet;
+        # beside the character its middle lies at that spot, else a quarter of the character down
+        # from its top.
+        #
+        # @param side [Symbol] One of SIDES.
         # @param anchor [Hash] Where the character shows.
         # @param height [Integer] Its height.
         # @param gap [Integer] The pixels between it and the character.
         # @param stacked [Integer] The room the roots following the same tile before it took.
         # @return [Integer] The top.
         def side_top(side, anchor, height, gap, stacked)
-          lifted = anchor[:lift] && anchor[:y] - anchor[:lift]
+          lifted = lifted_spot(anchor)
           case side
           when :below then (lifted || anchor[:y] + gap) + stacked
           when :middle then (lifted || anchor[:y] - anchor[:height] / 2) - height / 2
+          when :left, :right then beside_middle(anchor) - height / 2 - stacked
           else (lifted || anchor[:y] - anchor[:height] - gap) - height - stacked
           end
+        end
+
+        # Tells the spot a root beside a character lies level with: about the height of its head.
+        #
+        # @param anchor [Hash] Where the character shows.
+        # @return [Integer] The spot's top.
+        def beside_middle(anchor)
+          lifted_spot(anchor) || anchor[:y] - anchor[:height] * 3 / 4
+        end
+
+        # Tells the spot the anchor's :lift lies at above the character's feet.
+        #
+        # @param anchor [Hash] Where the character shows.
+        # @return [Integer, nil] The spot's top, nil without a lift.
+        def lifted_spot(anchor)
+          anchor[:lift] && anchor[:y] - anchor[:lift]
         end
 
         # Tells whether it follows a character: once it was given a :follow, so it hides while that is
@@ -1114,6 +1458,7 @@ module Mod_Framework
           base.show(opacity > 0)
           base.update if update
           place_shadow(base, depth - 1, shift, opacity)
+          place_link(base, depth - 1, shift, opacity)
           surfaces = (@placed_surfaces ||= [])
           surfaces.clear
           surfaces << base
@@ -1171,6 +1516,30 @@ module Mod_Framework
         def release_shadow
           @shadow.dispose if @shadow
           @shadow = nil
+        end
+
+        # Places the line of :link from its box to its character's feet, under its picture, made as it
+        # first shows; it hides while the character does not show.
+        #
+        # @param base [#ready?, #viewport] Its picture, placed.
+        # @param z [Integer] The line's depth among the pictures.
+        # @param shift [Array<Integer>, nil] How far its picture is drawn from its place.
+        # @param opacity [Integer] How opaque it draws.
+        def place_link(base, z, shift, opacity)
+          target = @options[:link]
+          return release_link unless target
+
+          anchor = Game.anchor_of(target)
+          @link ||= LinkSprite.new(base.viewport)
+          x = shift ? @rect.x + shift[0] : @rect.x
+          y = shift ? @rect.y + shift[1] : @rect.y
+          @link.place(x, y, @rect.width, @rect.height, anchor, z, palette.named(:edge), palette.named(:back), opacity, anchor && opacity > 0 && base.ready? ? true : false)
+        end
+
+        # Frees its line to a character.
+        def release_link
+          @link.dispose if @link
+          @link = nil
         end
 
         # Tells open once, the first frame it shows.
@@ -1961,8 +2330,24 @@ module Mod_Framework
           title = @options[:title].to_s
           return if title.empty?
 
+          right = x + width - draw_title_note(canvas, x + width, y)
           heading = @options[:scene_view] && Theme.preset_of(theme_value).game
-          canvas.text(left, y, x + width - left, ICON_SIZE, title, :color => heading ? :heading : :title, :size => heading ? :normal : :large, :cut => true)
+          canvas.text(left, y, right - left, ICON_SIZE, title, :color => heading ? :heading : :title, :size => heading ? :normal : :large, :cut => true)
+        end
+
+        # Draws its :title_note at the right end of its title row, small and dim.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param right [Integer] The title row's right.
+        # @param y [Integer] Its top.
+        # @return [Integer] The room the note takes from the title, 0 without one.
+        def draw_title_note(canvas, right, y)
+          note = @options[:title_note].to_s
+          return 0 if note.empty?
+
+          width = canvas.text_width(note, :small) + Canvas::OUTLINE_ROOM
+          canvas.text(right - width, y, width, ICON_SIZE, note, :color => :dim, :size => :small, :align => :end)
+          width + Style::GAP
         end
 
         # Tells whether it has a title row.
@@ -1979,6 +2364,8 @@ module Mod_Framework
           titled? ? ICON_SIZE + Style::GAP : 0
         end
       end
+
+      Screen.on_change("Mod Framework roots") { Mod_Framework::UI::Engine::Root.forget_grace } if defined?(Screen.on_change)
     end
   end
 end
