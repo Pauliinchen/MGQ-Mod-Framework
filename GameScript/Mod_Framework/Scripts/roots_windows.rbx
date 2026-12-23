@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Took how opaque a box's background and frame draw as an option
+#                            - Fitted a tooltip's box to its text as wide as the text draws, and drew the text whole
 #      Paulinchen  2026-12-22: Told the scroll blocks the ids of the parts scrolled up past the top of the sight, for a heading over it
 #                            - Gave a window title_note:, a short text at the right end of its title row
 #                            - Told the room the scrollbar of a box without a frame takes, for a part over it that lines up with its rows
@@ -900,7 +901,7 @@ module Mod_Framework
           Style.use_font(picture, Style::SMALL_SIZE, Style::TEXT)
           most = room(spot)
           lines = lines.map { |line| line.empty? ? [line] : UI.wrap(picture, line, most - 2 * (PAD + Box::FRAME)) }.flatten if most
-          width = lines.map { |line| UI.text_width(picture, line) }.max + 2 * (PAD + Box::FRAME)
+          width = lines.map { |line| LabelCache.drawn_width(picture, line, Style::SMALL_SIZE) }.max + 2 * (PAD + Box::FRAME)
           height = lines.size * Style::SMALL_SIZE + (lines.size - 1) * LINE_GAP + 2 * (PAD + Box::FRAME)
           picture.dispose
           draw(component, lines, width, height)
@@ -962,9 +963,11 @@ module Mod_Framework
           picture = Bitmap.new(width, height)
           Style.draw_box(picture, 0, 0, width, height, component.palette, PLATE_OPACITY)
           Style.use_font(picture, Style::SMALL_SIZE, Style::TEXT)
+          inset = PAD + Box::FRAME
+          # A line as high as its font alone cuts the feet of g and p.
+          top = inset - (SMALL_LINE_HEIGHT - Style::SMALL_SIZE) / 2
           lines.each_with_index do |line, row|
-            top = PAD + Box::FRAME + row * (Style::SMALL_SIZE + LINE_GAP)
-            picture.draw_text(PAD + Box::FRAME, top, width - 2 * (PAD + Box::FRAME), Style::SMALL_SIZE, line)
+            GlyphCache.draw_whole(picture, inset, top + row * (Style::SMALL_SIZE + LINE_GAP), width - 2 * inset + LabelCache::MARGIN, SMALL_LINE_HEIGHT, line)
           end
           @sprite.bitmap = picture
         end
