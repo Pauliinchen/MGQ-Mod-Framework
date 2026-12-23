@@ -2,6 +2,7 @@
 #  layer_options_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that a mod's row of the Display tab is not among its rows and that the help line is never cut
 #      Paulinchen  2026-11-15: Expected a mod's rows in their order without the Hotkeys caption
 #      Paulinchen  2026-11-14: Expected the layout in the waiting help
 #      Paulinchen  2026-11-07: Covered a mod's hotkey rows after its options under the Hotkeys caption
@@ -39,6 +40,7 @@ TRAP_OPTIONS = <<-RUBY
                                { 2 => "2 s", 3 => "3 s", 5 => "5 s" }, 3)
     Mod_Framework::Options.add(:trap_sound, "[Trap Templates] Sound", "Whether a trap plays a sound.", { 1 => "On", 0 => "Off" }, 1)
     Mod_Framework::Options.add(:other_speed, "[Other Mod] Speed", "How fast.", { 1 => "1", 2 => "2" }, 1)
+    Mod_Framework::Options.add(:trap_flash, "[Trap Templates] Flash", "Whether the screen flashes.", { 1 => "On", 0 => "Off" }, 1, :tab => Mod_Framework::Options::DISPLAY_TAB)
 
     class TrapOptions < UI::Component
       state(:changes) { [] }
@@ -71,6 +73,7 @@ in_game_folder do
     node = nodes_of(tree, "list").last
     list = ui::Engine::Tree.component(node)
     options = list.parent
+    # The Flash row lies on the Display tab, so it is not among the mod's rows, as on the Mods tab.
     check("only the mod's rows show, under its heading, with their values", list.rows.map { |row| row[:heading] || [row[:text], row[:value]] },
           ["Trap Templates", ["Message Time", "3 s"], ["Sound", "On"]])
 
@@ -82,6 +85,8 @@ in_game_folder do
     check("the window rendered again keeps its rows and nothing failed", [list.rows.map { |row| row[:heading] || row[:text] }, layer_lines.grep(/FAILED/)],
           [["Trap Templates", "Message Time", "Sound"], []])
     check("the help line tells the row picked", options.help.text, "How long trap messages show.")
+    check("the help line wraps a long help whole, at least two lines high and keeping its tallest height, never cut [lines at most, least size, steady]",
+          options.help.instance_variable_get(:@options).values_at(:most_lines, :min_size, :steady), [nil, [0, 40], true])
   end
 end
 

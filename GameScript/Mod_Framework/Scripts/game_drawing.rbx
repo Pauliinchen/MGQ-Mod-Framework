@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
+#      Paulinchen  2026-12-03: Measured how a game list window draws its rows, for a list that draws its rows the same
 #      Paulinchen  2026-12-02: Drew a game text smaller only where the engine's draw_text cuts it, as measured on a picture
 #                            - Kept the size of a text drawn in a room as wide as its own box, squeezed as the game squeezes it
 #                            - Drew a text too long for its own box in a smaller font, as one before icons, so it is never cut
@@ -100,6 +101,9 @@ module Mod_Framework
 
         # The fills a part with fills: false leaves out.
         FILLS = [:fill, :gradient]
+
+        # The rows row_layout draws to find a list's columns, since a row may draw no value.
+        LAYOUT_ROWS = 4
 
         # Records what is drawn on a contents picture, mixed into each picture recorded; a picture no
         # longer recorded keeps it and records nothing.
@@ -987,6 +991,57 @@ module Mod_Framework
           size = [window.width, window.height]
           window.instance_variable_get(:@mf_fitted) == size && window.instance_variable_get(:@mf_game_size) || size
         end
+
+        # Measures how a game list window draws its rows, for a list that draws its rows the same
+        # (List's :game_rows): its row height, its cursor box, the left of its rows' names and of
+        # their values, the names' font size and the width of its rows, from its first rows drawn on a
+        # spare picture.
+        #
+        # @remarks A window may clear its rows for a while, such as the translation's Config rows
+        #   under a tab of the framework, so the last layout measured of its class stays.
+        # @param window [Window_Selectable] The window.
+        # @return [Hash, nil] {:height, :box => [x, width], :text, :value, :font, :width}; the last of its
+        #   class while it has no rows; nil before any was measured.
+        def self.row_layout(window)
+          @row_layouts ||= {}
+          klass = window.class
+          return @row_layouts[klass] unless window.respond_to?(:draw_item) && window.item_max > 0
+
+          lefts = (0...[window.item_max, LAYOUT_ROWS].min).map { |index| drawn_lefts(window, index) }.reject { |each| each.empty? }
+          return @row_layouts[klass] if lefts.empty?
+
+          box = window.item_rect(0)
+          names = lefts.map { |each| each[0] }
+          values = lefts.map { |each| each[1..-1].map { |text| text[0] } }.flatten
+          @row_layouts[klass] = { :height => box.height, :box => [box.x, box.width], :text => names.map { |each| each[0] }.min,
+                                  :value => values.min || box.x + box.width, :font => names[0][1], :width => window.contents.width }
+        end
+
+        # Draws a row of a game window on a spare picture and tells where its texts start.
+        #
+        # @remarks The window's own contents stay untouched, since a part that follows the window
+        #   replays what they record.
+        # @param window [Window_Selectable] The window.
+        # @param index [Integer] The row.
+        # @return [Array<Array<Integer>>] Each text's left and font size, leftmost first.
+        def self.drawn_lefts(window, index)
+          shown = window.contents
+          return [] unless shown && !shown.disposed?
+
+          probe = ::Bitmap.new([shown.width, 1].max, [shown.height, 1].max)
+          probe.font.size = shown.font.size
+          probe.extend(Recorder)
+          probe.instance_variable_set(:@mf_ops, [])
+          window.define_singleton_method(:contents) { probe }
+          window.send(:draw_item, index)
+          texts = probe.instance_variable_get(:@mf_ops).select { |op| op[0] == :text }
+          texts.map { |op| [op[1], op[8]] }.sort
+        ensure
+          window.singleton_class.send(:remove_method, :contents) if window.singleton_methods.include?(:contents)
+          probe.instance_variable_set(:@mf_ops, nil) if probe
+          probe.dispose if probe && !probe.disposed?
+        end
+        private_class_method :drawn_lefts
 
         # Gives a window new contents of its new size and draws it again where its refresh kept the
         # contents of its old inside, such as a window that only clears and draws in refresh; one without

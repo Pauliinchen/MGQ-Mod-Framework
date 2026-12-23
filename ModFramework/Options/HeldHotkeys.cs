@@ -18,7 +18,7 @@ namespace MGQParadox.ModFramework.Options;
 /// the keys rows lost to them.
 /// </summary>
 /// <remarks>The changes live here rather than in the page, so they outlast the page's part when the
-/// title's Mod Configuration shows another entry before the save question is answered.</remarks>
+/// Keybinds page closes and opens again before the save question is answered.</remarks>
 internal sealed class HeldHotkeys
 {
     /// <summary>

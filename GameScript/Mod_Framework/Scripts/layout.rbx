@@ -2,6 +2,7 @@
 #  layout.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Put Interface Positions on the Display tab of Settings
 #      Paulinchen  2026-11-16: Handed C# the sizes a box snaps to while the player resizes it
 #                            - Handed C# the edges a docked box may be moved to, kept the edge it lies along and tinted its band
 #                              while Alt is held
@@ -678,7 +679,7 @@ module Mod_Framework
           values = lambda { any_moved? ? [MOVED, DEFAULT] : [DEFAULT] }
           read = lambda { any_moved? ? MOVED : DEFAULT }
           write = lambda { |value| reset_all("picked Default in Options > Mods") if value == DEFAULT }
-          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, values, read, write)
+          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, values, read, write, :tab => Options::DISPLAY_TAB)
           log(added ? "added the interface positions to Options > Mods" : "no interface positions in Options > Mods, see the options lines")
         end
 

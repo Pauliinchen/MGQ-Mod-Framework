@@ -2,7 +2,9 @@
 #  screen.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Counted the Resolution row reads by the framework frames, which also run on the title screen
+#      Paulinchen  2026-12-03: Showed Borderless at the largest 4:3 size of its monitor and picked Display Mode from a list only
+#      Paulinchen  2026-12-02: Added the Display Mode row, Window or Borderless, and put the rows on the Display tab of Settings
+#                            - Counted the Resolution row reads by the framework frames, which also run on the title screen
 #                            - Took the window's borders from the tick as they come
 #                            - Kept the engine's drawing areas at the canvas in use, also at 640x480 and after a failed change
 #                            - Showed fullscreen at 640x480 in the framework's fullscreen, switched by the engine's fullscreen keybind too
@@ -27,7 +29,8 @@ module Mod_Framework
   # memory; the 640x480 window the game's Fullscreen++ sizes as always, kept on the window's monitor.
   module Screen
     # The sizes the Resolution row offers, each 4:3 like the game; a size's height over 480 is its
-    # factor. The last is the largest canvas, fullscreen's too.
+    # factor. The last is the largest a window shows; Borderless shows the largest 4:3 canvas of its
+    # monitor, see apply.
     #
     # @remarks The engine draws every frame's pixels itself, so frames slow with the canvas: a town
     #   took 16.7 ms a frame, 60 a second, at 1280x960, but 19.9 ms at 1440x1080 and 26.9 ms at
@@ -68,6 +71,15 @@ module Mod_Framework
 
     # The setting that keeps the UI size picked.
     UI_SETTING = "screen_ui_size"
+
+    # The Display Mode row's key, name, values and help: a window of the Resolution's size, or the
+    # framework's fullscreen, which covers the window's monitor.
+    MODE_OPTION = :mf_display_mode
+    MODE_OPTION_NAME = "Display Mode"
+    WINDOW_MODE = "Window"
+    BORDERLESS_MODE = "Borderless"
+    MODE_OPTION_HELP = "Window: the game in a window. Borderless: the game fills your monitor. " \
+                       "Alt+Enter and F5 switch between them."
 
     # The Resolution row's key, name and help.
     OPTION = :mf_screen_size
@@ -209,7 +221,7 @@ module Mod_Framework
     # Has the game's screen nothing lies under on the scene stack, such as the title or the map, open
     # anew at the canvas and the share it would open at now, as every screen opened later does, once
     # a change of the size or the UI Size left it at others; it waits for the framework's window
-    # that held the keys at the change, such as the title's Mod Configuration, to close.
+    # that held the keys at the change, such as Settings, to close.
     #
     # @remarks A screen called from another, such as the game's Options under the menu, keeps its
     #   share, since opening it anew would lose where the player is in it; it closes back to screens
@@ -349,9 +361,8 @@ module Mod_Framework
       @offered ||= offered
     end
 
-    # Applies a size: the window shows it, or with full the window's monitor in fullscreen at the
-    # largest 4:3 canvas up to the last of SIZES, at every size; the size stays the one the window
-    # shows outside fullscreen.
+    # Applies a size: the window shows it, or with full the window's monitor in fullscreen at its
+    # largest 4:3 canvas, at every size; the size stays the one the window shows outside fullscreen.
     #
     # @param name [String] One of SIZES.
     # @param full [Boolean] Whether the window shows fullscreen.
@@ -359,7 +370,7 @@ module Mod_Framework
     def self.apply(name, full = false)
       return false unless SIZES.include?(name)
 
-      canvas = full ? Mod_Framework.bridge.call(FULL_CANVAS_TOPIC, canvas_of(SIZES.last)[1]) : canvas_of(name)
+      canvas = full ? Mod_Framework.bridge.call(FULL_CANVAS_TOPIC) : canvas_of(name)
       unless canvas
         log("refused fullscreen: found no monitor of the game's window, or one too small for a fullscreen above 640x480")
         return false
@@ -651,16 +662,26 @@ module Mod_Framework
       Mod_Framework.bridge.call(PLUS_PLACE_TOPIC, [width, height, [borders.width, borders.height]]) == true
     end
 
-    # Adds the Resolution and UI Size rows to Options > Mods, once.
+    # Adds the Display Mode, Resolution and UI Size rows to the Display tab of Settings, once.
     def self.add_options
       return if @added
 
       @added = true
       help = usable? ? OPTION_HELP : UNKNOWN_ENGINE_HELP
+      Options.keep(MODE_OPTION, Options::GROUP + MODE_OPTION_NAME, MODE_OPTION_HELP, lambda { [WINDOW_MODE, BORDERLESS_MODE] },
+                   lambda { full? ? BORDERLESS_MODE : WINDOW_MODE }, lambda { |value| pick_mode(value) }, :list => true, :tab => Options::DISPLAY_TAB)
       Options.keep(OPTION, Options::GROUP + OPTION_NAME, help, lambda { offered_now }, lambda { size },
-                   lambda { |value| pick(value) }, :list => true)
+                   lambda { |value| pick(value) }, :list => true, :tab => Options::DISPLAY_TAB)
       Options.keep(UI_OPTION, Options::GROUP + UI_OPTION_NAME, UI_OPTION_HELP,
-                   lambda { Layer.factor == 1 ? [DEFAULT_UI_SIZE] : UI_SIZES.keys }, lambda { ui_size }, lambda { |value| pick_ui(value) })
+                   lambda { Layer.factor == 1 ? [DEFAULT_UI_SIZE] : UI_SIZES.keys }, lambda { ui_size }, lambda { |value| pick_ui(value) }, :tab => Options::DISPLAY_TAB)
+    end
+
+    # Switches between the window and the framework's fullscreen as picked in the Display Mode row.
+    #
+    # @param value [String] WINDOW_MODE or BORDERLESS_MODE.
+    def self.pick_mode(value)
+      shown = fullscreen(value == BORDERLESS_MODE)
+      log(shown ? "picked the display mode #{value}" : "did not show the display mode #{value}: the window stays as it was")
     end
 
     # Applies the size picked in the Resolution row and keeps it once the screen has it.

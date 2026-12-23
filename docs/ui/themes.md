@@ -5,7 +5,7 @@
 # Themes
 
 Every window, dialog and HUD of the framework and its mods wears one look, which the player picks
-on the Interface Look row of Options > Mods: Monarch (the default), Legacy, Game's Default, then
+on the Interface Look row of the Display tab of Settings: Monarch (the default), Legacy, Game's Default, then
 the presets mods add. Look on Game Windows, the row under it, says whether the game's own windows
 wear it too. Your parts wear the player's look with no call, and no mod sets the look in use.
 

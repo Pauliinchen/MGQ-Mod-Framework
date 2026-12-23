@@ -2,7 +2,9 @@
 #  options_list_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Checked that a row with list: true changes only through its list
+#      Paulinchen  2026-12-24: Named a mod's group Hotkeys, which its heading and the refusal of a key show as Keybinds
+#      Paulinchen  2026-12-02: Checked that a row with list: true shows its value with a small down arrow
+#                            - Checked that a row with list: true changes only through its list
 #      Paulinchen  2026-11-15: Expected a mod's rows in their order without the Hotkeys caption
 #      Paulinchen  2026-11-14: Expected the layout in the logged refusal
 #      Paulinchen  2026-11-10: Checked that Interface Positions says Moved once a box moved after Default
@@ -27,7 +29,8 @@
 # Covers options_list.rbx in a booted game against FakeTree: the rows of Options > Mods under a
 # heading per mod with the help line, asking for the room of every row; a value stepped, a button
 # row, a key row that refuses taken keys, binds a free one and keeps its key on Esc, and a value a mod
-# changed elsewhere; a row with list: true, which Left and Right leave and only its list changes.
+# changed elsewhere; a row with list: true, its value marked with a small down arrow, which Left and
+# Right leave and only its list changes.
 
 require_relative "tree_support"
 
@@ -82,10 +85,10 @@ in_game_folder do
     menu = config::MOD_CONTENTS
     menu.insert(-2, { :key => :mod_cap, :name => "[Level Cap] Level Cap", :sub => true, :help => "The cap.", :on_change => lambda { |value| changes << value } })
     menu.insert(-2, { :key => :mod_write, :name => "     -> Write Now", :sub => false, :help => "Writes it." })
-    menu.insert(-2, { :key => :mod_speed, :name => "[Online] Speed", :sub => true, :help => "How fast." })
-    menu.insert(-2, { :key => :mod_chat, :name => "[Online] Chat", :keybind => true, :help => "Opens the chat.",
+    menu.insert(-2, { :key => :mod_speed, :name => "[Online Hotkeys] Speed", :sub => true, :help => "How fast." })
+    menu.insert(-2, { :key => :mod_chat, :name => "[Online Hotkeys] Chat", :keybind => true, :help => "Opens the chat.",
                       :value => lambda { $chat_key }, :on_change => lambda { |code| $chat_key = code } })
-    menu.insert(-2, { :key => :mod_open, :name => "[Online] Open", :keybind => true, :help => "Opens it.", :value => lambda { KEY_L } })
+    menu.insert(-2, { :key => :mod_open, :name => "[Online Hotkeys] Open", :keybind => true, :help => "Opens it.", :value => lambda { KEY_L } })
     frame
 
     # The player opens the mods' rows, steps a value and presses a button row.
@@ -96,7 +99,7 @@ in_game_folder do
     frame
     list = options.list
     check("the mods' rows show under a heading per mod in their order with their values", list.rows.map { |row| row[:heading] || [row[:text], row[:value]] },
-          ["Level Cap", ["Level Cap", "On"], ["     -> Write Now", nil], "Online", ["Speed", "1"], ["Chat", "F5"], ["Open", "L"]])
+          ["Level Cap", ["Level Cap", "On"], ["     -> Write Now", nil], "Online Keybinds", ["Speed", "1"], ["Chat", "F5"], ["Open", "L"]])
     props = tree.nodes[list.node][:props]
     check("the rows ask for the room of all seven and give back what the window lacks [height, gives back]", [props["measured"][1], props["shrink"]],
           [7 * props["row_height"], true])
@@ -115,7 +118,7 @@ in_game_folder do
     frame
     Graphics.update
     taken = tree.nodes[list.node][:props]["capture"]
-    check("the wait C#'s tree runs, with the keys the other rows have [Open's, Chat's own]", [taken[KEY_L], taken[0x74]], ["[Online] Open", nil])
+    check("the wait C#'s tree runs, with the keys the other rows have [Open's, Chat's own]", [taken[KEY_L], taken[0x74]], ["[Online Hotkeys] Open", nil])
     refused = logged_lines do
       tree.post("events", [[list.node, "refused", ENTER, "game", nil]])
       frame
@@ -123,9 +126,9 @@ in_game_folder do
     check("a key of the game is refused", options.help.text, "Enter is one of the game's own keys.\r\nPress another key, or Esc to keep F5.")
     check("the refusal is logged with the row, the key and its owner", refused.grep(/key capture/),
           ["key capture: :mod_chat refused Enter in Classic (key code 13): one of the game's keys"])
-    tree.post("events", [[list.node, "refused", KEY_L, "hotkey", "[Online] Open"]])
+    tree.post("events", [[list.node, "refused", KEY_L, "hotkey", "[Online Hotkeys] Open"]])
     frame
-    check("a key another row has is refused", options.help.text, "L is already the key of [Online] Open.\r\nPress another key, or Esc to keep F5.")
+    check("a key another row has is refused", options.help.text, "L is already the key of [Online Keybinds] Open.\r\nPress another key, or Esc to keep F5.")
     tree.post("events", [[list.node, "captured", KEY_T]])
     frame
     check("a free key binds", [$chat_key, list.row_at(5)[:value]], [KEY_T, "T"])
@@ -174,9 +177,9 @@ in_game_folder do
     tree.post("events", [[picks.node, "change", 1], [picks.node, "submit", 1]])
     frame
     Graphics.update
-    check("a row with list: true shows its value without arrows, Right leaves it, and only a pick from the list confirm opens changes it " \
+    check("a row with list: true shows its value with a small down arrow in place of the arrows, Right leaves it, and only a pick from the list confirm opens changes it " \
           "[after Right: value, arrows and shown, rows with arrows; after the pick]",
-          [stepped, $size], [["640x480", [nil, "640x480"], []], "1024x768"])
+          [stepped, $size], [["640x480", [nil, "640x480 ▾"], []], "1024x768"])
     sizes.close
   end
 end

@@ -4,9 +4,10 @@
 
 # Options
 
-`Mod_Framework::Options` adds the rows of your mod to Options > Mods in the game's Options. The
-player picks a mod on the left, and its rows show on the right; its keybinds are on the Keybinds
-page. A row joins its mod by the name in brackets its name starts with, "[Camp Notes] ...".
+`Mod_Framework::Options` adds the rows of your mod to the Mods tab of Settings, the game's Config
+remade, at the title and in a game. The player picks a mod on the left, and its rows show on the
+right; its keybinds are on the Keybinds tab. A row joins its mod by the name in brackets its name
+starts with, "[Camp Notes] ...".
 
 ## Examples
 
@@ -26,7 +27,10 @@ end
 
 - `Options.add(key, name, help, values, default) { |value| }` keeps a value in the save, as the game
   keeps its own options. `values` gives each value its name, or `[name, help]`. The block runs with
-  the new value.
+  the new value. Settings keeps the player's pick once for every save, as it keeps the game's own
+  settings: a save loaded later takes it, and a value the player never changed stays each save's own.
+- `rule: true` on `Options.add` marks a rule of one playthrough, such as a level cap: it stays in
+  each save alone, and at the title the row is greyed out with "You can change this only in a game."
 - `Options.value(key)` reads the player's pick, else the default, such as while no game is loaded.
 - `Options.keep(key, name, help, values, read, write)` keeps a value your mod keeps itself, the same
   in every save, such as in [Settings](settings.md): `values` lists the texts the row shows (or a
@@ -34,19 +38,25 @@ end
   ask `read` again every few frames while they show, so a value your mod changes elsewhere shows.
 - Both take `disabled: -> { ... }` (greyed out while true), `if: -> { ... }` (shown only while
   true) and `list: true` (the row changes only through the list of its values that confirm opens
-  beside it, the one in use greyed out; Left and Right leave it, and its value shows without
-  arrows, as on the framework's *Resolution*).
+  beside it, the one in use greyed out; Left and Right leave it, and its value shows with a
+  small down arrow in place of the arrows, as on the framework's *Resolution*).
+- `tab: Mod_Framework::Options::DISPLAY_TAB` shows the row on the Display tab of Settings instead of
+  under your mod, for a setting of the screen or the look; `tab: Mod_Framework::Options::GENERAL_TAB`
+  on `Options.add` puts it among the game's own rows, before Defaults and Return.
 - `Options.mods` lists the mods that have rows that show now, and `Options.rows_of("Camp Notes")`
   the rows of one.
 - An [options list](options_list.md) shows the rows in a window of your own.
 
 ### At the title
 
-The title's Mods box opens the Mod Configuration, laid out as Options > Mods, before any save is
-loaded. It shows the framework and the Framework and Title mods with the rows kept with
-`Options.keep`, since no save holds the others there. A row of `Options.add` shows only in the
-game. Every keybind, those of the Default mods that are on among them, is in the Keybinds window
-of the title's Mods box, as the game's Options show them on *Options > Keybinds*.
+The title's command Settings opens the same screen before any save is loaded. The framework and
+the Framework and Title mods run there, so their rows show as in a game. A mod that loads only
+on entering a game shows the rows it had when it last ran, while it is on in the Mod List: a pick
+for a row of `Options.add` counts in the next save loaded or game started, and a pick for a row of
+`Options.keep` waits and goes to your `write` once your mod adds the row again. A row with `if:`
+or `disabled:` shows only in the game, since only the running game can answer it. Under the list of
+the mods a dim line says "A mod's options show here once it has run once." Every keybind is on the Keybinds
+tab, those of the mods that are on but do not run there among them.
 
 ### A row greyed out
 

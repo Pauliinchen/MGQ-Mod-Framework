@@ -2,7 +2,8 @@
 #  theme.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Dressed a window after its update through a wrap that makes no object per call
+#      Paulinchen  2026-12-02: Put Interface Look and Look on Game Windows on the Display tab of Settings
+#                            - Dressed a window after its update through a wrap that makes no object per call
 #      Paulinchen  2026-11-18: Painted window skins per scale of the screen's spaces
 #                            - Offered the Game Screens row right after Look on Game Windows
 #      Paulinchen  2026-11-16: Gave the look without the DLL the roles Monarch leaves to C#, such as ally
@@ -1098,9 +1099,9 @@ module Mod_Framework
           follow_window_color
           hand_toast_motion
 
-          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, lambda { option_help }, lambda { names }, lambda { current.name }, lambda { |name| choose(name) })
+          added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, lambda { option_help }, lambda { names }, lambda { current.name }, lambda { |name| choose(name) }, :tab => Options::DISPLAY_TAB)
           Options.keep(GAME_WINDOWS_OPTION, Options::GROUP + GAME_WINDOWS_OPTION_NAME, GAME_WINDOWS_OPTION_HELP, lambda { [ON, OFF] },
-                       lambda { game_windows? ? ON : OFF }, lambda { |value| dress_game_windows(value == ON) })
+                       lambda { game_windows? ? ON : OFF }, lambda { |value| dress_game_windows(value == ON) }, :tab => Options::DISPLAY_TAB)
           SceneViews.add_option if defined?(SceneViews)
           log(added ? "added the interface look to Options > Mods" : "no interface look in Options > Mods, see the options lines")
         end

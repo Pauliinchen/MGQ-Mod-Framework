@@ -11,7 +11,7 @@ have returned. The component's render describes a `window`. While `if:` answers 
 own scene runs as before.
 
 Behind the window lies what lies behind the game's other screens: while the Game Screens row of
-Options > Mods says New Look, the map as it stood, neither blurred nor darkened, with the HUDs and
+the Display tab of Settings says New Look, the map as it stood, neither blurred nor darkened, with the HUDs and
 the windows on `layer: :hud` or `:over` hidden, as behind a [redrawn scene](redraw_scene.md); under
 Old Look the game's blurred background.
 

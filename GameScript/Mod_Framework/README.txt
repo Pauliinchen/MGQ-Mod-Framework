@@ -51,8 +51,8 @@ the Logs folder of the game folder.
 
 The Equipment Window replaces the game's equip screen. It comes with
 the framework as a mod of its own and is on from the start: turn it off
-in the Mod List, or set "[Equipment Window] Equip Command" in
-"Options > Mods" to the game's screen. "Browser" updates and removes it
+in the Mod List, or set its "Equip Command" on the "Mods" tab of
+"Settings" to the game's screen. "Browser" updates and removes it
 like any other mod.
 
 On Windows and Linux, the first time the game starts with the
@@ -100,12 +100,12 @@ QUICK START
 1. Start the game and press Left on the title's commands: the cursor
    moves into the Mods box.
 2. Pick "Browser", open a mod's page and pick "Install".
-3. Pick "List" to turn mods on and off and to move them with I and K.
+3. Pick "Mods" to turn mods on and off and to move them with I and K.
    A change to a mod that runs already counts once the game starts
    again; "Restart now" on the bar at the foot starts it again.
-4. Pick "Configuration" to set your mods' options and "Keybinds" to
-   bind their keys. In a game they are in "Options > Mods" and
-   "Options > Keybinds".
+4. Pick "Settings" among the title's commands, or in the game's menu:
+   the game's settings, "Display", "Keybinds" and your mods' options
+   under "Mods". A game setting you change counts in every save.
 
 
 KEYBINDS
@@ -117,8 +117,7 @@ KEYBINDS
    Ctrl + arrow   jump out of a list to the part beside it
                   (on a gamepad, hold A with the d-pad)
 
-Rebind them in "Options > Keybinds", or at the title in "Keybinds" of
-the title's Mods box, and save as you leave. The game's cancel key as you bound it in F1,
+Rebind them on the "Keybinds" tab of "Settings", and save as you leave. The game's cancel key as you bound it in F1,
 and Numpad 0, close every window of the framework and of the mods built
 on it. Hold the left Alt to move and resize the boxes with the mouse.
 

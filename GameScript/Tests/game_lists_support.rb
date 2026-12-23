@@ -2,6 +2,7 @@
 #  game_lists_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Stood in for taking a list's cursor away, as Settings does while its tab row has the keys
 #      Paulinchen  2026-11-19: Stood in for a list's help window, which it updates as it gets it
 #      Paulinchen  2026-11-18: Set a window's new contents through contents=, as the game does
 #      Paulinchen  2026-11-05: Stood in for drawing one row anew
@@ -132,6 +133,7 @@ def define_game_lists
         self.top_row = row - page_row_max + 1 if row > bottom_row
         update_cursor
       end
+      def unselect; select(-1); end
       def cursor_rect; @cursor_rect ||= CursorRect.new; end
       def update_cursor; @index < 0 ? cursor_rect.empty : cursor_rect.set(item_rect(@index)); end
       def help_window=(help_window); @help_window = help_window; call_update_help; end

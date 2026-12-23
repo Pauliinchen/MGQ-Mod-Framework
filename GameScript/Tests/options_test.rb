@@ -2,6 +2,7 @@
 #  options_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Left the entries of Settings to its own test
 #      Paulinchen  2026-11-15: Named the row Keybinds
 #                            - Expected the row Hotkeys after Mods in the game's options
 #      Paulinchen  2026-11-14: Picked the rows of the stray mods by their keys alone, now that a game hotkey names EXP
@@ -99,7 +100,6 @@ in_game_folder do
     frame
     config = NWConst::Config
     options = Mod_Framework::Options
-    check("a row of the game's options opens the Mod Config, and the row Keybinds after it the Keybinds page", keys_of(config::CONTENTS), [:bgm, :mod_settings, :mf_hotkeys, :return])
     check("rows mods put into the game's options before the framework are moved in", keys_of(config::MOD_CONTENTS).grep(/\A(mod_exp|return)/), [:mod_exp, :mod_exp_gold, :return])
     options.add(:early_cap, "[Early] Cap", "Caps the level.", { 0 => ["Off", "No cap."], 1 => "On" }, 1)
     $kept = "Slow"

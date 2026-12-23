@@ -6,8 +6,9 @@
 
 `list` shows a row per item to pick from. It stays one part however many rows it has, and it wraps
 at its ends like the game's own lists; with `leave_ends: true` Up on its first row and Down on its
-last move on to the part above or below, such as a search over the list. Bind it to a state and
-the list keeps that state on the picked item.
+last move on to the part above or below, such as a search over the list, and with
+`up_cancels: true` a fresh Up on its first row takes cancel, such as rows under a tab row. Bind it
+to a state and the list keeps that state on the picked item.
 
 ## Examples
 
@@ -359,6 +360,7 @@ Written `list items, ...`.
 | `dense:` | true, false | `false` |  | lower rows, as high as the theme's dense row |
 | `click_picks:` | true, false | `false` |  | a click on any row picks it at once, such as a card that opens its page; else a click on another row only moves the cursor there |
 | `leave_ends:` | true, false | `false` |  | Up on its first row and Down on its last move the focus to the part above or below instead of wrapping, Up to the text field that steers it when one does, as a search over a list |
+| `up_cancels:` | true, false | `false` |  | a fresh Up on its first row takes cancel, as rows under a tab row go back to it, the opposite of Down entering them; a held Up stops there |
 | `empty:` | a text |  |  | what it says without items |
 | `filter:` | a lambda of one item, or its method name |  |  | keeps only the items it answers true for, such as those the toggles over the list allow; a row with search: false, such as a Remove row, always shows |
 | `no_match:` | a text |  |  | a dim row that shows once filter: keeps none of the items it was asked about, such as "No item matches" |

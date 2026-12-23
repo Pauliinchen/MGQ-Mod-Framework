@@ -2,6 +2,7 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-10: Added whether a fresh UP on a list's first line takes cancel
 //      Paulinchen  2026-11-20: Added the game arrangement, its children laid out by the places of the game's windows they draw
 //                            - Added the dial, an angle turned round a ring by the keys or the pointer, with its key and page
 //                              turns and the reach of its press
@@ -1067,6 +1068,9 @@ internal sealed class Node
     /// <summary>Gets whether a list hands the focus on by UP on its first line and DOWN on its last.</summary>
     public bool LeaveEnds { get; private set; }
 
+    /// <summary>Gets whether a fresh UP on a list's first line takes cancel, as a list under a row of tabs goes back to them.</summary>
+    public bool UpCancels { get; private set; }
+
     /// <summary>Gets whether a box keeps the focus by UP at its top and DOWN at its end.</summary>
     public bool KeepEnds { get; private set; }
 
@@ -1387,6 +1391,7 @@ internal sealed class Node
             case "pages_beside": PagesBeside = value.AsBool(); break;
             case "own_pages": OwnPages = value.AsBool(); break;
             case "leave_ends": LeaveEnds = value.AsBool(); break;
+            case "up_cancels": UpCancels = value.AsBool(); break;
             case "keep_ends": KeepEnds = value.AsBool(); break;
             case "leave_sides": LeaveSides = value.AsBool(); break;
             case "takes": Takes = value.IsNil ? null : value.AsText(); break;

@@ -158,7 +158,7 @@ public sealed class TreeCaptureTests
     }
 
     /// <summary>
-    /// Asserts a player putting Engine Fullscreen back on Alt+Enter: on its row the left Alt waits
+    /// Asserts a player putting Engine Display Mode back on Alt+Enter: on its row the left Alt waits
     /// for Enter instead of being refused, and Enter with Alt held binds as the chord once let go.
     /// </summary>
     [Fact]

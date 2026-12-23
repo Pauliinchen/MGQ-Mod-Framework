@@ -2,6 +2,16 @@
 #  mod_config_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Checked that the lit tab shows its rows at once and confirm gives them the keys
+#                            - Checked the Display order and that the rows draw as the game's list draws its rows
+#      Paulinchen  2026-12-02: Sorted the rows' names by mod through the shared test support
+#                            - Checked that the Theme window hides the Display tab until it closes
+#                            - Checked that the translation's tab under the cursor shows its rows and its help before it is confirmed
+#                            - Checked that the help of each row of Mod Framework breaks a line only after a sentence
+#                            - Checked that opening Settings logs the tabs the translation shows
+#                            - Expected the rows of the Display tab in the order the user decided, the rows of no mod first in their groups
+#                            - Covered the Display tab with the game's Window Color and Button Explanation moved onto it
+#                            - Covered the tab row of Settings over the game's one list and its tabs as groups of the tabbed options
 #      Paulinchen  2026-11-15: Checked that the page opens on Layout, its help in the game's help window
 #                            - Checked that the row and the tab of the page are named Keybinds
 #                            - Covered the row and the tab Hotkeys after Mods opening the Hotkeys page, in place of the screens of Game
@@ -22,12 +32,12 @@
 #
 #----------------------------------------------------------------
 
-# Covers mod_config.rbx in a booted game against FakeTree: the Mods row of the untranslated game's
-# options opens Options > Mods over the options list, the mods on the left and the rows of the mod
+# Covers mod_config.rbx and settings_screen.rbx in a booted game against FakeTree: Settings puts a
+# tab row over the untranslated game's one list, whose Mods tab opens Options > Mods over the list, the mods on the left and the rows of the mod
 # picked on the right, the help in the game's help window; it presses a mod's button rows,
-# refreshes the rows and gives the options back as it closes. The Mods tab of the translation's
-# tabbed options opens it over the tab's list, and the row and the tab Hotkeys after Mods open the
-# Hotkeys page the same way. A mod made for Mod Config Remake gets its answers.
+# refreshes the rows and gives the tab row back as it closes. The translation's tabbed options get
+# the framework's entries as groups of their own after every other row, and their tabs open the
+# pages over the tab's list; the tab Keybinds opens the Keybinds page the same way. A mod made for Mod Config Remake gets its answers.
 
 require_relative "game_lists_support"
 
@@ -50,8 +60,13 @@ SCENE = <<-RUBY
     def call_update_help; @help_window.set_text("The options' row.") if @help_window; end
     def help_window=(window); @help_window = window; end
   end
+  class Window_HorzCommand < Window_Command
+    def window_height; fitting_height(1); end
+  end
   class Scene_Config
-    attr_reader :config_window, :help_window, :mod_config_window, :item_window
+    attr_reader :config_window, :help_window, :mod_config_window, :item_window, :settings_tabs
+    def return_scene; $returned = true; end
+    def update; end
     def start
       create_config_window
       @mod_config_window.set_handler(:mod_write, lambda { $written << :write }) if @mod_config_window
@@ -70,6 +85,7 @@ TABS = <<-RUBY
   class Window_BetterConfigTabs < Window_Selectable
     attr_accessor :tab
     def current_tab; { :name => @tab }; end
+    def tabs; NWConst::Config::CONTENTS.map { |row| row[:group] || "General" }.uniq.map { |name| { :name => name } }; end
   end
   class Window_BetterConfigItems < Window_Selectable
     def clear_items; $cleared = true; end
@@ -91,29 +107,14 @@ RUBY
 def game_with(tabs)
   lambda do
     define_game_lists
-    [:NWConst, :ModConfigRemake, :Scene_Config, :Window_ModConfig, :Window_BetterConfigTabs, :Window_BetterConfigItems, :HelpStandIn].each do |name|
+    [:NWConst, :ModConfigRemake, :Scene_Config, :Window_ModConfig, :Window_BetterConfigTabs, :Window_BetterConfigItems, :HelpStandIn,
+     :Window_HorzCommand, :Window_SettingsTabs].each do |name|
       Object.send(:remove_const, name) if Object.const_defined?(name)
     end
     Object.class_eval("module NWConst; module Config; CONTENTS = [{ :key => :bgm }, { :key => :return }]; DATA = {}; DATA_TEXT = {}; DEFAULT = {}; end; end")
     Object.class_eval(SCENE)
     Object.class_eval(TABS) if tabs
   end
-end
-
-# Sorts rows' names by mod as C#'s OptionGroups does: "[Mod] Name" starts or joins that mod's group,
-# an indented name joins the group above it, any other goes to Global.
-#
-# @param names [Array<String>] The names.
-# @return [Array<Array>] Each group's name with its rows' places and names without the group.
-def grouped_names(names)
-  groups = []
-  current = "Global"
-  names.each_with_index do |name, place|
-    current = name =~ /\A\s*\[([^\]]+)\]\s*/ ? $1.strip : (name =~ /\A(\s|->)/ ? current : "Global")
-    groups << [current, []] unless groups.any? { |group, _rows| group == current }
-    groups.find { |group, _rows| group == current }[1] << [place, name.sub(/\A\s*\[[^\]]+\]\s*/, "").sub(/\A[\s\->]+/, "")]
-  end
-  groups
 end
 
 # Makes the DLL of a booted game that sorts the rows by mod.
@@ -167,8 +168,10 @@ def tell(tree, events)
   Graphics.update
 end
 
-# The untranslated game's options: the Mods row opens the window, pointing at a mod shows its rows,
-# a button row and a value change refresh them, and closing gives the options back.
+# The untranslated game's one list in Settings: a tab row over the list holds General and the
+# framework's tabs; General gives the list the keys and cancel there gives them back; the Mods tab
+# opens the window, pointing at a mod shows its rows, a button row and a value change refresh them,
+# and closing gives the tab row back.
 in_game_folder do
   tree = FakeTree.new
   boot_tree(options_dll(tree), :game => game_with(false)) do
@@ -180,19 +183,42 @@ in_game_folder do
     scene = Scene_Config.new
     $scene_now = scene
     scene.start
-    scene.config_window.call_handler(:mod_settings)
+    tabs = scene.settings_tabs
+    check("Settings puts a tab row of General, Display, Keybinds and Mods over the game's list, which moves under it and waits, the tabs " \
+          "having the keys, and the game's rows hold no entry of the framework",
+          [tabs.symbols, [tabs.x, tabs.y, tabs.width], [scene.config_window.y, scene.config_window.height], tabs.active, scene.config_window.active,
+           NWConst::Config::CONTENTS.map { |row| row[:key] }],
+          [[:mf_general, :mf_display, :mf_hotkeys, :mod_settings], [0, 120, 640], [168, 312], true, false, [:bgm, :return]])
+    tabs.call_handler(:mf_general)
+    general = [tabs.active, scene.config_window.active, scene.config_window.index]
+    scene.config_window.call_handler(:cancel)
+    check("General gives the game's list the keys on its first row, and cancel there gives them back to the tab row",
+          [general, [tabs.active, scene.config_window.active]], [[false, true, 0], [true, false]])
+    tabs.call_handler(:mod_settings)
     tell(tree, [])
     window = tree.last("window")
     hidden = Mod_Framework::UI::Engine::GameWindows::Hidden
-    check("the Mods row opens the framework's window exactly over the options list, which hides and waits",
-          [tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], hidden.hidden?(scene.config_window), scene.config_window.active],
-          [[0, 120], [640, 360], true, false])
+    check("the Mods tab opens the framework's window exactly over the game's list, which hides and waits with the tab row",
+          [tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], hidden.hidden?(scene.config_window), scene.config_window.active, tabs.active],
+          [[0, 168], [640, 312], true, false, false])
     check("the scene holds nothing that answers no Object method, as the game's scripts walk its windows with is_a?",
           scene.instance_variables.reject { |name| Object === scene.instance_variable_get(name) }, [])
     mods, rows = both_lists(tree)
+    tell(tree, [[mods.node, "focus"]])
     check("the mods with options list on the left, the framework's own first, and the help names the mod under the cursor",
           [texts_of(mods).first, texts_of(mods).grep(/Level|Party/), scene.help_window.text],
           ["Mod Framework", ["Level Cap", "Party Sheet"], "The options of Mod Framework.\nConfirm to change them."])
+
+    # The player reads the help of each row of Mod Framework, as the help pane wraps it.
+    tell(tree, [[rows.node, "focus"]])
+    shown = texts_of(rows)
+    broken = (0...shown.size).map do |place|
+      tell(tree, [[rows.node, "change", place]])
+      scene.help_window.text.to_s.split(/\r?\n/)[0...-1].reject { |line| line =~ /[.:!?]\z/ }.map { |line| "#{shown[place]}: #{line}" }
+    end
+    check("the help of each row of Mod Framework breaks a line only after a sentence, so the help pane wraps the rest [rows, lines broken inside a sentence]",
+          [shown.size > 1, broken.flatten], [true, []])
+    tell(tree, [[mods.node, "focus"]])
 
     tell(tree, [[mods.node, "change", texts_of(mods).index("Level Cap")]])
     check("pointing at a mod shows its rows on the right at once, without their heading", texts_of(rows), ["Level Cap", "Write Now"])
@@ -233,8 +259,8 @@ in_game_folder do
     check("a row a patch greys shows greyed with its help, and a step buzzes and keeps its value",
           [rows.rows[0][:disabled], scene.help_window.text, $sounds.last, Mod_Framework::Options.value(:mod_sheet)], [true, "Shows the sheet.", :buzzer, before])
     tell(tree, [[window, "close"]])
-    check("closing gives the options back the keys, shown, and their help",
-          [scene.config_window.active, hidden.hidden?(scene.config_window), scene.help_window.text], [true, false, "The options' row."])
+    check("closing gives the tab row the keys back, the game's list shown and waiting under it",
+          [tabs.active, scene.config_window.active, hidden.hidden?(scene.config_window)], [true, false, false])
   end
 end
 
@@ -250,7 +276,7 @@ in_game_folder do
     scene = Scene_Config.new
     $scene_now = scene
     scene.start
-    scene.config_window.call_handler(:mod_settings)
+    scene.settings_tabs.call_handler(:mod_settings)
     tell(tree, [])
     window = scene.config_window
     window.dispose
@@ -283,6 +309,104 @@ in_game_folder do
     check("the Mods tab opens the window over the tab's list, whose items clear and hide while the tabs stay",
           [tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], $cleared, hidden.hidden?(scene.item_window), hidden.hidden?(scene.config_window)],
           [[0, 168], [640, 312], true, true, false])
+  end
+end
+
+# The newest translation's tabbed options as its PluginFramework.rb makes them: the tabs over the
+# window of a tab's rows, which the translation fills only as a tab is confirmed and empties on
+# cancel, the cursor's moves telling the help as the game's windows do.
+TRANSLATION = <<-RUBY
+  class HelpStandIn
+    attr_reader :text
+    def set_text(text); @text = text; end
+    def clear; @text = ""; end
+  end
+  class Window_BetterConfigTabs < Window_Selectable
+    attr_reader :tabs
+    def initialize(tabs); @tabs = tabs; super(0, 120, 640, 48); activate; select(0); end
+    def item_max; @tabs.size; end
+    def col_max; [item_max, 1].max; end
+    def current_tab; @tabs[@index]; end
+    def select(index); super; call_update_help; end
+  end
+  class Window_BetterConfigItems < Window_Selectable
+    attr_reader :items
+    def initialize; @items = []; super(0, 168, 640, 312); end
+    def set_items(items); @items = items; select(0); end
+    def clear_items; @items = []; deactivate; end
+    def item_max; @items.size; end
+    def update_help; @help_window.set_text(@items[@index][:help]) if @items[@index]; end
+    def call_cancel_handler; clear_items; SceneManager.scene.config_window.activate; end
+  end
+  class Scene_Config
+    attr_reader :config_window, :help_window, :item_window
+    def start; create_config_window; end
+    def create_config_window
+      groups = []
+      NWConst::Config::CONTENTS.each do |row|
+        name = row[:group] || "General"
+        (groups.find { |group| group[:name] == name } || (groups << { :name => name, :items => [] }).last)[:items] << row
+      end
+      @groups = groups
+      @help_window = HelpStandIn.new
+      @config_window = Window_BetterConfigTabs.new(@groups)
+      @config_window.help_window = @help_window
+      @item_window = Window_BetterConfigItems.new
+      @item_window.help_window = @help_window
+    end
+    def on_config_tab_ok; @item_window.set_items(@groups[@config_window.index][:items]); @item_window.activate; end
+  end
+RUBY
+
+# The translation's tabbed options before a tab is confirmed, as the older translation's one list
+# shows its rows under the tab row: the tab under the cursor shows its rows and a short help, a
+# framework's tab no rows, and coming back from a tab's rows shows them again.
+in_game_folder do
+  tree = FakeTree.new
+  game = lambda do
+    define_game_lists
+    [:NWConst, :ModConfigRemake, :Scene_Config, :Window_ModConfig, :Window_BetterConfigTabs, :Window_BetterConfigItems, :HelpStandIn,
+     :Window_HorzCommand, :Window_SettingsTabs].each { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
+    Object.class_eval("module NWConst; module Config; CONTENTS = [{ :key => :bgm, :help => \"The music.\" }, { :key => :return }]; " \
+                      "DATA = {}; DATA_TEXT = {}; DEFAULT = {}; end; end")
+    Object.class_eval(TRANSLATION)
+  end
+  boot_tree(options_dll(tree), :game => game) do
+    $game_system = Struct.new(:conf, :window_tone).new({}, Tone.new)
+    frame
+    scene = Scene_Config.new
+    $scene_now = scene
+    scene.start
+    tabs = scene.config_window
+    items = scene.item_window
+    shown = lambda { [items.items.map { |row| row[:key] }, items.active, scene.help_window.text] }
+    general = Mod_Framework::SettingsScreen::GENERAL[:help]
+    check("Settings opens on General, whose rows show under the tabs with its short help, waiting [rows, they have the keys, help]",
+          shown.call, [[:mf_autosave, :bgm, :return], false, general])
+    tabs.select(tabs.tabs.index { |tab| tab[:name] == "Display" })
+    check("the cursor on the Display tab shows no rows and its short help", shown.call, [[], false, Mod_Framework::SettingsScreen.help_of(:mf_display)])
+    tell(tree, [])
+    page = lambda do
+      top = Mod_Framework::UI::Engine::Layer.tops.find { |each| !each.closed && each.id.to_s == "mf_display" }
+      top && [top.root.engine.find(:mf_display_rows).list.rows.first[:text], top.root.engine.captures_now?, top.root.engine.inert?, tabs.active]
+    end
+    lit = page.call
+    scene.on_config_tab_ok
+    tell(tree, [])
+    entered = page.call
+    tell(tree, [[tree.last("window"), "cancel"]])
+    back = page.call
+    tabs.select(0)
+    tell(tree, [])
+    check("the lit Display tab shows its rows at once without the keys, confirm gives them the keys, cancel gives the tabs the keys back " \
+          "with the rows still shown, and lighting General shows its rows in their place [first row, page has the keys, page inert, tabs have the keys]",
+          [lit, entered, back, page.call, shown.call[0]],
+          [["Display Mode", false, true, true], ["Display Mode", true, false, false], ["Display Mode", false, true, true], nil, [:mf_autosave, :bgm, :return]])
+    tabs.select(0)
+    tabs.deactivate
+    scene.on_config_tab_ok
+    items.call_cancel_handler
+    check("back from General's rows, the tabs show its rows and its short help again", shown.call, [[:mf_autosave, :bgm, :return], false, general])
   end
 end
 
@@ -323,48 +447,124 @@ in_game_folder do
   end
 end
 
-# The row Keybinds of the untranslated game's options, right after Mods, opens the Keybinds page over
-# the options list, also after a plugin put its rows between the two, as the translation's do; the
-# Keybinds tab of the translation's, right after Mods, opens it over the tab's list at its full size;
-# without the DLL neither row is there.
+# The tab Keybinds of the untranslated game's one list opens the Keybinds page over the list, on
+# Layout, its help in the game's help window.
 in_game_folder do
   tree = FakeTree.new
-  plugin = lambda { NWConst::Config::CONTENTS.insert(-3, { :key => :mod_hpgauge }) }
-  boot_tree(options_dll(tree), :game => game_with(false), :plugins => plugin) do
+  boot_tree(options_dll(tree), :game => game_with(false)) do
     $game_system = Struct.new(:conf, :window_tone).new({}, Tone.new)
     frame
     scene = Scene_Config.new
     $scene_now = scene
     scene.start
-    keys = NWConst::Config::CONTENTS.map { |row| row[:key] == :mf_hotkeys ? row[:name] : row[:key] }
-    scene.config_window.call_handler(:mf_hotkeys)
+    scene.settings_tabs.call_handler(:mf_hotkeys)
     tell(tree, [])
     window = tree.last("window")
     hidden = Mod_Framework::UI::Engine::GameWindows::Hidden
-    check("the row Keybinds follows Mods and opens the page exactly over the options list, which hides and waits, on Layout, its help in the game's help window",
-          [keys, tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], hidden.hidden?(scene.config_window), scene.config_window.active,
+    check("the tab Keybinds opens the page exactly over the game's list, which hides and waits, on Layout, its help in the game's help window",
+          [tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], hidden.hidden?(scene.config_window), scene.config_window.active,
            scene.help_window.text.lines.first.to_s.strip],
-          [[:bgm, :mod_hpgauge, :mod_settings, "Keybinds", :return], [0, 120], [640, 360], true, false, Mod_Framework::UI::Engine::Controls.help])
+          [[0, 168], [640, 312], true, false, Mod_Framework::UI::Engine::Controls.help])
   end
 end
 
+# The translation's tabbed options get the framework's entries as groups of their own after every
+# other row, also after a plugin added a row once the game ran, so no entry lands in the
+# translation's General or Extra; the tabs Keybinds and Display open their pages over the tab's
+# list at its full size.
 in_game_folder do
   tree = FakeTree.new
   boot_tree(options_dll(tree), :game => game_with(true)) do
     $game_system = Struct.new(:conf, :window_tone).new({}, Tone.new)
     $opened_tabs = []
     frame
+    NWConst::Config::CONTENTS.insert(-3, { :key => :job_menu, :group => "Extra" })
     scene = Scene_Config.new
     $scene_now = scene
-    scene.start
-    groups = NWConst::Config::CONTENTS.map { |row| row[:group] }.compact
+    opened = logged_lines { scene.start }
+    rows = NWConst::Config::CONTENTS.map { |row| [row[:key], row[:group]] }
+    check("opening logs the tabs as the translation shows them, its own groups too", opened.grep(/Settings shows/).map { |line| line[/Settings shows .*/] },
+          ["Settings shows General, Extra, Display, Keybinds, Mods"])
     scene.config_window.tab = "Keybinds"
     scene.on_config_tab_ok
     frame
     window = tree.last("window")
-    check("the Keybinds tab follows Mods and opens the page over the tab's list at its full size, the tabs staying",
-          [groups, tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], Mod_Framework::UI::Engine::GameWindows::Hidden.hidden?(scene.item_window), $opened_tabs],
-          [["Mods", "Keybinds"], [0, 168], [640, 312], true, []])
+    check("the entries follow every row as the groups Display, Keybinds and Mods, and the tab Keybinds opens the page over the tab's list " \
+          "at its full size, the tabs staying",
+          [rows, tree.nodes[window][:props]["at"], tree.nodes[window][:props]["size"], Mod_Framework::UI::Engine::GameWindows::Hidden.hidden?(scene.item_window), $opened_tabs],
+          [[[:bgm, nil], [:job_menu, "Extra"], [:mf_display, "Display"], [:mf_hotkeys, "Keybinds"], [:mod_settings, "Mods"], [:return, nil]],
+           [0, 168], [640, 312], true, []])
+    tell(tree, [[window, "close"]])
+    scene.config_window.tab = "Display"
+    scene.on_config_tab_ok
+    frame
+    check("the tab Display opens its page over the tab's list", Mod_Framework::UI::Engine::Layer.tops.last.root.engine.id, :mf_display)
+  end
+end
+
+# The game's one list as the older translation's Window_Config draws it: rows 30 high, the cursor
+# box from 40 for 320, each name 20 into the box and its value at 380.
+GAME_ROWS = <<-RUBY
+  class Window_ConfigStandIn < Window_Selectable
+    def initialize(*args); super; create_contents; end
+    def item_max; NWConst::Config::CONTENTS.size; end
+    def item_height; 30; end
+    def item_rect(index); Rect.new(40, index * 30, 320, 30); end
+    def draw_item(index)
+      rect = item_rect(index)
+      draw_text(rect.x + 20, rect.y, 200, 30, NWConst::Config::CONTENTS[index][:key].to_s)
+      draw_text(380, rect.y, 200, 30, "On")
+    end
+  end
+  class Scene_Config
+    def create_config_window
+      @help_window = HelpStandIn.new
+      @config_window = Window_ConfigStandIn.new(0, 120, 640, 360)
+      @config_window.help_window = @help_window
+      @config_window.activate
+    end
+  end
+RUBY
+
+# The Display tab of the untranslated game's one list: the framework's display rows in their
+# decided order, then the game's Window Color and Button Explanation, which leave the game's own rows; Button Explanation
+# steps the save's value, and Window Color opens the game's box, after which the tab opens again on
+# Window Color.
+in_game_folder do
+  tree = FakeTree.new
+  moved = lambda do
+    config = NWConst::Config
+    config::CONTENTS.insert(0, { :key => :window_tone, :name => "Window Color", :sub => false, :help => "Change the Window Color" },
+                            { :key => :key_text, :name => "Button Explanation", :sub => true, :help => "Change display of button help." })
+    config::DATA[:key_text] = [:gamepad, :keyboard]
+    config::DATA_TEXT[:key_text] = { :gamepad => { :name => "Gamepad", :help => "" }, :keyboard => { :name => "Keyboard", :help => "" } }
+    config::DEFAULT[:key_text] = :gamepad
+    Object.class_eval(GAME_ROWS)
+  end
+  boot_tree(options_dll(tree), :game => game_with(false), :plugins => moved) do
+    $game_system = Struct.new(:conf, :window_tone).new({ :key_text => :gamepad }, Tone.new)
+    frame
+    scene = Scene_Config.new
+    $scene_now = scene
+    scene.start
+    scene.config_window.set_handler(:window_tone, lambda { $tone_box = true; scene.config_window.deactivate })
+    scene.settings_tabs.call_handler(:mf_display)
+    tell(tree, [])
+    rows = Mod_Framework::UI::Engine::Layer.tops.last.root.engine.find(:mf_display_rows).list
+    texts = rows.rows.map { |row| row[:text] }
+    check("the Display tab shows the framework's display rows, then Window Color and Button Explanation, which the game's rows no longer hold",
+          [texts.include?("Interface Look"), texts.last(2), NWConst::Config::CONTENTS.map { |row| row[:key] }],
+          [true, ["Window Color", "Button Explanation"], [:bgm, :return]])
+    tell(tree, [[rows.node, "side", texts.index("Button Explanation"), 1]])
+    check("Button Explanation steps the save's value", $game_system.conf[:key_text], :keyboard)
+    tell(tree, [[rows.node, "submit", texts.index("Window Color")]])
+    boxed = [$tone_box, Mod_Framework::UI::Engine::Layer.tops.any? { |top| !top.closed && top.id == "mf_display" }, scene.settings_tabs.active]
+    scene.config_window.activate
+    scene.update
+    tell(tree, [])
+    again = Mod_Framework::UI::Engine::Layer.tops.last.root.engine.find(:mf_display_rows).list
+    check("Window Color closes the tab and opens the game's box; once the box gives the game's rows the keys back the tab opens again on Window Color",
+          [boxed, again.rows[again.index][:text], scene.config_window.active], [[true, false, false], "Window Color", false])
   end
 end
 

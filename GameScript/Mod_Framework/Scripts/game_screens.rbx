@@ -5,8 +5,14 @@
 #      Paulinchen  2026-12-12: Declared Warp as wide as its window takes with the tabs of four worlds
 #                            - Declared Warp at the size its window takes
 #                            - Declared the Storehouse at the size its window takes with its longest help
+#      Paulinchen  2026-12-10: Gave Config's help the room of the game's four lines from the start, so Settings keeps its size
 #      Paulinchen  2026-12-02: Laid the key help of Job Change and Job Show over the corner of the job sheet, as step 3 laid it
 #                            - Gave Party Formation's key help a row of its own under the detail pane, which it covered
+#                            - Drew the rows of the game's one list of Config as wide as its help
+#                            - Ran Config's help on over the line breaks the game put inside a sentence
+#                            - Drew the newest translation's tab window of Config as tabs
+#                            - Kept the room of Config's rows while they show none, so a page of Settings lies over them
+#                            - Laid the translation's tabbed Config out with its tabs over its twelve rows, its boxes in their place
 #                            - Showed the decided rows of Skill Erase's skills and abilities, not the game's
 #                            - Titled Config Settings
 #                            - Titled Config with the game's word for it where no menu named it
@@ -115,9 +121,11 @@ module Mod_Framework
                   Window_CasinoPrizeCommand]
 
     # The framework's rows of the game's windows in a frame: Config's rows by the id the docs name,
-    # the Library's page turned and scrolled by the pointer, and the pages of Scene Recollection and
-    # the Jukebox turned by the wheel.
-    WINDOWS = [["Window_Config", { :id => :mf_config_rows }], ["Window_Library_RightMain", { :press => PAGE_PRESS }],
+    # the newest translation's tab window of Config drawn as tabs (the user's "Framework tabs"), the
+    # Library's page turned and scrolled by the pointer, and the pages of Scene Recollection and the
+    # Jukebox turned by the wheel.
+    WINDOWS = [["Window_Config", { :id => :mf_config_rows }], ["Window_BetterConfigTabs", { :tabs => lambda { |window| SettingsScreen.tab_names(window) } }],
+               ["Window_Library_RightMain", { :press => PAGE_PRESS }],
                ["LibraryH::Window_MainCommand", { :press => SIDEWAYS_PRESS }], ["LibraryMusic::Window_MainCommand", { :press => SIDEWAYS_PRESS }]]
 
     # The title of the Gem screens: the menu's command, else the game's word.
@@ -127,9 +135,15 @@ module Mod_Framework
     # E6, F2, F3), its id and its window's largest size in the game skin, and the user's decisions on
     # its layout: the target list in place of the rest (replace and grow), the skill types' help in
     # place of the help (Q12), a gem's description in place of the help, the rows of Item, Skill,
-    # Storehouse, Skill Erase's lists and Config, Config's boxes in place of its rows, an ability's details in place of
-    # the lists, as high as the page, the key help over the corner (Status, Party Formation),
-    # Difficulty's labels ending under their lowest row, the autosave alone (D2), the title's
+    # Storehouse, Skill Erase's lists and Config, Config's boxes in place of its rows, by the window that holds them in
+    # the game's one list and in the translation's tabs, the one list narrowed to what it draws, the rows keeping their
+    # room while they show none, as a page of Settings lies over them, Config's help running on over
+    # the game's line breaks inside a sentence and keeping the room of the game's four lines from the
+    # start, an ability's details in place of
+    # the lists, as high as the page, the key help over the corner (Status, Job Change, Job Show),
+    # Party Formation's key help in a row of its own under the detail pane, Difficulty's labels
+    # ending under their lowest
+    # row, the autosave alone (D2), the title's
     # commands where the game puts them beside the Mods box, the gear's width (E5), room for fifteen
     # places (E2) and the Library's key line and page line.
     SCREENS = {
@@ -139,8 +153,9 @@ module Mod_Framework
       "Scene_Skill" => { :id => :mf_skill_screen, :title => lambda { UI::Game.term(:skill) }, :size => [648, 532], :alone => [:actor_window],
                          :rows => { :item_window => SKILL_ROWS }, :instead => { :key_help_window => :help_window } },
       "Scene_Status" => { :id => :mf_status_screen, :title => lambda { UI::Game.term(:status) }, :size => [640, 492], :keys => :over },
-      "Scene_Config" => { :id => :mf_config_screen, :title => lambda { GameScreens.title(:config, UI::Game.term(:config)) }, :size => [640, 468], :trim => { :config_window => true },
-                          :rows => { :config_window => CONFIG_ROWS }, :instead => { :tone_config_window => :config_window, :sound_config_window => :config_window } },
+      "Scene_Config" => { :id => :mf_config_screen, :title => SettingsScreen::TITLE, :size => [640, 468],
+                          :rows => lambda { { SettingsScreen.rows_window => CONFIG_ROWS } }, :room => lambda { [SettingsScreen.rows_window] },
+                          :instead => lambda { { :tone_config_window => SettingsScreen.rows_window, :sound_config_window => SettingsScreen.rows_window } } },
       "Scene_Ability" => { :id => :mf_ability_screen, :title => lambda { GameScreens.title(:ability, GameScreens.game_text("Vocab::Ability", "Ability")) },
                            :size => [640, 396], :trim => { :xstatus_ability_window => :bottom },
                            :instead => { :xstatus_ability_window => [:ability_type_window, :equip_ability_window, :stand_ability_window] } },
@@ -225,8 +240,9 @@ module Mod_Framework
     # Tunes the screen frame of each screen by its row, has the frame draw the command windows with
     # their own rows as the game does, keeps the names of the menu's and the title's commands, types
     # Name Entry into a window of its own, gives Job Change's result line the cancel way out, has the
-    # pointer work the game's amounts and a click pick a world of Warp, and has a click on the CG
-    # viewers and game over press confirm and a right click cancel.
+    # pointer work the game's amounts and a click pick a world of Warp, has a click on the CG
+    # viewers and game over press confirm and a right click cancel, and draws the rows of Config's
+    # one list as wide as the list.
     def self.install
       SCREENS.each do |name, row|
         scene = game_class(name)
@@ -247,6 +263,22 @@ module Mod_Framework
         viewer = game_class(name)
         UI::Game.click_scene(viewer) if viewer
       end
+      config = game_class("Window_Config")
+      Hooks.around(config, :item_rect, LOG_TAG, self, :lend => true) { |rows, args, original| Mod_Framework::GameScreens.config_row(rows, args[0], original) } if config
+    end
+
+    # Tells the place of a row of Config's one list: as wide as the list while the screen frame
+    # draws Config, as the user decided ("Full width"), else the game's own.
+    #
+    # @remarks The game draws these rows at a fixed place 320 pixels wide, narrower than its help.
+    # @param rows [Window_Config] The list.
+    # @param index [Integer] The row.
+    # @param original [Object] Runs the game's method.
+    # @return [Rect] The row's place.
+    def self.config_row(rows, index, original)
+      return original.call unless UI::Engine::SceneViews.drawn?(UI::Game.current_scene)
+
+      Rect.new(0, index * rows.item_height, rows.contents_width, rows.item_height)
     end
 
     # Shows the places of the world a click picks on Warp's bar of worlds while the places have the

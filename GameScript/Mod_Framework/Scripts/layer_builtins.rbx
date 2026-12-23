@@ -2,7 +2,12 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Named the padding by which a part over a game arrangement reaches past it at an edge
+#      Paulinchen  2026-12-10: Gave list and options_list up_cancels:, a fresh Up on the first row taking cancel
+#      Paulinchen  2026-12-03: Gave options_list game_rows:, a game list window whose rows its rows look like
+#      Paulinchen  2026-12-02: Gave a text that follows a game window sentences:, its line breaks inside a sentence run on
+#                            - Gave a game window tabs:, the names of the items of a row the screen frame draws as tabs
+#                            - Gave options_list start:, the row the cursor starts on
+#      Paulinchen  2026-12-02: Named the growth of a game arrangement under a part over it flush with the bottom
 #                            - Passed steady: on to every built-in
 #                            - Kept the items a list filter: keeps once per render, and read labels and avatar heights only of rows that have them
 #      Paulinchen  2026-11-20: Gave stack game:, its parts laid out as the game lays out the windows they draw
@@ -1376,13 +1381,19 @@ module Mod_Framework
                                                            ":narrow gives up its room in a row first, then draws narrower, down to 85% of its width, and past that ends in ... with the whole text as its tooltip" },
                                          :line_height => { :type => :int, :doc => "the height of each of its lines in pixels, its text in their middle, never below an icon it draws; its typo:'s own by default" },
                                          :plate => { :type => :bool, :default => false, :doc => "draws it on a dark plate as wide as its text, so it reads over a busy map" },
-                                         :escapes => { :type => :bool, :default => false, :doc => "draws the game's text codes, such as \\C[2] for a color and \\I[64] for an icon" } }.merge(HIGHLIGHT).merge(GAME_PANE),
+                                         :escapes => { :type => :bool, :default => false, :doc => "draws the game's text codes, such as \\C[2] for a color and \\I[64] for an icon" },
+                                         :sentences => { :type => :bool, :default => false,
+                                                         :doc => "with game_window:, a line break the game put inside a sentence becomes a space, so the wrap breaks the line where it fits; " \
+                                                                 "a break after . ! ? or :, before or after a line of keys such as ←/→ Select, and around an empty line stays" } }.merge(HIGHLIGHT).merge(GAME_PANE),
                             :events => { :click => "nothing; it was clicked" },
                             :keys => "none", :mouse => "a click tells on_click",
                             :make => lambda { |options| Label.new(options) },
                             :reads => GAME_PANE_READS, :follow => GAME_PANE_FOLLOW,
                             :options => lambda do |params|
-                              params = params.merge(:text => GamePanes.text_of(params[:game_window]), :escapes => true, :wrap => true) if params.key?(:game_window)
+                              if params.key?(:game_window)
+                                shown = GamePanes.text_of(params[:game_window])
+                                params = params.merge(:text => params[:sentences] ? GamePanes.sentences(shown) : shown, :escapes => true, :wrap => true)
+                              end
                               texts = params[:text].is_a?(Array) ? params[:text] : [params[:text]]
                               options = common(params).merge(:text => texts.first.to_s, :shorter => texts.size > 1 ? texts.drop(1).map { |each| each.to_s } : nil,
                                                              :font_size => text_px(params), :body => params[:typo].nil? && params[:font_size].nil?,
@@ -1618,6 +1629,10 @@ module Mod_Framework
           Layer.ask(part, :on_press, [key])
         end
 
+        # The param up_cancels: of list and options_list.
+        UP_CANCELS = { :type => :bool, :default => false,
+                       :doc => "a fresh Up on its first row takes cancel, as rows under a tab row go back to it, the opposite of Down entering them; a held Up stops there" }
+
         # The rows of options_list hotkeys: :remembered, read each time the list reads its rows.
         REMEMBERED_HOTKEYS = lambda { Mod_Framework::Hotkeys.rows_with_remembered }
 
@@ -1626,8 +1641,8 @@ module Mod_Framework
                                         "each with its value, in their order, and a help line under them that tells the row under the cursor.",
                             :params => { :mod => { :type => :text,
                                                    :doc => "the mod whose rows it shows, by the name in brackets its rows start with, such as \"Camp Notes\", with the indented rows under them, " \
-                                                           "or \"Global\" for the rows of no mod, as Options.rows_of reads them; every mod's by default" },
-                                         :headings => { :type => :bool, :default => true, :doc => "false leaves out the heading over each mod's rows, such as beside a list of the mods" },
+                                                           "or \"Global\" for the rows of no mod, as Options.rows_of reads them, a row with tab: left out as on the Mods tab; every mod's by default" },
+                                         :headings => { :type => :bool, :default => true, :doc => "false leaves out the heading over each mod's rows, such as beside a list of the mods, and shows the rows in their order" },
                                          :only => { :kind => :item, :doc => "a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug }" },
                                          :rows => { :type => :option_rows,
                                                     :doc => "the rows it shows in place of those of Options > Mods, such as every keybind's; its rows' keys are judged against every keybind's; " \
@@ -1640,13 +1655,19 @@ module Mod_Framework
                                                                  "warning color, and a key another row holds opens a warning instead of a refusal, whose Confirm holds the key and " \
                                                                  "that row's loss of it" },
                                          :untitled => { :type => :text, :doc => "the place a warning names for a row under no heading of rows:, such as \"Base Game\"" },
+                                         :start => { :type => :id, :doc => "the key of the row the cursor starts on, such as :window_tone; the first row by default" },
                                          :hotkeys => { :values => [:remembered],
                                                        :doc => ":remembered adds a keybind row for every keybind remembered from an earlier game of the mods that are on and not loaded now, " \
-                                                               "such as the Default mods' at the title, as the title's Mod Configuration shows them" },
+                                                               "such as the Default mods' at the title, as the Keybinds tab of Settings shows them there" },
                                          :help_line => { :type => :bool, :default => true, :doc => "the help line under the rows" },
+                                         :up_cancels => UP_CANCELS,
                                          :help_window => { :type => :text_window,
                                                            :doc => "a game window that shows the row's help in place of the help line, such as the help window of the game's Options" },
                                          :empty => { :type => :text, :doc => "what it says without rows" },
+                                         :game_rows => { :doc => "a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over " \
+                                                                 "that window's cursor box, the names and the values in its columns and font size, the values without arrows " \
+                                                                 "and at the same share of a narrower row; measured from the window's rows, the last measure kept while the " \
+                                                                 "window has none" },
                                          :help => { :type => :text,
                                                     :doc => "what the help line or help_window: tells while the rows lack the focus, such as what the list of the mods beside them does; " \
                                                             "the help of the row under the cursor by default" },
@@ -1664,7 +1685,9 @@ module Mod_Framework
                             :options => lambda do |params|
                               options = common(params).merge(:only => options_filter(params), :mod => params[:mod] && params[:mod].to_s, :headings => params[:headings] != false,
                                                              :help_line => params[:help_line] != false, :help_window => params[:help_window], :help => params[:help] && params[:help].to_s,
-                                                             :hold_keys => params[:hold_keys] == true, :untitled => params[:untitled] && params[:untitled].to_s)
+                                                             :hold_keys => params[:hold_keys] == true, :untitled => params[:untitled] && params[:untitled].to_s,
+                                                             :start => params[:start], :up_cancels => params[:up_cancels] == true)
+                              options[:game_rows] = GameDrawing.row_layout(params[:game_rows]) if params[:game_rows]
                               options[:rows] = REMEMBERED_HOTKEYS if params[:hotkeys] == :remembered
                               options[:rows] = params[:rows] if params[:rows].respond_to?(:call)
                               options[:empty_text] = params[:empty].to_s if params[:empty]
@@ -1807,6 +1830,7 @@ module Mod_Framework
                                                            :doc => "a click on any row picks it at once, such as a card that opens its page; else a click on another row only moves the cursor there" },
                                          :leave_ends => { :type => :bool, :default => false,
                                                           :doc => "Up on its first row and Down on its last move the focus to the part above or below instead of wrapping, Up to the text field that steers it when one does, as a search over a list" },
+                                         :up_cancels => UP_CANCELS,
                                          :empty => { :type => :text, :doc => "what it says without items" },
                                          :filter => { :kind => :item,
                                                       :doc => "keeps only the items it answers true for, such as those the toggles over the list allow; a row with search: false, such as a Remove row, always shows" },
@@ -1886,6 +1910,7 @@ module Mod_Framework
                               options[:describe] = true if params[:describe]
                               options[:click_picks] = true if params[:click_picks]
                               options[:leave_ends] = true if params[:leave_ends]
+                              options[:up_cancels] = true if params[:up_cancels]
                               options[:follow_pointer] = true if params[:follow_pointer]
                               options.update(:hover_lit => true, :pointer_only => true, :click_picks => true, :index => -1) if params[:hover_lit]
                               options[:sides] = true if rows.any? { |row| row.is_a?(Hash) && !row[:value].nil? }
@@ -1921,7 +1946,10 @@ module Mod_Framework
           :box => { :values => [:bottom, :art], :doc => "where the view lies: :bottom in the game's screen at the bottom middle, :art where the game places it on the art" },
           :zone => { :doc => "{ at:, order:, name: }: the view lies in that zone of the screen at that place in it, and the player moves it with Alt under that name" },
           :press => { :doc => "{ click:, right_click:, wheel:, active: }: the game's buttons a click or the wheel on the view presses, see contents" },
-          :z => { :type => :int, :doc => "the view's z:, above the views of the windows it opens over" }
+          :z => { :type => :int, :doc => "the view's z:, above the views of the windows it opens over" },
+          :tabs => { :kind => :item,
+                     :doc => "a lambda of the window answering the names of its items, or the name of its method that does, for a window that lays its items " \
+                             "in one row and is no command window, such as a translation's own tab row: a screen frame draws it as tabs, one per name" }
         }
 
         # The looks a row of a game list window takes from the rows of a UI.patch of the window.

@@ -2,6 +2,7 @@
 #  tree_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Sorted rows' names by mod as C# does, for every test of Options > Mods
 #      Paulinchen  2026-11-16: Took the sizes a root snaps to, as the layout in C# does
 #                            - Took nil for the edges a docked root may be moved to
 #      Paulinchen  2026-11-15: Let a test boot as on another platform
@@ -374,4 +375,20 @@ def frame(pressed = [])
   $pressed = pressed
   Graphics.update
   Input.update
+end
+
+# Sorts rows' names by mod as C#'s OptionGroups does: "[Mod] Name" starts or joins that mod's group,
+# an indented name joins the group above it, any other goes to Global, which comes first.
+#
+# @param names [Array<String>] The names.
+# @return [Array<Array>] Each group's name with its rows' places and names without the group.
+def grouped_names(names)
+  groups = [["Global", []]]
+  current = "Global"
+  names.each_with_index do |name, place|
+    current = name =~ /\A\s*\[([^\]]+)\]\s*/ ? $1.strip : (name =~ /\A(\s|->)/ ? current : "Global")
+    groups << [current, []] unless groups.any? { |group, _rows| group == current }
+    groups.find { |group, _rows| group == current }[1] << [place, name.sub(/\A\s*\[[^\]]+\]\s*/, "").sub(/\A[\s\->]+/, "")]
+  end
+  groups.reject { |_group, rows| rows.empty? }
 end

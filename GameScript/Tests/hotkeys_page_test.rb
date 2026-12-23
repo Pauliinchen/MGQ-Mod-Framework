@@ -2,6 +2,10 @@
 #  hotkeys_page_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Entered the page from its lit tab, read its help in the game's help window and gave the tabs the keys back by cancel
+#      Paulinchen  2026-12-02: Expected the remembered keybind of a mod the website does not know under the group of its rows
+#                            - Expected the keybind F5 named Display Mode
+#                            - Walked the page on the Keybinds tab of Settings at the title, the Mods box holding Browser and Mods alone
 #      Paulinchen  2026-11-15: Read the WASD rows in WASD alone, a key Up holds unsaved refused on Down and Cancel kept by Numpad 0
 #                            - Read the game's jobs under the sections and the screens' own headings, Shortcut taking World Map's
 #                              key, and a key that follows its buttons drawn dim
@@ -17,11 +21,12 @@
 #----------------------------------------------------------------
 
 # Covers hotkeys_page.rbx in a booted game against FakeTree, as the player rebinds at the title:
-# Mod Configuration lists only the mods with options and the Mods box reads Keybinds last, which
-# opens the Keybinds window on Layout and Reset Keybinds, then the game's jobs under Game Window,
+# the Mods box holds Browser and Mods alone, and the Keybinds tab of Settings opens the page on
+# Layout and Reset Keybinds, then the game's jobs under Game Window,
 # Movement and Menu, the
-# framework's hotkeys under its title and the mods' under their Mod List titles, a remembered one of
-# a Regular mod that is on among them, and the note last; a key is held yellow; a key another hotkey
+# framework's hotkeys under its title and the mods' under their titles from the website, a remembered one of
+# a Regular mod that is on and that the website does not know among them under the group of its rows, not
+# its file, and the note last; a key is held yellow; a key another hotkey
 # has opens a warning naming its place, the row red while it asks: Cancel leaves the row as it was,
 # Confirm holds the key and the other hotkey's loss of it, both yellow; a framework key is still
 # refused, and cancel asks the save question: Cancel drops the keys, Save writes them and binds a
@@ -118,6 +123,26 @@ def press_on(tree, list, text, code)
   place
 end
 
+# The game's help window of the options screen, which shows the help of the page with the keys.
+class HelpStandIn
+  # @return [String, nil] The help it shows.
+  attr_reader :text
+
+  # @return [Integer] Its height, room for four lines.
+  def height; 120; end
+
+  # @return [Integer] The room around its text.
+  def standard_padding; 12; end
+
+  # @return [Integer] The height of a line.
+  def line_height; 24; end
+
+  # Shows a help.
+  #
+  # @param text [String] The help.
+  def set_text(text); @text = text; end
+end
+
 # Reads the question the question box asks.
 #
 # @return [String, nil] The question, nil while no box shows.
@@ -137,7 +162,7 @@ end
 in_game_folder do
   tree = FakeTree.new
   $mods = [mod_state("Online_Arena", "Title", "title" => "Online Arena"), mod_state("Discord", "Title"),
-           mod_state("Level_Cap", "Regular"), mod_state("Map_Display", "Regular", "on" => false)]
+           mod_state("Level_Cap", "Regular", "title" => "Level_Cap", "source" => nil, "id" => nil), mod_state("Map_Display", "Regular", "on" => false)]
   fake = with_held_topics(with_mods_topics(tree_dll(tree)))
   fake.answer("keys.names") { |codes| codes.map { |code| { KEY_TAB => "Tab", KEY_ESC => "Esc" }[code] || code.chr } }
   fake.answer("options.groups") do |names|
@@ -162,24 +187,26 @@ in_game_folder do
     hotkeys.bind(:game_world_map, KEY_SEVEN)
     frame
 
-    # Mod Configuration lists the mods with options alone; the page has a command of its own.
-    config = Mod_Framework::Mods::Screen.open_config
-    frame
-    Graphics.update
-    configuration = Mod_Framework::UI::Engine::Layer.tops.last.root.engine
-    mods = configuration.find(:mf_mods_config_mods)
-    entries = mods.rows.map { |row| row.is_a?(Hash) ? row[:text] : row }
-    tell(tree, [[mods.node, "change", entries.index("Online Arena")]])
-    arena = configuration.find(:mf_mods_options).list.rows.map { |row| row[:heading] || row[:text] }
-    check("Mod Configuration lists Mod Framework and the mod with options, whose entry shows them alone, and the Mods box reads Keybinds last",
-          [entries, arena, title.commands.map { |command| command[:text] }],
-          [["Mod Framework", "Online Arena"], ["Rounds"], ["Browser", "List", "Configuration", "Keybinds"]])
-    config.close
-    frame
+    check("the Mods box holds Browser and Mods alone, the keybinds being a tab of Settings", title.commands.map { |command| command[:text] }, ["Browser", "Mods"])
 
-    # Keybinds opens the Keybinds window on Layout.
+    # The Keybinds tab of Settings at the title shows the page, confirm gives it the keys on Layout.
+    scene = Object.new
+    help = HelpStandIn.new
+    scene.instance_variable_set(:@help_window, help)
+    def scene.end_settings_page; end
+    def scene.settings_back
+      @backs = (@backs || 0) + 1
+      Mod_Framework::SettingsScreen.enter(false)
+    end
+    def scene.backs
+      @backs || 0
+    end
+    page = nil
     open = lambda do
-      title.pick(title.commands.last)
+      page.close if page && page.open?
+      page = Mod_Framework::SettingsScreen.open_page(Mod_Framework::SettingsScreen::KEYBINDS_KEY, scene, Window_Base.new(0, 120, 640, 360), "tab")
+      frame
+      Mod_Framework::SettingsScreen.enter_page(page)
       frame
       Graphics.update
       window = Mod_Framework::UI::Engine::Layer.tops.last.root.engine
@@ -190,11 +217,12 @@ in_game_folder do
     window, list = open.call
     shown = list.rows.map { |row| row[:heading] ? [:heading, row[:heading]] : row[:text] }
     framework = shown.index([:heading, "Mod Framework"])
-    check("Keybinds opens the Keybinds window on Layout, Reset Keybinds next, the game's jobs under Game Window, Movement and Menu by their names alone, Dialogue last, then the framework's hotkeys under its title",
-          [window.title, list.index, shown.first(5), shown[1...framework].grep(Array).values_at(0, 1, 2, -1), shown.include?("Movement: World Map"), shown[framework + 1]],
-          ["Keybinds", 0, ["Layout", "Reset Keybinds", [:heading, "Game Window"], "Fullscreen", "Window Size"],
+    check("the Keybinds tab opens the page on Layout, Reset Keybinds next, the game's jobs under Game Window, Movement and Menu by their names alone, Dialogue last, then the framework's hotkeys under its title",
+          [window.id, list.index, shown.first(5), shown[1...framework].grep(Array).values_at(0, 1, 2, -1), shown.include?("Movement: World Map"), shown[framework + 1]],
+          [:mf_hotkeys, 0, ["Layout", "Reset Keybinds", [:heading, "Game Window"], "Display Mode", "Window Size"],
            [[:heading, "Game Window"], [:heading, "Movement"], [:heading, "Menu"], [:heading, "Dialogue"]], false, "Accept Notification"])
-    check("then the mods' hotkeys under their Mod List titles in load order, the remembered one of the Regular mod that is on last, none of the mod that is off, and the note dim at the end",
+    check("then the mods' hotkeys under their titles from the website in load order, the remembered one of the Regular mod that is on last, " \
+          "under the group of its rows since the website does not know it, none of the mod that is off, and the note dim at the end",
           [shown[shown.index([:heading, "Online Arena"])..-1], list.rows.last[:color]],
           [[[:heading, "Online Arena"], "Open Arena", [:heading, "Discord"], "Post", [:heading, "Level Cap"], "Open",
             [:heading, "A mod's keybinds show here once it has run once."]], :dim])
@@ -202,7 +230,7 @@ in_game_folder do
     # A free key is held yellow, nothing saved; a key World Map has asks in the warning first.
     party = press_on(tree, list, "Shortcut", KEY_EIGHT)
     check("a free key is held: the row shows it in the warning color and nothing is saved, its help says so",
-          [list.rows[party][:value], list.rows[party][:color], hotkeys.code(:game_shortcut), list.parent.help.text.lines.last],
+          [list.rows[party][:value], list.rows[party][:color], hotkeys.code(:game_shortcut), help.text.lines.last],
           ["8", :warning, 0, "Not saved yet (was S or D). Default: S or D."])
     press_on(tree, list, "Shortcut", KEY_SEVEN)
     check("a key World Map has opens the warning naming it in Base Game, the row red while it asks",
@@ -217,18 +245,20 @@ in_game_folder do
            hotkeys.code(:game_shortcut), hotkeys.code(:game_world_map)],
           ["7", "Q", { "World Map" => :warning, "Shortcut" => :warning }, 0, KEY_SEVEN])
     tell(tree, [[list.node, "submit", party], [list.node, "refused", KEY_TAB, "framework", nil]])
-    check("a framework key is still refused", list.parent.help.text.lines.first.strip, "Tab is one of the framework's own keys.")
+    check("a framework key is still refused", help.text.lines.first.strip, "Tab is one of the framework's own keys.")
     tell(tree, [[list.node, "kept", nil, "pad"], [list.node, "released"]])
 
-    # Cancel asks first; Cancel drops every held key, World Map's loss too, and closes the window.
+    # Cancel asks first; Cancel drops every held key, World Map's loss too, and gives the tabs the
+    # keys back, the page staying under its tab.
     tell(tree, [[window.node, "cancel"]])
     asked = Mod_Framework::UI::Engine::Confirm.open?
     answer(false)
-    check("cancel on the page asks the save question, Cancel keeps every saved key and closes the window",
+    frame
+    check("cancel on the page asks the save question, Cancel keeps every saved key and gives the tabs the keys, the page still shown",
           [asked, hotkeys.code(:game_shortcut), hotkeys.code(:game_world_map),
            $logged.grep(/keybinds page: asked to save 2 changes in Classic, answered Cancel/).size, $logged.grep(/dropped 2 unsaved changes in Classic \(Cancel\)/).size,
-           Mod_Framework::UI::Engine::Layer.tops.any? { |top| !top.closed && top.id == "mf_keybinds" }],
-          [true, 0, KEY_SEVEN, 1, 1, false])
+           scene.backs, Mod_Framework::SettingsScreen.entered?, page.open?],
+          [true, 0, KEY_SEVEN, 1, 1, 1, false, true])
 
     # Again with Save: Shortcut takes 7 from World Map, Open Arena takes B from Discord's Post, and
     # Level Cap's remembered Open gets P for later.
@@ -287,18 +317,18 @@ in_game_folder do
     tell(tree, [[list.node, "submit", down]])
     capture = tree.nodes[list.node][:props]["capture"] || {}
     tell(tree, [[list.node, "refused", KEY_U, "hotkey", "[Game Hotkeys] Movement: Up"]])
-    refused = list.parent.help.text.lines.first.strip
+    refused = help.text.lines.first.strip
     tell(tree, [[list.node, "kept", nil, "pad"], [list.node, "released"]])
     cancel = list.rows.index { |row| row[:text] == "Cancel" }
     list.index = cancel
     tell(tree, [[list.node, "submit", cancel]])
-    waiting = list.parent.help.text
+    waiting = help.text
     tell(tree, [[list.node, "kept", nil, "pad"], [list.node, "released"]])
     press_on(tree, list, "Up", KEY_W)
     check("WASD adds Up, Down, Left and Right to Movement and Confirm and Cancel to Menu; U held on Up is refused on Down, and Cancel waits with Numpad 0 keeping Esc",
           [led, capture.keys.map { |code| code.to_i }.include?(KEY_U), refused, waiting, Mod_Framework::UI::Engine::HeldKeys.held?],
           [[["Up", "Down", "Left", "Right", "Dash"], ["Confirm", "Cancel", "Previous Page"]], true, "U is one of the WASD keys.",
-           "Press the new key for Cancel in WASD.\r\nNumpad 0 keeps Esc.", false])
+           "Press the new key for Cancel in WASD.\nNumpad 0 keeps Esc.", false])
     tell(tree, [[list.node, "side", 0, -1]])
     frame
     check("Left on Layout with nothing held switches back to Classic at once, without the WASD rows, where the bound World Map draws plain and Dash, following its button, dim",
@@ -308,10 +338,11 @@ in_game_folder do
     tell(tree, [[window.node, "cancel"]])
 
     window, list = open.call
+    backs = scene.backs
     tell(tree, [[window.node, "cancel"]])
-    check("without held keys cancel closes the window at once, logged as the title's Keybinds window",
-          [Mod_Framework::UI::Engine::Confirm.open?,Mod_Framework::UI::Engine::Layer.tops.any? { |top| !top.closed && top.id == "mf_keybinds" },
-           $logged.grep(/keybinds page: opened in the title's Keybinds window \(Classic\)/).size > 0],
-          [false, false, true])
+    check("without held keys cancel gives the tabs the keys at once, logged as the Keybinds tab of Settings",
+          [Mod_Framework::UI::Engine::Confirm.open?, scene.backs - backs, Mod_Framework::SettingsScreen.entered?,
+           $logged.grep(/keybinds page: opened in Settings \(tab\) \(Classic\)/).size > 0],
+          [false, 1, false, true])
   end
 end

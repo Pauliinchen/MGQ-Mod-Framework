@@ -2,6 +2,7 @@
 #  mods_title_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Read Browser and Mods alone in the Mods box and the title command Settings opening Settings
 #      Paulinchen  2026-11-15: Read Keybinds in the Mods box and opened the Keybinds window from it
 #      Paulinchen  2026-11-07: Took a Title mod of no name as the example
 #                            - Checked which menu List and Configuration open instead of a tab
@@ -27,10 +28,11 @@
 
 # Covers mods_title.rbx in a booted game against FakeTree: the title's Mods box, a window of the UI
 # layer joined to the title's commands, with Browser counting the updates once the fetch ended and
-# List its dot once a mod has trouble; List, Configuration, Keybinds and Browser each opening their screen,
-# which hides the box and the commands until it closes and the box then takes the keys back; a
+# Mods its dot once a mod has trouble; Mods and Browser each opening their screen, which hides the box and the commands until it closes and the box then takes the keys back; a
 # mod's own row in the box's list, which another mod patches; a Title mod's command on the title's
-# commands; and neither box nor row without the DLL's list.
+# commands; the title command Settings before Shutdown opening Settings with the settings a new
+# game starts with, the cursor back on it as the title returns; and neither box nor row without the
+# DLL's list.
 
 require_relative "mods_support"
 require_relative "layer_support"
@@ -73,37 +75,29 @@ in_game_folder do
     box = ui::Engine::Layer.tops.last.root.engine
     list = nodes_of(tree, "list").last
     rows = lambda { ui::Engine::Tree.component(list).rows }
-    check("the box stands beside the title's commands, joined to them, with its heading over Browser, List, Configuration and Keybinds",
+    check("the box stands beside the title's commands, joined to them, with its heading over Browser and Mods",
           [handle.id, tree.nodes[box.node][:props]["captures"], box.children.first.children.first.text, rows.call.map { |row| row[:text] }],
-          ["mf_title_mods", false, "Mods", ["Browser", "List", "Configuration", "Keybinds"]])
+          ["mf_title_mods", false, "Mods", ["Browser", "Mods"]])
     $fetching = false
     $dll.post("mods.fetched", "site" => true)
     step.call([])
-    check("once the fetch ended Browser counts the updates, and List shows no dot while no mod has trouble",
+    check("once the fetch ended Browser counts the updates, and Mods shows no dot while no mod has trouble",
           [rows.call[0][:badge], rows.call[1][:badge]], [1, false])
 
-    # List opens the Mod List, which hides the box and the commands; closing it gives the
+    # Mods opens the Mod List, which hides the box and the commands; closing it gives the
     # box the keys back and shows the dot of a mod that now misses a requirement.
     tree.post("states", list => ui::Engine::Tree::FOCUSED)
     step.call([[list, "change", 1], [list, "submit", 1]])
     screen = open_screen.call
-    check("List opens the Mod List over the hidden box and commands",
+    check("Mods opens the Mod List over the hidden box and commands",
           [screen.id, title.visible, tree.nodes[box.node][:props]["visible"]], ["mf_mods", false, false])
     $mods.find { |mod| mod["name"] == "Map_Display" }["needs"] = [["Level Cap", "2.0", "missing", "", ""]]
     screen.root.engine.close(:script)
     2.times { step.call([]) }
-    check("closing it shows both again, asks the box to take the keys and puts the dot on List",
+    check("closing it shows both again, asks the box to take the keys and puts the dot on Mods",
           [title.visible, tree.nodes[box.node][:props]["visible"], focus_asked.call, rows.call[1][:badge]], [true, true, box.node, true])
 
-    # Configuration opens its menu, Keybinds the Keybinds window; Browser opens the mod browser.
-    step.call([[list, "change", 2], [list, "submit", 2]])
-    check("Configuration opens the Mod Configuration", open_screen.call.id, "mf_mods_config")
-    open_screen.call.root.engine.close(:script)
-    2.times { step.call([]) }
-    step.call([[list, "change", 3], [list, "submit", 3]])
-    check("Keybinds opens the Keybinds window", open_screen.call.id, "mf_keybinds")
-    open_screen.call.root.engine.close(:script)
-    2.times { step.call([]) }
+    # Browser opens the mod browser.
     step.call([[list, "change", 0], [list, "submit", 0]])
     browser = mods::Browser.current
     check("Browser opens the mod browser on the UI layer, which hides the commands", [browser.is_a?(mods::ModBrowser), title.visible], [true, false])
@@ -116,13 +110,13 @@ in_game_folder do
     load_mod("Patch/Shop_Names.rb", "Mod_Framework::UI.patch(\"#mf_title_mods_list\") { |t| t.rows { |rows| rows.map { |row| row[:id] == :mods_online_arena_shop_editor ? row.merge(:text => \"Shop\") : row } } }")
     mods::Title.show_badges
     step.call([])
-    check("the box's list takes the mod's row at its end, renamed by another mod", rows.call.map { |row| row[:text] }, ["Browser", "List", "Configuration", "Keybinds", "Shop"])
-    step.call([[list, "change", 4], [list, "submit", 4]])
+    check("the box's list takes the mod's row at its end, renamed by another mod", rows.call.map { |row| row[:text] }, ["Browser", "Mods", "Shop"])
+    step.call([[list, "change", 2], [list, "submit", 2]])
     check("its row runs the mod's block", $shop_picked, true)
     $shop = false
     mods::Title.show_badges
     step.call([])
-    check("it leaves once its :if is false", rows.call.size, 4)
+    check("it leaves once its :if is false", rows.call.size, 2)
 
     # A mod's command on the title's commands comes through a patch, before Shutdown, once its mod
     # is on.

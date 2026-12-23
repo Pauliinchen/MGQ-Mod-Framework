@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Found a mod's name in the names listed last, listing them again only for a name not among them
+#      Paulinchen  2026-12-02: Told the place of a mod in the order the mods load
 #      Paulinchen  2026-11-18: Loaded each mod without the DLL with the tag its code states, else as Regular
 #      Paulinchen  2026-11-09: Left out a folder whose scripts lie only in a Patch folder inside it
 #      Paulinchen  2026-11-07: Named the website as the only host of a mod's page
@@ -93,6 +94,23 @@ module Mod_Framework
     # @return [Hash, nil] {"mods", "fetching", "site", "ini"}; nil without the DLL.
     def self.state
       Mod_Framework.available? ? Mod_Framework.bridge.call(STATE_TOPIC) : nil
+    end
+
+    # Lists the installed mods in the order they load, as the Mod List shows them.
+    #
+    # @return [Array<Hash>] The mods, each as state tells it; none without the DLL.
+    def self.listed
+      answer = state
+      answer.is_a?(Hash) ? Array(answer["mods"]) : []
+    end
+
+    # Finds the place of a mod in the order the mods load.
+    #
+    # @param listed [Array<Hash>] The mods, as listed gives them.
+    # @param name [String, nil] The mod's name in Patch, any case.
+    # @return [Integer, nil] Its place, nil for a mod not among them or no name.
+    def self.place_in(listed, name)
+      name && listed.index { |mod| mod["name"].to_s.casecmp(name.to_s).zero? }
     end
 
     # Plans the loading of the mods that are on.

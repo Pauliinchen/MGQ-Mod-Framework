@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
+//      Paulinchen  2026-12-10: Checked that a fresh UP on the first line of a list that up_cancels takes cancel
 //      Paulinchen  2026-11-18: Checked that a digit starts the typing of a numeric field
 //      Paulinchen  2026-11-17: Checked that the arrows walk past a numeric field that does not type
 //                            - Checked that the opposite arrow at the edge an arrow came in from walks back in place of wrapping
@@ -483,6 +484,22 @@ public sealed class TreeListTests
             Node(4, 2, "button", Measured(40, 20))));
         Assert.Equal(["3 toggle_cursor 0 0"], Events(toggles.Press(UiButton.Right)));
         Assert.Empty(Events(toggles.Press(UiButton.Right)));
+    }
+
+    /// <summary>
+    /// Asserts that a fresh UP on the first line of a list that up_cancels takes cancel, which closes
+    /// its root, while UP on a lower line moves the cursor and a held UP stops on the first line.
+    /// </summary>
+    [Fact]
+    public void UpCancels_TakesAFreshUpOnTheFirstLineAsCancel()
+    {
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("closable", true)),
+            Node(2, 1, "list", ("rows", 3), ("index", 1), ("up_cancels", true), Measured(100, 72))));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        Assert.Equal(["2 change 0"], Events(_tree.Press(UiButton.Up)));
+        Assert.Empty(Events(_tree.Repeat(UiButton.Up)));
+        Assert.Equal(["1 close"], Events(_tree.Press(UiButton.Up)));
     }
 
     /// <summary>

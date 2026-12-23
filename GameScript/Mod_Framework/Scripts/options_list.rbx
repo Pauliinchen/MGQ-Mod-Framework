@@ -2,7 +2,14 @@
 #  options_list.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Changed a row with :list only through its list, its value shown without arrows
+#      Paulinchen  2026-12-24: Called the hotkeys of a group keybinds in its heading and in the refusal of a key
+#      Paulinchen  2026-12-10: Passed :up_cancels on to the list
+#      Paulinchen  2026-12-03: Drew the rows as a game list window draws its rows with :game_rows
+#      Paulinchen  2026-12-02: Grew the help line for a longer help instead of cutting it
+#                            - Showed the rows of a list without headings in the order given
+#                            - Started the cursor on the row of :start
+#      Paulinchen  2026-12-02: Marked the value of a row with :list with a small down arrow
+#                            - Changed a row with :list only through its list, its value shown without arrows
 #      Paulinchen  2026-11-18: Handed a help whole to the part that draws the game's help window, which wraps it itself
 #                            - Broke a help in the font the game's help window draws in
 #                            - Opened the list of a row's values on confirm
@@ -256,10 +263,10 @@ module Mod_Framework
       # a thin line under it in the theme's edge color, with a help line under it that tells the cursor row's help, as Mod Config Remake showed them. Up and
       # Down move between the rows; Left, Right and a click on a value's arrows step a row's value;
       # confirm steps it on, presses a button row or has a key row wait for its next key. A row with
-      # :list shows its value without arrows and changes only through the list confirm opens. While a
-      # key row waits, C#'s tree holds every other part from the keys and the pointer (KeyCapture):
-      # a free key binds as it is let go, a cancel key and a gamepad's cancel keep the old key, and
-      # a click outside the list ends the wait too.
+      # :list shows its value with a small down arrow in place of the arrows and changes only through
+      # the list confirm opens. While a key row waits, C#'s tree holds every other part from the keys
+      # and the pointer (KeyCapture): a free key binds as it is let go, a cancel key and a gamepad's
+      # cancel keep the old key, and a click outside the list ends the wait too.
       #
       # With :hold_keys a key let go is held in HeldKeys instead of bound: the row draws in the
       # warning color until the held keys are saved or dropped. A key other rows hold opens a
@@ -279,20 +286,21 @@ module Mod_Framework
       # wait in its help where Esc puts it back on its default),
       # :hold_keys (true holds the keys, see above), :untitled (the place a warning names for a row
       # under no heading, such as "Base Game"), :mod (the name of the mod whose rows alone show, see Options.rows_of),
-      # :headings (false leaves out the heading of each mod), :only (a block of a row: only the rows it answers true
+      # :headings (false leaves out the heading of each mod and shows the rows in their order), :only (a block of a row: only the rows it answers true
       # for show), :help_line (false leaves the help line out, for a screen that shows the help in a
       # window of its own through the help event), :help_window (a game window with set_text, such
       # as the Options screen's help window, which shows the help in place of the help line),
       # :handler (a block of a button row's key that presses it and answers whether it did; without
       # one a button row buzzes; a row's own :press goes first), :patched_rows (blocks that each take the rows shown and answer those
       # to show, such as a row merged with :disabled => true, greyed out), :help (a text the help shows
-      # while the rows lack the focus, such as what the list beside them does), :empty_text and
-      # :rows_shown (the list's).
+      # while the rows lack the focus, such as what the list beside them does), :start (the key of the
+      # row the cursor starts on), :empty_text, :rows_shown, :game_rows and :up_cancels (the list's).
       #
       # Events: help (the cursor row's help, whenever it changes), change (row, value: a row's value
       # stepped or a key bound), enter (the focus came onto the rows), leave (the focus left them).
       class OptionsList < Stack
-        # The height of the help line: two lines of the small font.
+        # The least height of the help line: two lines of the small font; a longer help makes it
+        # taller, and it keeps the most it held.
         HELP_HEIGHT = 40
 
         # The height of one line of the help.
@@ -306,6 +314,9 @@ module Mod_Framework
 
         # What a value in a row's list of values says when it is the one in use.
         IN_USE_TIP = "In use."
+
+        # What follows the value of a row with :list, which tells that confirm opens its list.
+        DOWN_MARK = " ▾"
 
         # The frames between two reads of the rows' values while it shows, since a mod may change a
         # value elsewhere, such as Interface Positions once the player moved a box.
@@ -420,10 +431,12 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:layout => :column, :gap => 4, :grow => 1, :rows => nil, :mod => nil, :headings => true, :only => nil, :help_line => true, :help_window => nil,
-                      :handler => nil, :empty_text => EMPTY_TEXT, :rows_shown => :fill, :patched_rows => nil, :help => nil, :hold_keys => false, :untitled => nil)
+                      :handler => nil, :empty_text => EMPTY_TEXT, :rows_shown => :fill, :patched_rows => nil, :help => nil, :hold_keys => false, :untitled => nil, :start => nil,
+                      :game_rows => nil, :up_cancels => false)
         end
 
-        options :rows, :mod, :headings, :only, :help_window, :handler, :empty_text, :patched_rows, :help, :hold_keys, :untitled
+        options :rows, :mod, :headings, :only, :help_window, :handler, :empty_text, :patched_rows, :help, :hold_keys, :untitled, :start, :game_rows,
+                :up_cancels
 
         # @return [List] The list of the rows.
         attr_reader :list
@@ -444,6 +457,7 @@ module Mod_Framework
           @inside = false
           build
           refresh
+          start_on(@options[:start]) if @options[:start]
         end
 
         # Reads the rows anew, as a row's name, value or state may have changed, the cursor kept on its
@@ -500,6 +514,8 @@ module Mod_Framework
           case name
           when :rows, :mod, :headings, :only, :patched_rows, :hold_keys then refresh
           when :empty_text then @list.empty_text = @options[:empty_text]
+          when :game_rows then @list.game_rows = @options[:game_rows]
+          when :up_cancels then @list.up_cancels = @options[:up_cancels]
           when :help_window
             @shown_help = nil
             show_help
@@ -524,13 +540,25 @@ module Mod_Framework
 
         private
 
+        # Puts the cursor on a row by its key, where it shows.
+        #
+        # @param key [Symbol] The row's key.
+        def start_on(key)
+          place = @list.rows.index { |row| row.is_a?(Hash) && row[:data] && row[:data][:key] == key }
+          return unless place
+
+          @list.index = place
+          show_help
+        end
+
         # Makes the list, the help line and their wiring.
         def build
           @list = add_list(:rows => [], :rows_shown => @options[:rows_shown], :grow => 1, :sides => true, :quiet => true,
-                           :empty_text => @options[:empty_text])
+                           :empty_text => @options[:empty_text], :game_rows => @options[:game_rows],
+                           :up_cancels => @options[:up_cancels])
           if @options[:help_line] && !@options[:help_window]
             add_divider
-            @help = add_label("", :wrap => true, :font_size => :small, :row_height => HELP_ROW, :height => HELP_HEIGHT, :most_lines => HELP_HEIGHT / HELP_ROW)
+            @help = add_label("", :wrap => true, :font_size => :small, :row_height => HELP_ROW, :min_size => [0, HELP_HEIGHT], :steady => true)
           end
           @list.on(:change) { |_row, _place| show_help }
           @list.on(:submit) { |row, _place| confirm(row[:data]) if row.is_a?(Hash) && row[:data] }
@@ -558,16 +586,16 @@ module Mod_Framework
           emit(inside ? :enter : :leave)
         end
 
-        # Turns the rows of Options > Mods into the list's: rows that hold a heading or a note in their
-        # order, a note as a dim line without a line under it, each other row by its :list_name or
-        # else its name without its mod's; else a heading per mod unless
-        # :headings is false, every heading with its line, then its rows in their order by their names without the mod's, each
-        # with its value.
+        # Turns the rows of Options > Mods into the list's: rows that hold a heading or a note, and every
+        # row while :headings is false, in their order, a note as a dim line without a line under it,
+        # each other row by its :list_name or else its name without its mod's; else a heading per mod,
+        # every heading with its line, then its rows in their order by their names without the mod's,
+        # each with its value.
         #
         # @param rows [Array<Hash>] The rows of Options > Mods.
         # @return [Array<Hash>] The list's rows.
         def list_rows(rows)
-          if rows.any? { |row| row[:heading] || row[:note] }
+          if @options[:headings] == false || rows.any? { |row| row[:heading] || row[:note] }
             return rows.map do |row|
               next { :heading => Options.text(row[:heading]), :size => row[:size], :line => true } if row[:heading]
               next { :heading => Options.text(row[:note]), :size => :normal, :color => :dim } if row[:note]
@@ -578,8 +606,7 @@ module Mod_Framework
 
           names = rows.map { |row| Options.text(row[:name]) }
           Options.groups(names).map do |group, members|
-            shown = members.map { |place, name| list_row(rows[place], name) }
-            @options[:headings] == false ? shown : [{ :heading => group, :line => true }] + shown
+            [{ :heading => Hotkeys.shown_name(group), :line => true }] + members.map { |place, name| list_row(rows[place], name) }
           end.flatten(1)
         end
 
@@ -608,7 +635,7 @@ module Mod_Framework
             shown[:value] = shown_value(row)
             shown[:color] = :warning
           elsif row[:list]
-            shown[:right] = Options.value_text(row)
+            shown[:right] = Options.value_text(row) + DOWN_MARK
           elsif row[:sub] || Options.key_row?(row)
             shown[:value] = Options.value_text(row)
             shown[:right_color] = :dim if row[:dim].respond_to?(:call) && row[:dim].call
@@ -961,7 +988,7 @@ module Mod_Framework
           KeyCapture.refused(code, owner, taker)
           key = Options::Keys.name(code)
           @refusal = case owner
-                     when "hotkey" then (@kept_keys || {}).key?(code) ? format(WASD_KEY, key) : format(TAKEN, key, taker)
+                     when "hotkey" then (@kept_keys || {}).key?(code) ? format(WASD_KEY, key) : format(TAKEN, key, Hotkeys.shown_name(taker.to_s))
                      when "framework" then format(FRAMEWORK_KEY, key)
                      when "chord" then CHORD
                      when "wasd" then format(WASD_KEY, key)

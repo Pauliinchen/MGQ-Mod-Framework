@@ -2,6 +2,7 @@
 #  layer_hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Named the keybinds' group Hotkeys, which the field shows as Keybinds
 #      Paulinchen  2026-11-15: Read the field's refusal with keybind
 #      Paulinchen  2026-11-14: Expected the layout in the logged refusals
 #      Paulinchen  2026-11-05: Created
@@ -20,8 +21,8 @@ HOTKEYS_TAB = <<-RUBY
   module Camp_Keys
     UI = Mod_Framework::UI
 
-    Mod_Framework::Hotkeys.define(:camp_keys_open, :key => "G", :name => "[Camp Keys] Open Camp")
-    Mod_Framework::Hotkeys.define(:camp_keys_map, :key => "M", :name => "[Camp Keys] Map")
+    Mod_Framework::Hotkeys.define(:camp_keys_open, :key => "G", :name => "[Camp Hotkeys] Open Camp")
+    Mod_Framework::Hotkeys.define(:camp_keys_map, :key => "M", :name => "[Camp Hotkeys] Map")
 
     class HotkeysTab < UI::Component
       state(:told) { [] }
@@ -60,19 +61,19 @@ in_game_folder do
     # A press waits for a key: C#'s tree learns the other hotkeys' keys and every hotkey is quiet.
     tell(tree, [[open_field.node, "click"]])
     taken = tree.nodes[open_field.node][:props]["capture"]
-    check("the wait with the keys the other hotkeys have [Map's, its own]", [taken[KEY_M], taken[0x47]], ["[Camp Keys] Map", nil])
+    check("the wait with the keys the other hotkeys have [Map's, its own]", [taken[KEY_M], taken[0x47]], ["[Camp Hotkeys] Map", nil])
     check("the field while it waits, every hotkey quiet", [open_field.key_text, ui::Engine::KeyCapture.waiting?], ["Press a key . . .", true])
 
     # The Map hotkey's key, Tab and a chord are refused, the field says why and the log names the
     # hotkey, the key and its owner; O binds as it is let go.
-    refusals = logged_lines { tell(tree, [[open_field.node, "refused", KEY_M, "hotkey", "[Camp Keys] Map"]]) }
-    check("a key another hotkey has is refused, the field says why", open_field.key_text, "M is the keybind of [Camp Keys] Map")
+    refusals = logged_lines { tell(tree, [[open_field.node, "refused", KEY_M, "hotkey", "[Camp Hotkeys] Map"]]) }
+    check("a key another hotkey has is refused, the field says why", open_field.key_text, "M is the keybind of [Camp Keybinds] Map")
     refusals += logged_lines { tell(tree, [[open_field.node, "refused", 0x09, "framework", nil]]) }
     check("a key of the framework is refused, the field says why", open_field.key_text, "Tab is one of the framework's own keys")
     refusals += logged_lines { tell(tree, [[open_field.node, "refused", KEY_O, "chord", nil]]) }
     check("a chord is refused, the field says why", open_field.key_text, "Press one key alone")
     check("each refusal is logged once with the hotkey, the key and its owner", refusals.grep(/key capture: :camp_keys_open refused/),
-          ["key capture: :camp_keys_open refused M in Classic (key code 77): the keybind [Camp Keys] Map",
+          ["key capture: :camp_keys_open refused M in Classic (key code 77): the keybind [Camp Hotkeys] Map",
            "key capture: :camp_keys_open refused Tab in Classic (key code 9): one of the framework's keys",
            "key capture: :camp_keys_open refused O in Classic (key code 79): pressed with another key"])
     tell(tree, [[open_field.node, "captured", KEY_O]])

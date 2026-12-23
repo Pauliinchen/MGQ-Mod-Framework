@@ -6,7 +6,8 @@
 
 `options_list` shows the options rows mods add with `Mod_Framework::Options`, as Options > Mods
 shows them, also inside the game's own Options: a heading per mod, each row with its value in the
-order the mod added them, and a help line under them that tells the row under the cursor. Each
+order the mod added them, and a help line under them that tells the row under the cursor, as many
+lines high as the help needs, never cut. Each
 heading has a thin line under it across the list, in the theme's edge color, so it reads apart from
 a row in the warning color. Left and Right step a value, confirm steps it on or opens the list of a row with `list: true` (see [Options](options.md)), and a keybind row waits for its key as a [hotkey field](hotkey_field.md) does. Every
 change is kept at once.
@@ -29,7 +30,8 @@ options_list mod: "Trap Templates"
 ![A mod's options under its heading with the help line](images/options_list-mod.png)
 
 `mod:` names the mod by the name in brackets its rows start with; the indented rows under them
-belong to it too, and "Global" names the rows of no mod. Without it the list shows every mod's
+belong to it too, and "Global" names the rows of no mod. A row with `tab:` shows on its own tab of Settings, such
+as the Display tab, and not among the rows of its mod, as on the Mods tab. Without it the list shows every mod's
 rows; `only:` keeps the rows its lambda answers true for.
 
 ### Beside the list of the mods
@@ -85,7 +87,7 @@ for its rows in place of the heading, as the Keybinds page's screen headings ("M
 Game". A key a keybind row of them waits for is still judged against every keybind's key.
 
 A row `{ note: "A mod's keybinds show here once it has run once." }` draws one line in the dim text
-color that the cursor passes over, as the last line of the title's Keybinds window; a list whose
+color that the cursor passes over, as the last line of the Keybinds tab at the title; a list whose
 last rows are such lines shows them as its cursor reaches its last row.
 
 `hold_keys: true` holds a key the player gives a keybind row instead of binding it, as the Keybinds
@@ -135,9 +137,9 @@ loaded applies once the mod loads.
 ```ruby
 options_list mod: "Mod Framework", help_window: SceneManager.scene.instance_variable_get(:@help_window)
 ```
-![The framework's rows with their help in the help window of the game's Options](images/options_list-help-window.png)
+![The framework's rows with their help in the help window of Settings](images/options_list-help-window.png)
 
-`help_window:` names a game window that shows a text, here the help window of the game's Options,
+`help_window:` names a game window that shows a text, here the help window of Settings,
 which then tells the row under the cursor in place of the help line. Lines past the window's last
 one are joined onto that line, since the untranslated game's help window has two lines and the
 translation's four.
@@ -162,7 +164,10 @@ help, values, read, write, params)` take these params last:
 | Param | Takes | About |
 |---|---|---|
 | `disabled:` | a lambda | while it answers true the row is greyed out and a change buzzes |
-| `if:` | a lambda | the row shows only while it answers true, in Options > Mods, the Mod Configuration and the game's own options; the cursor and the help line follow |
+| `if:` | a lambda | the row shows only while it answers true, in Options > Mods and the game's own options; the cursor and the help line follow |
+| `list:` | true | the row changes only through the list of its values that confirm opens beside it |
+| `tab:` | `Options::DISPLAY_TAB`, or `Options::GENERAL_TAB` on `Options.add` | the row shows on the Display tab of Settings, or among the game's own rows, instead of under its mod |
+| `rule:` | true, on `Options.add` | a rule of one playthrough: kept in each save alone, greyed out at the title |
 
 The block of `Options.add` runs with the new value after the save took it. The help may be a lambda
 too, asked each time the help line shows it.
@@ -178,15 +183,18 @@ Written `options_list ...`.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
-| `mod:` | a text |  |  | the mod whose rows it shows, by the name in brackets its rows start with, such as "Camp Notes", with the indented rows under them, or "Global" for the rows of no mod, as Options.rows_of reads them; every mod's by default |
-| `headings:` | true, false | `true` |  | false leaves out the heading over each mod's rows, such as beside a list of the mods |
+| `mod:` | a text |  |  | the mod whose rows it shows, by the name in brackets its rows start with, such as "Camp Notes", with the indented rows under them, or "Global" for the rows of no mod, as Options.rows_of reads them, a row with `tab:` left out as on the Mods tab; every mod's by default |
+| `headings:` | true, false | `true` |  | false leaves out the heading over each mod's rows, such as beside a list of the mods, and shows the rows in their order |
 | `only:` | a lambda of one item, or its method name |  |  | a lambda of a row answering whether it shows, such as ->(row) { row[:key] != :camp_debug } |
 | `rows:` | a lambda without arguments answering rows as those of Options > Mods |  |  | the rows it shows in place of those of Options > Mods, such as every keybind's; its rows' keys are judged against every keybind's; a row { heading: "Party Sheet", size: :normal } heads the rows under it, its place: the place a warning names for them in place of the heading, a row { note: "..." } draws one dim line that takes no cursor, and rows that hold a heading or a note show in their order, each by its list_name: or else its name without its mod's, without the headings of the mods |
 | `hold_keys:` | true, false | `false` |  | true holds a keybind row's new key until Mod_Framework::UI::Engine::HeldKeys saves or drops it: the row draws in the warning color, and a key another row holds opens a warning instead of a refusal, whose Confirm holds the key and that row's loss of it |
 | `untitled:` | a text |  |  | the place a warning names for a row under no heading of rows:, such as "Base Game" |
-| `hotkeys:` | `:remembered` |  |  | :remembered adds a keybind row for every keybind remembered from an earlier game of the mods that are on and not loaded now, such as the Default mods' at the title, as the title's Mod Configuration shows them |
+| `start:` | a Symbol or a text |  |  | the key of the row the cursor starts on, such as :window_tone; the first row by default |
+| `hotkeys:` | `:remembered` |  |  | :remembered adds a keybind row for every keybind remembered from an earlier game of the mods that are on and not loaded now, such as the Default mods' at the title, as the Keybinds tab of Settings shows them there |
 | `help_line:` | true, false | `true` |  | the help line under the rows |
+| `up_cancels:` | true, false | `false` |  | a fresh Up on its first row takes cancel, as rows under a tab row go back to it, the opposite of Down entering them; a held Up stops there |
 | `help_window:` | a game window that shows a text with set_text, such as the scene's help window |  |  | a game window that shows the row's help in place of the help line, such as the help window of the game's Options |
+| `game_rows:` | a game list window, such as the scene's options rows |  |  | a game list window, such as the game's Config rows, whose rows its rows look like: that row height, the cursor over that window's cursor box, the names and the values in its columns and font size, the values without arrows and at the same share of a narrower row; measured from the window's rows, the last measure kept while the window has none |
 | `empty:` | a text |  |  | what it says without rows |
 
 | Event | Tells |

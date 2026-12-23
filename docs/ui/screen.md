@@ -4,7 +4,7 @@
 
 # Screen
 
-The player picks the game's size in *Options → Mods*: *Resolution* draws the game at 640x480 up to
+The player picks the game's size on the *Display* tab of *Settings*: *Resolution* draws the game at 640x480 up to
 1280x960, and *UI Size* draws every window smaller in a screen as much larger. Your mod keeps
 working in 640x480: `Graphics.width` and `height`, a sprite's place, a bitmap's size and every
 window answer the game's pixels, and the framework draws them at the real size, text sharp.
@@ -44,7 +44,8 @@ end
 - `Screen.size` tells the size of the game's window, such as `"960x720"`; `Screen.ui_size` tells
   *Small*, *Medium* or *Large*.
 - The blocks run as fullscreen goes on or off too: fullscreen, at every *Resolution* and 640x480
-  included, draws at the largest 4:3 size of the monitor up to 1280x960, and `Screen.factor` is
+  included, draws at the largest 4:3 size of the monitor, such as 1920x1440 on a 2560x1440
+  monitor, and `Screen.factor` is
   that size's height over 480, while `Screen.size` keeps the window's size.
 - `Screen.factor` tells how much bigger the game draws than 640x480, such as 1.5 at 960x720, and
   `Screen.ui_factor` how much bigger the windows draw: the factor times a half at *Small* and

@@ -21,33 +21,6 @@ Types: `Mod_Framework::Mods::ModsScreen`, `alert`, `button`, `key_help`, `lines`
 
 Exposed values: none.
 
-## Mod Configuration
-
-`UI.patch "#mf_mods_config"`
-
-| Id | Type |
-|---|---|
-| `#mf_mods_config` | window |
-| `#mf_mods_config_mods` | list |
-| `#mf_mods_options` | options_list |
-
-Types: `Mod_Framework::Mods::ModsConfiguration`, `list`, `options_list`, `stack`, `window`.
-
-Exposed values: none.
-
-## Keybinds
-
-`UI.patch "#mf_keybinds"`
-
-| Id | Type |
-|---|---|
-| `#mf_keybinds` | window |
-| `#mf_hotkeys_rows` | options_list |
-
-Types: `Mod_Framework::HotkeysPage`, `Mod_Framework::KeybindsWindow`, `options_list`, `window`.
-
-Exposed values: none.
-
 ## Mod browser
 
 `UI.patch "#mf_browser"`
@@ -82,9 +55,10 @@ Exposed values: none.
 |---|---|
 | `#mf_mod_options` | window |
 | `#mf_mod_options_mods` | list |
+| `#mf_mod_options_note` | text |
 | `#mf_mod_options_list` | options_list |
 
-Types: `Mod_Framework::ModOptions`, `list`, `options_list`, `stack`, `window`.
+Types: `Mod_Framework::ModOptions`, `list`, `options_list`, `stack`, `text`, `window`.
 
 Exposed values: none.
 
@@ -98,6 +72,19 @@ Exposed values: none.
 | `#mf_hotkeys_rows` | options_list |
 
 Types: `Mod_Framework::HotkeysPage`, `Mod_Framework::HotkeysWindow`, `options_list`, `window`.
+
+Exposed values: none.
+
+## Settings > Display
+
+`UI.patch "#mf_display"`
+
+| Id | Type |
+|---|---|
+| `#mf_display` | window |
+| `#mf_display_rows` | options_list |
+
+Types: `Mod_Framework::DisplayPage`, `options_list`, `window`.
 
 Exposed values: none.
 

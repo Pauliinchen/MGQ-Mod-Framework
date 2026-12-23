@@ -3,7 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-10: Found a mod's folder without listing the mods of Patch again for a mod listed before
-#      Paulinchen  2026-12-02: Let go of the old read of the database once it is read again, its objects and entries taking the new content
+#      Paulinchen  2026-12-02: Named a loading mod the mod of the options rows its scripts insert by hand
+#                            - Let go of the old read of the database once it is read again, its objects and entries taking the new content
 #      Paulinchen  2026-11-18: Let the player enter the game again at every title that comes back, loading the mods turned on since
 #                            - Removed entering_ran?, which nothing asks any more
 #      Paulinchen  2026-11-11: Counted a mod as run before the framework booted only when the game's loader listed its scripts
@@ -127,8 +128,8 @@ module Mod_Framework
     # them by the symbol as their id. Without the DLL the box does not show, and neither do its rows.
     #
     # @param name [String] The command's name.
-    # @param options [Hash] :in (:mods for the title's Mods box, beside :mods_browser, :mods_list
-    #   and :mods_config), :symbol (the command's symbol, made from the mod and the name by
+    # @param options [Hash] :in (:mods for the title's Mods box, beside :mods_browser and
+    #   :mods_list), :symbol (the command's symbol, made from the mod and the name by
     #   default), :after and :before (the symbol it goes after or before), :disabled and :if (true,
     #   false or a block), :icon, :badge (a count, true for a dot, or a block) and :badge_color.
     # @yield [window] Runs when the player picks it, with the title's commands; the title's
@@ -779,21 +780,24 @@ module Mod_Framework
         true
       end
 
-      # Evaluates scripts of a mod, up to the first that fails.
+      # Evaluates scripts of a mod, up to the first that fails; the options rows they insert by hand
+      # count as the mod's.
       #
       # @param files [Array<String>] The scripts, relative to the game folder.
       # @param name [String, nil] The mod they belong to, nil for none.
       # @return [String, nil] Why one failed, nil when every one ran.
       def self.evaluate_all(files, name)
         @loading = name
-        files.each do |file|
-          begin
-            eval(File.read(file, :encoding => "BOM|UTF-8"), FRESH_BINDING.call, file)
-          # A script that does not parse raises a SyntaxError, which is no StandardError.
-          rescue Exception => e
-            raise if Run.reset?(e)
+        Options.naming_rows(name) do
+          files.each do |file|
+            begin
+              eval(File.read(file, :encoding => "BOM|UTF-8"), FRESH_BINDING.call, file)
+            # A script that does not parse raises a SyntaxError, which is no StandardError.
+            rescue Exception => e
+              raise if Run.reset?(e)
 
-            return "#{file}: #{Logging.failure(e)} at #{Array(e.backtrace).find { |line| line.start_with?(file) } || Array(e.backtrace).first}"
+              return "#{file}: #{Logging.failure(e)} at #{Array(e.backtrace).find { |line| line.start_with?(file) } || Array(e.backtrace).first}"
+            end
           end
         end
         nil

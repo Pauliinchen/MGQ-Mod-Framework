@@ -2,6 +2,7 @@
 //  ScreenTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-03: Checked that fullscreen fills a 1440 monitor at 1920x1440 without the Resolution cap
 //      Paulinchen  2026-12-02: Checked that 640x480 leaves an engine never lifted untouched
 //      Paulinchen  2026-11-18: Created
 //
@@ -66,9 +67,10 @@ public sealed class ScreenTests
 
     /// <summary>
     /// Asserts that the sizes offered are those whose window, with the frame of a DPI, fits the work
-    /// area, in their order; that fullscreen takes the largest 4:3 size of a monitor's height capped
-    /// at 960 and rounded down to a multiple of 3, none at 640x480; and that a window larger than
-    /// the work area keeps its title bar on the monitor.
+    /// area, in their order; that fullscreen takes the largest 4:3 size of a monitor's height,
+    /// rounded down to a multiple of 3 and past the 960 a window offers, none at 640x480, centered
+    /// on the whole monitor at its full height; and that a window larger than the work area keeps
+    /// its title bar on the monitor.
     /// </summary>
     [Fact]
     public void WindowMath_FitsTheMonitorAndItsFullscreen()
@@ -78,11 +80,13 @@ public sealed class ScreenTests
         Assert.Equal([new(800, 600)], ScreenMath.Fitting(sizes, new ScreenSize(16, 39), new ScreenSize(1366, 728)));
         Assert.Equal([new(800, 600), new(1024, 768)], ScreenMath.Fitting(sizes, new ScreenSize(22, 59), new ScreenSize(1920, 1000)));
 
-        Assert.Equal(new ScreenSize(1280, 960), ScreenMath.FullCanvas(new ScreenSize(1920, 1080), 960));
-        Assert.Equal(new ScreenSize(1440, 1080), ScreenMath.FullCanvas(new ScreenSize(1920, 1080), 4320));
-        Assert.Equal(new ScreenSize(964, 723), ScreenMath.FullCanvas(new ScreenSize(1366, 725), 960));
-        Assert.Equal(new ScreenSize(1080, 810), ScreenMath.FullCanvas(new ScreenSize(1080, 1920), 960));
-        Assert.Null(ScreenMath.FullCanvas(new ScreenSize(640, 480), 960));
+        Assert.Equal(new ScreenSize(1440, 1080), ScreenMath.FullCanvas(new ScreenSize(1920, 1080)));
+        Assert.Equal(new ScreenSize(964, 723), ScreenMath.FullCanvas(new ScreenSize(1366, 725)));
+        Assert.Equal(new ScreenSize(1080, 810), ScreenMath.FullCanvas(new ScreenSize(1080, 1920)));
+        Assert.Null(ScreenMath.FullCanvas(new ScreenSize(640, 480)));
+
+        var monitor = new Box(0, 0, 2560, 1440);
+        Assert.Equal(new Box(320, 0, 1920, 1440), ScreenMath.Centered(ScreenMath.FullCanvas(monitor.Size)!.Value, monitor));
 
         Assert.Equal(new Box(-1887, 0, 1300, 1000), ScreenMath.Centered(new ScreenSize(1300, 1000), new Box(-1920, 0, 1366, 728)));
         Assert.Equal(new Box(560, 220, 800, 600), ScreenMath.Centered(new ScreenSize(800, 600), new Box(0, 0, 1920, 1040)));

@@ -2,6 +2,7 @@
 #  mods_screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Removed the title's Mod Configuration and Keybinds window, now pages of Settings
 #      Paulinchen  2026-11-18: Asked Restart now or Later as the screen closes with a change that waits for the game to start again
 #      Paulinchen  2026-11-15: Opened the Keybinds window
 #      Paulinchen  2026-11-08: Called the group of the Regular mods Default
@@ -103,32 +104,6 @@ module Mod_Framework
         UI.confirm_sound unless quiet
         log("opened #{ID}")
         UI.open(ModsScreen)
-      end
-
-      # Opens the Mod Configuration, one at a time; the same menu open again takes the focus.
-      #
-      # @param quiet [Boolean] Whether what opened it played the confirm sound, such as the title's
-      #   Mods box, so the menu plays none.
-      # @return [Object, nil] The menu's handle, nil without the DLL or its list of mods.
-      def self.open_config(quiet = false)
-        return nil unless Mod_Framework.available? && Mods.state.is_a?(Hash)
-
-        UI.confirm_sound unless quiet
-        log("opened #{ModsConfiguration::ID}")
-        UI.open(ModsConfiguration)
-      end
-
-      # Opens the Keybinds window, one at a time; the same window open again takes the focus.
-      #
-      # @param quiet [Boolean] Whether what opened it played the confirm sound, such as the title's
-      #   Mods box, so the window plays none.
-      # @return [Object, nil] The window's handle, nil without the DLL or its list of mods.
-      def self.open_keybinds(quiet = false)
-        return nil unless Mod_Framework.available? && Mods.state.is_a?(Hash)
-
-        UI.confirm_sound unless quiet
-        log("opened #{KeybindsWindow::ID}")
-        UI.open(KeybindsWindow)
       end
 
       # Takes a description whose fetch ended, its summary in its place when the fetch failed, and

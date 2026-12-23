@@ -2,10 +2,12 @@
 //  ScreenNative.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-03: Added the window class, stock brush and COM calls of the black window and the taskbar
 //      Paulinchen  2026-11-18: Created
 //
 //----------------------------------------------------------------
 
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
@@ -190,6 +192,23 @@ internal static unsafe partial class ScreenNative
     public static partial nint CreateWindowExW(uint extended, string className, string title, uint style, int x, int y, int width, int height, nint owner, nint menu, nint instance, nint parameter);
 
     /// <summary>
+    /// Registers a window class.
+    /// </summary>
+    /// <param name="windowClass">The class.</param>
+    /// <returns>The class' atom, 0 when it failed.</returns>
+    [LibraryImport("user32.dll")]
+    public static partial ushort RegisterClassExW(in WindowClass windowClass);
+
+    /// <summary>
+    /// Loads one of Windows' own pointers.
+    /// </summary>
+    /// <param name="instance">0 for Windows' own pointers.</param>
+    /// <param name="name">The pointer, such as IDC_ARROW.</param>
+    /// <returns>The pointer, 0 when it failed.</returns>
+    [LibraryImport("user32.dll")]
+    public static partial nint LoadCursorW(nint instance, nint name);
+
+    /// <summary>
     /// Gives a window a region outside which it is not there.
     /// </summary>
     /// <param name="window">The window.</param>
@@ -210,6 +229,14 @@ internal static unsafe partial class ScreenNative
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
+
+    /// <summary>
+    /// Gets one of Windows' stock brushes, pens or fonts, which are never deleted.
+    /// </summary>
+    /// <param name="kind">Which, such as BLACK_BRUSH.</param>
+    /// <returns>The object, 0 when it failed.</returns>
+    [LibraryImport("gdi32.dll")]
+    public static partial nint GetStockObject(int kind);
 
     /// <summary>
     /// Makes a rectangular region.
@@ -266,6 +293,35 @@ internal static unsafe partial class ScreenNative
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool WritePrivateProfileStringW(string section, string key, string value, string file);
+
+    /// <summary>
+    /// Gets the module of a name loaded in this process.
+    /// </summary>
+    /// <param name="name">The module's name, 0 for the game's own program.</param>
+    /// <returns>The module, 0 when it is not loaded.</returns>
+    [LibraryImport("kernel32.dll")]
+    public static partial nint GetModuleHandleW(nint name);
+
+    /// <summary>
+    /// Readies COM on this thread.
+    /// </summary>
+    /// <param name="reserved">0.</param>
+    /// <param name="mode">The threading, such as COINIT_APARTMENTTHREADED.</param>
+    /// <returns>0 or 1 when COM is ready, RPC_E_CHANGED_MODE when the thread has it in another threading, which works as well.</returns>
+    [LibraryImport("ole32.dll")]
+    public static partial int CoInitializeEx(nint reserved, uint mode);
+
+    /// <summary>
+    /// Makes a COM object.
+    /// </summary>
+    /// <param name="classId">Its class.</param>
+    /// <param name="outer">0 for none.</param>
+    /// <param name="context">Where it runs, such as CLSCTX_INPROC_SERVER.</param>
+    /// <param name="interfaceId">The interface asked for.</param>
+    /// <param name="made">The interface.</param>
+    /// <returns>0 when it was made.</returns>
+    [LibraryImport("ole32.dll")]
+    public static partial int CoCreateInstance(in Guid classId, nint outer, uint context, in Guid interfaceId, out nint made);
 
     /// <summary>
     /// A box by its edges, RECT.
@@ -347,5 +403,48 @@ internal static unsafe partial class ScreenNative
 
         /// <summary>The window's restored place, from the work area's top left.</summary>
         public Rect Normal;
+    }
+
+    /// <summary>
+    /// A window class, WNDCLASSEXW.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WindowClass
+    {
+        /// <summary>The structure's size.</summary>
+        public uint Size;
+
+        /// <summary>The class' styles.</summary>
+        public uint Style;
+
+        /// <summary>The window procedure.</summary>
+        public nint Procedure;
+
+        /// <summary>The bytes kept with the class.</summary>
+        public int ClassExtra;
+
+        /// <summary>The bytes kept with each window.</summary>
+        public int WindowExtra;
+
+        /// <summary>The module the class belongs to.</summary>
+        public nint Instance;
+
+        /// <summary>The icon.</summary>
+        public nint Icon;
+
+        /// <summary>The pointer shown over its windows.</summary>
+        public nint Cursor;
+
+        /// <summary>The brush its windows are filled with.</summary>
+        public nint Background;
+
+        /// <summary>The menu's name.</summary>
+        public nint MenuName;
+
+        /// <summary>The class' name.</summary>
+        public nint ClassName;
+
+        /// <summary>The small icon.</summary>
+        public nint SmallIcon;
     }
 }

@@ -2,6 +2,12 @@
 #  mod_config.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Called a group named Hotkeys Keybinds in the list of the mods, its help and a row's name
+#      Paulinchen  2026-12-10: Let a fresh Up on the first mod of the Mods tab go back to the tab row
+#      Paulinchen  2026-12-03: Drew the Mods tab in the look and the rows of the game's rows window, its cancel giving the tabs the keys back
+#      Paulinchen  2026-12-02: Left the rows of another tab to Options, which leaves them out of every list by mod
+#                            - Wrapped the note of the title under the list of the mods, which cut it
+#                            - Left the tabs and pages of Settings to SettingsScreen and the Display tab's rows out of the mods
 #      Paulinchen  2026-11-18: Laid Options > Mods and the Keybinds page over the part that draws the options list of a redrawn screen
 #      Paulinchen  2026-11-15: Named the tab of the page Keybinds
 #                            - Opened the Hotkeys page from the game's options row or tab Hotkeys after Mods, and listed only the
@@ -32,22 +38,15 @@ module ModConfigRemake
 end
 
 module Mod_Framework
-  # The game's Options > Mods in the place of Mod Config Remake: a Mods tab of the translation's
-  # tabbed options screen, else a Mods row of the game's options, opens ModOptions over the options
-  # list, the help in the game's help window, and the Keybinds tab or row right after it opens the
-  # Keybinds page (HotkeysWindow) the same way. A button row calls the handler mods set on the
-  # screen's @mod_config_window, as they did for the Mod Config Menu.
+  # The game's Options > Mods in the place of Mod Config Remake: the Mods tab of Settings
+  # (SettingsScreen) opens ModOptions over the options list, the help in the game's help window. A
+  # button row calls the handler mods set on the screen's @mod_config_window, as they did for the
+  # Mod Config Menu.
   #
   # A Mod Config Remake or Mod Config Menu still in the Patch folder gives way while the DLL works.
   # Without the DLL no window opens: Remake or the Menu keeps showing the rows if one is there,
   # else the rows the game's options can show go into them as the options screen opens.
   module ModConfig
-    # The tab of the translation's tabbed options screen that holds Options > Mods.
-    TAB = "Mods"
-
-    # The tab right after it that holds the Keybinds page.
-    HOTKEYS_TAB = "Keybinds"
-
     # The id of the window of Options > Mods.
     ID = :mf_mod_options
 
@@ -114,7 +113,7 @@ module Mod_Framework
     def self.option_name(row)
       mod, members = Options.groups([Options.text(row[:name])]).first
       short = members.first[1].sub(INDENTED_MARK, "").strip
-      mod == Options::GLOBAL ? short : "#{short} (#{mod})"
+      mod == Options::GLOBAL ? short : "#{short} (#{Hotkeys.shown_name(mod)})"
     end
 
     # Finds the key row of any mod that has a key already, as Mod Config Remake did.
@@ -137,9 +136,9 @@ module Mod_Framework
       end
     end
 
-    # Takes the options screen once the game runs: with the DLL the Mods tab or row opens the
-    # framework's window, and a Mod Config Remake in the Patch folder installs nothing; without it
-    # the rows go into the game's options unless such a menu shows them.
+    # Takes the options screen once the game runs: with the DLL Settings shows Options > Mods on its
+    # Mods tab, and a Mod Config Remake in the Patch folder installs nothing; without it the rows go
+    # into the game's options unless such a menu shows them.
     def self.start
       claim
       return fall_back unless Mod_Framework.available?
@@ -148,13 +147,13 @@ module Mod_Framework
       ::ModConfigRemake.instance_variable_set(:@installed, true)
       return log("the game has no options screen, so Options > Mods opens nowhere") unless defined?(::Scene_Config)
 
-      define_scene_methods
-      link_tab_or_row
+      define_handler_window unless defined?(::Window_ModConfig)
+      SettingsScreen.install
       log(remake? ? "Options > Mods opens the framework's window; the Mod Config Remake in the Patch folder gives way and can go" : "Options > Mods opens the framework's window")
     end
 
-    # Opens Options > Mods over a window of the options screen, the help of the first mod in the
-    # game's help window.
+    # Opens Options > Mods over a window of the options screen; the help of the mod under the cursor
+    # shows in the game's help window once it has the keys.
     #
     # @param scene [Scene_Config] The options screen.
     # @param covered [Window_Base] The window it lies over, the options list.
@@ -162,42 +161,17 @@ module Mod_Framework
     def self.open(scene, covered)
       help = scene.instance_variable_get(:@help_window)
       log("#{ID} opens over the #{covered.class} at #{[covered.x, covered.y, covered.width, covered.height].join(', ')}")
-      handle = UI.open(ModOptions, :scene => scene, :over => over(covered), :help_window => help)
-      show_mod_help(help, ModOptions.mods.first) if handle
-      handle
+      UI.open(ModOptions, :scene => scene, :over => over(covered), :help_window => help)
     end
 
-    # Opens the Keybinds page over a window of the options screen, the help in the game's help window.
-    #
-    # @param scene [Scene_Config] The options screen.
-    # @param covered [Window_Base] The window it lies over.
-    # @param place [String] How the player opened it, "tab" or "row", for the log.
-    # @return [Object, nil] The window's handle, nil when it did not open.
-    def self.open_hotkeys(scene, covered, place)
-      log("#{HotkeysWindow::ID} opens over the #{covered.class} at #{[covered.x, covered.y, covered.width, covered.height].join(', ')}")
-      UI.open(HotkeysWindow, :scene => scene, :over => over(covered), :help_window => scene.instance_variable_get(:@help_window), :place => place)
-    end
-
-    # Tells what a window of the options lies over: the part that draws the covered game window, by
-    # its #id, while UI.redraw_scene draws the options screen, else the game window.
+    # Tells what a page of Settings lies over: the part that draws the covered game window, by its
+    # #id, while UI.redraw_scene draws the screen, else the game window.
     #
     # @param covered [Window_Base] The game window.
     # @return [String, Window_Base] The part's "#id" or the game window.
     def self.over(covered)
       pane = UI::Engine::GamePanes.pane_of(covered)
       pane && pane.id ? "##{pane.id}" : covered
-    end
-
-    # Finds the window of the options screen that lies at a place, which Options > Mods covers.
-    #
-    # @param windows [Array<Window, nil>] The screen's windows.
-    # @param rect [Array<Integer>] The place's left, top, width and height.
-    # @return [Window, nil] The first that lies within it, nil for none.
-    def self.covered(windows, rect)
-      x, y, width, height = rect
-      windows.compact.find do |window|
-        window.x >= x && window.y >= y && window.x + window.width <= x + width && window.y + window.height <= y + height
-      end
     end
 
     # Shows in the game's help window what the list of the mods does for the mod under its cursor.
@@ -207,7 +181,7 @@ module Mod_Framework
     def self.show_mod_help(window, mod)
       return unless window
 
-      UI::Engine::OptionsList.show_in(window, mod ? format(ModOptions::TEXTS[:mod_help], mod) : ModOptions::TEXTS[:empty])
+      UI::Engine::OptionsList.show_in(window, mod ? format(ModOptions::TEXTS[:mod_help], Hotkeys.shown_name(mod)) : ModOptions::TEXTS[:empty])
     end
 
     # Presses a button row through the handler a mod set on the screen's @mod_config_window.
@@ -263,13 +237,11 @@ module Mod_Framework
     end
 
     # Leaves Options > Mods to a Mod Config Remake or Mod Config Menu in the Patch folder, else puts
-    # the rows into the game's options as its screen opens, without the rows that open the Mod
-    # Config and the Keybinds page.
+    # the rows into the game's options as its screen opens.
     def self.fall_back
       return log("without the DLL the Mod Config Remake or Mod Config Menu in the Patch folder shows the rows") if remake?
       return unless defined?(::NWConst::Config::CONTENTS)
 
-      ::NWConst::Config::CONTENTS.reject! { |row| row[:key] == Options::ENTRY_KEY || row[:key] == Options::HOTKEYS_KEY }
       Hooks.before(::Scene_Config, :start, "Mod Framework mod config", self) { Mod_Framework::ModConfig.lend_rows } if defined?(::Scene_Config)
       log("without the DLL the rows of Options > Mods go into the game's options")
     end
@@ -288,86 +260,6 @@ module Mod_Framework
       config::DATA.key?(row[:key]) && config::DATA_TEXT.key?(row[:key]) ? true : false
     end
     private_class_method :shown_by_game?
-
-    # Defines the options screen's methods of Options > Mods, which mods made for the Mod Config
-    # Menu call and hook: the hidden window of the button rows' handlers, opening and closing the
-    # window, and refresh_mod_config.
-    def self.define_scene_methods
-      ::Scene_Config.class_eval do
-        # Makes the hidden window mods set the handlers of their button rows on, once.
-        define_method(:create_mod_config_window) do
-          return if @mod_config_window
-
-          begin
-            @mod_config_window = ::Window_ModConfig.new
-            @mod_config_window.viewport = @viewport if @viewport
-          rescue => e
-            Mod_Framework::ModConfig.log("making the window of the button rows' handlers FAILED, so button rows buzz: #{Mod_Framework::Logging.failure(e)}")
-          end
-        end
-
-        # Opens Options > Mods over the options' list.
-        define_method(:start_mod_config) do
-          open_mod_config(@config_window.x, @config_window.y, @config_window.width, @config_window.height)
-        end
-
-        # Opens Options > Mods over the window of the screen that lies at a place, the options' list
-        # unless another lies there, the options' windows waiting meanwhile.
-        define_method(:open_mod_config) do |x, y, width, height|
-          create_mod_config_window
-          @config_window.deactivate if @config_window
-          @item_window.deactivate if @item_window
-          covered = Mod_Framework::ModConfig.covered([@item_window, @config_window], [x, y, width, height]) || @config_window
-          @mod_config = Mod_Framework::ModConfig.open(self, covered)
-          end_mod_config unless @mod_config
-        end
-
-        # Draws the rows of Options > Mods anew, as a mod asks after one of its rows changed others.
-        define_method(:refresh_mod_config) do
-          Mod_Framework::ModConfig.redraw(nil) if @mod_config && @mod_config.open?
-        end
-
-        # Goes back to the options once Options > Mods closed: they take the keys again and the
-        # help window tells their row once more.
-        define_method(:end_mod_config) do
-          root = @mod_config
-          @mod_config = nil
-          root.close if root && root.open?
-          next unless @config_window
-
-          @config_window.activate
-          @config_window.call_update_help if @config_window.respond_to?(:call_update_help)
-        end
-
-        # Opens the Keybinds page over the options' list, from its row.
-        define_method(:start_hotkeys_page) do
-          open_hotkeys_page(@config_window.x, @config_window.y, @config_window.width, @config_window.height, "row")
-        end
-
-        # Opens the Keybinds page over the window of the screen that lies at a place, the options' list
-        # unless another lies there, the options' windows waiting meanwhile.
-        define_method(:open_hotkeys_page) do |x, y, width, height, place|
-          @config_window.deactivate if @config_window
-          @item_window.deactivate if @item_window
-          covered = Mod_Framework::ModConfig.covered([@item_window, @config_window], [x, y, width, height]) || @config_window
-          @hotkeys_page = Mod_Framework::ModConfig.open_hotkeys(self, covered, place)
-          end_hotkeys_page unless @hotkeys_page
-        end
-
-        # Goes back to the options once the Keybinds page closed, as end_mod_config does.
-        define_method(:end_hotkeys_page) do
-          root = @hotkeys_page
-          @hotkeys_page = nil
-          root.close if root && root.open?
-          next unless @config_window
-
-          @config_window.activate
-          @config_window.call_update_help if @config_window.respond_to?(:call_update_help)
-        end
-      end
-      define_handler_window unless defined?(::Window_ModConfig)
-    end
-    private_class_method :define_scene_methods
 
     # Defines Window_ModConfig, the hidden window that holds the handlers of the button rows, where
     # no Mod Config Menu or Mod Config Remake defined it.
@@ -396,39 +288,6 @@ module Mod_Framework
         end
       RUBY
     end
-    private_class_method :define_handler_window
-
-    # Has the Mods tab of the tabbed options screen, else the Mods row of the game's options, open
-    # Options > Mods, and the Keybinds tab or row right after it the Keybinds page, and makes the
-    # handlers' window as the options' windows are made, before the hooks mods put on the screen's
-    # start set their handlers on it.
-    def self.link_tab_or_row
-      Hooks.after(::Scene_Config, :create_config_window, "Mod Framework mod config", self) do
-        create_mod_config_window
-        unless defined?(::Window_BetterConfigTabs)
-          @config_window.set_handler(Options::ENTRY_KEY, method(:start_mod_config))
-          @config_window.set_handler(Options::HOTKEYS_KEY, method(:start_hotkeys_page))
-        end
-      end
-      return unless defined?(::Window_BetterConfigTabs)
-
-      { Options::ENTRY_KEY => TAB, Options::HOTKEYS_KEY => HOTKEYS_TAB }.each do |key, tab|
-        entry = ::NWConst::Config::CONTENTS.find { |row| row[:key] == key }
-        entry[:group] = tab if entry
-      end
-      Hooks.around(::Scene_Config, :on_config_tab_ok, "Mod Framework mod config", self) do |scene, args, original|
-        tab = scene.instance_variable_get(:@config_window).current_tab
-        name = tab && tab[:name]
-        next original.call(*args) unless name == TAB || name == HOTKEYS_TAB
-
-        items = scene.instance_variable_get(:@item_window)
-        items.clear_items
-        next scene.open_mod_config(items.x, items.y, items.width, items.height) if name == TAB
-
-        scene.open_hotkeys_page(items.x, items.y, items.width, items.height, "tab")
-      end
-    end
-    private_class_method :link_tab_or_row
 
     claim
     Run.on_start("mod config") { Mod_Framework::ModConfig.start }
@@ -473,15 +332,21 @@ module Mod_Framework
     # A row a mod asked to show anew renders it again.
     watch { ModConfig.redraws }
 
-    # Describes the window: the list of the mods beside the rows of the mod picked.
+    # Taking and giving back the keys renders it again.
+    watch { SettingsScreen.page_serial }
+
+    # Describes the window: the list of the mods beside the rows of the mod picked, at the title
+    # with the note under the list, wrapped to its width; both lists in the look of the game's rows.
     def render
       mods = ModOptions.mods
       shown = mods.include?(picked) ? picked : mods.first
-      window nil, id: ModConfig::ID, cover: over, movable: false, on_close: ->(why) { closed(why) } do
+      entered = SettingsScreen.entered?
+      window nil, id: ModConfig::ID, cover: over, movable: false, theme: :game, frame: SettingsScreen.framed?(over), captures: entered, inert: !entered,
+                  on_cancel: ->(_why) { SettingsScreen.leave_page(scene) }, on_close: ->(why) { SettingsScreen.page_closed(scene, ModConfig::ID, why) } do
         stack row: true, height: :fill do
           list mods, bind: :picked, empty: TEXTS[:empty], id: :mf_mod_options_mods, submit_to: ROWS_ID, width: LIST_WIDTH, align_self: :stretch,
                      rows_shown: :fill, autofocus: true, on_change: ->(mod) { pointed(mod) }, on_focus: -> { left if inside }
-          options_list mod: shown.to_s, headings: false, help_line: false, help_window: inside ? help_window : nil, id: ROWS_ID, only: ->(row) { !Options.key_row?(row) },
+          options_list mod: shown.to_s, headings: false, help_line: false, help_window: inside ? help_window : nil, id: ROWS_ID, only: ->(row) { ModOptions.listed?(row) },
                        width: :fill, align_self: :stretch, visible: !shown.nil?, on_change: ->(key, value) { changed(key, value) }, on_press: ->(key) { pressed(key) },
                        on_enter: -> { self.inside = true }, on_leave: -> { left }
         end
@@ -489,12 +354,21 @@ module Mod_Framework
     end
 
     # Lists the mods that have options that show now, as Options > Mods lists them; a group of key
-    # rows alone, whose hotkeys are on the Keybinds page, is none.
+    # rows alone, whose hotkeys are on the Keybinds page, or of rows of the Display tab is none.
     #
     # @param rows [Array<Hash>] The rows, those of Options > Mods by default.
     # @return [Array<String>] The mods' names.
     def self.mods(rows = Options.rows)
-      Options.mods(rows.reject { |row| Options.key_row?(row) })
+      Options.mods(rows.select { |row| listed?(row) })
+    end
+
+    # Tells whether a row shows under its mod: no key row, which the Keybinds page shows, and no row
+    # of another tab.
+    #
+    # @param row [Hash] The row.
+    # @return [Boolean] Whether it does.
+    def self.listed?(row)
+      !Options.key_row?(row)
     end
 
     private
@@ -503,10 +377,11 @@ module Mod_Framework
     #
     # @param mod [String, nil] The mod's name.
     def pointed(mod)
-      ModConfig.show_mod_help(help_window, mod) unless inside
+      ModConfig.show_mod_help(help_window, mod) if SettingsScreen.entered? && !inside
     end
 
-    # Follows the focus leaving the rows: the help names the mod again.
+    # Follows the focus coming onto the list of the mods, as the page takes the keys or the rows
+    # give them back: the help names the mod.
     def left
       self.inside = false
       ModConfig.show_mod_help(help_window, picked)
@@ -539,13 +414,5 @@ module Mod_Framework
       scene.instance_variable_get(:@mod_config_window)
     end
 
-    # Gives the options screen the keys back once the window closed; F12 and the end of the scene,
-    # whose windows are disposed by then, change nothing.
-    #
-    # @param why [Symbol, String] Why it closed.
-    def closed(why)
-      ModConfig.log("#{ModConfig::ID} closed (#{why})")
-      scene.end_mod_config unless why == :reset || why == :scene
-    end
   end
 end

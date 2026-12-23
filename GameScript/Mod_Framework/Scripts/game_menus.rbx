@@ -2,6 +2,8 @@
 #  game_menus.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Wrote the help of Quick Gear Previews in plain words
+#                            - Let the help of Quick Gear Previews wrap inside its first sentence
 #      Paulinchen  2026-11-09: Forgot the game's pictures down to a few as memory runs low
 #                            - Kept the faces of the menu's party list in the game's cache
 #                            - Kept the cursor of a long item list on its item as the list scrolls
@@ -26,9 +28,8 @@ module Mod_Framework
         # Each fix: its setting, its row's key, name and help.
         FIXES = {
           :previews => ["game_quick_previews", :mf_game_quick_previews, "Quick Gear Previews",
-                        "On: the game's equip screen and shop work out a character's stats with an item\n" \
-                        "without the full refresh of a copy, where the refresh would change nothing.\n" \
-                        "Off: every preview refreshes its copy, as the game does."],
+                        "On: the equip screen and the shop show a character's stats with an item faster.\n" \
+                        "Off: they work the stats out the slow way, as the game does."],
           :pictures => ["game_picture_cache", :mf_game_picture_cache, "Picture Cache",
                         "On: past 100 pictures the game forgets the ones it used least long ago.\n" \
                         "Off: the game forgets all of them and stops for a garbage collection, as it does."],

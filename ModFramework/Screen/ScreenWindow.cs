@@ -2,6 +2,8 @@
 //  ScreenWindow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-03: Painted the black window black and had the taskbar step behind fullscreen
+//                            - Sized the canvas of fullscreen to its monitor without the Resolution cap
 //      Paulinchen  2026-12-02: Showed the framework's fullscreen at 640x480 too and switched it by the engine's fullscreen command
 //      Paulinchen  2026-11-18: Created
 //
@@ -10,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using MGQParadox.ModFramework.Runtime;
 using MGQParadox.ModFramework.Windows;
 
@@ -92,11 +95,8 @@ internal static unsafe class ScreenWindow
     /// <summary>SetWindowPos' SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW.</summary>
     private const uint ShowQuiet = 0x54;
 
-    /// <summary>
-    /// The style of the black window around fullscreen's picture: a popup that paints itself black
-    /// (WS_POPUP | SS_BLACKRECT).
-    /// </summary>
-    private const uint BarsStyle = 0x80000004;
+    /// <summary>The style of the black window around fullscreen's picture, WS_POPUP.</summary>
+    private const uint BarsStyle = 0x80000000;
 
     /// <summary>
     /// Its extended style: never active and off the taskbar (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE),
@@ -104,8 +104,38 @@ internal static unsafe class ScreenWindow
     /// </summary>
     private const uint BarsExtendedStyle = 0x08000080;
 
+    /// <summary>The class of the black window, which fills it with Windows' black brush.</summary>
+    /// <remarks>
+    /// The Static class' SS_BLACKRECT paints in the frame color, which is grey on Windows 10 and 11.
+    /// </remarks>
+    private const string BarsClass = "MGQ Framework fullscreen bars";
+
+    /// <summary>GetStockObject's BLACK_BRUSH.</summary>
+    private const int BlackBrush = 4;
+
+    /// <summary>LoadCursorW's IDC_ARROW.</summary>
+    private const int Arrow = 32512;
+
+    /// <summary>CoInitializeEx's COINIT_APARTMENTTHREADED.</summary>
+    private const uint ApartmentThreaded = 2;
+
+    /// <summary>CoCreateInstance's CLSCTX_INPROC_SERVER.</summary>
+    private const uint InProcess = 1;
+
+    /// <summary>The place of ITaskbarList's HrInit in its table of functions.</summary>
+    private const int TaskbarInitSlot = 3;
+
+    /// <summary>The place of ITaskbarList2's MarkFullscreenWindow in its table of functions.</summary>
+    private const int MarkFullscreenSlot = 8;
+
     /// <summary>CombineRgn's RGN_DIFF, which cuts the picture's place out of the black window.</summary>
     private const int RegionDiff = 4;
+
+    /// <summary>CLSID_TaskbarList.</summary>
+    private static readonly Guid TaskbarListClass = new("56FDF344-FD6D-11D0-958A-006097C9A090");
+
+    /// <summary>IID_ITaskbarList2.</summary>
+    private static readonly Guid TaskbarList2 = new("602D4995-B13A-429B-A66E-1935E44F4317");
 
     /// <summary>The section of Game.ini where Fullscreen++ keeps its settings.</summary>
     private const string IniSection = "Fullscreen++";
@@ -153,6 +183,15 @@ internal static unsafe class ScreenWindow
     /// <summary>The picture's place the black window leaves out.</summary>
     private static Box picture;
 
+    /// <summary>The taskbar's ITaskbarList2, 0 before the first fullscreen or where Windows gave none.</summary>
+    private static nint taskbar;
+
+    /// <summary>Whether the taskbar was asked for already.</summary>
+    private static bool taskbarAsked;
+
+    /// <summary>Whether the taskbar takes the game's window for a fullscreen one.</summary>
+    private static bool markedFull;
+
     /// <summary>
     /// Asks the scripts to switch the framework's fullscreen; <see langword="null"/> until they took
     /// the engine's fullscreen command.
@@ -194,11 +233,10 @@ internal static unsafe class ScreenWindow
 
     /// <summary>
     /// Tells the canvas of fullscreen: the largest 4:3 size of the height of the monitor the window
-    /// is on, in its real pixels, at most a height.
+    /// is on, in its real pixels.
     /// </summary>
-    /// <param name="largestHeight">The tallest canvas allowed.</param>
     /// <returns>The canvas; <see langword="null"/> without a monitor above 640x480.</returns>
-    public static ScreenSize? FullCanvas(int largestHeight) => Monitor(true) is MonitorSeen found ? ScreenMath.FullCanvas(found.Area.Size, largestHeight) : null;
+    public static ScreenSize? FullCanvas() => Monitor(true) is MonitorSeen found ? ScreenMath.FullCanvas(found.Area.Size) : null;
 
     /// <summary>
     /// Shows a canvas above 640x480, in a window or in fullscreen: makes the game take real pixels,
@@ -246,6 +284,7 @@ internal static unsafe class ScreenWindow
         }
 
         HideBars();
+        MarkFull(false);
         own = false;
         full = false;
         Restyle(Framed);
@@ -525,12 +564,12 @@ internal static unsafe class ScreenWindow
     /// <summary>
     /// Sizes and places the window for a canvas: its inside the canvas, centered on the work area
     /// of its monitor with its title bar, or without a frame centered on the whole monitor inside
-    /// the black window that covers the rest of it. Neither is topmost.
+    /// the black window that covers the rest of it, the taskbar told to step behind it. Neither is
+    /// topmost.
     /// </summary>
     /// <remarks>
     /// The engine stops its frames while another program is active or the game is minimized, so
-    /// nothing could take a topmost window down then; a taskbar may cover a picture that reaches
-    /// the monitor's bottom edge.
+    /// nothing could take a topmost window down then.
     /// </remarks>
     /// <param name="canvas">The canvas' width and height.</param>
     /// <param name="fullscreen">Whether the window covers its monitor.</param>
@@ -550,10 +589,12 @@ internal static unsafe class ScreenWindow
             Restyle(Frameless);
             box = ScreenDpi.Real(() => Place(ScreenMath.Centered(canvas, found.Area), found));
             ScreenDpi.Real(() => ShowBars(found.Area, box));
+            MarkFull(true);
         }
         else
         {
             HideBars();
+            MarkFull(false);
             Restyle(Framed);
             ScreenSize outer = canvas + Frame(FrameDpi(found));
             box = ScreenDpi.Real(() => Place(ScreenMath.Centered(outer, found.Work), found));
@@ -658,7 +699,7 @@ internal static unsafe class ScreenWindow
     {
         if (bars == 0)
         {
-            bars = ScreenNative.CreateWindowExW(BarsExtendedStyle, "Static", "", BarsStyle, 0, 0, 0, 0, window, 0, 0, 0);
+            bars = MakeBars();
         }
 
         if (bars == 0)
@@ -672,6 +713,97 @@ internal static unsafe class ScreenWindow
         ScreenNative.SetWindowPos(bars, 0, area.X, area.Y, area.Width, area.Height, Minimized() ? MoveQuiet : ShowQuiet);
         CutHole(area, shown);
         return true;
+    }
+
+    /// <summary>
+    /// Registers the black window's class and makes the black window, owned by the game's window.
+    /// </summary>
+    /// <returns>The black window, 0 when it failed.</returns>
+    private static nint MakeBars()
+    {
+        nint program = ScreenNative.GetModuleHandleW(0);
+        nint name = Marshal.StringToHGlobalUni(BarsClass);
+        try
+        {
+            var barsClass = new ScreenNative.WindowClass
+            {
+                Size = (uint)sizeof(ScreenNative.WindowClass),
+                Procedure = ScreenNative.Function("user32.dll", "DefWindowProcW"),
+                Instance = program,
+                Cursor = ScreenNative.LoadCursorW(0, Arrow),
+                Background = ScreenNative.GetStockObject(BlackBrush),
+                ClassName = name,
+            };
+            if (barsClass.Procedure == 0 || ScreenNative.RegisterClassExW(in barsClass) == 0)
+            {
+                Log.Write("screen: could not register the class of the black window of fullscreen");
+                return 0;
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(name);
+        }
+
+        return ScreenNative.CreateWindowExW(BarsExtendedStyle, BarsClass, "", BarsStyle, 0, 0, 0, 0, window, 0, program, 0);
+    }
+
+    /// <summary>
+    /// Tells the taskbar whether the game's window is a fullscreen one, which the taskbar steps
+    /// behind while the game is the active program, where that changed.
+    /// </summary>
+    /// <remarks>
+    /// Windows hides the taskbar on its own only for an active window that covers the whole
+    /// monitor, and the game's window covers only the picture.
+    /// </remarks>
+    /// <param name="on">Whether the window is a fullscreen one.</param>
+    private static void MarkFull(bool on)
+    {
+        if (on == markedFull)
+        {
+            return;
+        }
+
+        nint list = Taskbar();
+        if (list == 0)
+        {
+            return;
+        }
+
+        void** functions = *(void***)list;
+        int result = ((delegate* unmanaged[Stdcall]<nint, nint, int, int>)functions[MarkFullscreenSlot])(list, window, on ? 1 : 0);
+        markedFull = on && result == 0;
+        Log.Write($"screen: {(result == 0 ? "told" : "could not tell")} the taskbar that window {window} {(on ? "is" : "is no longer")} a fullscreen one");
+    }
+
+    /// <summary>
+    /// Gets the taskbar's ITaskbarList2 once.
+    /// </summary>
+    /// <returns>The interface, 0 where Windows gave none.</returns>
+    private static nint Taskbar()
+    {
+        if (taskbarAsked)
+        {
+            return taskbar;
+        }
+
+        taskbarAsked = true;
+        ScreenNative.CoInitializeEx(0, ApartmentThreaded);
+        if (ScreenNative.CoCreateInstance(in TaskbarListClass, 0, InProcess, in TaskbarList2, out nint made) != 0 || made == 0)
+        {
+            Log.Write("screen: found no taskbar list: the taskbar may stay in front of fullscreen");
+            return 0;
+        }
+
+        void** functions = *(void***)made;
+        if (((delegate* unmanaged[Stdcall]<nint, int>)functions[TaskbarInitSlot])(made) != 0)
+        {
+            Log.Write("screen: could not ready the taskbar list: the taskbar may stay in front of fullscreen");
+            return 0;
+        }
+
+        taskbar = made;
+        return taskbar;
     }
 
     /// <summary>

@@ -12,12 +12,18 @@
 #                            - Showed a command's badge given as a block in the screen frame, and a command's icon and badge on its tab
 #                            - Greyed a command the game takes as disabled, its enabled nil, in the screen frame as the game does
 #                            - Gave the screen frame back the height it had while the same windows showed before, as after Equip Info
+#      Paulinchen  2026-12-10: Gave a help that full_help: names the room of every line its game window holds from the start
 #      Paulinchen  2026-12-02: Framed a box over the panes at the paper's own padding, as the step 3 boxes
 #                            - Drew a menu scene without a row of the call in the screen frame with no options
+#                            - Ran the text of a window that sentences: names on over the line breaks inside a sentence
+#                            - Drew a window whose patch names its tabs: as tabs in a screen frame
 #                            - Measured how windows overlap by the part their viewport shows, so the target list shows alone
 #                            - Hid the pane of an empty help, so the screen frame takes the height of what shows
+#                            - Kept the room of a window that room: names while it draws nothing
+#                            - Took the windows of a screen frame tuned by lambdas as the scene starts
 #                            - Kept a screen frame at its tallest height while the same windows show, the windows taking the room
 #                              of a key help the game hides, so a box lies where the game puts it
+#                            - Put the Game Screens row on the Display tab of Settings
 #                            - Kept the game's window of a box hidden as the box comes to lie over the others
 #                            - Kept the room of a window that draws nothing beside one that draws, so that one stays where the game puts it
 #                            - Drew the windows of a list the scene keeps as that list, also where it keeps each in a variable of its own
@@ -102,7 +108,11 @@ module Mod_Framework
         Rule = Struct.new(:component, :gate, :params, :size, :mod, :site)
 
         # What a call without a component takes to tune the screen frame, see UI.redraw_scene.
-        FRAME_KEYS = [:title, :id, :size, :keys, :foot, :alone, :instead, :trim, :width, :height, :rows, :over]
+        FRAME_KEYS = [:title, :id, :size, :keys, :foot, :alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help, :over]
+
+        # The keys of FRAME_KEYS that name the scene's windows, each of which may be a lambda that
+        # answers its value as the scene starts.
+        WINDOW_KEYS = [:alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help]
 
         # The screen frame of a menu scene no call names.
         FRAME = Rule.new(nil, nil, nil, nil, "Mod Framework", nil)
@@ -138,7 +148,7 @@ module Mod_Framework
           unless before.empty?
             log("#{mod} redraws #{klass}, which #{before.first.mod} redrew before; #{mod} loaded last, so its call counts#{options[:if] ? ' while its if: holds' : ''}")
           end
-          params = component ? options[:params] : lambda { |_scene| { :row => options } }
+          params = component ? options[:params] : lambda { |_scene| { :row => Mod_Framework::UI::Engine::SceneViews.answered(options) } }
           rule = Rule.new(component, options[:if], params, options[:size], mod, Errors.site(trace))
           @rules[klass] = [rule] + before
           log("#{mod}#{rule.site ? " (#{rule.site})" : ''} draws #{klass} through #{drawer(rule)}")
@@ -158,6 +168,19 @@ module Mod_Framework
           ReplacedWindows.check_options(ScreenFrame, options.reject { |key, _value| key != :size }, "redraw_scene", true)
         end
         private_class_method :check_frame
+
+        # Answers the options of a call that tunes the screen frame for the scene starting: each
+        # value of WINDOW_KEYS given as a lambda by what it answers now.
+        #
+        # @remarks A plugin that loads after the framework, such as a translation's, may keep a
+        #   screen's windows in other variables than the game does.
+        # @param options [Hash] The call's options.
+        # @return [Hash] The options with every such value answered.
+        def self.answered(options)
+          answered = options.dup
+          WINDOW_KEYS.each { |key| answered[key] = answered[key].call if answered[key].respond_to?(:call) }
+          answered
+        end
 
         # Lists the rules of a scene, the last mod's first, and after them the screen frame's for a menu
         # scene of the game, the title too, unless it shows pictures alone, as a CG viewer does, or
@@ -392,10 +415,10 @@ module Mod_Framework
           @new_look
         end
 
-        # Offers the Game Screens row in Options > Mods.
+        # Offers the Game Screens row on the Display tab of Settings.
         def self.add_option
           Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { [NEW_LOOK, OLD_LOOK] },
-                       lambda { new_look? ? NEW_LOOK : OLD_LOOK }, lambda { |value| pick(value == NEW_LOOK) })
+                       lambda { new_look? ? NEW_LOOK : OLD_LOOK }, lambda { |value| pick(value == NEW_LOOK) }, :tab => Options::DISPLAY_TAB)
         end
 
         # Takes the snapshot of the menu's background, keeping a copy before the game blurs it; the
@@ -505,6 +528,12 @@ module Mod_Framework
         # The lines a help pane holds at least where its game window holds more, as the step specs
         # give every description help.
         HELP_LINES = 2
+
+        # A line of keys, such as the "←/→ Select" under the help of a row of the game's Config.
+        KEY_LINE = /\A\s*[←↑→↓]/
+
+        # The end of a line that ends a sentence, the text codes and spaces after it left aside.
+        SENTENCE_END = /[.!?:](\\[A-Za-z]+(\[\d*\])?|\s)*\z/
 
         # The windows read and what of each was read last, by the window.
         @watched = {}
@@ -929,19 +958,36 @@ module Mod_Framework
           row >= top + shown ? row - shown + 1 : top
         end
 
-        # Tells the tabs of a bar that follows a game command window: one per command.
+        # Tells the tabs of a bar that follows a game window: one per command of a command window,
+        # with the icon and badge a patch gave it, else one per name its patch's tabs: answers.
         #
         # @param params [Hash] The tabs' params.
         # @return [Array<Array>, nil] Each tab's markup name and values, nil for tabs that follow none.
         def self.tabs_of(params)
           window = params[:game_window]
-          return nil unless window.is_a?(::Window_Base) && !window.disposed? && GameWindows.command_window?(window)
+          return nil unless window.is_a?(::Window_Base) && !window.disposed?
+          return named_tabs(window) unless GameWindows.command_window?(window)
 
           window.instance_variable_get(:@list).each_with_index.map do |entry, index|
             look = GameWindows.command_look(window, entry[:symbol]) || {}
             [:tab, [GameWindows.shown_name(entry), look.merge(:key => index, :disabled => !GameWindows.command_enabled?(entry))]]
           end
         end
+
+        # Tells the tabs of a window that is no command window by the names its patch's tabs:
+        # answers.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array<Array>, nil] Each tab's markup name and values, nil for a window without
+        #   tabs:.
+        def self.named_tabs(window)
+          names = GameWindows.sets(window)[:tabs]
+          return nil unless names
+
+          names = names.is_a?(Proc) ? names.call(window) : window.send(names)
+          Array(names).each_with_index.map { |name, index| [:tab, [name.to_s, { :key => index }]] }
+        end
+        private_class_method :named_tabs
 
         # Picks the tab of the command a followed game window's cursor is on.
         #
@@ -961,6 +1007,24 @@ module Mod_Framework
           window.is_a?(::Window_Base) && !window.disposed? ? window.instance_variable_get(:@text).to_s : ""
         end
 
+        # Joins each line of a game window's text that the game broke inside a sentence onto the line
+        # before it, so the wrap breaks it where it fits; a break after the end of a sentence, before
+        # or after a line of keys and around an empty line stays.
+        #
+        # @remarks The game's texts break where its own window ends, which is mid-sentence in a wider pane.
+        # @param text [String] The text.
+        # @return [String] The text, its lines separated by "\n".
+        def self.sentences(text)
+          lines = text.to_s.split(/\r?\n/, -1)
+          joined = [lines.shift.to_s]
+          lines.each do |line|
+            last = joined.last
+            kept = last =~ SENTENCE_END || last =~ KEY_LINE || line =~ KEY_LINE || last.strip.empty? || line.strip.empty?
+            kept ? joined << line : joined[-1] = "#{last.rstrip} #{line.lstrip}"
+          end
+          joined.join("\n")
+        end
+
         # Tells how many lines a help pane holds at least: those its game window holds, at most
         # HELP_LINES; a text that draws more lines makes the pane taller.
         #
@@ -969,17 +1033,26 @@ module Mod_Framework
         # @param window [Window_Help] The help window.
         # @return [Integer] The lines, at least one.
         def self.help_lines(window)
-          [[(window.height - window.padding * 2) / window.line_height, HELP_LINES].min, 1].max
+          [window_lines(window), HELP_LINES].min
         end
 
-        # Tells the params that size a part drawing a help window: at least its help_lines, and as
-        # tall as the most lines it drew since its window opened, so the parts beside it stay put
-        # as the help gets shorter again.
+        # Tells how many lines a help window holds.
         #
         # @param window [Window_Help] The help window.
+        # @return [Integer] The lines, at least one.
+        def self.window_lines(window)
+          [(window.height - window.padding * 2) / window.line_height, 1].max
+        end
+
+        # Tells the params that size a part drawing a help window: at least its help_lines, or every
+        # line its game window holds where full, and as tall as the most lines it drew since its
+        # window opened, so the parts beside it stay put as the help gets shorter again.
+        #
+        # @param window [Window_Help] The help window.
+        # @param full [Boolean] Whether it holds every line of its game window from the start.
         # @return [Hash] The params, :min_size and :steady.
-        def self.help_size(window)
-          { :min_size => [0, help_lines(window) * window.line_height], :steady => true }
+        def self.help_size(window, full = false)
+          { :min_size => [0, (full ? window_lines(window) : help_lines(window)) * window.line_height], :steady => true }
         end
 
         # Tells what of a window a part follows, so a change shows at the next frame.
@@ -1168,12 +1241,14 @@ module Mod_Framework
         end
 
         # Tells the part that draws a game window: a help window's text, a horizontal command window's
-        # tabs, a command window's list, else what it draws, also for a command window that draws its
-        # own rows.
+        # tabs, and those of a window whose patch names its tabs:, a command window's list, else what
+        # it draws, also for a command window that draws its own rows.
         #
         # @param window [Window_Base] The window.
         # @return [Symbol] :text, :tabs, :list or :contents.
         def self.part(window)
+          return :tabs if GameWindows.sets(window)[:tabs]
+
           klass = window.class
           @own[klass] = klass.ancestors.any? { |each| @own_rows.include?(each.name.to_s.split("::").last) } if @own[klass].nil?
           return :contents if @own[klass]
@@ -1302,16 +1377,16 @@ module Mod_Framework
         end
 
         # Decides which panes show and which lie over the others: a window the game shows that draws
-        # something or has a cursor, or that keeps its room beside one; while a window instead: names
-        # shows, it takes the place of the first window it names and those it names hide; while a
-        # window alone: names shows, only it and the windows the game opened over it; a shown window
-        # the game opened over another lies over the others.
+        # something or has a cursor, that keeps its room beside one, or that room: names; while a
+        # window instead: names shows, it takes the place of the first window it names and those it
+        # names hide; while a window alone: names shows, only it and the windows the game opened over
+        # it; a shown window the game opened over another lies over the others.
         #
         # @param panes [Array<Pane>] The panes.
         # @param row [Hash] The call's options.
         def self.lay(panes, row)
           drawing = panes.select { |pane| shows?(pane) }
-          shown = panes.select { |pane| drawing.any? { |each| each.equal?(pane) } || room_beside?(pane, drawing) }
+          shown = panes.select { |pane| drawing.any? { |each| each.equal?(pane) } || room_beside?(pane, drawing) || kept_room?(pane, row) }
           (row[:instead] || {}).each do |taker, given|
             took = shown.find { |pane| pane.name == taker }
             place = took && panes.find { |pane| pane.name == Array(given).first }
@@ -1357,6 +1432,17 @@ module Mod_Framework
           crossings.none? { |across, down| across > SLACK && down > SLACK } && crossings.any? { |across, down| across <= SLACK && down > SLACK }
         end
         private_class_method :room_beside?
+
+        # Tells whether a pane keeps its room while its window draws nothing, as the call's room: asks
+        # while the game shows the window.
+        #
+        # @param pane [Pane] The pane.
+        # @param row [Hash] The call's options.
+        # @return [Boolean] Whether it does.
+        def self.kept_room?(pane, row)
+          Array(row[:room]).include?(pane.name) && !pane.window.is_a?(Array) && GamePanes.shown?(pane.window)
+        end
+        private_class_method :kept_room?
 
         # Tells whether a pane lies over another: they overlap by more than SLACK both ways and it is
         # the smaller.
@@ -1548,7 +1634,8 @@ module Mod_Framework
 
           width = (tune[:width] || {})[pane.name] || WindowView.inside_width(window)
           case ScreenFrame.part(window)
-          when :text then text params.merge(GamePanes.help_size(window)).merge(:game_window => window, :width => width)
+          when :text then text params.merge(GamePanes.help_size(window, Array(tune[:full_help]).include?(pane.name))).merge(:game_window => window, :width => width,
+                                                                                                                       :sentences => Array(tune[:sentences]).include?(pane.name))
           when :tabs then tabs params.merge(:game_window => window, :pages => false, :width => width)
           when :list then list params.merge(:game_window => window, :rows_shown => rows || window.page_row_max, :width => width)
           else contents params.merge(contents_params(pane, tune, width, rows))
@@ -1617,9 +1704,13 @@ module Mod_Framework
     #   middle of the room left of the key help), :alone (windows that show alone while they show),
     #   :instead ({ window => windows it takes the place of }), :trim ({ window => true, :left or
     #   :bottom }), :width ({ window => pixels }), :height ({ window => the room kept for it }),
-    #   :rows ({ window => how many of its rows show, or list of windows => how many of them show })
-    #   and :over (a game window's class name the frame lies over), each window by the name of the
-    #   scene's variable that keeps it.
+    #   :rows ({ window => how many of its rows show, or list of windows => how many of them show }),
+    #   :room (windows that keep their room while the game shows them, also while they draw nothing,
+    #   such as a list a page of the UI layer covers), :sentences (windows whose text runs on over the
+    #   line breaks the game put inside a sentence, such as Config's help), :full_help (help windows whose pane keeps the room of every line its game
+    #   window holds from the start, so the frame keeps its size as the help changes) and :over (a game window's class name the frame lies over), each window by the name of the
+    #   scene's variable that keeps it; each of :alone, :instead, :trim, :width, :height, :rows,
+    #   :room, :sentences and :full_help may be a lambda that answers it as the scene starts.
     # @param options [Hash] With a component: :if (a lambda: the component draws while it answers
     #   true, asked as the scene starts), :params (a lambda of the scene answering the component's
     #   params), :size (the window's largest [width, height], which the UI's screen holds whole, see

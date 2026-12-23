@@ -71,8 +71,10 @@ While Game Screens says New Look, every menu screen of the game that no componen
 menu and its screens, the town screens, the Library, Save and Load, Game End and the title's
 commands among them, opens in one window over the map, its screen frame. The scene runs as on the
 game's 640x480 screen, and the frame shows the windows the game shows, each as the game draws it: a
-help window's text, a row of commands as [tabs](tabs.md#a-game-windows-commands), a column of
-commands as a [list](list.md#a-game-windows-rows), any other window as [contents](contents.md),
+help window's text, a row of commands as [tabs](tabs.md#a-game-windows-commands), and a row whose
+[patch](game_windows.md) names its `tabs:` too, as wide as the game's window or as its tabs need
+where that is wider, the frame widening just enough for them, as for Warp's four worlds, a column of commands as a
+[list](list.md#a-game-windows-rows), any other window as [contents](contents.md),
 laid out as the game places them, the gap of a hidden one closed, a row the game lays over the top
 of a list before it. Windows of one class the scene keeps in a list, such as the save files or the
 Gem screen's sockets, draw as one list of the windows in sight, also where the scene keeps each of
@@ -117,9 +119,11 @@ UI.redraw_scene Scene_Config, title: "Config", trim: { config_window: true },
 | `height:` | `{ window => pixels }` | the room the window keeps, whatever its own height, so a box the game opens over that room lies over it, also while the game makes the window lower, as Warp's places for a world of one place; keep it within the room down to the window under it, or that window counts as lying over it |
 | `rows:` | `{ window => count }` | how many rows of the window show, or how many of a list of windows |
 | `room:` | windows | each keeps its room while the game shows it, also while it draws nothing, such as a list a page of the UI layer covers |
+| `sentences:` | windows | the text of each runs on over the line breaks the game put inside a sentence, wrapped where it fits; a line of keys such as ←/→ Select keeps its own line, such as Config's help |
+| `full_help:` | windows | the help pane of each keeps the room of every line its game window holds from the start, so the frame keeps its size as a longer help shows, such as Config's help under its tab row |
 | `over:` | a game window's class name | the frame lies over that window's place, such as the title's commands |
 
-Each of `alone:`, `instead:`, `trim:`, `width:`, `height:`, `rows:` and `room:` may also be a lambda
+Each of `alone:`, `instead:`, `trim:`, `width:`, `height:`, `rows:`, `room:`, `sentences:` and `full_help:` may also be a lambda
 that answers its value as the scene starts, for a screen whose windows another script keeps in other
 variables, such as the newest translation, which shows Config's rows under tabs of its own.
 
@@ -127,8 +131,9 @@ The framework's own calls give each screen its title, the name of the command th
 screen's own, its id and its size, and keep the layout decisions of its screens: the target list in
 place of the rest, the skill types' help and a gem's description in place of the help, the ten
 rows of Item and Storehouse, the six of Skill and of Skill Erase's skills, the eight of Skill Erase's
-abilities, Config's twelve narrow rows, also under the newest translation's tabs, its boxes in
-their place and the room of its rows under the pages of Settings, an ability's details in place of the lists, the key help over the corner of Status and
+abilities, Config's twelve rows as wide as its help, also under the newest translation's tabs, its boxes in
+their place, the room of its rows under the pages of Settings and its help running on over the
+game's line breaks inside a sentence, an ability's details in place of the lists, the key help over the corner of Status and
 Party Formation, the autosave alone, room for fifteen places on Warp and the Library's key line and
 page line. The ids for [UI.patch](patch.md):
 `#mf_menu_screen`, `#mf_item_screen`, `#mf_skill_screen`, `#mf_status_screen`,
@@ -179,7 +184,7 @@ scene whose size fits, or that declares none, is drawn through its component as 
 
 ### Only while Game Screens says New Look
 
-`UI.new_look?` tells whether the Game Screens row of Options > Mods says New Look, the default.
+`UI.new_look?` tells whether the Game Screens row of the Display tab of Settings says New Look, the default.
 Keep the gate on it, so the player can have the game's own screens back; it is asked as each scene
 starts, so a change counts from the next screen opened. `params:` gets the scene and answers the
 component's other params, and a component that declares `param :scene` gets the scene itself.

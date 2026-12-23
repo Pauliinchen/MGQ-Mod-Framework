@@ -2,7 +2,9 @@
 #  hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Kept the keys of the hotkeys worked out until the keys' serial or the settings change
+#      Paulinchen  2026-12-24: Told a group named Hotkeys as Keybinds where the player reads it
+#      Paulinchen  2026-12-02: Wrote the help of the jump keybind in plain words without a semicolon
+#                            - Kept the keys of the hotkeys worked out until the keys' serial or the settings change
 #      Paulinchen  2026-11-15: Let a mod's keybind keep 1, 2 or 3 as its WASD key, the game's button winning where a screen reads it
 #                            - Kept the WASD rows on their keys, shown in WASD alone, and told Controls of their keys
 #                            - Let a game hotkey have a WASD key of its own, which it holds as a default and loses to a key the
@@ -77,6 +79,11 @@ module Mod_Framework
   module Hotkeys
     # The first words of the rows of the framework's own hotkeys.
     GROUP = "[Mod Framework Hotkeys] "
+
+    # The word a group's name ends with in the code, as in "[MGQ Online Hotkeys] Chat", and the word
+    # the player reads in its place.
+    GROUP_WORD = /\A(\s*\[?[^\[\]]*) Hotkeys(?=\]|\z)/
+    SHOWN_WORD = "\\1 Keybinds"
 
     # What the settings that remember a hotkey start with, the hotkey's action after it.
     REMEMBERED = "hotkey."
@@ -600,7 +607,7 @@ module Mod_Framework
     end
 
     # Lists the rows of Options > Mods, then the key rows of the hotkeys remembered for the mods that
-    # are on and not loaded now, as the title's Mod Configuration lists the Regular mods' hotkeys.
+    # are on and not loaded now, as the Keybinds tab of Settings lists the Regular mods' hotkeys at the title.
     #
     # @return [Array<Hash>] The rows, as those of Options > Mods.
     def self.rows_with_remembered
@@ -738,6 +745,23 @@ module Mod_Framework
     def self.title(action)
       hotkey = @hotkeys[action]
       hotkey ? hotkey.name.to_s.sub(/\A\s*\[[^\]]+\]\s*/, "").strip : ""
+    end
+
+    # Tells a hotkey's name or its group's name as the player reads it: a group named "... Hotkeys"
+    # reads "... Keybinds".
+    #
+    # @param name [String] The name, such as "[Mod Framework Hotkeys] Move Up", or a group's alone.
+    # @return [String] The name shown, such as "[Mod Framework Keybinds] Move Up".
+    def self.shown_name(name)
+      name.sub(GROUP_WORD, SHOWN_WORD)
+    end
+
+    # Tells a group's name as a title reads it, without the word its name ends with.
+    #
+    # @param group [String] The group's name, such as "MGQ Online Hotkeys".
+    # @return [String] The title, such as "MGQ Online".
+    def self.group_title(group)
+      group.sub(GROUP_WORD, "\\1")
     end
 
     # Tells the keys the other hotkeys have, which a hotkey being bound may not take.

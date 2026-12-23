@@ -75,6 +75,7 @@ the framework's.
 | `zone:` | `{ at:, order:, name:, width: }` | the view alone in a zone of the screen, coming and going as the game shows the window, the pointer passing through it |
 | `press:` | `{ click:, right_click:, wheel:, active: }` | the game's buttons a click or the wheel on the view presses, see [Contents](contents.md#keys-the-pointer-presses) |
 | `z:` | a whole number | the view's depth among the views of its screen |
+| `tabs:` | a lambda of the window, or its method's name, answering names | a [screen frame](redraw_scene.md#the-games-menu-screens-in-the-screen-frame) draws a window that lays its items in one row and is no command window as [tabs](tabs.md#a-game-windows-commands), one per name, such as the newest translation's tab row of Config |
 
 ## The framework's own rows
 

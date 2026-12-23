@@ -45,7 +45,7 @@ The calls beyond the parts, each on a page of its own:
 <!-- entries
 - [Component](component.md): `UI::Component`, `UI.open`, `UI.show`, params, state, events and when a component renders again
 - [Mod](mod.md): a mod's files in `Patch`, its tag and load order, title mods, the restart, installing and updating, versions and logs
-- [Options](options.md): `Options.add`, `Options.keep`, `Options.value`, the rows in Options > Mods and the Mod Configuration
+- [Options](options.md): `Options.add`, `Options.keep`, `Options.value`, the rows on the Mods tab of Settings, at the title and in a game
 - [Keybinds](hotkeys.md): `Hotkeys.define`, the keys every window knows and the ones a mod cannot take
 - [Settings](settings.md): `Settings.setting`, `store`, `forget` and `readable?`
 - [Hooks](hooks.md): `Hooks.before`, `after`, `around`, `Run.on_start`, `on_reset` and `on_close`
@@ -54,7 +54,7 @@ The calls beyond the parts, each on a page of its own:
 <!-- grid -->
 - [Component](component.md): `UI::Component`, `UI.open`, `UI.show`, params, state, events and when a component renders again
 - [Mod](mod.md): a mod's files in `Patch`, its tag and load order, title mods, the restart, installing and updating, versions and logs
-- [Options](options.md): `Options.add`, `Options.keep`, `Options.value`, the rows in Options > Mods and the Mod Configuration
+- [Options](options.md): `Options.add`, `Options.keep`, `Options.value`, the rows on the Mods tab of Settings, at the title and in a game
 - [Keybinds](hotkeys.md): `Hotkeys.define`, the keys every window knows and the ones a mod cannot take
 - [Settings](settings.md): `Settings.setting`, `store`, `forget` and `readable?`
 - [Hooks](hooks.md): `Hooks.before`, `after`, `around`, `Run.on_start`, `on_reset` and `on_close`

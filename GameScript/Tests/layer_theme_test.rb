@@ -2,6 +2,7 @@
 #  layer_theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that the Game Screens row shows on the Display tab of Settings
 #      Paulinchen  2026-11-15: Checked a mod preset's description in the request C# gets and in Interface Look's help
 #                            - Checked every size a mod preset sets in the request C# gets, and the refusal of rows a modder meets
 #      Paulinchen  2026-11-07: Checked the text C# picks for a bubble's fill on a bubble with contrast
@@ -180,6 +181,8 @@ in_game_folder do
     look_row = Mod_Framework::Options.rows.find { |row| row[:key] == theme::OPTION }
     check("Interface Look's help names the look in use with its description, then the other looks",
           Mod_Framework::Options.help_text(look_row), "Moonlight: Night blue with a violet edge.\nOther looks: Monarch, Legacy, Game's Default.")
+    screens_row = Mod_Framework::Options.rows.find { |row| row[:key] == engine::SceneViews::OPTION }
+    check("the Game Screens row, added after Interface Look, shows on the Display tab of Settings", screens_row && screens_row[:tab], Mod_Framework::Options::DISPLAY_TAB)
     theme.choose("Legacy")
     frame
     check("picking another sets the box colors in place and keeps the pick", [ui::Engine::Style::BACK.to_a, $files[SETTINGS]["ui_preset"]], [[0, 0, 0, 170], "Legacy"])

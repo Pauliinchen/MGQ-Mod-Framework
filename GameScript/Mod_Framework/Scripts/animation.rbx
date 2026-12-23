@@ -2,6 +2,7 @@
 #  animation.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Put Animations on the Display tab of Settings
 #      Paulinchen  2026-11-16: Took properties set at once from the tweens on them
 #      Paulinchen  2026-11-15: Timed tweens, pulses and entrances by the look and handed the toasts their pace as the row turns
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
@@ -67,7 +68,7 @@ module Mod_Framework
         # Offers Animations as a row of Options > Mods.
         def self.add_option
           added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] },
-                               lambda { on? ? ON : OFF }, lambda { |value| turn(value == ON) })
+                               lambda { on? ? ON : OFF }, lambda { |value| turn(value == ON) }, :tab => Options::DISPLAY_TAB)
           log("no animations row in Options > Mods, see the options lines") unless added
         end
 

@@ -2,6 +2,10 @@
 #  options.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Left the rows of a tab of their own out of the rows and the mods listed by mod
+#                            - Listed the mods of Options > Mods in the order they load, as the Mod List shows them
+#                            - Named the loading mod the mod of the rows it inserts into Options > Mods by hand
+#                            - Left the entries of Settings to it and put a row with tab: on the Display tab
 #      Paulinchen  2026-11-18: Added Options.pick and rows whose confirm lists their values
 #      Paulinchen  2026-11-15: Named the options row Keybinds and called hotkeys keybinds in its help and in a key row's
 #                            - Added the game's options row Hotkeys after Mods, named a key row's default in its help, and left the
@@ -60,15 +64,15 @@ module Mod_Framework
     # The last row of Options > Mods, which every mod inserts before.
     RETURN_ROW = { :key => :return, :name => "Return", :sub => false, :help => "Go back to the options." }
 
-    # The key of the game's options row that opens Options > Mods, as Mod Config Remake named it.
+    # The key of the entry of Settings that opens Options > Mods, as Mod Config Remake named it.
     ENTRY_KEY = :mod_settings
 
-    # The game's options row that opens Options > Mods, where the options screen has no tabs.
-    ENTRY_ROW = { :key => ENTRY_KEY, :name => "Mods", :sub => false, :help => "Change the options of your mods." }
+    # The tab: of a row that shows on the Display tab of Settings instead of under its mod.
+    DISPLAY_TAB = :display
 
-    # The game's options row right after Mods that opens the Keybinds page.
-    HOTKEYS_KEY = :mf_hotkeys
-    HOTKEYS_ROW = { :key => HOTKEYS_KEY, :name => "Keybinds", :sub => false, :help => "Change the keybinds of the game and your mods." }
+    # The mod whose rows the list of the mods shows right after the framework's own, once it has
+    # rows.
+    UI_ADDITIONS = "UI Additions"
 
     # What the keys of mods' rows start with, as the Mod Config Menu asked of them.
     MOD_KEY = /\Amod_/
@@ -91,9 +95,10 @@ module Mod_Framework
     # @param values [Hash] Its values in order, each with its name, or with [name, help].
     # @param default [Object] Its value until the player picks another.
     # @param options [Hash] :disabled (a block: while true the row is greyed out and a change buzzes),
-    #   :if (a block: the row shows only while true) and :list (true: in Options > Mods the row
+    #   :if (a block: the row shows only while true), :list (true: in Options > Mods the row
     #   changes only through the list of its values confirm opens beside it, the one in use greyed
-    #   out; Left and Right do not step it).
+    #   out; Left and Right do not step it) and :tab (DISPLAY_TAB: the row shows on the Display tab
+    #   of Settings instead of under its mod).
     # @yield [value] Runs with the new value after the save took it.
     # @return [Boolean] Whether the row was added, or waits for the game's run since the game's
     #   options are not there yet.
@@ -140,7 +145,7 @@ module Mod_Framework
     # @param values [Proc] Lists its values, as texts the menu shows.
     # @param read [Proc] Reads its value.
     # @param write [Proc] Takes the value picked.
-    # @param options [Hash] :disabled, :if and :list, as add takes them.
+    # @param options [Hash] :disabled, :if, :list and :tab, as add takes them.
     # @return [Boolean] Whether the row was added, or waits for the game's run since the game's
     #   options are not there yet.
     def self.keep(key, name, help, values, read, write, options = {})
@@ -153,15 +158,44 @@ module Mod_Framework
       false
     end
 
+    # Runs a block, such as a mod's scripts as they load, and names a mod the mod of every row of
+    # Options > Mods the block added without one, as a mod made for the Mod Config Menu inserts its
+    # rows into MOD_CONTENTS by hand, so they count as that mod's as the rows of add and keep do.
+    #
+    # @param mod [String, nil] The mod's name, nil for none.
+    # @yield Runs once.
+    # @return [Object] What the block returns.
+    def self.naming_rows(mod)
+      before = mod ? (mod_rows || []).dup : nil
+      yield
+    ensure
+      name_added(mod, before) if before
+    end
+
+    # Names a mod the mod of the rows of Options > Mods that are not among those before and have
+    # none.
+    #
+    # @param mod [String] The mod's name.
+    # @param before [Array<Hash>] The rows before.
+    def self.name_added(mod, before)
+      added = (mod_rows || []).select { |row| row.is_a?(Hash) && row[:mod].nil? && !before.any? { |each| each.equal?(row) } }
+      return if added.empty?
+
+      added.each { |row| row[:mod] = mod }
+      log("named #{mod} the mod of the row(s) it put into Options > Mods by hand: #{added.map { |row| row[:key] }.join(', ')}")
+    end
+    private_class_method :name_added
+
     # Turns the options of add and keep into the row's keys, as Mod Config Remake reads them.
     #
-    # @param options [Hash] :disabled, :if, :list and :changed (the block of add).
+    # @param options [Hash] :disabled, :if, :list, :tab and :changed (the block of add).
     # @return [Hash] The row's keys.
     def self.row_options(options)
       row = {}
       row[:enable] = lambda { !options[:disabled].call } if options[:disabled]
       row[:if] = options[:if] if options[:if]
       row[:list] = true if options[:list]
+      row[:tab] = options[:tab] if options[:tab]
       row[:on_change] = options[:changed] if options[:changed]
       row
     end
@@ -252,16 +286,26 @@ module Mod_Framework
     end
 
     # Lists the mods that have rows that show now, by the names their rows start with, as Options >
-    # Mods lists them: the framework's own first, then Global for the rows of no mod while there are
-    # any, then the others in the order of their first rows.
+    # Mods lists them: the framework's own first, then UI Additions, then Global for the rows of no
+    # mod while there are any, then the others in the order the mods load, as the Mod List shows
+    # them, and last those of no mod in the Mod List in the order of their first rows.
     #
+    # @remarks At the title the remembered rows come in the order the settings keep them, not in
+    #   the order the mods load.
     # @param rows [Array<Hash>] The rows, those of Options > Mods by default.
     # @return [Array<String>] The mods' names, such as ["Mod Framework", "Level Cap"].
     def self.mods(rows = self.rows)
-      names = grouped(rows).map { |name, _members| name }
+      groups = grouped(rows)
+      names = groups.map { |name, _members| name }
       framework = GROUP[/\[(.+)\]/, 1]
       own = names.select { |name| name == framework || name.start_with?("#{framework} ") }
-      own + (names - own)
+      own += names.select { |name| name.casecmp(UI_ADDITIONS).zero? }
+      own += names.select { |name| name == GLOBAL }
+      listed = Mods.listed
+      others = groups.reject { |name, _members| own.include?(name) }.each_with_index.sort_by do |(_name, members), first|
+        [members.map { |row| Mods.place_in(listed, row[:mod]) }.compact.min || listed.size, first]
+      end
+      own + others.map { |(name, _members), _first| name }
     end
 
     # Lists the rows of one mod that show now, in their order: those whose names start with the
@@ -275,17 +319,28 @@ module Mod_Framework
       found ? found[1] : []
     end
 
-    # Sorts rows by mod as groups does, keeping in each group the rows that show now and leaving
-    # out a group without any.
+    # Sorts rows by mod as groups does, keeping in each group the rows that show now among the mod's
+    # own, those of a tab of their own left out, and leaving out a group without any.
     #
+    # @remarks The rows of a tab of their own are grouped with the others first, since an indented
+    #   row belongs to the named row before it.
     # @param rows [Array<Hash>] The rows.
     # @return [Array<Array>] Each group's name with its rows, [[name, [row, ...]], ...].
     def self.grouped(rows)
       groups(rows.map { |row| text(row[:name]) }).map do |name, members|
-        [name, members.map { |place, _name| rows[place] }.select { |row| shown?(row) }]
+        [name, members.map { |place, _name| rows[place] }.select { |row| shown?(row) && !tab_row?(row) }]
       end.reject { |_name, members| members.empty? }
     end
     private_class_method :grouped
+
+    # Tells whether a row shows on a tab of Settings of its own, such as the Display tab, rather
+    # than among the rows of its mod.
+    #
+    # @param row [Hash] The row.
+    # @return [Boolean] Whether it does.
+    def self.tab_row?(row)
+      row[:tab] ? true : false
+    end
 
     # Reads a text of a row that may be a Proc, as mods give names and helps that change.
     #
@@ -316,7 +371,7 @@ module Mod_Framework
       row[:mod_stored] && row[:value].respond_to?(:call) ? true : false
     end
 
-    # Tells whether the title's Mod Configuration shows a row: a hotkey row, a row of values its
+    # Tells whether a live row shows at the title as it is: a hotkey row, a row of values its
     # mod keeps itself, since at the title no save holds the others, or a button row that presses
     # itself through :press.
     #
@@ -573,10 +628,9 @@ module Mod_Framework
     private_class_method :wait
 
     # Makes the rows of Options > Mods, ending with Return, unless the Mod Config Menu or Mod Config
-    # Remake made them first, the row of the game's options that opens them and the row Hotkeys
-    # right after it, which opens the Keybinds page. Rows mods put
-    # into the game's options because they loaded before the framework, keys "mod_" first, move into
-    # them. Without the game's options it does nothing until the game runs.
+    # Remake made them first. Rows mods put into the game's options because they loaded before the
+    # framework, keys "mod_" first, move into them. Without the game's options it does nothing until
+    # the game runs.
     def self.setup
       return unless defined?(::NWConst::Config::CONTENTS)
 
@@ -586,32 +640,9 @@ module Mod_Framework
         adopt_strays(config)
       end
       config.define_singleton_method(:mod_target) { ::NWConst::Config::MOD_CONTENTS } unless config.respond_to?(:mod_target)
-      config::CONTENTS.insert(-2, ENTRY_ROW.dup) unless config::CONTENTS.any? { |row| row[:key] == ENTRY_KEY }
-      unless config::CONTENTS.any? { |row| row[:key] == HOTKEYS_KEY }
-        config::CONTENTS.insert(config::CONTENTS.index { |row| row[:key] == ENTRY_KEY } + 1, HOTKEYS_ROW.dup)
-      end
-      keep_hotkeys_after_entry(config::CONTENTS)
     rescue => e
       log("making the rows of Options > Mods FAILED: #{Logging.failure(e)}")
     end
-
-    # Moves the rows a script put between the rows Mods and Hotkeys of the game's options to before
-    # Mods, so Hotkeys follows Mods again.
-    #
-    # The translation's plugins load after the mods and insert their rows at -3, which is between
-    # the two.
-    #
-    # @param rows [Array<Hash>] The game's options.
-    def self.keep_hotkeys_after_entry(rows)
-      entry = rows.index { |row| row[:key] == ENTRY_KEY }
-      hotkeys = rows.index { |row| row[:key] == HOTKEYS_KEY }
-      return unless entry && hotkeys && hotkeys > entry + 1
-
-      between = rows.slice!((entry + 1)...hotkeys)
-      rows.insert(entry, *between)
-      log("moved #{between.size} row(s) of the game's options from between Mods and Hotkeys to before Mods: #{between.map { |row| row[:key] }.join(', ')}")
-    end
-    private_class_method :keep_hotkeys_after_entry
 
     # Moves the rows of mods that went into the game's options, since the rows of Options > Mods
     # were not there when they loaded, into Options > Mods, in their order.

@@ -9,7 +9,7 @@
 
 module Mod_Framework
   # The engine's own keys the player moves under Game Window on the Keybinds page: F1 (Key Settings), F2
-  # (Frame Rate), F12 (Back to Title) and Alt+Enter (Engine Fullscreen). The engine reads them
+  # (Frame Rate), F12 (Back to Title) and Alt+Enter (Engine Display Mode). The engine reads them
   # itself, past the game's scripts, so the framework's DLL answers the engine for them: the old key
   # does nothing and the new key does what the old one did. The DLL takes over the engine's key
   # checks only once one is moved, so a player who never moves them runs the game untouched.

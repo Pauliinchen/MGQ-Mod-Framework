@@ -2,6 +2,9 @@
 #  mods_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-03: Entered the Mods tab from its lit tab and gave the tabs the keys back by cancel
+#      Paulinchen  2026-12-02: Read the note of the Mods tab at the title under the list of the mods
+#                            - Read the Mods tab of Settings at the title in place of the Mod Configuration
 #      Paulinchen  2026-11-18: Covered the restart question as the Mod List closes with a change that waits, asked once
 #      Paulinchen  2026-11-15: Read Mod Configuration without the Keybinds entry
 #                            - Read the entry Keybinds
@@ -49,7 +52,7 @@
 # Covers mods_screen.rbx, the Mod List on the UI layer, in a booted game against FakeTree, the
 # DLL's mod management played by a state the test changes as C# would: a session that turns mods
 # on and off and orders them; why a mod failed to load; and the move hotkeys; and
-# mods_configuration.rbx, the Mod Configuration with the options and hotkeys of the mods at the title.
+# the Mods tab of Settings with the options of the mods at the title.
 
 require_relative "mods_support"
 require_relative "layer_support"
@@ -261,9 +264,9 @@ ARENA_OPTIONS = <<-RUBY
   Mod_Framework::Options.add(:arena_music, "[Online Arena] Music", "Plays music in the arena.", { 1 => "On", 0 => "Off" }, 1)
 RUBY
 
-# The Mod Configuration: the framework first, then Hotkeys, then a Title mod with its options alone;
-# a mod with only hotkeys has no entry; the help of the mod, then of the row; a value stepped and
-# cancel closing.
+# The Mods tab of Settings at the title: the framework first, then a Title mod with its options
+# alone, every option of a running mod changeable there; a mod with only hotkeys has no entry; a
+# dim note under the list; a value stepped and cancel closing.
 in_game_folder do
   tree = FakeTree.new
   $mods = fresh_mods
@@ -286,29 +289,42 @@ in_game_folder do
     load_mod("Patch/Online_Arena.rb", ARENA_OPTIONS)
     frame
     $sounds = []
-    handle = Mod_Framework::Mods::Screen.open_config
+    scene = Object.new
+    def scene.end_settings_page; end
+    def scene.settings_back
+      @backs = (@backs || 0) + 1
+      Mod_Framework::SettingsScreen.enter(false)
+    end
+    def scene.backs
+      @backs || 0
+    end
+    handle = Mod_Framework::SettingsScreen.open_page(Mod_Framework::Options::ENTRY_KEY, scene, Window_Base.new(0, 120, 640, 360), "tab")
+    frame
+    Mod_Framework::SettingsScreen.enter_page(handle)
     frame
     Graphics.update
-    top = Mod_Framework::UI::Engine::Layer.tops.last
-    window = top.root.engine
-    mods = window.find(:mf_mods_config_mods)
-    options = window.find(:mf_mods_options)
-    names = mods.rows.map { |row| row.is_a?(Hash) ? row[:text] : row }
-    check("Configuration opens on the framework, then the Title mod; mods with only hotkeys have no entry; the mod's help under its rows",
-          [window.title, tree.nodes[mods.node][:props]["autofocus"], names.first(2), names.size, names.include?("Level Cap") || names.include?("Invasions"), options.help.text],
-          ["Mod Configuration", true, ["Mod Framework", "Online Arena"], 2, false, "The options of Mod Framework.\r\nConfirm to change them."])
+    window = Mod_Framework::UI::Engine::Layer.tops.last.root.engine
+    mods = window.find(:mf_mod_options_mods)
+    options = window.find(:mf_mod_options_list)
+    names = mods.rows.map { |row| row.is_a?(Hash) ? row[:heading] || row[:text] : row }
+    note = window.find(:mf_mod_options_note)
+    note_options = note ? note.instance_variable_get(:@options) : {}
+    check("the Mods tab at the title opens on the framework, then the Title mod; mods with only hotkeys have no entry; a dim note wraps under the list",
+          [names, note_options.values_at(:text, :wrap)], [["Mod Framework", "Online Arena"], ["A mod's options show here once it has run once.", true]])
 
     rows = lambda { options.list.rows.map { |row| row[:heading] || row[:text] } }
     tell(tree, [[mods.node, "change", names.index("Online Arena")]])
-    check("a mod's entry shows its options alone; its hotkeys are on the Keybinds page", rows.call, ["Rounds"])
+    check("a mod's entry shows its options alone, the one the save keeps too; its hotkeys are on the Keybinds page", rows.call, ["Rounds", "Music"])
 
     tell(tree, [[mods.node, "change", names.index("Online Arena")], [mods.node, "submit", names.index("Online Arena")]])
     list = options.list
     check("confirm on a mod hands the focus to its rows", tree.changes.map { |change| change["focus"] }.compact.last, list.node)
     tell(tree, [[list.node, "focus"], [list.node, "change", 0], [list.node, "side", 0, 1]])
-    check("on the rows the help line tells the row, and Right steps a value the mod keeps", [options.help.text, $arena_rounds],
-          ["How many rounds a fight takes.", 5])
-    tell(tree, [[window.node, "close", "cancel"]])
-    check("cancel closes it, and the log tells the opening, the change and the close", [handle.open?, $logged.grep(/^mods screen: .*mf_mods_config/).size], [false, 3])
+    check("on the rows Right steps a value the mod keeps", $arena_rounds, 5)
+    tell(tree, [[window.node, "cancel"]])
+    check("cancel gives the tabs the keys back, the page staying under its tab, and the log tells the opening, the change and the way back",
+          [handle.open?, scene.backs, Mod_Framework::SettingsScreen.entered?, $logged.grep(/^mod config: mf_mod_options (opens|changed)/).size,
+           $logged.grep(/^settings screen: the page gave the keys back to the tabs/).size],
+          [true, 1, false, 2, 1])
   end
 end

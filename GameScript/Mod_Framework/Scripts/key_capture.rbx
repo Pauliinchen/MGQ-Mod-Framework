@@ -2,6 +2,7 @@
 #  key_capture.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Called the hotkeys of a group keybinds in the field's refusal
 #      Paulinchen  2026-11-15: Named the hotkey that has a key a keybind in the field's refusal and the log
 #      Paulinchen  2026-11-14: Took the keys that put a hotkey back on its default though another hotkey has them, refused a key
 #                              WASD takes, and logged a refusal with the layout
@@ -227,7 +228,7 @@ module Mod_Framework
           KeyCapture.refused(code, owner, taker)
           key = Options::Keys.name(code)
           @refusal = case owner
-                     when "hotkey" then format(TAKEN_TEXT, key, taker)
+                     when "hotkey" then format(TAKEN_TEXT, key, Hotkeys.shown_name(taker.to_s))
                      when "framework" then format(FRAMEWORK_TEXT, key)
                      when "chord" then CHORD_TEXT
                      when "wasd" then format(WASD_TEXT, key)

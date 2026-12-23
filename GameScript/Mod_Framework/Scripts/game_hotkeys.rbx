@@ -2,7 +2,8 @@
 #  game_hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-02: Found the uses of a call without a list as their key and borrowed the original of each call of a place
+#      Paulinchen  2026-12-02: Named the keybinds F5 and Alt+Enter Display Mode and Engine Display Mode
+#                            - Found the uses of a call without a list as their key and borrowed the original of each call of a place
 #                            - Said in the Engine Fullscreen row's help that it does what Fullscreen does
 #      Paulinchen  2026-11-16: Watched the keyboard keys of every gamepad button before one is held, so a number key held the
 #                              first time in WASD no longer counts as a gamepad's press
@@ -137,6 +138,10 @@ module Mod_Framework
                         ["ShowKey_Help", :lr_actor, "Scene_EquipStoneItem"], ["ShowKey_Help", :lr_actor, "Scene_Ability"], ["Help", :library],
                         ["ShowKey_Help", :lr_keep], ["Help", :config_tone], ["Help", :config_sound]]
 
+    # What the keybinds of the Display Mode do, named as the Display tab of Settings names the row
+    # and its values.
+    DISPLAY_MODE_HELP = format("Switches the %s between %s and %s.", Screen::MODE_OPTION_NAME, Screen::WINDOW_MODE, Screen::BORDERLESS_MODE)
+
     # Every row of the game's uses in the page's order: heading, name, action, input (buttons, an F
     # key, an engine key or the button a WASD row binds), places, help places, help (or its Classic
     # and its WASD help) and
@@ -145,13 +150,13 @@ module Mod_Framework
     # optional; :inherited takes a method the class gets from a parent, which a place otherwise must
     # define itself.
     USES = [
-      ["Game Window", "Fullscreen", :game_fullscreen, :F5, [], [], "Switches between the window and fullscreen."],
+      ["Game Window", Screen::MODE_OPTION_NAME, :game_fullscreen, :F5, [], [], DISPLAY_MODE_HELP],
       ["Game Window", "Window Size", :game_window_size, :F6, [], [], "Changes the size of the window."],
       ["Game Window", "Key Settings", :game_key_settings, :F1, [], [],
        ["Opens the game's key settings, where Confirm, Cancel and the game's buttons are set.", "Opens the game's key settings; in WASD only their gamepad buttons count."]],
       ["Game Window", "Frame Rate", :game_frame_rate, :F2, [], [], "Shows the frame rate in the window's title."],
       ["Game Window", "Back to Title", :game_back_to_title, :F12, [], [], "Returns to the title screen."],
-      ["Game Window", "Engine Fullscreen", :game_engine_fullscreen, :alt_enter, [], [], "The engine's switch to fullscreen; does what Fullscreen above does."],
+      ["Game Window", "Engine #{Screen::MODE_OPTION_NAME}", :game_engine_fullscreen, :alt_enter, [], [], "The engine's own key. #{DISPLAY_MODE_HELP}"],
       ["Movement", "Up", :game_up, :UP, [], [], "Moves up, and the cursor in lists. The arrows work too.", { :wasd_key => 0x57 }],
       ["Movement", "Down", :game_down, :DOWN, [], [], "Moves down, and the cursor in lists. The arrows work too.", { :wasd_key => 0x53 }],
       ["Movement", "Left", :game_left, :LEFT, [], [], "Moves left, and the cursor in lists. The arrows work too.", { :wasd_key => 0x41 }],

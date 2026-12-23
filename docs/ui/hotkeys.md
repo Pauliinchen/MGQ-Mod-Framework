@@ -5,8 +5,7 @@
 # Keybinds
 
 `Mod_Framework::Hotkeys` keeps the keybinds of every mod. A mod defines a keybind once, and the player
-binds it to another key on the Keybinds page: *Options > Keybinds* in the game, *Keybinds* in the title's
-Mods box. A screen needs
+binds it to another key on the Keybinds tab of Settings, at the title and in the game. A screen needs
 no keybind of its own, since the keys below reach every part: give a part a keybind only where players
 asked for one or where your screen mirrors one of the game's own that has it.
 
@@ -51,7 +50,8 @@ end
 
 - `key:` takes a name (`"G"`, `"F5"`) or a key code. `name:` starts with your mod's name in
   brackets, which names the keybind in the log; the Keybinds page lists it under the title the Mod
-  List shows for your mod, without the brackets. The block runs on the `scenes:` given, on every
+  List shows for your mod, without the brackets; a group named "... Hotkeys" reads "... Keybinds"
+  wherever the player sees it. The block runs on the `scenes:` given, on every
   scene without.
 - Start the keybind's own name with your mod's name (`:camp_notes_leader`): a second definition
   of a name is refused.
@@ -128,7 +128,7 @@ end
 - **A keybind stays quiet** while any mod types, while a window above holds the game's buttons, while
   its part is hidden, and outside its `scenes:`; the log names each refusal. On a key F1 binds to
   one of the game's extra buttons (Shift, A, S and D) it works wherever no screen uses that button.
-- **A keybind of a mod that is not loaded is remembered,** so the title's Keybinds window lists it
+- **A keybind of a mod that is not loaded is remembered,** so the Keybinds tab at the title lists it
   while the mod is on, and a key the player binds there reaches it once the mod defines it again. Once
   the mod loads without defining it, it is forgotten.
 - `Hotkeys.pressed?(name)`, `held?(name)`, `code(name)`, `label(name)` and `bind(name, code)` read
@@ -150,7 +150,7 @@ name the key. A gamepad's press of the button still counts.
 
 | Section | Rows and actions |
 |---|---|
-| Game Window | Fullscreen `:game_fullscreen`, Window Size `:game_window_size`, Key Settings `:game_key_settings`, Frame Rate `:game_frame_rate`, Back to Title `:game_back_to_title`, Engine Fullscreen `:game_engine_fullscreen` |
+| Game Window | Display Mode `:game_fullscreen`, Window Size `:game_window_size`, Key Settings `:game_key_settings`, Frame Rate `:game_frame_rate`, Back to Title `:game_back_to_title`, Engine Display Mode `:game_engine_fullscreen` |
 | Movement | in WASD alone Up `:game_up`, Down `:game_down`, Left `:game_left`, Right `:game_right`; Dash `:game_dash`, World Map `:game_world_map`, Shortcut `:game_shortcut` |
 | Menu | in WASD alone Confirm `:game_confirm`, Cancel `:game_cancel`; Previous Page `:game_previous_page`, Next Page `:game_next_page`, Details `:game_details`, Remove `:game_remove`, Favorite `:game_favorite`, Show Only Favorites `:game_show_only_favorites`, State Info `:game_state_info` |
 | Dialogue | Skip `:game_skip_messages`, Fast Text `:game_fast_text`, Hide Window `:game_hide_window`, Novel Window `:game_novel_window`, Auto Mode `:game_auto_mode` |
@@ -177,13 +177,14 @@ The screens' own rows take `:game_` and their job's name the same way, such as `
 - *Reset Keybinds*, the second row of the Keybinds page, forgets every key bound in the layout in
   use, the game keybinds' and the mods' alike, and keeps the other layout's.
 - The engine's own keys are game keybinds of *Game Window* too: Key Settings (F1), Frame Rate (F2),
-  Back to Title (F12) and Engine Fullscreen (Alt+Enter). The engine reads them past the game's
+  Back to Title (F12) and Engine Display Mode (Alt+Enter). The engine reads them past the game's
   scripts, so once the player moves one, the framework's DLL answers the engine for it: the old key
   does nothing and the new key does what the old one did. The DLL takes over the engine's checks of
   the keyboard only then, and the log says how. A moved engine key stays quiet while a field types
-  or a key row waits, and the game's buttons stay idle while it is held. Engine Fullscreen goes back
+  or a key row waits, and the game's buttons stay idle while it is held. Engine Display Mode goes back
   on its row by Alt+Enter, the one chord a key row takes. Wherever the framework sizes the game,
-  Engine Fullscreen, moved or not, switches the framework's fullscreen in place of the engine's (see
+  Engine Display Mode, moved or not, switches the Display Mode between Window and Borderless, the
+  framework's fullscreen, in place of the engine's fullscreen, as Display Mode (F5) does (see
   [Screen](screen.md)).
 
 ## The game's extra buttons

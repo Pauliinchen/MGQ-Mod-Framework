@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
+//      Paulinchen  2026-12-10: Took a fresh UP on the first line of a list that up_cancels as cancel
 //      Paulinchen  2026-11-20: Turned a dial by LEFT and RIGHT, Page Up and Page Down and Home, round past the top, and left
 //                              Page Up and Page Down to the dial they turn
 //      Paulinchen  2026-11-18: Started the typing of a numeric field that waits for confirm by a digit of the number row
@@ -1702,8 +1703,8 @@ internal sealed partial class ComponentTree
     /// Takes the arrows and the shoulders in a focused list. LEFT and RIGHT, which a list does not
     /// use, move the focus out of it. A list of a root of the UI layer wraps on a fresh press at its
     /// end and stops for a held arrow, but at the edge an arrow brought the focus in from a fresh
-    /// press of the opposite arrow walks back, and a row there that uses LEFT and RIGHT keeps the
-    /// focus at its ends.
+    /// press of the opposite arrow walks back, a fresh UP on the first line of a list that
+    /// up_cancels takes cancel, and a row there that uses LEFT and RIGHT keeps the focus at its ends.
     /// </summary>
     /// <param name="focus">The focused list.</param>
     /// <param name="buttons">The game's buttons of the tick.</param>
@@ -1724,11 +1725,15 @@ internal sealed partial class ComponentTree
                 PageUnused(focus, buttons);
             }
         }
-        else if (vertical != 0 && !StepLine(focus, vertical) && !carrying && (focus.Round == true || focus.LeaveEnds || LayerWraps(focus)))
+        else if (vertical != 0 && !StepLine(focus, vertical) && !carrying && (focus.Round == true || focus.LeaveEnds || (vertical < 0 && focus.UpCancels) || LayerWraps(focus)))
         {
             if (buttons.Triggered(vertical < 0 ? UiButton.Up : UiButton.Down) && EdgeBack(focus, vertical, 0) is { } back)
             {
                 MoveFocus(back);
+            }
+            else if (vertical < 0 && focus.UpCancels && buttons.Triggered(UiButton.Up))
+            {
+                Cancel();
             }
             else if (focus.Round == true)
             {

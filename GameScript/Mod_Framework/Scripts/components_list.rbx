@@ -2,6 +2,9 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-10: Hid the cursor in an inert root without :lit and took a fresh UP on the first line as cancel with
+#                              :up_cancels
+#      Paulinchen  2026-12-03: Drew the rows as a game list window draws its rows with :game_rows
 #      Paulinchen  2026-12-02: Kept the width of each row by how it shows and sent toggles and box ends only for rows that have them
 #      Paulinchen  2026-11-18: Showed the cursor lit or unlit, or every row lit, as :lit says, and scrolled to :top_row
 #                            - Told the row under a point of the screen
@@ -63,7 +66,8 @@ module Mod_Framework
       # no row names it. With :leave_sides RIGHT on the last row of a line and LEFT on the first
       # move the focus to the part beside the list, level with it, instead of on to the next or the
       # last line; with none there, nothing happens. With :leave_ends UP on its first line goes to the
-      # text field that steers it, when one does.
+      # text field that steers it, when one does. With :up_cancels a fresh UP on its first line takes
+      # cancel, so rows under a row of tabs go back to it, the opposite of DOWN entering them.
       #
       # The parts after a list of whole rows in its column keep to the column's bottom edge, the rest
       # of the room left between the list and them, so a part docked at the bottom stays there.
@@ -118,7 +122,14 @@ module Mod_Framework
       # :highlight draws the places of the rows' texts, cells and card names that hold that text,
       # ignoring case, on the theme's primary color, the letters in their own color and outline.
       # :lit shows the cursor whatever the focus, as a game window it follows shows it: true lit,
-      # false unlit, :all every row lit; :top_row scrolls the first line in sight there.
+      # false unlit, :all every row lit; :top_row scrolls the first line in sight there. Without :lit a
+      # list in an inert root shows no cursor, so only the part that has the keys shows one.
+      #
+      # :game_rows draws each plain row as a game list window draws its rows, measured by
+      # GameDrawing.row_layout: that row height, the cursor's plate over its cursor box, the text from
+      # its text column in its font size, and the :value or :right from its value column, plain
+      # without arrows, at the same share of a row narrower than the game's; the other parts of a row
+      # keep their look.
       #
       # Events: change (row, index: the row the cursor moved to, nil for none), submit (row, index:
       # a click on the cursor's row, a double click or Enter), moved (row, from, to: a row carried was
@@ -246,9 +257,10 @@ module Mod_Framework
         def self.defaults
           super.merge(:rows => [], :rows_shown => nil, :label_width => nil, :index => 0, :follow_pointer => nil, :shoulder_pages => true,
                       :empty_text => nil, :note_at => nil, :submit_to => nil, :most_rows => SHOWN,
-                      :columns => 1, :cell_gap => CELL_GAP, :reorder => false, :move_hotkeys => false, :leave_ends => false, :sides => false,
-                      :quiet => false, :row_height => nil, :leave_sides => false, :describe => false, :escapes => false, :round => nil, :cells => nil,
-                      :click_picks => false, :share_room => false, :pages_beside => false, :highlight => nil, :lit => nil, :top_row => nil)
+                      :columns => 1, :cell_gap => CELL_GAP, :reorder => false, :move_hotkeys => false, :leave_ends => false, :up_cancels => false,
+                      :sides => false, :quiet => false, :row_height => nil, :leave_sides => false, :describe => false, :escapes => false, :round => nil, :cells => nil,
+                      :click_picks => false, :share_room => false, :pages_beside => false, :highlight => nil, :lit => nil, :top_row => nil,
+                      :game_rows => nil)
         end
 
         # Tells which properties of C#'s tree each option sets.
@@ -258,14 +270,14 @@ module Mod_Framework
           shown = ["rows", "disabled_rows", "heading_rows", "value_rows", "toggle_rows", "row_groups", "measured", "index"]
           super.merge(:rows => shown, :empty_text => shown, :rows_shown => ["measured", "whole_rows", "shrink"],
                       :label_width => ["measured"], :note_at => ["measured"], :most_rows => ["measured"], :columns => ["row_cells", "measured"], :row_height => ["row_height", "measured"],
-                      :index => ["index"], :grow => ["grow", "measured"], :follow_pointer => ["follow_pointer"], :shoulder_pages => ["shoulder_pages"],
+                      :game_rows => ["row_height", "measured"], :index => ["index"], :grow => ["grow", "measured"], :follow_pointer => ["follow_pointer"], :shoulder_pages => ["shoulder_pages"],
                       :reorder => ["reorder", "row_groups"], :move_hotkeys => ["move_hotkeys"], :leave_ends => ["leave_ends"], :leave_sides => ["leave_sides"], :sides => ["sides"], :quiet => ["quiet"],
-                      :round => ["round"], :click_picks => ["click_picks"], :pages_beside => ["pages_beside"], :top_row => ["scroll_top"])
+                      :up_cancels => ["up_cancels"], :round => ["round"], :click_picks => ["click_picks"], :pages_beside => ["pages_beside"], :top_row => ["scroll_top"])
         end
 
         options :rows, :rows_shown, :label_width, :index, :follow_pointer, :shoulder_pages, :empty_text, :note_at, :submit_to,
                 :most_rows, :columns, :cell_gap, :reorder, :move_hotkeys, :leave_ends, :sides, :quiet, :row_height, :leave_sides, :describe, :escapes, :round,
-                :cells, :click_picks, :share_room, :pages_beside, :highlight, :lit, :top_row
+                :cells, :click_picks, :share_room, :pages_beside, :highlight, :lit, :top_row, :game_rows, :up_cancels
 
         # The option :describe keeps only its setter, as its reader would hide Component#describe,
         # which names the list in the log.
@@ -492,6 +504,7 @@ module Mod_Framework
           props["reorder"] = @options[:reorder] ? true : false
           props["move_hotkeys"] = @options[:move_hotkeys] ? true : false
           props["leave_ends"] = @options[:leave_ends] ? true : false
+          props["up_cancels"] = @options[:up_cancels] ? true : false
           props["leave_sides"] = @options[:leave_sides] ? true : false
           props["up_to"] = @steered_by && @steered_by.node
           props["sides"] = @options[:sides] ? true : false
@@ -859,14 +872,15 @@ module Mod_Framework
           place == @hover_row && !@options[:follow_pointer] && !@options[:hover_lit]
         end
 
-        # Tells whether the cursor shows: while it is lit, and in a container the keys enter only
-        # while the focus is inside that container; in a root joined to a game window only while it is
-        # lit, since the two show one cursor between them.
+        # Tells whether the cursor shows: while it is lit, in no inert root, and in a container the
+        # keys enter only while the focus is inside that container; in a root joined to a game window
+        # only while it is lit, since the two show one cursor between them.
         #
         # @return [Boolean] Whether it does.
         def cursor_shown?
           return true unless @options[:lit].nil?
           return true if cursor_lit?
+          return false if root.inert?
           return false if root.respond_to?(:joined) && root.joined
 
           box = @parent
@@ -1085,10 +1099,13 @@ module Mod_Framework
           @options[:share_room] && @options[:rows_shown].is_a?(Integer) && @options[:rows_shown] > 0 ? true : false
         end
 
-        # Tells the height of its lines of their own: :row_height, never lower than a line of text.
+        # Tells the height of its lines of their own: the game list's with :game_rows, else
+        # :row_height, never lower than a line of text.
         #
         # @return [Integer] The pixels.
         def own_line_height
+          return @options[:game_rows][:height] if @options[:game_rows]
+
           @options[:row_height] ? [UI.whole(@options[:row_height]), LINE_HEIGHT].max : LINE_HEIGHT
         end
 
@@ -1475,10 +1492,13 @@ module Mod_Framework
           entry = shown_row(row)
           enabled = entry[:disabled] != true
           color = entry[:color]
-          canvas.fill(x, y, width, line_height, cursor_lit? && enabled ? :picked : :tab) if cursor_here?(place)
-          canvas.fill(x, y, width, line_height, :picked) if hover_lit?(place)
-          canvas.outline(x, y, width, line_height, :edge) if hover_framed?(place) || (@moving && place == @options[:index])
+          plate_x, plate_width = cursor_box(x, width)
+          canvas.fill(plate_x, y, plate_width, line_height, cursor_lit? && enabled ? :picked : :tab) if cursor_here?(place)
+          canvas.fill(plate_x, y, plate_width, line_height, :picked) if hover_lit?(place)
+          canvas.outline(plate_x, y, plate_width, line_height, :edge) if hover_framed?(place) || (@moving && place == @options[:index])
           canvas.fill(x, y, width, LINE_ABOVE, entry[:line_above]) if entry[:line_above]
+          return draw_game_row(canvas, entry, x, y, width, color) if @options[:game_rows] && !entry[:cells] && !entry[:toggles]
+
           left = x + row_inset + entry[:indent].to_i
           if checks
             draw_check(canvas, left, y, entry[:checked]) unless entry[:checked].nil?
@@ -1517,6 +1537,45 @@ module Mod_Framework
                               :opacity => entry[:faint] ? Label::FAINT : nil, :highlight => @options[:highlight])
                 end
           cut || @note_cut || false
+        end
+
+        # Tells where a row's cursor plate lies: over the game list's cursor box with :game_rows, kept
+        # inside the row, else over the whole row.
+        #
+        # @param x [Integer] The row's left.
+        # @param width [Integer] Its width.
+        # @return [Array<Integer>] The plate's left and width.
+        def cursor_box(x, width)
+          game = @options[:game_rows]
+          return [x, width] unless game
+
+          left = [game[:box][0], width - 1].min
+          [x + left, [game[:box][1], width - left].min]
+        end
+
+        # Draws a plain row as the game list of :game_rows draws its rows: its text from the text
+        # column and its :value or :right from the value column, plain, both in the game list's font;
+        # in a list narrower than the game's the value column keeps its share of the row.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param entry [Hash] The row as it draws.
+        # @param x [Integer] The row's left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param color [Symbol, Color, nil] Its text's color.
+        # @return [Boolean] Whether its text was cut.
+        def draw_game_row(canvas, entry, x, y, width, color)
+          game = @options[:game_rows]
+          left = x + game[:text] + entry[:indent].to_i
+          value = entry[:value] || entry[:right]
+          right = x + width - row_inset
+          unless value.nil?
+            column = [x + game[:value] * [width, game[:width]].min / game[:width], right].min
+            canvas.text(column, y, [right - column, 1].max, line_height, value.to_s, :color => entry[:right_color] || color, :size => game[:font], :cut => true)
+            right = column - Style::GAP
+          end
+          canvas.text(left, y, [right - left, 1].max, line_height, entry[:text].to_s, :color => color, :size => game[:font], :cut => true,
+                      :opacity => entry[:faint] ? Label::FAINT : nil, :highlight => @options[:highlight])
         end
 
         # Tells the room at the left and the right of a row: the game's in the look of its own windows.

@@ -2,6 +2,7 @@
 //  ScreenMath.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-03: Sized the Borderless picture to the largest 4:3 size of its monitor
 //      Paulinchen  2026-11-18: Created
 //
 //----------------------------------------------------------------
@@ -89,17 +90,17 @@ internal static class ScreenMath
         [.. canvases.Where(canvas => canvas.Width + frame.Width <= work.Width && canvas.Height + frame.Height <= work.Height)];
 
     /// <summary>
-    /// Tells the canvas of fullscreen: the largest 4:3 size of a monitor's height, at most a height.
+    /// Tells the canvas of fullscreen: the largest 4:3 size of a monitor's height that the engine's
+    /// drawing areas take, past the largest size a window offers.
     /// </summary>
     /// <remarks>
     /// The height is a multiple of 3, so the width is a whole number of pixels.
     /// </remarks>
     /// <param name="monitor">The monitor's width and height.</param>
-    /// <param name="largestHeight">The tallest canvas allowed.</param>
     /// <returns>The canvas; <see langword="null"/> when it is not above 640x480.</returns>
-    public static ScreenSize? FullCanvas(ScreenSize monitor, int largestHeight)
+    public static ScreenSize? FullCanvas(ScreenSize monitor)
     {
-        int height = Math.Min(Math.Min(monitor.Height, monitor.Width * 3 / 4), largestHeight);
+        int height = Math.Min(Math.Min(monitor.Height, monitor.Width * 3 / 4), EnginePatch.MostHeight);
         height -= height % 3;
         return height > LogicalHeight ? new ScreenSize(height * 4 / 3, height) : null;
     }

@@ -7,7 +7,7 @@
 `Mod_Framework.toast` shows a short message for a few seconds, as MudBlazor's snackbar does. Each
 toast is a small box of its own, as wide as its text. There are two ways to toast: into the
 general stack every mod shares, at the edge of the screen in the corner the player picks in
-Options > Mods (Notice Corner, the top left unless changed), or into a
+the Display tab of Settings (Notice Corner, the top left unless changed), or into a
 [stack of your own](#a-stack-of-your-own) that your mod defines once with `UI.toasts`. A new toast
 slides in at the corner and the older ones move away from it: down from a top corner, up from a
 bottom corner. Each toast shows for its own seconds (3 unless the call or its stack gives

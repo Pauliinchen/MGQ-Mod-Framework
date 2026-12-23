@@ -2,6 +2,7 @@
 //  ScreenTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-03: Told the canvas of fullscreen without a cap
 //      Paulinchen  2026-12-02: Answered the tick with the window's borders alone
 //                            - Took the engine's fullscreen command for the framework's fullscreen and dropped Fullscreen++'s
 //      Paulinchen  2026-11-18: Created
@@ -44,8 +45,8 @@ internal static class ScreenTopics
     public const string FittingTopic = "screen.fitting";
 
     /// <summary>
-    /// The topic that tells the canvas of fullscreen on the window's monitor. Request the tallest
-    /// height allowed, answer [width, height] or nil when it is not above 640x480.
+    /// The topic that tells the canvas of fullscreen on the window's monitor. Request nil, answer
+    /// [width, height] or nil when it is not above 640x480.
     /// </summary>
     public const string FullCanvasTopic = "screen.full_canvas";
 
@@ -122,7 +123,7 @@ internal static class ScreenTopics
         });
         Add(context, FittingTopic, new RubyArray(), request =>
             new RubyArray(ScreenWindow.Fitting([.. request.AsArray().Select(SizeOf)]).Select(ValueOf)));
-        Add(context, FullCanvasTopic, RubyNil.Value, request => ScreenWindow.FullCanvas(request.AsInt()) is ScreenSize canvas ? ValueOf(canvas) : RubyNil.Value);
+        Add(context, FullCanvasTopic, RubyNil.Value, _ => ScreenWindow.FullCanvas() is ScreenSize canvas ? ValueOf(canvas) : RubyNil.Value);
         Add(context, ShowTopic, RubyBool.False, request =>
         {
             RubyArray values = request.AsArray();

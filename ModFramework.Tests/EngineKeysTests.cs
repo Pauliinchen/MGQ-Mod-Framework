@@ -35,7 +35,7 @@ public sealed unsafe partial class EngineKeysTests
     private const int F8 = 0x77;
 
     /// <summary>
-    /// Windows' code of F9, the key Engine Fullscreen is moved to.
+    /// Windows' code of F9, the key Engine Display Mode is moved to.
     /// </summary>
     private const int F9 = 0x78;
 
@@ -60,7 +60,7 @@ public sealed unsafe partial class EngineKeysTests
     private const int Answered = 42;
 
     /// <summary>
-    /// Frame Rate moved to F8, Back to Title to F7 and Engine Fullscreen to F9.
+    /// Frame Rate moved to F8, Back to Title to F7 and Engine Display Mode to F9.
     /// </summary>
     private static readonly EngineKeys.Moves Moved = new(0, F8, F7, F9, false);
 
@@ -94,7 +94,7 @@ public sealed unsafe partial class EngineKeysTests
 
     /// <summary>
     /// Asserts that the engine's fullscreen goes to the framework's: Alt+Enter's command with no key
-    /// moved, and the key Engine Fullscreen is moved to going down with the command the engine gets
+    /// moved, and the key Engine Display Mode is moved to going down with the command the engine gets
     /// where the framework does not take it; Alt+Enter's own command is held back once moved.
     /// </summary>
     [Fact]

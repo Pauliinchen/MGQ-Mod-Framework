@@ -2,6 +2,7 @@
 #  notices.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Put Notice Corner on the Display tab of Settings
 #      Paulinchen  2026-11-18: Placed the notices in the UI's space
 #      Paulinchen  2026-11-15: Faded an answered offer's row over the look's fade frames as it starts
 #      Paulinchen  2026-11-09: Kept C# ticking for a toast queued in the frame in which the last toast went
@@ -872,7 +873,7 @@ module Mod_Framework
         # settings, and docks the stack there.
         def self.offer_corner
           Options.keep(CORNER_OPTION, Options::GROUP + CORNER_NAME, CORNER_HELP, lambda { CORNERS.keys },
-                       lambda { CORNERS.key(corner) || CORNERS.keys.first }, lambda { |name| Notices.corner = CORNERS[name] })
+                       lambda { CORNERS.key(corner) || CORNERS.keys.first }, lambda { |name| Notices.corner = CORNERS[name] }, :tab => Options::DISPLAY_TAB)
         end
 
         # Tells the corner the player picked for the stack.

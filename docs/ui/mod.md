@@ -96,7 +96,7 @@ end
 ```
 
 - `title_command(name, options) { |window| }` adds a command. With `in: :mods` it is a row of the
-  title's Mods box, under Browser, List and Configuration; else it goes on the title's commands
+  title's Mods box, under Browser and Mods; else it goes on the title's commands
   before Shutdown. `after:`, `before:`, `disabled:`, `if:`, `icon:` and `badge:` place, gate and
   mark it.
 - `load_part(path)` loads a script, or a folder of `.rbx` scripts, of your mod once per game session.
