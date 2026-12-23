@@ -6,6 +6,7 @@
 #                            - Kept recording the windows a drawn window keeps while they are hidden, such as a question's text and its Yes and No
 #                            - Drew a scene through the component of the last mod whose gate holds, a gate that does not leaving it to the call before
 #                            - Drew a window whose replacement's gate does not hold in the screen frame, as the scene's other windows
+#      Paulinchen  2026-12-23: Drew a window anew on every frame while letters it typed fade in
 #      Paulinchen  2026-12-21: Told the box: of the hud whose part follows a window
 #      Paulinchen  2026-12-12: Sized a game list by its frame while the windows it holds inside it are hidden, such as the Items Consumed box
 #                            - Gave tabs in the screen frame at least the window's width and the width their tabs need, not a fixed width
@@ -1280,9 +1281,9 @@ module Mod_Framework
 
         # Writes what a part follows of a window into a list, in place of what it held: whether it
         # shows, its text, rows and drawing, its size and place, whether it is active, the frame of
-        # its pause sign, whether it draws its frame, its scroll and whether it shows its arrows, the
-        # size of its viewport, its cursor's box and, for a list while it shows, its cursor, scroll
-        # and rows.
+        # its pause sign and of its letters fading in, whether it draws its frame, its scroll and
+        # whether it shows its arrows, the size of its viewport, its cursor's box and, for a list
+        # while it shows, its cursor, scroll and rows.
         #
         # @param window [Window_Base] The window.
         # @param values [Array] The list.
@@ -1293,7 +1294,7 @@ module Mod_Framework
           values << shown?(window) << window.instance_variable_get(:@text) << window.instance_variable_get(:@list).object_id <<
             window.instance_variable_get(:@data).object_id << (contents ? contents.object_id : nil) <<
             (contents ? contents.instance_variable_get(:@mf_drawn) : nil) << window.width << window.height << screen_left(window) <<
-            screen_top(window) << window.active << GameDrawing.pause_step(window) << window.opacity << window.ox << window.oy << window.arrows_visible
+            screen_top(window) << window.active << GameDrawing.pause_step(window) << GameDrawing.fade_step(window) << window.opacity << window.ox << window.oy << window.arrows_visible
           viewport = window.viewport
           values << viewport.rect.width << viewport.rect.height if viewport && !UI.freed?(viewport)
           if window.respond_to?(:cursor_rect)

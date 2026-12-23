@@ -4,6 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-23: Sized a page by its own rows where a page break or more rows than fit follow it
 #                            - Kept the side or the half the first page of a message took for its next pages, while it lies clear
+#                            - Showed the pause sign right after the last letter, the page one sign wider where its last line leaves no room
+#                            - Typed a page's letters at 35 a second, each fading in, as visual novels do
 #      Paulinchen  2026-12-22: Kept a line without a name at the message's own place
 #                            - Placed the box of a speaker without a figure in the middle of a screen half, as the plate
 #                            - Created
@@ -17,8 +19,9 @@ module Mod_Framework
   # for a party member not on the map, over the Bar in a scene with a full-body picture, and in a
   # box placed as the plate for a speaker the map does not show, at the message's own place for a
   # line without a name. The game's window still runs every rule, key and timing; this script only
-  # sizes it to the text and tells its view where it draws. Off, or for a message with a dim or
-  # see-through background, the message draws as before.
+  # sizes it to the text, types its letters at a visual novel's pace, each fading in, and tells its
+  # view where it draws. Off, or for a message with a dim or see-through background, the message
+  # draws and types as before.
   #
   # It must never interrupt the game, so every entry point rescues.
   module Speech
@@ -72,8 +75,9 @@ module Mod_Framework
     # The rows of a page, as the game's message holds.
     ROWS = 4
 
-    # The room under the last line where the pause sign shows, so it covers no text.
-    PAUSE_ROOM = 10
+    # The letters a page types a second, as visual novels type; the game's own message types one a
+    # frame.
+    LETTERS_PER_SECOND = 35
 
     # The rows the box over the Bar holds at the least, so it keeps its height on short lines.
     FULL_ROWS = 2
@@ -196,15 +200,16 @@ module Mod_Framework
     end
 
     # Hooks the message window: each page picks where it draws, and while a page draws as speech
-    # the window takes its size, font and line height, leaves its face to the view and opens no
-    # name box, whose name the view shows.
+    # the window takes its size, font and line height, types its letters at LETTERS_PER_SECOND,
+    # leaves its face to the view and opens no name box, whose name the view shows.
     def self.hook_window
       paging = lambda { |window| !page_of(window).nil? }
       Hooks.before(::Window_Message, :new_page, TAG) { |text, _pos| Mod_Framework::Speech.paged(self, text) }
+      Hooks.around(::Window_Message, :wait_for_one_character, TAG, nil, :guard => paging) { |window, _args, original| Mod_Framework::Speech.typed(window, original) }
       Hooks.before(::Window_Message, :process_all_text, TAG) { @mf_fresh = true }
       Hooks.after(::Window_Message, :close_and_wait, TAG) { Mod_Framework::Speech.closed(self) }
       Hooks.around(::Window_Message, :window_width, TAG, nil, :guard => paging) { |window, _args, _original| Mod_Framework::Speech.page_of(window).width + 2 * window.standard_padding }
-      Hooks.around(::Window_Message, :window_height, TAG, nil, :guard => paging) { |window, _args, _original| window.fitting_height(Mod_Framework::Speech.page_of(window).rows) + PAUSE_ROOM }
+      Hooks.around(::Window_Message, :window_height, TAG, nil, :guard => paging) { |window, _args, _original| window.fitting_height(Mod_Framework::Speech.page_of(window).rows) }
       Hooks.around(::Window_Message, :line_height, TAG, nil, :guard => paging) { |window, _args, _original| Mod_Framework::Speech.page_of(window).line }
       Hooks.around(::Window_Message, :new_line_x, TAG, nil, :guard => paging) { |_window, _args, _original| 0 }
       Hooks.around(::Window_Message, :draw_face_hue, TAG, nil, :guard => paging) { |_window, _args, _original| nil }
@@ -285,6 +290,54 @@ module Mod_Framework
       window.instance_variable_set(:@mf_speech, nil)
       window.instance_variable_set(:@mf_logged, nil)
     end
+
+    # Waits after a letter of a speech page through the game's own wait, a frame each time, for the
+    # frames letter_paced gives it, the letter fading in from the frame it was typed in; where the
+    # game's wait goes on at once, as confirm, \> and the message skip make it, every letter the
+    # page typed shows whole at once.
+    #
+    # @param window [Window_Message] The window.
+    # @param original [Hooks::Original] The game's wait for one letter.
+    def self.typed(window, original)
+      drawn = UI::Engine::Key.frame
+      letter_paced(window, drawn).times do |waited|
+        original.call
+        return written_at_once(window) if UI::Engine::Key.frame == drawn + waited
+      end
+      nil
+    end
+
+    # Notes the letter a page drew last as typed in a frame and tells the frames it waits:
+    # LETTERS_PER_SECOND share the frames of a second, one or two each at 60 frames a second, the
+    # part of a frame left over carried to the next letter, so the pace keeps without drifting.
+    #
+    # @param window [Window_Message] The window.
+    # @param frame [Integer] The frame, Key.frame.
+    # @return [Integer] The frames.
+    def self.letter_paced(window, frame)
+      UI::Engine::GameDrawing.typed(window, frame)
+      owed = window.instance_variable_get(:@mf_letter_owed).to_i + Graphics.frame_rate
+      frames = owed / LETTERS_PER_SECOND
+      window.instance_variable_set(:@mf_letter_owed, owed - frames * LETTERS_PER_SECOND)
+      frames
+    rescue => e
+      log_once([:typed, e.class], "pacing a letter FAILED, so it waits a frame as the game's: #{Logging.failure(e)}")
+      1
+    end
+    private_class_method :letter_paced
+
+    # Shows every letter a page typed whole, once the game writes on without waiting.
+    #
+    # @param window [Window_Message] The window.
+    # @return [nil] Always.
+    def self.written_at_once(window)
+      UI::Engine::GameDrawing.shown_whole(window)
+      nil
+    rescue => e
+      log_once([:whole, e.class], "showing the typed letters whole FAILED: #{Logging.failure(e)}")
+      nil
+    end
+    private_class_method :written_at_once
 
     # Sets the font of a page's text, or of its choices, as the game resets its font.
     #
@@ -511,7 +564,8 @@ module Mod_Framework
     private_class_method :shown_pictures
 
     # Sizes a page: the box over the Bar as wide as the screen leaves, the others as narrow as
-    # holds the page in the game's rows, no wider than WIDEST, and as high as its lines.
+    # holds the page in the game's rows, no wider than WIDEST, with room for the pause sign after
+    # its last line (signed), and as high as its lines.
     #
     # @param window [Window_Message] The window.
     # @param page [Page] The page, whose width, rows, font and line it sets.
@@ -527,7 +581,8 @@ module Mod_Framework
         fitted = measure.fit(window.contents, text, width, page.font, ROWS)
         lines = fitted[1]
         if lines || width >= widest
-          page.width = full ? widest : snug(window, page, text, used, lines, width)
+          width, lines = signed(window, page, text, snug(window, page, text, fitted, width), lines) unless full
+          page.width = width
           page.rows = [lines || ROWS, full ? FULL_ROWS : 1].max
           return
         end
@@ -535,6 +590,29 @@ module Mod_Framework
       end
     end
     private_class_method :size
+
+    # Widens a page whose last line leaves no room for the pause sign after it by what it lacks,
+    # measured again at each width, since the game's wrap may take a word up into the room; up to
+    # one sign past WIDEST, where the sign stays inside the page over the end of the line.
+    #
+    # @param window [Window_Message] The window.
+    # @param page [Page] The page.
+    # @param text [String] The page's text.
+    # @param width [Integer] The width of its text.
+    # @param lines [Integer, nil] Its lines there, nil where it pages on.
+    # @return [Array] The width and its lines there.
+    def self.signed(window, page, text, width, lines)
+      room = UI::Engine::GameDrawing::PAUSE_SIZE + UI::Engine::GameDrawing::PAUSE_GAP
+      tried = width
+      while tried <= WIDEST + room
+        _used, fitted, last = measure.fit(window.contents, text, tried, page.font, ROWS)
+        return [tried, fitted] if last + room <= tried
+
+        tried = last + room
+      end
+      [width, lines]
+    end
+    private_class_method :signed
 
     # Tells the width a page's text keeps its lines at: its widest line where the game wraps it
     # into the same lines there, or for a text that pages on, into the same rows of the page, else
@@ -804,7 +882,9 @@ module Mod_Framework
       # @param width [Integer] The width.
       # @param size [Integer] The font size.
       # @param rows [Integer] The most lines that fit.
-      # @return [Array] [the widest line, the lines; nil where the text needs more than rows].
+      # @return [Array] [the widest line, the lines, nil where the text needs more than rows, the
+      #   width of the page's last line, the letters the page holds where it needs more than rows,
+      #   else nil].
       def fit(bitmap, text, width, size, rows)
         @sheet.bitmap = bitmap
         @sheet.width = width
@@ -812,6 +892,7 @@ module Mod_Framework
         @rows = rows
         @lines = 1
         @widest = 0
+        @last = nil
         @lastc = "\n"
         @held = nil
         # The game ends each line of a page with a line break, which starts no row after the last.
@@ -823,10 +904,10 @@ module Mod_Framework
           false
         end
         @widest = [@widest, pos[:x]].max
-        [@widest, full ? nil : @lines]
+        [@widest, full ? nil : @lines, @last || pos[:x], @held]
       rescue => e
         Speech.log_once([:measure, e.class], "measuring a page FAILED, so it takes the widest box: #{Logging.failure(e)}")
-        [width, nil]
+        [width, nil, 0, nil]
       end
 
       # Tells the contents the wrap reads.
@@ -854,12 +935,14 @@ module Mod_Framework
         Color.new(255, 255, 255)
       end
 
-      # Counts a line, and stops past the rows.
+      # Counts a line, and stops past the rows, the line that ends there the page's last, noting
+      # the letters the page holds.
       #
       # @param text [String] The text left.
       # @param pos [Hash] Where the text stands.
       def process_new_line(text, pos)
         @widest = [@widest, pos[:x]].max
+        @last = pos[:x] if @lines == @rows
         super
         @lines += 1
         return unless @lines > @rows
@@ -868,12 +951,12 @@ module Mod_Framework
         throw :full, true
       end
 
-      # Stops at a page break, which the text does not fit.
+      # Ends the page at a page break, so the page is the text before it, in its own lines.
       #
       # @param _text [String] The text left.
       # @param _pos [Hash] Where the text stands.
       def process_new_page(_text, _pos)
-        throw :full, true
+        throw :full, false
       end
     end
 
@@ -1092,7 +1175,7 @@ module Mod_Framework
             avatar face: page.face[0, 2], hue: page.face[2], shape: :box, width: Speech::FACE, height: Speech::FACE, scale: :auto, sampling: :smooth
           end
           stack spacing: 0 do
-            contents UI::Engine::WindowView.contents_params(window, inner).merge(:pause_at => :right)
+            contents UI::Engine::WindowView.contents_params(window, inner).merge(:pause_at => :text_end)
             kept(window, beside)
           end
         end

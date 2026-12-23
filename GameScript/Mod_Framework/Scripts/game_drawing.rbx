@@ -4,6 +4,9 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
+#      Paulinchen  2026-12-23: Showed the pause sign once the last letter typed is whole, right after where the canvas draws it
+#                            - Drew the pause sign right after the window's last letter with pause_at: :text_end, in place of :right
+#                            - Faded in each letter a window types over a few frames, whole at once where the game writes on at once
 #      Paulinchen  2026-12-22: Drew the pause sign in the corner of a contents part with pause_at: :right
 #      Paulinchen  2026-12-21: Kept whether a text draws whole by the scale of the picture it is measured on, which HD Text changes
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
@@ -110,6 +113,12 @@ module Mod_Framework
         PAUSE_FRAMES = [[96, 64], [112, 64], [96, 80], [112, 80]]
         PAUSE_SIZE = 16
         PAUSE_STEP = 16
+
+        # The room between the end of a window's text and its pause sign with pause_at: :text_end.
+        PAUSE_GAP = 2
+
+        # The frames a typed letter takes to fade in, from its first frame to whole.
+        FADE_FRAMES = 6
 
         # The fills a part with fills: false leaves out.
         FILLS = [:fill, :gradient]
@@ -472,7 +481,9 @@ module Mod_Framework
         #
         # @param window [Window_Base] The window.
         # @return [Array<Array>] The drawings, each its kind first: [:text, x, y, width, height, text,
-        #   align, color, size, advance, natural], natural the text's own width, [:blt, x, y, picture,
+        #   align, color, size, advance, natural, typed, lefts], natural the text's own width, typed
+        #   the frame each letter was typed in while one fades in (see typed), else nil, and lefts
+        #   where its letters start while they fade (letter_left), [:blt, x, y, picture,
         #   part, opacity, copied], [:stretch, box, picture, part, opacity, copied], [:fill, x, y,
         #   width, height, color] or [:gradient, x, y, width, height, color, color, vertical]; copied
         #   tells whether the picture is a copy the drawing keeps.
@@ -518,6 +529,47 @@ module Mod_Framework
             ops << [:text, x, y, width, height, shown, align.to_i, color, font.size, advance, natural]
           end
           changed(bitmap)
+        end
+
+        # Notes the letter a window drew last, the last of its last text, as typed in a frame, so it
+        # fades in from then over FADE_FRAMES as the window's drawing is drawn (text_cut).
+        #
+        # @param window [Window_Base] The window.
+        # @param frame [Integer] The frame, Key.frame.
+        def self.typed(window, frame)
+          op = ops(window).last
+          return unless op && op[0] == :text
+
+          stamps = op[11] ||= []
+          return if stamps.size >= op[5].size
+
+          stamps << nil while stamps.size < op[5].size - 1
+          stamps << frame
+          window.contents.instance_variable_set(:@mf_fade_end, frame + FADE_FRAMES - 1)
+        end
+
+        # Shows every letter a window typed whole at once, such as when the game writes the rest of
+        # its page at once.
+        #
+        # @param window [Window_Base] The window.
+        def self.shown_whole(window)
+          bitmap = window.contents
+          return unless bitmap && !bitmap.disposed? && bitmap.instance_variable_get(:@mf_fade_end)
+
+          ops(window).each { |op| op[11] = op[12] = nil if op[0] == :text }
+          bitmap.instance_variable_set(:@mf_fade_end, nil)
+          changed(bitmap)
+        end
+
+        # Tells the frame while a letter a window typed still fades in, which changes on every frame
+        # until the last one is whole, so the parts that follow the window draw it anew.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer, nil] The frame, nil while none fades.
+        def self.fade_step(window)
+          bitmap = window.contents
+          ends = bitmap && !bitmap.disposed? ? bitmap.instance_variable_get(:@mf_fade_end) : nil
+          ends && Key.frame < ends ? Key.frame : nil
         end
 
         # Records a picture copied.
@@ -784,8 +836,8 @@ module Mod_Framework
         private_class_method :first_ink
 
         # Draws a recorded text onto a canvas in its fitting_size, cut at its right edge, at its left
-        # edge where it starts further left than EDGE_ROOM, and at the window's floor; a text wholly
-        # outside is left out.
+        # edge where it starts further left than EDGE_ROOM, and at the window's floor, its letters
+        # still fading in see-through (fading_cut); a text wholly outside is left out.
         #
         # @param canvas [Canvas] Where it draws.
         # @param op [Array] The drawing, a :text.
@@ -798,10 +850,92 @@ module Mod_Framework
           top = op[2] + dy
           return if width <= 0 || top >= floor || top + op[4] <= 0
 
-          canvas.text(left, top, width, op[4], op[5], :color => ::Color.new(*op[7]), :size => size, :align => op[6], :rows => [0, floor],
-                      :span => left < -EDGE_ROOM ? [0, left + width] : nil)
+          look = { :color => ::Color.new(*op[7]), :size => size, :align => op[6], :rows => [0, floor], :span => left < -EDGE_ROOM ? [0, left + width] : nil }
+          first = fading_from(op)
+          return canvas.text(left, top, width, op[4], op[5], look) unless first
+
+          fading_cut(canvas, op, left, top, width, look, first)
         end
         private_class_method :text_cut
+
+        # Draws a recorded text whose last letters fade in: the text up to the first of them whole,
+        # then each of them as opaque as its age makes it (letter_opacity), each in its own columns of
+        # the one text, so a letter never moves as it turns whole.
+        #
+        # @remarks One picture of the text, copied part by part at each opacity, so typing draws no
+        #   picture per letter and opacity.
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :text with letters typed (see typed).
+        # @param left [Integer] The text's box's left on the canvas.
+        # @param top [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param look [Hash] The options of Canvas#text it draws with, whose :span and :alpha it sets.
+        # @param first [Integer] The first letter that fades, see fading_from.
+        def self.fading_cut(canvas, op, left, top, width, look, first)
+          # Past the box by a line's height on either side, where no outline of a letter reaches.
+          bounds = look[:span] || [left - op[4], left + width + op[4]]
+          size = look[:size]
+          now = Key.frame
+          count = op[5].size
+          start = first == 0 ? bounds[0] : left + letter_left(canvas, op, first, size)
+          span = look[:span] = [bounds[0], start]
+          canvas.text(left, top, width, op[4], op[5], look) if first > 0
+          (first...count).each do |place|
+            stop = place == count - 1 ? bounds[1] : left + letter_left(canvas, op, place + 1, size)
+            span[0] = start
+            span[1] = stop
+            look[:alpha] = letter_opacity(op[11][place], now)
+            canvas.text(left, top, width, op[4], op[5], look)
+            start = stop
+          end
+        end
+        private_class_method :fading_cut
+
+        # Tells the first letter of a recorded text that still fades in; a text whose letters are all
+        # whole forgets the frames they were typed in.
+        #
+        # @param op [Array] The drawing, a :text.
+        # @return [Integer, nil] The letter's place in the text, nil while none fades.
+        def self.fading_from(op)
+          stamps = op[11]
+          return nil unless stamps
+
+          now = Key.frame
+          index = stamps.size
+          index -= 1 while index > 0 && stamps[index - 1] && now - stamps[index - 1] < FADE_FRAMES - 1
+          return index if index < stamps.size
+
+          op[11] = op[12] = nil
+        end
+        private_class_method :fading_from
+
+        # Tells how opaque a typed letter draws: from a share of FADE_FRAMES on the frame it was typed
+        # in to whole FADE_FRAMES - 1 frames later.
+        #
+        # @param stamp [Integer, nil] The frame it was typed in, nil for a letter shown at once.
+        # @param now [Integer] The frame now.
+        # @return [Integer] The opacity, 0 to 255.
+        def self.letter_opacity(stamp, now)
+          return Motion::OPAQUE unless stamp
+
+          [(now - stamp + 1) * Motion::OPAQUE / FADE_FRAMES, Motion::OPAQUE].min
+        end
+        private_class_method :letter_opacity
+
+        # Tells where a letter of a recorded text starts from the text's left, as the canvas draws the
+        # text at its scale, kept with the text while its letters fade.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :text.
+        # @param index [Integer] The letter's place in the text.
+        # @param size [Integer] The font size it draws in.
+        # @return [Integer] The pixels.
+        def self.letter_left(canvas, op, index, size)
+          lefts = op[12]
+          lefts = op[12] = [size] unless lefts && lefts[0] == size
+          lefts[index + 1] ||= canvas.shown_width(op[5][0, index], size)
+        end
+        private_class_method :letter_left
 
         # Tells the box a recorded text draws into on a canvas and the font size it draws in there,
         # as text_cut draws it.
@@ -820,12 +954,12 @@ module Mod_Framework
           [left, right - left, fitting_size(op, right - left)]
         end
 
-        # Tells where a recorded value of a game list's row draws on a canvas: in the box and font size
-        # text_cut draws it in, lined up as the canvas lines it up (Canvas#text_span).
+        # Tells where a recorded text, such as a value of a game list's row, draws on a canvas: in the
+        # box and font size text_cut draws it in, lined up as the canvas lines it up (Canvas#text_span).
         #
         # @param canvas [Canvas] Where it draws.
-        # @param window [Window_Selectable] The list.
-        # @param op [Array] The drawing, a :text, see value_of.
+        # @param window [Window_Base] The window that drew it.
+        # @param op [Array] The drawing, a :text, such as one value_of tells.
         # @param dx [Integer] How far right the window's drawing moves.
         # @return [Array<Integer>, nil] The value's left, its width and its font size; nil for a value
         #   left out.
@@ -931,12 +1065,36 @@ module Mod_Framework
         private_class_method :far_corner
 
         # Tells the frame of a window's pause sign that shows now, which steps on every PAUSE_STEP
-        # frames while the window waits.
+        # frames while the window waits once the last letter it typed is whole (fade_step).
         #
         # @param window [Window_Base] The window.
-        # @return [Integer, nil] The frame's place in PAUSE_FRAMES, nil while it does not wait.
+        # @return [Integer, nil] The frame's place in PAUSE_FRAMES, nil while it does not wait or a
+        #   letter still fades in.
         def self.pause_step(window)
-          window.respond_to?(:pause) && window.pause ? (Key.frame.to_i / PAUSE_STEP) % PAUSE_FRAMES.size : nil
+          return nil unless window.respond_to?(:pause) && window.pause && !fade_step(window)
+
+          (Key.frame.to_i / PAUSE_STEP) % PAUSE_FRAMES.size
+        end
+
+        # Tells where the text a window wrote ends on a canvas: right of its last text as the canvas
+        # draws it (value_span), or of its last icon, and the row it stands on.
+        #
+        # @remarks The game moves on by the engine's widths at its font size, which run wider or
+        #   narrower than the canvas draws the text at its scale.
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Base] The window.
+        # @param dx [Integer] How far right the window's drawing moves.
+        # @return [Array<Integer>, nil] [x on the canvas, the row's top on the window's contents, its
+        #   height], nil for a window that wrote nothing or whose last text is left out.
+        def self.written_end(canvas, window, dx)
+          ops(window).reverse_each do |op|
+            if op[0] == :text
+              span = value_span(canvas, window, op, dx)
+              return span && [span[0] + span[1], op[2], op[4]]
+            end
+            return [op[1] + dx + op[4].width, op[2], op[4].height] if op[0] == :blt
+          end
+          nil
         end
 
         # Tells whether a window without rows shows the engine's down arrow: it is open whole, shows
@@ -1476,7 +1634,7 @@ module Mod_Framework
           draw_window(canvas, window, dx, dy)
           draw_steps(canvas, window, dx, dy)
           drawers.each { |each| draw_window(canvas, each, *GameDrawing.held_offset(window, each)) }
-          draw_pause(canvas, window) if GameDrawing.pause_step(window)
+          draw_pause(canvas, window, dx, dy) if GameDrawing.pause_step(window)
           @more_shown = GameDrawing.more_below?(window)
           draw_more(canvas, window) if @more_shown
           return unless GameDrawing.scrolls?(window)
@@ -1628,19 +1786,24 @@ module Mod_Framework
         end
 
         # Draws the pause sign of a window that waits for a key, from its windowskin, at the middle
-        # of the part's foot or with :pause_at => :right in its corner, stepping through its frames as
-        # the engine does.
+        # of the part's foot, or with :pause_at => :text_end right after the window's text in the
+        # middle of its row (GameDrawing.written_end), kept inside the part; stepping through its
+        # frames as the engine does.
         #
         # @param canvas [Canvas] Where it draws.
         # @param window [Window_Base] The window.
-        def draw_pause(canvas, window)
+        # @param dx [Integer] How far right the window's drawing moves.
+        # @param dy [Integer] How far down.
+        def draw_pause(canvas, window, dx, dy)
           skin = window.windowskin
           return if skin.nil? || skin.disposed?
 
           left, top = GameDrawing::PAUSE_FRAMES[GameDrawing.pause_step(window)]
           side = GameDrawing::PAUSE_SIZE
-          x = @options[:pause_at] == :right ? canvas.width - side : (canvas.width - side) / 2
-          canvas.blt(x, canvas.height - side, skin, ::Rect.new(left, top, side, side))
+          spot = @options[:pause_at] == :text_end ? GameDrawing.written_end(canvas, window, dx) : nil
+          x = spot ? [spot[0] + GameDrawing::PAUSE_GAP, canvas.width - side].min : (canvas.width - side) / 2
+          y = spot ? spot[1] + dy + (spot[2] - side) / 2 : canvas.height - side
+          canvas.blt(x, y, skin, ::Rect.new(left, top, side, side))
         end
 
         # Draws the engine's down arrow of a window whose contents reach below its inside, from its

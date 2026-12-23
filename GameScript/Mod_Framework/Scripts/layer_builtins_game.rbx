@@ -2,6 +2,7 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Gave contents pause_at: :text_end, the pause sign right after the last letter, in place of :right
 #      Paulinchen  2026-12-22: Added pause_at: to contents, the pause sign in the corner
 #      Paulinchen  2026-12-12: Sized the window of a contents part that grows to the height it got, so it shows the rows that fit
 #                            - Added whole_rows: to contents, the window's list in whole rows only
@@ -120,8 +121,8 @@ module Mod_Framework
                                          :inner => { :type => :bool, :default => false,
                                                      :doc => "the windows without a frame the game window holds that lie inside it draw too while they show, where they lie, such as the question and the Yes and No of the game's question box; " \
                                                              "the pointer works the one with the cursor" },
-                                         :pause_at => { :values => [:middle, :right], :default => :middle,
-                                                        :doc => "where the pause sign shows at the part's foot: :middle as the engine draws it, :right in its corner, clear of the middle of the last line" },
+                                         :pause_at => { :values => [:middle, :text_end], :default => :middle,
+                                                        :doc => "where the pause sign shows: :middle at the middle of the part's foot, as the engine draws it, :text_end right after the window's last letter or icon, in the middle of its line" },
                                          :fills => { :type => :bool, :default => true,
                                                      :doc => "false leaves out the fills and gradients the window draws, such as the dark strip behind the map's name, where the part's own background takes their place" },
                                          :pages => { :type => :bool, :default => false,

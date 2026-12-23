@@ -2,7 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-23: Drew a round spot and a ring at scale 1 from one set of circle rows, a spot with an odd side inside its own square
+#      Paulinchen  2026-12-23: Drew a text see-through as one picture copied at :alpha, for letters fading in
+#                            - Drew a round spot and a ring at scale 1 from one set of circle rows, a spot with an odd side inside its own square
 #                            - Filled a split bar box from edge to edge, the last bar taking the pixel an even split leaves over
 #                            - Took a bar's edges from the bitmap's own box at the real pixels, so bars reach the border lines too
 #                            - Reached a border line only on sides with no padding past it, by one rule the roots share
@@ -596,8 +597,9 @@ module Mod_Framework
         # @param options [Hash] :color (see text_color; the plain text color by default), :size (:tiny, :small, :normal, :large or pixels; :normal by default), :align (:left,
         #   :center or :right), :cut (true cuts the text with "..." to the width), :squeeze (true
         #   draws a text too wide narrower, down to SQUEEZE of its width, and cuts it only past that),
-        #   :opacity (0 to 255, the text and its outline see-through), :italic (true draws it
-        #   slanted), :outline (false draws it
+        #   :opacity (0 to 255, the text and its outline see-through), :alpha (0 to 255, the text
+        #   drawn whole and copied that see-through, so a text fading keeps one picture), :italic
+        #   (true draws it slanted), :outline (false draws it
         #   without its outline, else see outline_of; the component's :outline by default, else
         #   that of the nearest component around it),
         #   :highlight (a text whose places in it, found ignoring case, draw on the theme's primary
@@ -645,7 +647,7 @@ module Mod_Framework
             part = Rect.new(part.x, part.y + from, part.width, to - from)
             top += from
           end
-          @bitmap.blt(left, top, label.bitmap, part)
+          @bitmap.blt(left, top, label.bitmap, part, options[:alpha] || Motion::OPAQUE)
           label.cut
         end
 

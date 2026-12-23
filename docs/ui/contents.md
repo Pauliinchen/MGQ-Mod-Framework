@@ -206,10 +206,11 @@ game's at *Large*.
   component shows only of those a `contents` part follows, also after a change of the screen's
   size; so it does for a window [Replace window](replace_window.md) draws and the windows made
   with it, and for a window from the moment a `contents` part follows it.
-- The window's pause sign while it waits for a key, and the engine's down arrow under the part, in
-  the frame's padding where the engine draws it, while a window without rows is open whole, shows
-  its arrows and its contents reach below its inside, as the poker's result does once its fanfare
-  ended.
+- The window's pause sign while it waits for a key, at the middle of the part's foot, or with
+  `pause_at: :text_end` right after the last letter, as a speech page shows it; and the engine's
+  down arrow under the part, in the frame's padding where the engine draws it, while a window
+  without rows is open whole, shows its arrows and its contents reach below its inside, as the
+  poker's result does once its fanfare ended.
 - Nothing while the viewport the window lies in hides, such as the battle's band while a turn runs.
 - A text in the look's font and outline, in the game's color and size, where the game puts it.
 - A fill or a bar that reaches beyond the part, such as in a row half scrolled out, is left out; a
@@ -243,7 +244,7 @@ Written `contents ...`.
 | `trim_left:` | true, false | `false` |  | the part starts at the window's leftmost drawing, for a window that draws a short text at a place it reckons from the screen's width, such as the page line under the game's lists of pages side by side; with trim: the part is as wide as what the window draws |
 | `trim_bottom:` | true, false | `false` |  | the part ends under the window's lowest drawing, for a window whose pages draw more or less, such as an ability's details, the windows it holds counted with inner:; height: sizes the window for its longest page |
 | `inner:` | true, false | `false` |  | the windows without a frame the game window holds that lie inside it draw too while they show, where they lie, such as the question and the Yes and No of the game's question box; the pointer works the one with the cursor |
-| `pause_at:` | `:middle`, `:right` | `:middle` |  | where the pause sign shows at the part's foot: :middle as the engine draws it, :right in its corner, clear of the middle of the last line |
+| `pause_at:` | `:middle`, `:text_end` | `:middle` |  | where the pause sign shows: :middle at the middle of the part's foot, as the engine draws it, :text_end right after the window's last letter or icon, in the middle of its line |
 | `fills:` | true, false | `true` |  | false leaves out the fills and gradients the window draws, such as the dark strip behind the map's name, where the part's own background takes their place |
 | `pages:` | true, false | `false` |  | true draws the pages the framework kept of another window for the game window, one under another as that window drew them, in place of what the game window draws, such as the pages of the novel's message in its backlog |
 | `scroll:` | a whole number | `0` |  | with pages:, how many pixels the pages are scrolled up, such as as far as the game scrolls its backlog |
