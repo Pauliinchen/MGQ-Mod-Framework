@@ -2,6 +2,7 @@
 #  game_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Made a window whole, as RGSS makes it
 #      Paulinchen  2026-12-22: Gave a window its pause sign shown, as RGSS has it
 #      Paulinchen  2026-12-21: Let a picture be told where it lies on the picture it is copied into, as the framework tells a spare picture
 #      Paulinchen  2026-12-10: Let a color take new values, as RGSS does
@@ -430,7 +431,7 @@ def define_game_windows
       attr_reader :windowskin, :skins_given
       def initialize(x = 0, y = 0, width = 32, height = 32)
         @x, @y, @width, @height, @z, @visible, @openness, @padding = x, y, width, height, 100, true, 255, 12
-        @ox, @oy, @arrows_visible = 0, 0, true
+        @ox, @oy, @arrows_visible, @opacity = 0, 0, true, 255
         @contents = Bitmap.new(1, 1)
         @skins_given = 0; self.windowskin = Cache.system("Window"); @back_opacity = 192; @tone = Tone.new; update_tone
       end

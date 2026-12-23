@@ -6,6 +6,7 @@
 #                            - Kept recording the windows a drawn window keeps while they are hidden, such as a question's text and its Yes and No
 #                            - Drew a scene through the component of the last mod whose gate holds, a gate that does not leaving it to the call before
 #                            - Drew a window whose replacement's gate does not hold in the screen frame, as the scene's other windows
+#                            - Drew the frame of a window over the others in the screen frame as see-through as the window's opacity
 #      Paulinchen  2026-12-23: Drew a window anew on every frame while letters it typed fade in
 #      Paulinchen  2026-12-21: Told the box: of the hud whose part follows a window
 #      Paulinchen  2026-12-12: Sized a game list by its frame while the windows it holds inside it are hidden, such as the Items Consumed box
@@ -1824,7 +1825,8 @@ module Mod_Framework
           end
         end
 
-        # Describes a window over the others, in a frame at the paper's own padding.
+        # Describes a window over the others, in a frame at the paper's own padding, as see-through as
+        # the window's opacity.
         #
         # @remarks The wider padding of a game window over the map pushed a box such as Ability's set
         #   box over the rows above it.
@@ -1832,7 +1834,8 @@ module Mod_Framework
         # @param tune [Hash] The call's options.
         # @param id [Symbol, nil] Its id.
         def over_box(pane, tune, id)
-          paper :border_width => WindowView::FRAMED[:border_width], :key => Array(pane.window).first.object_id do
+          first = Array(pane.window).first
+          paper :border_width => WindowView::FRAMED[:border_width], :plate_opacity => WindowView.look(first)[:plate_opacity], :key => first.object_id do
             pane_part(pane, tune, id)
           end
         end

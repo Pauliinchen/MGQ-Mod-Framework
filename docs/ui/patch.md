@@ -37,6 +37,12 @@ UI.patch("Window_Gold") { |gold| gold.set opacity: 160 }
 ```
 ![The gold window, the map showing through it](images/patch-gold.png)
 
+`opacity:` dims the window's frame and background, from 255 whole to 0 for neither, on top of how
+see-through the look draws them; its text stays whole. It follows the game's own `opacity` of the
+window, as a script that fades a window sets it; the window's `back_opacity` counts only under Old
+Look, since the look says how see-through a back is. In a screen the framework draws in one frame,
+such as the menu, a window has no frame of its own to dim.
+
 `set` on a game window itself takes `opacity:`, `anchor:`, `at:`, `width:`, `height:`, `theme:`,
 `movable: true`, `key_help: true`, `cover:`, `cancel: :ok` and `amount: true`, and keeps them when the
 game's scene moves the window again; `draw:`, `id:`, `box:`, `zone:`, `press:` and `z:` change the framework's

@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
 #                            - Told whether the component of a mod draws a window now
+#                            - Drew the frame and the background of a game window as see-through as the window's opacity
 #      Paulinchen  2026-12-22: Kept the windows a window keeps in its view also where a replacement built on WindowView draws it
 #                            - Let a view draw a window's box in a look it gives
 #      Paulinchen  2026-12-21: Kept the map name and medal windows below the top left boxes and right of a left dock under Old Look
@@ -2511,16 +2512,19 @@ module Mod_Framework
         # Its mouse:, :none for a view the pointer passes through.
         param :mouse, :parts
 
-        # Tells the look of a box drawing a window: framed while the window draws its frame, the dim
-        # strip for a message with that background, a strip for a frameless window with a background
-        # sprite, else nothing around what it draws.
+        # Tells the look of a box drawing a window: framed as see-through as the window's opacity while
+        # the window draws its frame, the dim strip for a message with that background, a strip for a
+        # frameless window with a background sprite, else nothing around what it draws.
         #
+        # @remarks The window's back_opacity is not followed: how see-through a back is by itself, the
+        #   look says.
         # @param window [Window_Base] The window.
         # @param zone [Boolean] Whether the box lies in a zone, where a strip keeps no room above and
         #   below.
         # @return [Hash] The params of the box.
         def self.look(window, zone = false)
-          return FRAMED if window.opacity > 0
+          return FRAMED if window.opacity >= Component::OPAQUE
+          return FRAMED.merge(:plate_opacity => window.opacity) if window.opacity > 0
           return DIMMED if window.instance_variable_get(:@background) == DIM
 
           strip?(window) ? strip(zone ? ZONE_STRIP_PADDING : PLAIN_PADDING) : PLAIN

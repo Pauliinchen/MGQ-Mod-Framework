@@ -2,6 +2,7 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Took how opaque a box's background and frame draw as an option
 #      Paulinchen  2026-12-22: Told the scroll blocks the ids of the parts scrolled up past the top of the sight, for a heading over it
 #                            - Gave a window title_note:, a short text at the right end of its title row
 #                            - Told the room the scrollbar of a box without a frame takes, for a part over it that lines up with its rows
@@ -345,7 +346,8 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:frame => true, :scroll => false, :keep_ends => false, :title => nil, :icon => nil, :icon_file => nil, :cutout => false)
+          super.merge(:frame => true, :scroll => false, :keep_ends => false, :title => nil, :icon => nil, :icon_file => nil, :cutout => false,
+                      :plate_opacity => nil)
         end
 
         # Tells which properties of C#'s tree each option sets, the room of its frame, title and
@@ -357,7 +359,7 @@ module Mod_Framework
                       :icon_file => ["padding"])
         end
 
-        options :frame, :scroll, :keep_ends, :title, :icon, :icon_file, :cutout
+        options :frame, :scroll, :keep_ends, :title, :icon, :icon_file, :cutout, :plate_opacity
 
         # Takes the place C# gave it; a cutout tells the root it lies in, whose back leaves the place
         # out.
@@ -602,13 +604,6 @@ module Mod_Framework
         # @return [Boolean] Whether it does.
         def framed?
           @options[:frame] ? true : false
-        end
-
-        # Tells how opaque its background and frame draw.
-        #
-        # @return [Integer, nil] The opacity, nil for whole.
-        def plate_opacity
-          nil
         end
 
         # Tells the room between its frame and what it holds, which its :padding replaces; without a
@@ -990,7 +985,8 @@ module Mod_Framework
         # @param spot [Array<Integer>] Where it goes, see Tooltip.place.
         # @param options [Hash] Its options.
         def initialize(spot, options = {})
-          super({ :z => Z[:tooltips], :mouse => false, :at => Tooltip.place(spot, 0, 0), :elevation => Tooltip::ELEVATION }.merge(options))
+          super({ :z => Z[:tooltips], :mouse => false, :at => Tooltip.place(spot, 0, 0), :elevation => Tooltip::ELEVATION,
+                  :plate_opacity => Tooltip::PLATE_OPACITY }.merge(options))
           @spot = spot
           @target = nil
         end
@@ -1031,13 +1027,6 @@ module Mod_Framework
         # @return [Boolean] Whether it does.
         def wraps_text?(part)
           (part.is_a?(Label) && part.wrap) || part.children.any? { |child| wraps_text?(child) }
-        end
-
-        # Tells how opaque its background and frame draw: as a tooltip's text box.
-        #
-        # @return [Integer] The opacity.
-        def plate_opacity
-          Tooltip::PLATE_OPACITY
         end
 
         # Takes it out of the tree and frees its pictures; it holds no buttons, so the frame's buttons

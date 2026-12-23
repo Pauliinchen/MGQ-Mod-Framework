@@ -2,6 +2,7 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that the framework's view of a window draws its frame and background as see-through as the window
 #      Paulinchen  2026-12-21: Loaded the framework's Equipment Window of UI Additions
 #      Paulinchen  2026-12-14: Checked that the component drawn in a game window's place lies in the band of the game's windows, over the HUD parts
 #      Paulinchen  2026-11-19: Covered a replaced window the game leaves undisposed as its scene ends
@@ -216,6 +217,28 @@ in_game_folder do
     gold.opacity = 255
     gold.update
     check("the gold window draws as dim as the patch set, also after its scene changed it", [first, gold.opacity], [160, 160])
+
+    # The framework draws each window through its view, its frame and background as see-through as
+    # the game's window is now: as the patch set it, and as a scene fades one in.
+    [Window_Gold, Window_MapName].each { |klass| ui.replace_window klass, ui::Engine::WindowView }
+    plate = lambda do |id|
+      2.times { frame }
+      root = ui::Engine::Layer.tops.find { |top| top.id == id }.root.engine
+      box = root.find(:"#{id}_window") || root
+      tree.rects[root.node] = tree.rects[box.node] = [0, 0, 160, 48]
+      frame
+      fills = root.base_surface.bitmap.fills
+      [[fills.first, box.palette.back], [fills.last, box.palette.edge]].map { |fill, color| (fill[4][3] * 100 / color.alpha).round }
+    end
+    Window_Gold.new
+    name_window = Window_MapName.new
+    name_window.contents_opacity = 255
+    faded = [51, 255].map do |opacity|
+      name_window.opacity = opacity
+      plate.call("mf_location")
+    end
+    check("the framework's view of a window draws its background and its frame as see-through as the window [percent of the look's alpha: " \
+          "the gold window patched to 160, the map name's in its zone at 51, the same whole]", [plate.call("mf_window_gold"), *faded], [[63, 63], [20, 20], [100, 100]])
   end
 end
 

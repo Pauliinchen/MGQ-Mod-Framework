@@ -2,6 +2,7 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Gave a paper and a hud plate_opacity:, how see-through their frame and background draw
 #      Paulinchen  2026-12-23: Let a bubble with a pin take the corner places above and below its character in sides:
 #                            - Removed a chip's shape:, which nothing draws any more
 #                            - Gave a hud that follows a character preferred_side:, the side of sides: it takes while that side lies clear
@@ -356,6 +357,11 @@ module Mod_Framework
           :frame => { :type => :bool, :default => true,
                       :doc => "false draws neither its frame nor its background and keeps no room for them, so only the papers it holds show, such as the mod browser over the whole screen; " \
                               "it may change while the window shows, such as a chat framed only while it types" }
+        }
+
+        # The param of a box whose frame and background draw see-through.
+        PLATE_OPACITY = {
+          :plate_opacity => { :type => :int, :doc => "how see-through its frame and background draw, 0 to 255, on top of the look's own; what it holds and an animated color stay whole" }
         }
 
         # The params of a window that may rest under the game's windows while it holds no keys.
@@ -1060,7 +1066,8 @@ module Mod_Framework
           options = root(params).merge(:under_windows => layer == :hud, :resizable => params[:resizable] || false, :fade => params[:fade] != false,
                                        :mouse => HUD_MOUSE[params[:mouse] || :parts], :hide_while => hiding(params[:hide_while]), :gives_room => layer == :notices,
                                        :frame => params[:frame] != false, :enter_motion => params[:enter] || :fade, :leave_motion => params[:leave],
-                                       :motion_frames => params[:motion_frames], :elevation => 1, :quiet_close => params[:quiet_close] == true)
+                                       :motion_frames => params[:motion_frames], :elevation => 1, :quiet_close => params[:quiet_close] == true,
+                                       :plate_opacity => params[:plate_opacity])
           options.merge!(:hidden_in => params[:shown_in] ? nil : hud_scenes, :aside => true, :keep => true)
           options.merge!(:layout => :absolute, :frame => false, :movable => false, :resizable => false, :over_cg => true) if params[:at] == GAME_WINDOW_PLACE
           options[:sizes] = size_lists(params) if params[:sizes]
@@ -1135,7 +1142,7 @@ module Mod_Framework
                                                               :doc => "false draws neither its frame nor its background and keeps no room for them, so only what it holds shows, such as a notice that is all its alert" },
                                                   :quiet_close => { :type => :bool, :default => false,
                                                                     :doc => "a script closing it in a frame confirm or cancel went down leaves that press to the game, for a hud no press closes, such as a nameplate taken off as its character leaves reach; " \
-                                                                            "by default that press stays away from the scene to the frame's end, as it may have closed the hud" }).merge(FOLLOW),
+                                                                            "by default that press stays away from the scene to the frame's end, as it may have closed the hud" }).merge(PLATE_OPACITY).merge(FOLLOW),
                             :events => ROOT_EVENTS.merge(RESIZE_EVENT), :keys => "none: cancel, the arrows and confirm stay the game's, also after a click on its buttons",
                             :mouse => "as mouse: says: clicks on its buttons, while the pointer passes through the rest; Alt-drag moves it",
                             :make => lambda { |options| Box.new(options) },
@@ -1209,7 +1216,7 @@ module Mod_Framework
         # @return [Hash] The options.
         def self.paper(params)
           options = common(params).merge(pages(params)).merge(buttons(params)).merge(:enter => params[:enter] == true, :clickable => params[:clickable] == true,
-                                                                                    :cutout => params[:cutout] == true)
+                                                                                    :cutout => params[:cutout] == true, :plate_opacity => params[:plate_opacity])
           scrolls = params[:scroll] == :vertical
           options.merge!(:scroll => scrolls, :keep_ends => scrolls)
           options.merge!(:focusable => true, :panel => true) if reading_paper?(params)
@@ -1239,7 +1246,7 @@ module Mod_Framework
                                                          :doc => "with scroll:, the keys stop on it and scroll it, such as a description the player reads" },
                                          :cutout => { :type => :bool, :default => false,
                                                       :doc => "the back of the window it lies in leaves its place out, so its own background alone lies over what is behind the window, " \
-                                                              "as see-through as the window's back, such as a preview of another look's back" } }.merge(BUTTONS),
+                                                              "as see-through as the window's back, such as a preview of another look's back" } }.merge(PLATE_OPACITY).merge(BUTTONS),
                             :events => PAGE_EVENT.merge(SUBMIT_EVENT).merge(:click => "nothing; with clickable: true, confirm or a click on it pressed it",
                                                                             :enter => "nothing; with enter: true, the focus went inside it; with scroll: and focusable: true, the focus came onto it",
                                                                             :leave => "nothing; with enter: true, the focus came out of it; with scroll: and focusable: true, the focus left it",
@@ -2049,7 +2056,7 @@ module Mod_Framework
 
         # The params UI.patch sets on a game window itself.
         GAME_WINDOW = {
-          :opacity => { :type => :int, :doc => "how see-through the whole window draws, 0 to 255" },
+          :opacity => { :type => :int, :doc => "how see-through its frame and background draw, 0 to 255, on top of the look's own; its text stays whole, and 0 leaves out both" },
           :anchor => { :values => ZONES, :doc => "the zone of the screen it sits in, flush with the screen's edges there" },
           :at => { :type => :point, :doc => "an exact spot [x, y] on the screen" },
           :width => { :type => :int, :doc => "its width in pixels" },
