@@ -2,9 +2,15 @@
 #  screen_classes.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Drew the freeze and the transitions above 640x480 over the whole canvas, through a picture too
+#      Paulinchen  2026-12-24: Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
+#      Paulinchen  2026-12-21: Kept the game's window where it is as the game's scripts resize the screen
+#                            - Drew the freeze and the transitions above 640x480 over the whole canvas, through a picture too
+#                            - Let Fullscreen++'s ratio and its key size the window while the canvas follows it
+#                            - Enlarged the parts of the iconset by whole pixels, each copy kept
 #                            - Kept the fullscreen and ratio keybinds out of the framework's transitions and fades, held the collection
 #                              in its transitions as in the engine's, and froze a black screen where no picture of it could be taken
+#                            - Kept the enlarged parts of the iconset by place and size, the least used let go past a byte limit
+#                            - Gave a window contents a script made at a higher scale than contents take at the contents' scale
 #      Paulinchen  2026-12-14: Kept a text at a scale from starting above where it starts at scale 1
 #                            - Told how wide a text draws at the scale
 #                            - Drew a text smaller than the framework's normal text at its size times the scale, rounded
@@ -512,6 +518,16 @@ class Bitmap
   # The fonts whose texts drew smaller to fit their box, by the font's name, size and the scale.
   MF_FITTED_TEXTS = {}
 
+  # The picture files that enlarge by whole pixels, see mf_sharp!, by their name without folder and
+  # extension, in lower case: the game's iconset.
+  MF_SHARP_FILES = ["iconset"]
+
+  # The most bytes of enlarged parts a sharp picture keeps, the least recently drawn let go first:
+  # some 900 icons of 24x24 pixels drawn at twice their size.
+  MF_SHARP_BYTES = 8 * 1024 * 1024
+
+  alias_method :mf_native_dispose, :dispose unless method_defined?(:mf_native_dispose)
+
   # Whether the bitmap made now is made by edges, see mf_by_edges.
   @mf_making_by_edges = false
 
@@ -537,11 +553,13 @@ class Bitmap
   end
 
   # Makes a bitmap: one made by size holds the factor's pixels for each pixel asked for, fewer when
-  # the engine has no room for them; one loaded from a file holds the file's.
+  # the engine has no room for them; one loaded from a file holds the file's, and enlarges by whole
+  # pixels where it is one of MF_SHARP_FILES, see mf_sharp!.
   #
   # @param args [Array] A path, or a width and a height.
   def initialize(*args)
     @mf_by_size = args.size == 2
+    @mf_sharp = args.size == 1 && MF_SHARP_FILES.include?(File.basename(args[0].to_s, ".*").downcase)
     @mf_world_screen = @mf_by_size && Mod_Framework::Screen::Layer.world_screen_sized?(args[0], args[1])
     scale = @mf_by_size ? Mod_Framework::Screen::Layer.bitmap_scale(args[0], args[1]) : 1
     width = args[0].to_i
@@ -566,6 +584,40 @@ class Bitmap
     @mf_by_edges = by_edges
     @logical_width = width
     @logical_height = height
+  end
+
+  # Marks a picture to enlarge as pixel art, as an icon sheet does, wherever it is drawn bigger onto
+  # a bitmap at a higher scale: by whole pixels at every size, each taking its nearest (the sharp
+  # sampling of the framework's pictures).
+  #
+  # @remarks Each part drawn bigger is copied once and kept, so a marked picture's pixels must not
+  #   change after it is first drawn.
+  # @return [Bitmap] self
+  def mf_sharp!
+    @mf_sharp = true
+    self
+  end
+
+  # Tells a part of a sharp picture enlarged to a size in the canvas' pixels, made through the
+  # framework's sharp picture scaling and kept by its place and size, MF_SHARP_BYTES at the most.
+  #
+  # @param part [Rect] The part, in the picture's own pixels.
+  # @param width [Integer] The width it takes.
+  # @param height [Integer] The height it takes.
+  # @return [Bitmap, nil] The enlarged part at scale 1; nil where the picture is not sharp, the part
+  #   not enlarged, or the DLL plans no scaling.
+  def mf_sharp_part(part, width, height)
+    return nil unless @mf_sharp && width >= part.width && height >= part.height && (width > part.width || height > part.height)
+
+    @mf_sharp_parts ||= Mod_Framework::UI::Engine::Scaled::Copies.new(false, MF_SHARP_BYTES)
+    name = [part.x, part.y, part.width, part.height, width, height]
+    Mod_Framework::Screen::Layer.plain { @mf_sharp_parts.picture(name, [self, part], [width, height], :fill, :sharp) }
+  end
+
+  # Frees the bitmap and the enlarged parts it keeps, see mf_sharp_part.
+  def dispose
+    @mf_sharp_parts.dispose if @mf_sharp_parts
+    mf_native_dispose
   end
 
   # Tells whether the bitmap was made by edges, see Bitmap.mf_by_edges.
@@ -706,7 +758,7 @@ class Bitmap
       mf_native_blt(to_box[0], to_box[1], source, Rect.new(*from_box), opacity)
     else
       to_box = to == 1 ? [x, y, source_rect.width, source_rect.height] : layer.box(x, y, source_rect.width, source_rect.height, to)
-      mf_native_stretch_blt(Rect.new(*to_box), source, Rect.new(*from_box), opacity)
+      mf_enlarged_blt(to_box, source, Rect.new(*from_box), opacity)
     end
     mf_fill_spare(x, y, source_rect.width, source_rect.height, to_box)
   end
@@ -738,8 +790,22 @@ class Bitmap
     return mf_native_stretch_blt(dest_rect, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity) unless @scale
 
     box = Mod_Framework::Screen::Layer.box(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height, @scale)
-    mf_native_stretch_blt(Rect.new(*box), source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity)
+    mf_enlarged_blt(box, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity)
     mf_fill_spare(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height, box)
+  end
+
+  # Copies part of another bitmap stretched into a box of this one's pixels, a sharp picture's
+  # part enlarged by whole pixels, see mf_sharp_part.
+  #
+  # @param box [Array<Integer>] x, y, width and height in this bitmap's pixels.
+  # @param source [Bitmap] The bitmap copied from.
+  # @param part [Rect] The part copied, in its pixels.
+  # @param opacity [Integer] The opacity, 0 to 255.
+  def mf_enlarged_blt(box, source, part, opacity)
+    sharp = source.mf_sharp_part(part, box[2], box[3])
+    return mf_native_blt(box[0], box[1], sharp, sharp.mf_native_rect, opacity) if sharp
+
+    mf_native_stretch_blt(Rect.new(*box), source, part, opacity)
   end
 
   # Fills a box with a color.
@@ -1462,6 +1528,37 @@ class Window
     Mod_Framework::Screen::Layouts.made(self)
   end
 
+  # Sets the contents; a bitmap a script made by size at a higher scale than the window's contents
+  # take, as while HD Text is off, is copied into one at the contents' scale first, see
+  # Layer.contents_scale, as create_contents would make it, and freed.
+  #
+  # @remarks Scripts such as a translation's class change window make their contents with
+  #   Bitmap.new outside create_contents; one that kept the bitmap it set would find it freed, so
+  #   a script draws through contents.
+  # @param value [Bitmap, nil] The contents.
+  def contents=(value)
+    value = mf_at_contents_scale(value)
+    @mf_drawn ? @mf_drawn.contents = value : self.mf_native_contents = value
+  end
+
+  # Tells a bitmap for the contents at their scale: a copy of one made by size at a higher scale,
+  # which is freed, logged once per class of window, else the bitmap itself.
+  #
+  # @param value [Bitmap, nil] The bitmap.
+  # @return [Bitmap, nil] The bitmap the window shows.
+  def mf_at_contents_scale(value)
+    return value unless value.is_a?(Bitmap) && !value.disposed? && value.mf_scale_value > 1 && value.mf_by_size? && !value.mf_world_screen?
+
+    layer = Mod_Framework::Screen::Layer
+    scale = layer.contents_scale(value, self)
+    return value unless value.mf_scale_value > scale
+
+    Mod_Framework::Screen.log_once([:contents_scale, self.class.name], "gave a #{self.class.name} its contents at scale #{scale.round(4)}: a script made them at #{value.mf_scale_value.round(4)}")
+    copy = layer.copy_of(value, self)
+    value.dispose
+    copy
+  end
+
   # Tells the height: the one a layout fix has the window tell the game's code, else its own.
   #
   # @return [Integer] The height.
@@ -1595,10 +1692,10 @@ class << Graphics
   # @param height [Integer] The height.
   def resize_screen(width, height)
     layer = Mod_Framework::Screen::Layer
-    return mf_native_resize_screen(width, height) unless layer.on?
+    return Mod_Framework::Screen.keep_window { mf_native_resize_screen(width, height) } unless layer.on?
 
     layer.logical.replace([width, height])
-    layer.real_sizes { mf_native_resize_screen(layer.real(width), layer.real(height)) }
+    Mod_Framework::Screen.resize_by_script { layer.engine_resize(layer.real(width), layer.real(height)) }
   end
 
   # Takes a picture of the screen, a bitmap at the scale of the space that asks, without the
@@ -1674,17 +1771,24 @@ class << Graphics
     end
 
     # Sizes the game's window as Fullscreen++ does in its window at 640x480, from the canvas' real
-    # size, measured on the window's monitor; while the framework sizes the window, above 640x480
-    # and in fullscreen, does nothing, so the ratios in Game.ini stay as they are.
+    # size, measured on the window's monitor, or from 640x480 while the canvas follows the window,
+    # then shows the canvas that follows it, see Screen.follow; while the framework sizes the window otherwise, above 640x480 and in
+    # fullscreen, does nothing, so the ratios in Game.ini stay as they are.
     #
     # @param value [Integer] The ratio.
     def ratio=(value)
-      if Mod_Framework::Screen.own_window? || Mod_Framework::Screen.sizing?
-        return Mod_Framework::Screen.log("left Fullscreen++'s sizing to ratio #{value} out: the framework sizes the window")
+      screen = Mod_Framework::Screen
+      if screen.sizing? || (screen.own_window? && !screen.follows?)
+        return screen.log("left Fullscreen++'s sizing to ratio #{value} out: the framework sizes the window")
       end
 
-      Mod_Framework::Screen.measure_for_fullscreen_plus
-      Mod_Framework::Screen::Layer.real_sizes { self.mf_native_ratio = value }
+      screen.measure_for_fullscreen_plus
+      if screen.own_window?
+        screen::Layer.in_space(false) { self.mf_native_ratio = value }
+      else
+        screen::Layer.real_sizes { self.mf_native_ratio = value }
+      end
+      screen.show_followed
     end
 
     # Turns the framework's fullscreen on or off, at every size.
@@ -1702,12 +1806,13 @@ class << Graphics
       Mod_Framework::Screen.fullscreen(false)
     end
 
-    # Steps Fullscreen++'s ratio of its window at 640x480; while the framework sizes the window, or
-    # draws frames of its own (Transition.running?), the window keeps its size.
+    # Steps Fullscreen++'s ratio of its window at 640x480, also while the canvas follows it; while
+    # the framework sizes the window otherwise, or draws frames of its own (Transition.running?),
+    # the window keeps its size.
     def toggle_ratio
       screen = Mod_Framework::Screen
       return screen.log("refused the ratio key: the framework draws a screen transition") if screen::Transition.running?
-      return mf_native_toggle_ratio unless screen.own_window?
+      return mf_native_toggle_ratio unless screen.own_window? && !screen.follows?
 
       screen.log("refused the ratio key: fullscreen and the sizes above 640x480 keep their size")
     end
@@ -1726,15 +1831,12 @@ class << Graphics
     private
 
     # Sizes the game's window as Fullscreen++ asks, see Screen.size_for_fullscreen_plus; where the
-    # DLL does not place it, Fullscreen++ sizes it itself.
+    # DLL does not place it, Fullscreen++ sizes it itself, see Screen.plus_place.
     #
     # @param width [Integer] The screen's width.
     # @param height [Integer] Its height.
     def resize_window(width, height)
-      return if Mod_Framework::Screen.size_for_fullscreen_plus(width, height, @borders_size)
-
-      Mod_Framework::Screen.log("Fullscreen++ sized the window to #{width}x#{height} itself: the DLL did not place it")
-      mf_native_resize_window(width, height)
+      Mod_Framework::Screen.size_for_fullscreen_plus(width, height, @borders_size)
     end
 
     public

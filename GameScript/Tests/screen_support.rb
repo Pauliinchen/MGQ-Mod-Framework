@@ -2,7 +2,8 @@
 #  screen_support.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Created
+#      Paulinchen  2026-12-21: Answered the topic that keeps the window's place through the engine's resize
+#                            - Created
 #
 #----------------------------------------------------------------
 
@@ -22,7 +23,7 @@ WINDOW_RATIO = 2
 
 # The engine's drawing classes as far as the screen's classes change them, each doing nothing.
 {
-  Bitmap => %w[rect blt stretch_blt fill_rect gradient_fill_rect clear_rect get_pixel set_pixel draw_text],
+  Bitmap => %w[rect blt stretch_blt fill_rect gradient_fill_rect clear_rect get_pixel set_pixel draw_text font font=],
   Sprite => %w[src_rect src_rect= bitmap= width height x x= y y= bush_depth bush_depth= wave_amp wave_amp= wave_length
                wave_length= ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=],
   Viewport => %w[rect rect= ox ox= oy oy=],
@@ -35,7 +36,18 @@ end
 
 # Stands in for the engine's window, of which none is made.
 class Window
-  %w[initialize dispose update move open? close?].each { |name| define_method(name) { |*_args| nil } }
+  %w[initialize update move open? close?].each { |name| define_method(name) { |*_args| nil } }
+
+  # Frees the window.
+  def dispose
+    @disposed = true
+  end
+
+  # @return [Boolean] Whether it was freed.
+  def disposed?
+    @disposed ? true : false
+  end
+
   %w[x y width height z ox oy padding padding_bottom opacity back_opacity contents_opacity openness visible active pause tone
      windowskin contents cursor_rect viewport arrows_visible].each do |name|
     define_method(name) { nil }
@@ -238,8 +250,9 @@ def boot_screen(game_ini)
   dll.answer("screen.canvas") { |canvas| $window << [:canvas, canvas]; true }
   dll.answer("screen.full_canvas") { |cap| $small || cap ? nil : FULL_CANVAS }
   dll.answer("screen.fitting") { |_sizes| [] }
-  dll.answer("screen.show") { |(width, height, full, back)| $window << [:show, width, height, full, back]; true }
+  dll.answer("screen.show") { |(width, height, full, back, *inside)| $window << [:show, width, height, full, back] + inside; true }
   dll.answer("screen.release") { |_request| $window << [:release]; nil }
+  dll.answer("screen.hold") { |_before| nil }
   dll.answer("screen.plus_place") { |(width, height, _borders)| $window << [:plus_place, width, height]; true }
   dll.answer("screen.plus_measure") { |_request| nil }
   dll.answer("screen.full_remembered") { |_request| $game_ini["Fullscreen"] == "1" }

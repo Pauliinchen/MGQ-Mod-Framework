@@ -2,7 +2,13 @@
 #  screen.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-21: Kept a size change waiting while the framework draws a transition, and the fullscreen keybinds out of it
+#      Paulinchen  2026-12-24: Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
+#      Paulinchen  2026-12-21: Kept the game's window where it is through the engine's resize_screen
+#                            - Added the HD Text row and drew 640x480 at the real pixels of Fullscreen++'s window while it is on
+#                            - Kept the canvas that follows the window at the largest size offered, followed the window's monitor scaling
+#                              and sized Fullscreen++'s window at the monitor's scaling with HD Text off
+#                            - Kept a size change waiting while the framework draws a transition, and the fullscreen keybinds out of it
+#                            - Added the HD Text Limit row, which lets the canvas that follows the window past 1280x960
 #      Paulinchen  2026-12-20: Read the game's screens through UI.scene_stack
 #      Paulinchen  2026-12-03: Showed Borderless at the largest 4:3 size of its monitor and picked Display Mode from a list only
 #      Paulinchen  2026-12-02: Added the Display Mode row, Window or Borderless, and put the rows on the Display tab of Settings
@@ -93,6 +99,31 @@ module Mod_Framework
     UNKNOWN_ENGINE_HELP = "The size of the game's window. Only 640x480 is offered: this game's engine file " \
                           "(RGSS301.dll) is a version the framework cannot change."
 
+    # The HD Text row's key, name, help and values.
+    HD_OPTION = :mf_hd_text
+    HD_OPTION_NAME = "HD Text"
+    HD_OPTION_HELP = "On: text and icons stay sharp in a bigger window. " \
+                     "Off: they are enlarged with the rest of the game, as before."
+    HD_ON = "On"
+    HD_OFF = "Off"
+
+    # The setting that keeps HD Text, 1 or 0.
+    HD_SETTING = "screen_hd_text"
+
+    # The HD Text Limit row's key, name, help and the value that lifts the limit; the other value
+    # is the largest size offered, SIZES.last.
+    HD_LIMIT_OPTION = :mf_hd_text_limit
+    HD_LIMIT_OPTION_NAME = "HD Text Limit"
+    HD_LIMIT_OPTION_HELP = "#{SIZES.last}: text and icons are sharp up to #{SIZES.last} and a bigger window enlarges them, " \
+                           "for 60 frames a second. Window: sharp at every window size, which can slow the game."
+    HD_LIMIT_WINDOW = "Window"
+
+    # The setting that keeps HD Text Limit, one of its values.
+    HD_LIMIT_SETTING = "screen_hd_text_limit"
+
+    # What a start at 640x480 drawn at the window's real pixels is named in the log and the safe start.
+    FOLLOW_SHOWN = "640x480 at the window's size"
+
     # The UI Size row's key, name and help.
     UI_OPTION = :mf_ui_size
     UI_OPTION_NAME = "UI Size"
@@ -104,8 +135,10 @@ module Mod_Framework
     CANVAS_TOPIC = "screen.canvas"
     FITTING_TOPIC = "screen.fitting"
     FULL_CANVAS_TOPIC = "screen.full_canvas"
+    FOLLOW_CANVAS_TOPIC = "screen.follow_canvas"
     SHOW_TOPIC = "screen.show"
     RELEASE_TOPIC = "screen.release"
+    HOLD_TOPIC = "screen.hold"
     TICK_TOPIC = "screen.tick"
     PLUS_PLACE_TOPIC = "screen.plus_place"
     PLUS_MEASURE_TOPIC = "screen.plus_measure"
@@ -372,6 +405,8 @@ module Mod_Framework
     def self.apply(name, full = false)
       return false unless SIZES.include?(name)
 
+      @applying = name
+
       canvas = full ? Mod_Framework.bridge.call(FULL_CANVAS_TOPIC) : canvas_of(name)
       unless canvas
         log("refused fullscreen: found no monitor of the game's window, or one too small for a fullscreen above 640x480")
@@ -386,6 +421,8 @@ module Mod_Framework
       @windowed = name
       @offered = nil
       true
+    ensure
+      @applying = nil
     end
 
     # Turns fullscreen on or off.
@@ -410,20 +447,30 @@ module Mod_Framework
       fullscreen(on)
     end
 
-    # Shows a canvas, see show_canvas. While the framework draws a transition the canvas waits until
-    # it ended, see show_waiting, since the transition's pictures cover the canvas it started at.
+    # Shows a canvas, see show_canvas; where Fullscreen++'s window at 640x480 asked meanwhile for
+    # another canvas (follow), shows that one after it. While the framework draws a transition the
+    # canvas waits until it ended, see show_waiting, since the transition's pictures cover the canvas
+    # it started at.
     #
     # @param canvas [Array<Integer>] The canvas' width and height.
     # @param full [Boolean] Whether the window covers its monitor.
+    # @param inside [Array<Integer>, nil] The window's inside the engine stretches the canvas over,
+    #   larger than the canvas; nil for the canvas' own size.
     # @return [Boolean] Whether a canvas it was asked for is in use now, or waits.
-    def self.show(canvas, full)
+    def self.show(canvas, full, inside = nil)
       if usable? && Transition.running?
-        @waiting = [canvas, full]
+        @waiting = [canvas, full, inside]
         log("#{canvas.join('x')} waits for the screen transition the framework draws")
         return true
       end
 
-      show_canvas(canvas, full)
+      begin
+        shown = show_canvas(canvas, full, inside)
+      ensure
+        followed = @follow_asked
+        @follow_asked = nil
+      end
+      followed ? show_follow(followed) : shown
     end
 
     # Shows the canvas a show asked for during a transition the framework drew, once it ended.
@@ -440,8 +487,10 @@ module Mod_Framework
     #
     # @param canvas [Array<Integer>] The canvas' width and height.
     # @param full [Boolean] Whether the window covers its monitor.
+    # @param inside [Array<Integer>, nil] The window's inside, see show.
     # @return [Boolean] Whether the canvas is in use now.
-    def self.show_canvas(canvas, full)
+    def self.show_canvas(canvas, full, inside)
+      @showing = true
       factor = factor_of(canvas)
       if factor == 1
         release_window
@@ -459,7 +508,7 @@ module Mod_Framework
             "#{factor.is_a?(Float) ? factor.round(4) : factor}, the UI's #{Layer.ui_factor.round(4)} in #{Layer.screen(true).join('x')}" \
             "#{Layer.complete? ? '' : ', with some objects left at the old factor'}")
       end
-      show_window(canvas, full) unless factor == 1
+      show_window(canvas, full, inside) unless factor == 1
       true
     rescue => e
       log("#{canvas.join('x')} failed: #{failure(e)}")
@@ -467,6 +516,7 @@ module Mod_Framework
       false
     ensure
       @sizing = false
+      @showing = false
     end
 
     # Applies the sizes picked, fullscreen as Game.ini keeps it, and adds the rows; stays in the
@@ -475,6 +525,8 @@ module Mod_Framework
     def self.start
       return if Mod_Framework.platform == Mod_Framework::JOIPLAY
 
+      Layer.hd = Settings.setting(HD_SETTING).to_s != "0"
+      @hd_unlimited = Settings.setting(HD_LIMIT_SETTING) == HD_LIMIT_WINDOW
       add_options
       return unless usable?
 
@@ -487,12 +539,13 @@ module Mod_Framework
         Settings.flush(true)
         log("stayed at #{DEFAULT_SIZE}: the last start at #{failed} did not run #{SAFE_FRAMES} frames")
         Mod_Framework.toast(format(SAFE_START_TEXT, failed), :severity => :warning, :seconds => SAFE_START_SECONDS)
+        @plain_window = true
         return leave_plus_fullscreen
       end
 
       name = kept_size(SETTING, SIZES, DEFAULT_SIZE)
       full = Mod_Framework.bridge.call(FULL_REMEMBERED_TOPIC) == true
-      return if name == DEFAULT_SIZE && !full
+      return start_following if name == DEFAULT_SIZE && !full
 
       name = fitted(name)
       shown = full ? "#{name} in fullscreen" : name
@@ -505,6 +558,19 @@ module Mod_Framework
 
       end_safe_start("#{shown} did not take")
       leave_plus_fullscreen
+    end
+
+    # Has the canvas follow Fullscreen++'s window at the start where HD Text is on, see follow,
+    # guarded by the safe start as a start above 640x480 is.
+    def self.start_following
+      return unless follows?
+
+      if Settings.store(STARTING, FOLLOW_SHOWN)
+        Settings.flush(true)
+        @safe_frames = SAFE_FRAMES
+      end
+      refresh_plus_window
+      end_safe_start("the window shows 640x480 at 640x480's pixels") unless own_window?
     end
 
     # Has the engine's fullscreen keybind, Alt+Enter or the key it is moved to, switch the
@@ -546,7 +612,8 @@ module Mod_Framework
 
       @ui_installed = true
       Hooks.around(::Window_Base, :create_contents, TAG) do |window, _args, original|
-        Mod_Framework::Screen::Layer.in_space_of(window) { original.call }
+        layer = Mod_Framework::Screen::Layer
+        layer.in_space_of(window) { layer.in_contents { original.call } }
       end
       Layouts.install
     end
@@ -593,10 +660,15 @@ module Mod_Framework
       log("forgot the start's size: #{why}")
     end
 
-    # Carries out what the DLL's look at the game's window asks, see C#'s ScreenWindow.Tick: takes
-    # the window's borders for Fullscreen++.
+    # Carries out what the DLL's look at the game's window asks, see C#'s ScreenWindow.Tick: has
+    # the canvas follow the window anew once its monitor's scaling changed, and takes the window's
+    # borders for Fullscreen++. The scaling waits while the framework draws a transition.
     def self.tick
-      answer = Mod_Framework.bridge.call(TICK_TOPIC)
+      answer = Mod_Framework.bridge.call(TICK_TOPIC, follows? && !Transition.running?)
+      if answer == true
+        log("the canvas follows the window anew: its monitor's scaling changed")
+        return refresh_plus_window
+      end
       return unless answer.is_a?(Array) && fullscreen_plus?
 
       ::Graphics.instance_variable_set(:@borders_size, ::Rect.new(0, 0, answer[0], answer[1]))
@@ -629,9 +701,10 @@ module Mod_Framework
     #
     # @param canvas [Array<Integer>] The canvas' width and height.
     # @param full [Boolean] Whether the window covers its monitor.
-    def self.show_window(canvas, full)
+    # @param inside [Array<Integer>, nil] The window's inside, see show.
+    def self.show_window(canvas, full, inside)
       back = fullscreen_plus? ? ::Graphics.singleton_class.const_get(:BackHWND) : 0
-      unless Mod_Framework.bridge.call(SHOW_TOPIC, [canvas[0], canvas[1], full, back]) == true
+      unless Mod_Framework.bridge.call(SHOW_TOPIC, [canvas[0], canvas[1], full, back] + (inside || [])) == true
         return log("the window keeps its place: the DLL could not size it for #{canvas.join('x')}")
       end
 
@@ -651,6 +724,35 @@ module Mod_Framework
       Mod_Framework.bridge.call(RELEASE_TOPIC)
     end
 
+    # Runs a block that calls the engine's resize_screen, which moves the game's window onto the
+    # primary monitor, with the window kept where it is, see C#'s ScreenWindow.Hold.
+    #
+    # @return [Object] What the block answers.
+    def self.keep_window
+      Mod_Framework.bridge.call(HOLD_TOPIC, true)
+      yield
+    ensure
+      Mod_Framework.bridge.call(HOLD_TOPIC, false)
+    end
+
+    # Runs a block in which a script resizes the screen, such as a mod's Graphics.resize_screen; while
+    # the canvas follows Fullscreen++'s window, Fullscreen++ sizes that window after it.
+    #
+    # @remarks Fullscreen++ sized the window by the canvas inside the resize, the window's ratio
+    #   counted twice, and set the ratio in Game.ini to 0 where the monitor did not hold it.
+    # @yield Resizes the screen.
+    def self.resize_by_script
+      sizing = @sizing
+      followed = !sizing && own_window? && follows?
+      @sizing = true if followed
+      begin
+        yield
+      ensure
+        @sizing = sizing
+      end
+      refresh_plus_window if followed
+    end
+
     # Tells whether Fullscreen++ runs.
     #
     # @return [Boolean] Whether it does.
@@ -665,8 +767,8 @@ module Mod_Framework
       fullscreen_plus? && ::Graphics.instance_variable_get(:@fullscreen) && !::Graphics.vx_fullscreen? ? true : false
     end
 
-    # Has Fullscreen++ measure on the monitor the game's window is on, see C#'s
-    # ScreenWindow.PlusMeasure.
+    # Has Fullscreen++ measure on the monitor the game's window is on, in the monitor's unscaled
+    # pixels, which the DLL scales as it sizes the window, see C#'s ScreenWindow.PlusMeasure.
     def self.measure_for_fullscreen_plus
       return unless fullscreen_plus?
 
@@ -678,18 +780,117 @@ module Mod_Framework
       ::Graphics.instance_variable_set(:@borders_size, ::Rect.new(0, 0, *found[6])) if found[6]
     end
 
-    # Has the DLL size the window as Fullscreen++ asks at 640x480, centered on the window's own
-    # monitor and without making it the active window.
+    # Has the DLL size the window as Fullscreen++ asks at 640x480, see plus_place; where the canvas
+    # follows the window and it shows above 640x480 at its real pixels, shows that canvas instead,
+    # see follow.
     #
     # @param width [Integer] The inside's width.
     # @param height [Integer] Its height.
     # @param borders [Rect] Fullscreen++'s window borders.
-    # @return [Boolean] Whether the DLL placed it; else Fullscreen++ sizes it itself.
+    # @return [Boolean] Whether the window is sized, a canvas asked for, or the DLL placed it.
     def self.size_for_fullscreen_plus(width, height, borders)
-      Mod_Framework.bridge.call(PLUS_PLACE_TOPIC, [width, height, [borders.width, borders.height]]) == true
+      follow(width, height, borders) || plus_place(width, height, borders)
     end
 
-    # Adds the Display Mode, Resolution and UI Size rows to the Display tab of Settings, once.
+    # Has the DLL size the window as Fullscreen++ asks at 640x480, centered on the window's own
+    # monitor and without making it the active window; where it does not place it, Fullscreen++
+    # sizes it itself.
+    #
+    # @param width [Integer] The inside's width.
+    # @param height [Integer] Its height.
+    # @param borders [Rect] Fullscreen++'s window borders.
+    # @return [Boolean] Whether the DLL placed it.
+    def self.plus_place(width, height, borders)
+      return true if Mod_Framework.bridge.call(PLUS_PLACE_TOPIC, [width, height, [borders.width, borders.height]]) == true
+
+      log("Fullscreen++ sized the window to #{width}x#{height} itself: the DLL did not place it")
+      ::Graphics.send(:mf_native_resize_window, width, height)
+      false
+    end
+
+    # Tells whether the canvas follows Fullscreen++'s window at 640x480: while HD Text is on and the
+    # game shows Resolution 640x480 in a window, unless the start stayed at 640x480 after a start that
+    # did not get far.
+    #
+    # @return [Boolean] Whether it does.
+    def self.follows?
+      Layer.hd? && (@applying || size) == DEFAULT_SIZE && !full? && !@plain_window && fullscreen_plus? && usable? ? true : false
+    end
+
+    # Asks for the canvas of the inside Fullscreen++ asks for at 640x480 as the window shows it at
+    # its real pixels where that is above 640x480, the window's ratio and the monitor's scaling
+    # taken in, so text and icons draw sharp at every window size; Fullscreen++ keeps its ratio. The
+    # canvas stops at the largest size the Resolution row offers, as larger canvases slow the frames
+    # (SIZES), and the engine stretches it over the rest of the window, unless HD Text Limit lifts
+    # that limit (follow_limit). Where the canvas followed the
+    # window and it shows no more than 640x480 now, such as at ratio 1, asks for the plain 640x480
+    # canvas, which Fullscreen++ places. The canvas shows once Fullscreen++'s sizing is done, see
+    # show_followed, so nothing draws anew while Graphics tells Fullscreen++ the canvas' real size.
+    #
+    # @param width [Integer] The inside's width.
+    # @param height [Integer] Its height.
+    # @param borders [Rect] Fullscreen++'s window borders, for plus_place should the canvas not show.
+    # @return [Boolean] Whether a canvas was asked for; else Fullscreen++'s window shows 640x480 as it is.
+    def self.follow(width, height, borders)
+      return false unless follows?
+
+      answer = Mod_Framework.bridge.call(FOLLOW_CANVAS_TOPIC, [width, height] + follow_limit)
+      if answer.is_a?(Array)
+        canvas = answer[0, 2]
+        inside = answer[2, 2]
+        log("draws 640x480 at #{canvas.join('x')} in Fullscreen++'s window of #{width}x#{height}, #{inside.join('x')} at its real pixels")
+        inside = nil if inside == canvas
+      else
+        return false unless own_window? && !@showing
+
+        canvas = [LOGICAL_WIDTH, LOGICAL_HEIGHT]
+      end
+      @follow_asked = [canvas, inside, [width, height, borders]]
+      true
+    end
+
+    # Tells the largest canvas that follows the window, as HD Text Limit picks it.
+    #
+    # @return [Array<Integer>] The largest size offered's width and height; empty for none, so the
+    #   canvas takes the window's real pixels.
+    def self.follow_limit
+      @hd_unlimited ? [] : canvas_of(SIZES.last)
+    end
+
+    # Shows the canvas follow asked for once Fullscreen++ sized its window; within a show, that show
+    # shows it after its own.
+    def self.show_followed
+      followed = @follow_asked
+      return unless followed && !@showing
+
+      @follow_asked = nil
+      show_follow(followed)
+    end
+
+    # Shows a canvas follow asked for; where it does not show or the DLL could not size the window
+    # for it, has the window sized as Fullscreen++ asked, see plus_place, so it never keeps the size
+    # of the ratio before.
+    #
+    # @param followed [Array] The canvas, the inside and the size Fullscreen++ asked for, see follow.
+    # @return [Boolean] Whether the canvas is in use now, or waits.
+    def self.show_follow(followed)
+      canvas, inside, asked = followed
+      shown = show(canvas, false, inside)
+      return true if @waiting || (shown && (factor_of(canvas) == 1 || own_window?))
+
+      log("the window shows 640x480 as Fullscreen++ sizes it: #{canvas.join('x')} did not show")
+      plus_place(*asked)
+      false
+    end
+
+    # Has Fullscreen++ size its window anew at its ratio, see size_for_fullscreen_plus.
+    def self.refresh_plus_window
+      ::Graphics.ratio = ::Graphics.ratio if fullscreen_plus?
+    end
+
+    # Adds the Display Mode, Resolution, HD Text, HD Text Limit and UI Size rows to the Display tab of
+    # Settings, once; HD Text and HD Text Limit only where the framework can draw the bigger sizes,
+    # HD Text Limit greyed out while HD Text is off.
     def self.add_options
       return if @added
 
@@ -699,6 +900,13 @@ module Mod_Framework
                    lambda { full? ? BORDERLESS_MODE : WINDOW_MODE }, lambda { |value| pick_mode(value) }, :list => true, :tab => Options::DISPLAY_TAB)
       Options.keep(OPTION, Options::GROUP + OPTION_NAME, help, lambda { offered_now }, lambda { size },
                    lambda { |value| pick(value) }, :list => true, :tab => Options::DISPLAY_TAB)
+      if usable?
+        Options.keep(HD_OPTION, Options::GROUP + HD_OPTION_NAME, HD_OPTION_HELP, lambda { [HD_ON, HD_OFF] },
+                     lambda { Layer.hd? ? HD_ON : HD_OFF }, lambda { |value| pick_hd(value == HD_ON) }, :tab => Options::DISPLAY_TAB)
+        Options.keep(HD_LIMIT_OPTION, Options::GROUP + HD_LIMIT_OPTION_NAME, HD_LIMIT_OPTION_HELP, lambda { [SIZES.last, HD_LIMIT_WINDOW] },
+                     lambda { @hd_unlimited ? HD_LIMIT_WINDOW : SIZES.last }, lambda { |value| pick_hd_limit(value == HD_LIMIT_WINDOW) },
+                     :disabled => lambda { !Layer.hd? }, :tab => Options::DISPLAY_TAB)
+      end
       Options.keep(UI_OPTION, Options::GROUP + UI_OPTION_NAME, UI_OPTION_HELP,
                    lambda { Layer.factor == 1 ? [DEFAULT_UI_SIZE] : UI_SIZES.keys }, lambda { ui_size }, lambda { |value| pick_ui(value) }, :tab => Options::DISPLAY_TAB)
     end
@@ -715,10 +923,42 @@ module Mod_Framework
     #
     # @param value [String] One of SIZES.
     def self.pick(value)
+      @plain_window = false
       return log("did not keep #{value}: the screen stays at #{size}") unless apply(value)
 
       kept = Settings.store(SETTING, value)
       log("picked #{value}#{kept ? '' : ', which the settings could not keep'}")
+    end
+
+    # Turns HD Text on or off as picked and keeps it: in Fullscreen++'s window at 640x480 the canvas
+    # follows the window or goes back to 640x480, else everything draws anew at the canvas in use.
+    #
+    # @param on [Boolean] Whether texts and icons draw at the window's real pixels.
+    def self.pick_hd(on)
+      @plain_window = false
+      Layer.hd = on
+      kept = Settings.store(HD_SETTING, on ? 1 : 0)
+      log("turned HD Text #{on ? 'on' : 'off'}#{kept ? '' : ', which the settings could not keep'}")
+      if follows?
+        refresh_plus_window
+      elsif own_window? && size == DEFAULT_SIZE && !full?
+        apply(size)
+      else
+        Layer.redraw_text
+      end
+    end
+
+    # Lifts or keeps the limit of the canvas that follows the window as picked in the HD Text Limit
+    # row and keeps it; a canvas that follows the window, after a safe start too, now follows it anew.
+    #
+    # @param unlimited [Boolean] Whether the canvas takes the window's real pixels at every size.
+    def self.pick_hd_limit(unlimited)
+      @plain_window = false
+      @hd_unlimited = unlimited
+      value = unlimited ? HD_LIMIT_WINDOW : SIZES.last
+      kept = Settings.store(HD_LIMIT_SETTING, value)
+      log("set HD Text Limit to #{value}#{kept ? '' : ', which the settings could not keep'}")
+      refresh_plus_window if follows?
     end
 
     # Applies the UI size picked in the UI Size row and keeps it: the framework's windows draw at its

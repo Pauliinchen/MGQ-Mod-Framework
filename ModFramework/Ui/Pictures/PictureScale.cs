@@ -2,7 +2,8 @@
 //  PictureScale.cs
 //
 //  Changelog:
-//      Paulinchen  2026-12-21: Shared where a smooth scaled pixel lies between two lines with the screen transitions
+//      Paulinchen  2026-12-21: Copied a part of a sharp picture scaled in one pass into another, each pixel its nearest
+//                            - Shared where a smooth scaled pixel lies between two lines with the screen transitions
 //      Paulinchen  2026-11-09: Created
 //
 //----------------------------------------------------------------
@@ -12,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Screen;
 
 namespace MGQParadox.ModFramework.Ui.Pictures;
 
@@ -85,9 +87,9 @@ internal sealed record PictureScalePlan(int Width, int Height, SideScale Across,
 /// <summary>
 /// Plans how a picture scales into its room at any factor, keeping its proportions unless it is
 /// stretched, with its pixels sharp or smooth; the scripts carry the plan out with the game's
-/// copies.
+/// copies, or have it carried out here in one pass, see <see cref="CopyTopic"/>.
 /// </summary>
-internal static class PictureScale
+internal static unsafe class PictureScale
 {
     /// <summary>
     /// Plans a picture's scaling: [width, height, room width, room height, fit ("contain", "cover"
@@ -96,6 +98,15 @@ internal static class PictureScale
     /// or a room.
     /// </summary>
     public const string Topic = "ui.picture.scale";
+
+    /// <summary>
+    /// Copies a part of a picture scaled into a whole other picture by the plan of
+    /// <see cref="Topic"/>: [the picture's object_id * 2, its width, its height, the part's x, y,
+    /// width and height, the copy's object_id * 2, its width, its height, sampling]; answers whether
+    /// it copied, false for a smooth picture, where the part lies outside the picture or where the
+    /// pixels were not found.
+    /// </summary>
+    public const string CopyTopic = "ui.picture.scaled_copy";
 
     /// <summary>
     /// The weight of a line taken whole.
@@ -110,6 +121,52 @@ internal static class PictureScale
     {
         ArgumentNullException.ThrowIfNull(context);
         context.Register(Topic, (_, request) => Answer(request.AsArray()));
+        context.Register(CopyTopic, (_, request) => CopyAnswer(request.AsArray()));
+    }
+
+    /// <summary>
+    /// Copies a part of a sharp picture scaled into a whole other picture, each pixel taking its
+    /// nearest pixel of the part as <see cref="Side"/> plans it.
+    /// </summary>
+    /// <remarks>
+    /// A smooth picture is left to the game's line by line copies, whose blending the approved looks
+    /// hold.
+    /// </remarks>
+    /// <param name="picture">The picture's Bitmap: its object_id * 2.</param>
+    /// <param name="size">The picture's pixels.</param>
+    /// <param name="part">The part of it.</param>
+    /// <param name="copy">The copy's Bitmap: its object_id * 2.</param>
+    /// <param name="copySize">The copy's pixels, the size the part scales to.</param>
+    /// <param name="sampling">How the pixels scale.</param>
+    /// <returns>Whether it copied; false for a smooth picture, where the part lies outside the picture
+    /// or where the pixels were not found.</returns>
+    public static bool Copy(nuint picture, ScreenSize size, Box part, nuint copy, ScreenSize copySize, PictureSampling sampling)
+    {
+        if (sampling != PictureSampling.Sharp || part.Width <= 0 || part.Height <= 0 || part.X < 0 || part.Y < 0 || part.X + part.Width > size.Width || part.Y + part.Height > size.Height)
+        {
+            return false;
+        }
+
+        uint* from = GamePictures.Pixels(picture, size.Width, size.Height, false);
+        uint* to = GamePictures.Pixels(copy, copySize.Width, copySize.Height, true);
+        if (from == null || to == null)
+        {
+            return false;
+        }
+
+        int[] across = NearestLines(part.Width, copySize.Width);
+        int[] down = NearestLines(part.Height, copySize.Height);
+        for (int y = 0; y < copySize.Height; y++)
+        {
+            uint* source = GamePictures.Row(from, size.Width, size.Height, part.Y + down[y]) + part.X;
+            uint* row = GamePictures.Row(to, copySize.Width, copySize.Height, y);
+            for (int x = 0; x < copySize.Width; x++)
+            {
+                row[x] = source[across[x]];
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -239,6 +296,29 @@ internal static class PictureScale
         PictureScalePlan? plan = Plan(request[0].AsInt(), request[1].AsInt(), request[2].AsInt(), request[3].AsInt(), FitOf(request[4].AsText()),
                                       SamplingOf(request[5].AsText()));
         return plan is null ? RubyNil.Value : new RubyArray { plan.Width, plan.Height, SideOf(plan.Across), SideOf(plan.Down) };
+    }
+
+    /// <summary>
+    /// Copies a part as <see cref="CopyTopic"/> asks.
+    /// </summary>
+    /// <param name="request">See <see cref="CopyTopic"/>.</param>
+    /// <returns>Whether it copied.</returns>
+    /// <exception cref="BridgeRequestException">The sampling is unknown.</exception>
+    private static RubyValue CopyAnswer(RubyArray request) =>
+        Copy((nuint)(uint)request[0].AsLong(), new ScreenSize(request[1].AsInt(), request[2].AsInt()),
+             new Box(request[3].AsInt(), request[4].AsInt(), request[5].AsInt(), request[6].AsInt()),
+             (nuint)(uint)request[7].AsLong(), new ScreenSize(request[8].AsInt(), request[9].AsInt()), SamplingOf(request[10].AsText()));
+
+    /// <summary>
+    /// Tells the line of the picture each pixel of a sharp side takes, a copy taking its own line.
+    /// </summary>
+    /// <param name="from">The side's length in the picture.</param>
+    /// <param name="to">Its scaled length.</param>
+    /// <returns>The lines.</returns>
+    private static int[] NearestLines(int from, int to)
+    {
+        SideScale side = Side(from, to, PictureSampling.Sharp);
+        return side.Way == ScaleWay.Copy ? [.. Enumerable.Range(0, from)] : [.. side.Samples.Select(sample => sample.From)];
     }
 
     /// <summary>

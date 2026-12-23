@@ -54,6 +54,19 @@ end
   them with the parts' own placement, never by `Graphics.width` read outside a component.
 - `Screen::Layer.share` tells the share the framework's UI draws at, `Screen::Layer.game_share` the
   share the game's own screens draw at, see [Scale to fit](#scale-to-fit).
+- At *Resolution* 640x480 with *HD Text* on, the game draws at the real size of a window that
+  **F6** or the monitor's scaling made bigger, up to 1280x960, which a bigger window shows
+  enlarged, so `Screen.factor` is above 1 there too, at most 2, while `Screen.size` stays
+  `"640x480"`. With *HD Text Limit* *Window* it draws at the window's whole real size, so
+  `Screen.factor` can pass 2 and need not be a whole number, as in fullscreen. With *HD Text*
+  off, the windows' contents and the framework's texts and icons keep 640x480's pixels at every
+  size and are enlarged with the rest.
+- A picture of pixel art your mod loads, such as an icon sheet of its own, enlarges as pixel art
+  once marked with `bitmap.mf_sharp!`, as the game's iconset does: by whole pixels at every size,
+  each pixel taking its nearest. Each part drawn bigger is copied once per size and kept, up to
+  8 MB of copies.
+- With *HD Text* off, a bitmap a script makes with `Bitmap.new` and sets as a window's `contents`
+  is copied into one at 640x480's pixels and freed: draw through `contents` after setting it.
 - A mod that reads the screen's pixels directly, or draws with a library of its own into the
   game's pictures, may not work above 640x480.
 

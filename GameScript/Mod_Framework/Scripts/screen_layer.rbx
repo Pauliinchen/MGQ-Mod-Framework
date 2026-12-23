@@ -2,6 +2,9 @@
 #  screen_layer.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Kept the game's window where it is through the engine's resize_screen
+#                            - Drew texts, icons and window contents at 640x480's pixels above it while HD Text is off
+#                            - Told the scale a window's contents take
 #      Paulinchen  2026-12-14: Told the most of the canvas' pixels a length takes by its edges
 #      Paulinchen  2026-12-12: Told the factor an object draws at
 #                            - Copied a part of a picture file to another scale without the pixels beside it
@@ -68,6 +71,13 @@ module Mod_Framework
 
       # Above zero while bitmaps made by size keep scale 1, see plain.
       @plain ||= 0
+
+      # Above zero while a window's contents are made, see in_contents.
+      @contents ||= 0
+
+      # Whether texts, icons and window contents draw at the canvas' pixels, the HD Text setting;
+      # else at the game's, enlarged.
+      @hd = true if @hd.nil?
 
       # The share of the factor the UI draws at, as picked.
       @picked_share ||= 1
@@ -715,6 +725,15 @@ module Mod_Framework
         @real_sizes -= 1
       end
 
+      # Has the engine resize the screen to a size of the canvas' pixels, the game's window kept where
+      # it is, see Screen.keep_window.
+      #
+      # @param width [Integer] The width.
+      # @param height [Integer] The height.
+      def self.engine_resize(width, height)
+        Screen.keep_window { real_sizes { Graphics.mf_native_resize_screen(width, height) } }
+      end
+
       # Runs a block while bitmaps made by size keep scale 1, for scratch bitmaps of the framework.
       #
       # @return [Object] What the block answers.
@@ -723,6 +742,42 @@ module Mod_Framework
         yield
       ensure
         @plain -= 1
+      end
+
+      # Runs a block that makes a window's contents, which keep the game's pixels while HD Text is
+      # off, see bitmap_scale.
+      #
+      # @return [Object] What the block answers.
+      def self.in_contents
+        @contents += 1
+        yield
+      ensure
+        @contents -= 1
+      end
+
+      # Tells whether texts, icons and window contents draw at the canvas' pixels, the HD Text
+      # setting.
+      #
+      # @return [Boolean] Whether they do.
+      def self.hd?
+        @hd
+      end
+
+      # Sets whether texts, icons and window contents draw at the canvas' pixels; what is drawn
+      # takes it as it draws anew, see redraw_text.
+      #
+      # @param on [Boolean] Whether they do.
+      def self.hd=(on)
+        @hd = on ? true : false
+      end
+
+      # Draws the windows' contents and the framework's parts anew at the canvas in use, after HD
+      # Text changed their bitmaps' scale.
+      def self.redraw_text
+        return unless @on
+
+        in_space(false) { redraw_contents }
+        Screen.changed
       end
 
       # Tells the scale a bitmap made by size takes.
@@ -734,10 +789,12 @@ module Mod_Framework
       # @param world [Boolean] Whether it is a picture of the world's screen, which takes the world's
       #   factor, see world_screen_sized?.
       # @return [Numeric] The space's factor, less for a huge bitmap but never less than 1 or the
-      #   factor below 1; 1 while the layer is off.
+      #   factor below 1; 1 while the layer is off, and at most 1 for the UI's bitmaps and the
+      #   windows' contents while HD Text is off.
       def self.bitmap_scale(width, height, ui = ui?, share = scene_share, world = world_screen_sized?(width, height))
         factor = factor_of(ui, world, share)
         return 1 if factor == 1 || @plain > 0 || !@on
+        return [factor, 1].min if !@hd && !world && (ui || @contents > 0)
 
         area = width.to_f * height
         return 1 if area <= 0
@@ -818,7 +875,7 @@ module Mod_Framework
       def self.resize(factor, canvas)
         @complete = false
         turn_on unless @on
-        real_sizes { Graphics.mf_native_resize_screen(*canvas) }
+        engine_resize(*canvas)
         @factor = factor
         @canvas = canvas
         pick_share(@picked_share)
@@ -826,14 +883,20 @@ module Mod_Framework
         in_space(false) do
           Screen.log("set #{scale_classes(false)} to factor #{factor}, the UI's to #{ui_factor.round(4)}, switched " \
                      "#{Tilemap.switch_all} tilemaps")
-          drawn, kept, hidden = redraw_windows
-          Screen.log("drew the contents of #{drawn} windows anew; #{kept} windows keep their picture stretched; " \
-                     "#{hidden} hidden windows keep it until they draw again")
+          redraw_contents
         end
         Brightness.follow_factor
         @failures += Screen.changed
         @complete = @failures == 0
         turn_off if idle?
+      end
+
+      # Draws the contents of the live windows anew whose scale changed, see redraw_windows, and logs
+      # it.
+      def self.redraw_contents
+        drawn, kept, hidden = redraw_windows
+        Screen.log("drew the contents of #{drawn} windows anew; #{kept} windows keep their picture stretched; " \
+                   "#{hidden} hidden windows keep it until they draw again")
       end
 
       # Tells whether the last change of the factor reached every object.
@@ -857,8 +920,7 @@ module Mod_Framework
           next if window.disposed?
 
           old = window.contents
-          next if old.nil? || old.disposed? ||
-                  old.mf_scale_value == bitmap_scale(old.width, old.height, window.mf_ui?, window.mf_share)
+          next if old.nil? || old.disposed? || old.mf_scale_value == contents_scale(old, window)
 
           first = copy_of(old, window)
           window.contents = first
@@ -888,6 +950,15 @@ module Mod_Framework
         window.visible && window.openness > 0 && window.contents_opacity > 0
       end
 
+      # Tells the scale a window's contents of a bitmap's size take, as create_contents makes them.
+      #
+      # @param bitmap [Bitmap] The bitmap.
+      # @param window [Window] The window.
+      # @return [Numeric] The scale, see bitmap_scale.
+      def self.contents_scale(bitmap, window)
+        in_contents { bitmap_scale(bitmap.width, bitmap.height, window.mf_ui?, window.mf_share) }
+      end
+
       # Copies a picture into a new bitmap of its size at its window's scale, its font kept.
       #
       # @remarks Only a bitmap the framework made by size is freed afterwards; others, such as a
@@ -896,7 +967,7 @@ module Mod_Framework
       # @param window [Window] Its window, whose space the copy is made in.
       # @return [Bitmap] The copy.
       def self.copy_of(old, window)
-        copy = in_space_of(window) { ::Bitmap.new(old.width, old.height) }
+        copy = in_space_of(window) { in_contents { ::Bitmap.new(old.width, old.height) } }
         copy.font = old.font
         copy.blt(0, 0, old, old.rect)
         copy

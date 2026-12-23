@@ -2,6 +2,7 @@
 //  ScreenNative.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Added the call that tells which window the player moves
 //      Paulinchen  2026-12-03: Added the window class, stock brush and COM calls of the black window and the taskbar
 //      Paulinchen  2026-11-18: Created
 //
@@ -48,6 +49,16 @@ internal static unsafe partial class ScreenNative
     /// <returns>The monitor, 0 for none.</returns>
     [LibraryImport("user32.dll")]
     public static partial nint MonitorFromWindow(nint window, uint flags);
+
+    /// <summary>
+    /// Reads what a thread's windows do, such as which one is in Windows' move or size loop.
+    /// </summary>
+    /// <param name="thread">The thread, 0 for the one of the active window.</param>
+    /// <param name="info">What it reads, its size set first.</param>
+    /// <returns><see langword="true"/> when it read.</returns>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
 
     /// <summary>
     /// Reads a monitor's area and work area.
@@ -372,6 +383,40 @@ internal static unsafe partial class ScreenNative
 
         /// <summary>Its flags, such as MONITORINFOF_PRIMARY.</summary>
         public uint Flags;
+    }
+
+    /// <summary>
+    /// What a thread's windows do, GUITHREADINFO.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GuiThreadInfo
+    {
+        /// <summary>The structure's size.</summary>
+        public uint Size;
+
+        /// <summary>Its flags, such as GUI_INMOVESIZE.</summary>
+        public uint Flags;
+
+        /// <summary>The thread's active window.</summary>
+        public nint Active;
+
+        /// <summary>The window with the keyboard focus.</summary>
+        public nint Focus;
+
+        /// <summary>The window that holds the mouse.</summary>
+        public nint Capture;
+
+        /// <summary>The window whose menu is open.</summary>
+        public nint MenuOwner;
+
+        /// <summary>The window in the move or size loop.</summary>
+        public nint MoveSize;
+
+        /// <summary>The window with the caret.</summary>
+        public nint Caret;
+
+        /// <summary>The caret's box.</summary>
+        public Rect CaretBox;
     }
 
     /// <summary>

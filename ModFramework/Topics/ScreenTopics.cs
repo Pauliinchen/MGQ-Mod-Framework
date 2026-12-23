@@ -2,7 +2,12 @@
 //  ScreenTopics.cs
 //
 //  Changelog:
-//      Paulinchen  2026-12-21: Added the topics of a transition through a picture above 640x480
+//      Paulinchen  2026-12-21: Kept the window's place through the engine's resize_screen
+//                            - Added the topics of a transition through a picture above 640x480
+//                            - Told the canvas of Fullscreen++'s window at the window's real pixels, up to the largest size offered
+//                            - Measured for Fullscreen++ in unscaled pixels once the game takes real pixels
+//                            - Showed a canvas in a larger inside and answered the tick with a new follow too
+//                            - Told the canvas of Fullscreen++'s window without a largest size where none is asked
 //      Paulinchen  2026-12-03: Told the canvas of fullscreen without a cap
 //      Paulinchen  2026-12-02: Answered the tick with the window's borders alone
 //                            - Took the engine's fullscreen command for the framework's fullscreen and dropped Fullscreen++'s
@@ -52,8 +57,17 @@ internal static class ScreenTopics
     public const string FullCanvasTopic = "screen.full_canvas";
 
     /// <summary>
+    /// The topic that tells the canvas of Fullscreen++'s window at 640x480 at the window's real
+    /// pixels, see <see cref="ScreenWindow.FollowCanvas"/>. Request [width, height] Fullscreen++
+    /// asks for, then the largest canvas offered [width, height] or nothing for none; answer [canvas
+    /// width, canvas height, inside width, inside height] or nil when it is not above 640x480.
+    /// </summary>
+    public const string FollowCanvasTopic = "screen.follow_canvas";
+
+    /// <summary>
     /// The topic that takes the window over and sizes it for a canvas. Request [width, height,
-    /// fullscreen, Fullscreen++'s black window or 0], answer whether the window shows it.
+    /// fullscreen, Fullscreen++'s black window or 0], then the inside's [width, height] where the
+    /// engine stretches the canvas over a larger one; answer whether the window shows it.
     /// </summary>
     public const string ShowTopic = "screen.show";
 
@@ -64,7 +78,14 @@ internal static class ScreenTopics
     public const string ReleaseTopic = "screen.release";
 
     /// <summary>
-    /// The topic the scripts call every 10 frames. Request nil, answer the window's borders for
+    /// The topic that keeps the window's place through the engine's resize_screen, see
+    /// <see cref="ScreenWindow.Hold"/>. Request true before it, false after it, answer nil.
+    /// </summary>
+    public const string HoldTopic = "screen.hold";
+
+    /// <summary>
+    /// The topic the scripts call every 10 frames. Request whether the canvas follows Fullscreen++'s
+    /// window, answer true where it should follow the window anew, the window's borders for
     /// Fullscreen++ as [width, height] where they changed, else nil.
     /// </summary>
     public const string TickTopic = "screen.tick";
@@ -76,7 +97,8 @@ internal static class ScreenTopics
     public const string PlusPlaceTopic = "screen.plus_place";
 
     /// <summary>
-    /// The topic that measures the window's monitor for Fullscreen++. Request nil, answer
+    /// The topic that measures the window's monitor for Fullscreen++, see
+    /// <see cref="ScreenWindow.PlusMeasure"/>. Request nil, answer
     /// [area width, area height, work x, work y, work width, work height, [border width, border
     /// height] or nil] or nil without a monitor.
     /// </summary>
@@ -139,17 +161,37 @@ internal static class ScreenTopics
         Add(context, FittingTopic, new RubyArray(), request =>
             new RubyArray(ScreenWindow.Fitting([.. request.AsArray().Select(SizeOf)]).Select(ValueOf)));
         Add(context, FullCanvasTopic, RubyNil.Value, _ => ScreenWindow.FullCanvas() is ScreenSize canvas ? ValueOf(canvas) : RubyNil.Value);
+        Add(context, FollowCanvasTopic, RubyNil.Value, request =>
+        {
+            RubyArray values = request.AsArray();
+            ScreenSize? largest = values.Count > 2 ? new ScreenSize(values[2].AsInt(), values[3].AsInt()) : null;
+            return ScreenWindow.FollowCanvas(new ScreenSize(values[0].AsInt(), values[1].AsInt()), largest)
+                is (ScreenSize canvas, ScreenSize inside)
+                ? new RubyArray { canvas.Width, canvas.Height, inside.Width, inside.Height }
+                : RubyNil.Value;
+        });
         Add(context, ShowTopic, RubyBool.False, request =>
         {
             RubyArray values = request.AsArray();
-            return ScreenWindow.Show(new ScreenSize(values[0].AsInt(), values[1].AsInt()), values[2].AsBool(), (nint)values[3].AsLong());
+            ScreenSize? inside = values.Count > 4 ? new ScreenSize(values[4].AsInt(), values[5].AsInt()) : null;
+            return ScreenWindow.Show(new ScreenSize(values[0].AsInt(), values[1].AsInt()), values[2].AsBool(), (nint)values[3].AsLong(), inside);
         });
         Add(context, ReleaseTopic, RubyNil.Value, _ =>
         {
             ScreenWindow.Release();
             return RubyNil.Value;
         });
-        Add(context, TickTopic, RubyNil.Value, _ => ScreenWindow.Tick() is ScreenSize borders ? ValueOf(borders) : RubyNil.Value);
+        Add(context, HoldTopic, RubyNil.Value, request =>
+        {
+            ScreenWindow.Hold(request.AsBool());
+            return RubyNil.Value;
+        });
+        Add(context, TickTopic, RubyNil.Value, request => ScreenWindow.Tick(request.AsBool()) switch
+        {
+            (_, true) => RubyBool.True,
+            (ScreenSize borders, _) => ValueOf(borders),
+            _ => RubyNil.Value,
+        });
         Add(context, PlusPlaceTopic, RubyBool.False, request =>
         {
             RubyArray values = request.AsArray();

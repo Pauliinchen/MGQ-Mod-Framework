@@ -2,6 +2,8 @@
 #  settings_screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Put HD Text after Resolution on the Display tab
+#                            - Put HD Text Limit after HD Text on the Display tab
 #      Paulinchen  2026-12-10: Let a fresh Up on the first row of every tab go back to the tab row
 #                            - Showed no cursor on the rows while the tab row has the keys, the last row lit again on entering
 #                            - Showed the help of the tab again as cancel goes back to the tab row from the game's rows
@@ -438,7 +440,7 @@ module Mod_Framework
     # @return [Array<Symbol>] The keys.
     def self.display_order
       engine = UI::Engine
-      [Screen::MODE_OPTION, Screen::OPTION, Screen::UI_OPTION, THEME_ROW[:key], engine::SceneViews::OPTION, engine::Layout::OPTION,
+      [Screen::MODE_OPTION, Screen::OPTION, Screen::HD_OPTION, Screen::HD_LIMIT_OPTION, Screen::UI_OPTION, THEME_ROW[:key], engine::SceneViews::OPTION, engine::Layout::OPTION,
        engine::Notices::CORNER_OPTION, engine::Animations::OPTION]
     end
 

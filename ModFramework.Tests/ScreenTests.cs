@@ -2,6 +2,9 @@
 //  ScreenTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Checked that a window keeps its place on the monitor it moved to as the scaling changes
+//                            - Checked that a canvas following a big window stops at the largest size offered
+//                            - Checked that it takes the window's real pixels without a largest size
 //      Paulinchen  2026-12-03: Checked that fullscreen fills a 1440 monitor at 1920x1440 without the Resolution cap
 //      Paulinchen  2026-12-02: Checked that 640x480 leaves an engine never lifted untouched
 //      Paulinchen  2026-11-18: Created
@@ -69,8 +72,10 @@ public sealed class ScreenTests
     /// Asserts that the sizes offered are those whose window, with the frame of a DPI, fits the work
     /// area, in their order; that fullscreen takes the largest 4:3 size of a monitor's height,
     /// rounded down to a multiple of 3 and past the 960 a window offers, none at 640x480, centered
-    /// on the whole monitor at its full height; and that a window larger than the work area keeps
-    /// its title bar on the monitor.
+    /// on the whole monitor at its full height; that a canvas following Fullscreen++'s window of
+    /// ratio 3 at 125% on a 1440 monitor fits its work area and stops at the largest size offered,
+    /// the inside kept, or without one is the inside, and a small window's canvas is its inside; and
+    /// that a window larger than the work area keeps its title bar on the monitor.
     /// </summary>
     [Fact]
     public void WindowMath_FitsTheMonitorAndItsFullscreen()
@@ -85,11 +90,36 @@ public sealed class ScreenTests
         Assert.Equal(new ScreenSize(1080, 810), ScreenMath.FullCanvas(new ScreenSize(1080, 1920)));
         Assert.Null(ScreenMath.FullCanvas(new ScreenSize(640, 480)));
 
+        var largest = new ScreenSize(1280, 960);
+        var room = new ScreenSize(2560 - 20, 1392 - 49);
+        ScreenSize ratio3 = ScreenMath.Scaled(new ScreenSize(1920, 1440), 120);
+        Assert.Equal((largest, new ScreenSize(1788, 1341)), ScreenMath.FollowCanvas(ratio3, room, largest));
+        Assert.Equal((new ScreenSize(1788, 1341), new ScreenSize(1788, 1341)), ScreenMath.FollowCanvas(ratio3, room, null));
+        Assert.Equal((new ScreenSize(800, 600), new ScreenSize(800, 600)), ScreenMath.FollowCanvas(ScreenMath.Scaled(new ScreenSize(640, 480), 120), room, largest));
+        Assert.Null(ScreenMath.FollowCanvas(new ScreenSize(640, 480), room, largest));
+
         var monitor = new Box(0, 0, 2560, 1440);
         Assert.Equal(new Box(320, 0, 1920, 1440), ScreenMath.Centered(ScreenMath.FullCanvas(monitor.Size)!.Value, monitor));
 
         Assert.Equal(new Box(-1887, 0, 1300, 1000), ScreenMath.Centered(new ScreenSize(1300, 1000), new Box(-1920, 0, 1366, 728)));
         Assert.Equal(new Box(560, 220, 800, 600), ScreenMath.Centered(new ScreenSize(800, 600), new Box(0, 0, 1920, 1040)));
+    }
+
+    /// <summary>
+    /// Asserts that a window whose monitor's scaling changed keeps its middle at its new size: one
+    /// let go across two monitors, mostly on the second one at 96 DPI, shrinks onto that monitor's
+    /// work area, never back to the primary one, and one let go inside the primary monitor at 120
+    /// DPI grows in place.
+    /// </summary>
+    [Fact]
+    public void WindowMath_KeepsTheWindowWhereThePlayerLeftItAsTheScalingChanges()
+    {
+        var second = new Box(2560, 365, 1920, 1040);
+        var smaller = new ScreenSize(1286, 995);
+        Assert.Equal(new Box(2560, 365, 1286, 995), ScreenMath.Within(ScreenMath.Around(new Box(2100, 100, 1606, 1235), smaller), second));
+
+        var primary = new Box(0, 0, 2560, 1380);
+        Assert.Equal(new Box(640, 80, 1606, 1235), ScreenMath.Within(ScreenMath.Around(new Box(800, 200, 1286, 995), new ScreenSize(1606, 1235)), primary));
     }
 
     /// <summary>

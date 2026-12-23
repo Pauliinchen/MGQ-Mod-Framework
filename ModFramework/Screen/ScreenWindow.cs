@@ -2,6 +2,11 @@
 //  ScreenWindow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-21: Kept the window where the player left it on a scaling change and where the engine's resize_screen moved it
+//                            - Told the canvas of Fullscreen++'s window at the window's real pixels, up to the largest size offered
+//                            - Measured and sized Fullscreen++'s window in the monitor's unscaled pixels once the game takes real pixels
+//                            - Told the scripts when the window's monitor scaling changed under a canvas that follows the window
+//                            - Told the canvas of Fullscreen++'s window without a largest size too
 //      Paulinchen  2026-12-03: Painted the black window black and had the taskbar step behind fullscreen
 //                            - Sized the canvas of fullscreen to its monitor without the Resolution cap
 //      Paulinchen  2026-12-02: Showed the framework's fullscreen at 640x480 too and switched it by the engine's fullscreen command
@@ -37,9 +42,9 @@ internal sealed record MonitorSeen(nint Handle, Box Area, Box Work, bool Primary
 
 /// <summary>
 /// The game's window: above 640x480 the framework sizes and places it, its inside the canvas
-/// centered on its monitor, and in fullscreen at every size the canvas centered on the whole monitor
-/// before a black window; the 640x480 window Fullscreen++ sizes, measured on the monitor the window
-/// is on, and the framework keeps it there. Game.ini's Fullscreen++ section keeps whether the game
+/// centered on its monitor or where the player left it, and in fullscreen at every size the canvas
+/// centered on the whole monitor before a black window; the 640x480 window Fullscreen++ sizes,
+/// measured on the monitor the window is on, and the framework keeps it there. Game.ini's Fullscreen++ section keeps whether the game
 /// shows fullscreen. The scripts keep reading and setting Fullscreen++'s own state.
 /// </summary>
 internal static unsafe class ScreenWindow
@@ -52,6 +57,9 @@ internal static unsafe class ScreenWindow
 
     /// <summary>SW_SHOWMINNOACTIVE: a placement keeps a minimized window minimized, without the focus.</summary>
     private const uint MinimizedQuiet = 7;
+
+    /// <summary>GUITHREADINFO's GUI_INMOVESIZE: a window of the thread is in Windows' move or size loop.</summary>
+    private const uint InMoveSize = 2;
 
     /// <summary>SW_HIDE.</summary>
     private const int Hidden = 0;
@@ -162,10 +170,34 @@ internal static unsafe class ScreenWindow
     /// <summary>Whether the window covers its monitor in the framework's fullscreen.</summary>
     private static bool full;
 
-    /// <summary>The canvas the window shows while the framework sizes it.</summary>
-    private static ScreenSize canvasShown;
+    /// <summary>The inside the window shows the canvas in while the framework sizes it.</summary>
+    private static ScreenSize insideShown;
 
-    /// <summary>The inside Fullscreen++ asked for at 640x480; <see langword="null"/> before it asked.</summary>
+    /// <summary>
+    /// The DPI of the window's monitor when the canvas last followed the window; <see langword="null"/>
+    /// before it followed.
+    /// </summary>
+    private static int? followDpi;
+
+    /// <summary>
+    /// Whether the next placement keeps the window where the player left it, as its monitor's
+    /// scaling changed.
+    /// </summary>
+    private static bool keepPlace;
+
+    /// <summary>
+    /// The window's box, in real pixels, before the engine's resize_screen; <see langword="null"/>
+    /// outside it and once the window is back in its place.
+    /// </summary>
+    /// <remarks>
+    /// The engine's resize_screen moves the window onto the primary monitor.
+    /// </remarks>
+    private static Box? held;
+
+    /// <summary>
+    /// The inside Fullscreen++ asked for at 640x480, in the pixels it is told; <see langword="null"/>
+    /// before it asked.
+    /// </summary>
     private static ScreenSize? asked;
 
     /// <summary>The inside Windows kept from the last size tried, which is tried only once.</summary>
@@ -239,14 +271,37 @@ internal static unsafe class ScreenWindow
     public static ScreenSize? FullCanvas() => Monitor(true) is MonitorSeen found ? ScreenMath.FullCanvas(found.Area.Size) : null;
 
     /// <summary>
+    /// Tells the canvas of Fullscreen++'s window at 640x480 at the window's real pixels: the inside
+    /// it asks for as large as Windows shows it on the window's scaled monitor, the largest 4:3 size
+    /// of it whose framed window fits the monitor's work area; the canvas is that inside up to the
+    /// largest size the scripts offer, which the engine stretches over the rest.
+    /// </summary>
+    /// <param name="asked">The inside Fullscreen++ asks for, in the pixels it is told.</param>
+    /// <param name="largest">The largest canvas the scripts offer; <see langword="null"/> for none.</param>
+    /// <returns>The canvas and the inside; <see langword="null"/> when the inside is not above 640x480 or without a monitor.</returns>
+    public static (ScreenSize Canvas, ScreenSize Inside)? FollowCanvas(ScreenSize asked, ScreenSize? largest)
+    {
+        if (Monitor(true) is not MonitorSeen found)
+        {
+            return null;
+        }
+
+        followDpi = found.Dpi;
+        ScreenSize frame = Frame(FrameDpi(found));
+        return ScreenMath.FollowCanvas(ScreenMath.Scaled(asked, found.Dpi), new ScreenSize(found.Work.Width - frame.Width, found.Work.Height - frame.Height), largest);
+    }
+
+    /// <summary>
     /// Shows a canvas above 640x480, in a window or in fullscreen: makes the game take real pixels,
     /// takes the window over the first time and sizes and places it.
     /// </summary>
     /// <param name="canvas">The canvas' width and height.</param>
     /// <param name="fullscreen">Whether the window covers its monitor.</param>
     /// <param name="back">Fullscreen++'s black window, hidden at the take-over; 0 for none.</param>
+    /// <param name="inside">The window's inside in a window, which the engine stretches the canvas
+    /// over; <see langword="null"/> for the canvas' own size.</param>
     /// <returns>Whether the window shows the canvas; false without the window or its monitor.</returns>
-    public static bool Show(ScreenSize canvas, bool fullscreen, nint back)
+    public static bool Show(ScreenSize canvas, bool fullscreen, nint back, ScreenSize? inside = null)
     {
         nint handle = Window();
         if (handle == 0)
@@ -268,8 +323,8 @@ internal static unsafe class ScreenWindow
             Log.Write($"screen: took the game's window {handle} over from Fullscreen++{(back != 0 ? ", its black window hidden" : "")}");
         }
 
-        canvasShown = canvas;
-        return Fit(canvas, fullscreen);
+        insideShown = fullscreen ? canvas : inside ?? canvas;
+        return Fit(insideShown, fullscreen);
     }
 
     /// <summary>
@@ -294,15 +349,24 @@ internal static unsafe class ScreenWindow
 
     /// <summary>
     /// Looks at the window, every 10 frames once the game takes real pixels, unless the engine's own
-    /// fullscreen is on: in the framework's fullscreen shows the black window once the game's window
-    /// shows; else keeps the inside at the canvas, or at 640x480 at the size Fullscreen++ asked for.
+    /// fullscreen is on: while the canvas follows the window, tells once its monitor's scaling
+    /// changed; in the framework's fullscreen shows the black window once the game's window shows;
+    /// else keeps the inside at the one shown, or at the size Fullscreen++ asked for at 640x480 times
+    /// the monitor's scaling.
     /// </summary>
-    /// <returns>The window's borders for Fullscreen++ where they changed; <see langword="null"/> for nothing.</returns>
-    public static ScreenSize? Tick()
+    /// <param name="following">Whether the canvas follows Fullscreen++'s window.</param>
+    /// <returns>The window's borders for Fullscreen++ where they changed, in the pixels it is told, and
+    /// whether the canvas should follow the window anew.</returns>
+    public static (ScreenSize? Borders, bool Refollow) Tick(bool following)
     {
-        if (!(own || ScreenDpi.Aware) || Window() == 0 || EngineFull())
+        if (Window() == 0 || EngineFull())
         {
-            return null;
+            return (null, false);
+        }
+
+        if (following && ScaleChanged())
+        {
+            return (null, true);
         }
 
         if (own)
@@ -313,24 +377,55 @@ internal static unsafe class ScreenWindow
             }
             else
             {
-                KeepInside(canvasShown);
+                KeepInside(insideShown);
             }
 
-            return null;
+            return (null, false);
         }
 
-        if (asked is ScreenSize size && ScreenDpi.Aware && KeepInside(size) is ScreenSize frame && GiveBorders(frame))
+        if (asked is ScreenSize size && ScreenDpi.Aware && Monitor(true) is MonitorSeen found
+            && KeepInside(ScreenMath.Scaled(size, found.Dpi)) is ScreenSize frame && GiveBorders(ScreenMath.Told(frame, found.Dpi)))
         {
-            return frame;
+            return (ScreenMath.Told(frame, found.Dpi), false);
         }
 
-        return null;
+        return (null, false);
+    }
+
+    /// <summary>
+    /// Tells once that the window's monitor has another scaling than when the canvas last followed
+    /// the window, as on a move onto another monitor, once the player let go of the window; the
+    /// next placement keeps the window where the player left it.
+    /// </summary>
+    /// <returns>Whether it changed since.</returns>
+    private static bool ScaleChanged()
+    {
+        if (followDpi is not int seen || Moving() || Monitor(true) is not MonitorSeen found || found.Dpi == seen)
+        {
+            return false;
+        }
+
+        Log.Write($"screen: the window's monitor went from {seen} to {found.Dpi} DPI under a canvas that follows the window");
+        followDpi = found.Dpi;
+        keepPlace = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Tells whether the player moves or sizes the window now.
+    /// </summary>
+    /// <returns>Whether it is in Windows' move or size loop.</returns>
+    private static bool Moving()
+    {
+        var info = new ScreenNative.GuiThreadInfo { Size = (uint)sizeof(ScreenNative.GuiThreadInfo) };
+        return ScreenNative.GetGUIThreadInfo(0, ref info) && (info.Flags & InMoveSize) != 0 && info.MoveSize == window;
     }
 
     /// <summary>
     /// Sizes the window as Fullscreen++ asks at 640x480, without making it the active window: its
-    /// inside the size asked, with its borders centered on the work area of the monitor the window
-    /// is on.
+    /// inside the size asked, times the monitor's scaling once the game takes real pixels as Windows
+    /// scales it before, with its borders placed on the work area of the monitor the window is on,
+    /// see <see cref="Where"/>.
     /// </summary>
     /// <remarks>
     /// Fullscreen++ activates the window, which pulled a minimized game in front of what the player
@@ -343,6 +438,8 @@ internal static unsafe class ScreenWindow
     {
         asked = size;
         tried = null;
+        bool keep = keepPlace;
+        keepPlace = false;
         MonitorSeen? found = Monitor(false);
         if (found is null)
         {
@@ -350,21 +447,24 @@ internal static unsafe class ScreenWindow
             return false;
         }
 
-        Box box = Place(ScreenMath.Centered(size + borders, found.Work), found);
+        ScreenSize outer = ScreenDpi.Aware ? ScreenMath.Scaled(size, found.Dpi) + Frame(FrameDpi(found)) : size + borders;
+        Box box = Place(Where(outer, found, keep), found);
         Order(NotTopmost);
-        Log.Write($"screen: placed window {window} as Fullscreen++ sized it on {found}, in the pixels the game is told: {box}");
+        Log.Write($"screen: placed window {window} as Fullscreen++ sized it on {found}: {box}");
         return true;
     }
 
     /// <summary>
     /// Measures for Fullscreen++ on the monitor the window is on: the monitor, the work area for its
-    /// window, and once the game takes real pixels the window's borders.
+    /// window, and once the game takes real pixels the window's borders, all in the monitor's
+    /// pixels without its scaling, as Windows tells them before, which <see cref="PlusPlace"/> and
+    /// <see cref="FollowCanvas"/> scale.
     /// </summary>
     /// <remarks>
     /// Fullscreen++ measures the primary monitor once, and the borders at the DPI the window had
     /// then, which a move onto a monitor of another DPI changes.
     /// </remarks>
-    /// <returns>The monitor in the pixels the game is told and the borders, <see langword="null"/> before the game takes real pixels; <see langword="null"/> without a monitor.</returns>
+    /// <returns>The monitor and the borders, <see langword="null"/> before the game takes real pixels; <see langword="null"/> without a monitor.</returns>
     public static (MonitorSeen Monitor, ScreenSize? Borders)? PlusMeasure()
     {
         if (Monitor(false) is not MonitorSeen found)
@@ -377,9 +477,9 @@ internal static unsafe class ScreenWindow
             return (found, null);
         }
 
-        ScreenSize frame = Frame(FrameDpi(found));
-        GiveBorders(frame);
-        return (found, frame);
+        ScreenSize borders = ScreenMath.Told(Frame(FrameDpi(found)), found.Dpi);
+        GiveBorders(borders);
+        return (found with { Area = ScreenMath.Told(found.Area, found.Dpi), Work = ScreenMath.Told(found.Work, found.Dpi) }, borders);
     }
 
     /// <summary>
@@ -462,7 +562,8 @@ internal static unsafe class ScreenWindow
     private static bool Minimized() => ScreenNative.IsIconic(Window());
 
     /// <summary>
-    /// Tells the monitor the game's window is on, or nearest to.
+    /// Tells the monitor the game's window is on, or nearest to, the window put back first where
+    /// the engine's resize_screen moved it.
     /// </summary>
     /// <param name="real">Whether in the monitor's real pixels, else in those Windows tells the game,
     /// which differ on a scaled monitor until the game takes real pixels.</param>
@@ -475,6 +576,7 @@ internal static unsafe class ScreenWindow
             return null;
         }
 
+        PutBack();
         return real ? ScreenDpi.Real(() => MonitorOf(handle)) : MonitorOf(handle);
     }
 
@@ -562,10 +664,10 @@ internal static unsafe class ScreenWindow
     }
 
     /// <summary>
-    /// Sizes and places the window for a canvas: its inside the canvas, centered on the work area
-    /// of its monitor with its title bar, or without a frame centered on the whole monitor inside
-    /// the black window that covers the rest of it, the taskbar told to step behind it. Neither is
-    /// topmost.
+    /// Sizes and places the window for a canvas: its inside the canvas, placed on the work area of
+    /// its monitor with its title bar, see <see cref="Where"/>, or without a frame centered on the
+    /// whole monitor inside the black window that covers the rest of it, the taskbar told to step
+    /// behind it. Neither is topmost.
     /// </summary>
     /// <remarks>
     /// The engine stops its frames while another program is active or the game is minimized, so
@@ -576,6 +678,8 @@ internal static unsafe class ScreenWindow
     /// <returns>Whether it found the window's monitor.</returns>
     private static bool Fit(ScreenSize canvas, bool fullscreen)
     {
+        bool keep = keepPlace;
+        keepPlace = false;
         MonitorSeen? found = Monitor(true);
         if (found is null)
         {
@@ -597,7 +701,7 @@ internal static unsafe class ScreenWindow
             MarkFull(false);
             Restyle(Framed);
             ScreenSize outer = canvas + Frame(FrameDpi(found));
-            box = ScreenDpi.Real(() => Place(ScreenMath.Centered(outer, found.Work), found));
+            box = ScreenDpi.Real(() => Place(Where(outer, found, keep), found));
         }
 
         Order(NotTopmost);
@@ -607,6 +711,75 @@ internal static unsafe class ScreenWindow
             + $"window {window} at {box}, its inside {canvas}, at {ScreenDpi.OfWindow(window)} DPI");
         Remember(fullscreen);
         return true;
+    }
+
+    /// <summary>
+    /// Tells where the window goes at a size on its monitor's work area: where the player left it
+    /// after its monitor's scaling changed, its middle kept and moved onto the work area as far as
+    /// needed, else centered on the work area.
+    /// </summary>
+    /// <remarks>
+    /// Reads the window's box in the pixels the calling thread takes, as the work area was read.
+    /// </remarks>
+    /// <param name="outer">The window's width and height with its frame.</param>
+    /// <param name="found">The window's monitor.</param>
+    /// <param name="keep">Whether the window stays where the player left it.</param>
+    /// <returns>The window's box.</returns>
+    private static Box Where(ScreenSize outer, MonitorSeen found, bool keep) =>
+        keep && !Minimized() && ScreenNative.GetWindowRect(window, out ScreenNative.Rect now)
+            ? ScreenMath.Within(ScreenMath.Around(now.ToBox(), outer), found.Work)
+            : ScreenMath.Centered(outer, found.Work);
+
+    /// <summary>
+    /// Keeps the window's place through the engine's resize_screen, which sizes the window for the
+    /// screen: notes its box before, and after puts the window back in its place where the engine
+    /// moved it, unless a read of its monitor did so meanwhile.
+    /// </summary>
+    /// <param name="before">Whether the engine's resize_screen comes next, else it is done.</param>
+    public static void Hold(bool before)
+    {
+        if (!before)
+        {
+            PutBack();
+            return;
+        }
+
+        held = null;
+        if (Window() == 0)
+        {
+            return;
+        }
+
+        if (Minimized())
+        {
+            Log.Write($"screen: noted no place of window {window} before the engine's resize_screen: it is minimized");
+            return;
+        }
+
+        held = Rects().Box;
+    }
+
+    /// <summary>
+    /// Puts the window back in the place it had before the engine's resize_screen, once: its middle
+    /// there at the size the engine gave it.
+    /// </summary>
+    private static void PutBack()
+    {
+        if (held is not Box before)
+        {
+            return;
+        }
+
+        held = null;
+        Box moved = Rects().Box;
+        Box back = ScreenMath.Around(before, moved.Size);
+        if (moved == back)
+        {
+            return;
+        }
+
+        ScreenDpi.Real(() => ScreenNative.SetWindowPos(window, 0, back.X, back.Y, back.Width, back.Height, MoveQuiet));
+        Log.Write($"screen: put window {window} back at {back}: the engine's resize_screen moved it from {before} to {moved}");
     }
 
     /// <summary>
@@ -893,8 +1066,8 @@ internal static unsafe class ScreenWindow
         }
 
         tried = inside;
-        ScreenSize outer = wanted + frame;
-        ScreenDpi.Real(() => ScreenNative.SetWindowPos(window, 0, box.X + ((box.Width - outer.Width) / 2), box.Y + ((box.Height - outer.Height) / 2), outer.Width, outer.Height, MoveQuiet));
+        Box kept = ScreenMath.Around(box, wanted + frame);
+        ScreenDpi.Real(() => ScreenNative.SetWindowPos(window, 0, kept.X, kept.Y, kept.Width, kept.Height, MoveQuiet));
         Log.Write($"screen: sized window {window} anew at {ScreenDpi.OfWindow(window)} DPI by its frame of {frame}: its inside was {inside}, not {wanted}");
         return frame;
     }

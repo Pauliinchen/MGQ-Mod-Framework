@@ -2,6 +2,8 @@
 #  components_pictures.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-21: Let a keeper of scaled copies hold a most of bytes, the least recently used let go first
+#                            - Scaled a copy in one pass in the DLL into the copy's own pixels, the game's copies only where the DLL finds none
 #      Paulinchen  2026-12-11: Drew a picture's badge as every badge, a pill in the color of what it means
 #      Paulinchen  2026-11-18: Trimmed a picture to its pixels before it scales with :trim, the map figure through the same scan
 #      Paulinchen  2026-11-09: Kept each scaled picture with its part, by the picture's name
@@ -194,6 +196,9 @@ module Mod_Framework
         # Plans how a picture scales, PictureScale.Topic.
         TOPIC = "ui.picture.scale"
 
+        # Copies a part of a picture scaled in one pass, PictureScale.CopyTopic.
+        COPY_TOPIC = "ui.picture.scaled_copy"
+
         # How the pixels of a picture scale.
         SAMPLINGS = [:sharp, :smooth]
 
@@ -207,9 +212,13 @@ module Mod_Framework
           #
           # @param single [Boolean] Whether it keeps one copy in all, as a part that shows one
           #   picture, else one per picture, as a list's avatars.
-          def initialize(single)
+          # @param most [Integer, nil] The most bytes of copies it keeps, the least recently used
+          #   let go first; nil for no limit.
+          def initialize(single, most = nil)
             @single = single
+            @most = most
             @copies = {}
+            @bytes = 0
           end
 
           # Hands out a part of a picture scaled into a room, made anew only when the picture's name or
@@ -224,22 +233,37 @@ module Mod_Framework
           def picture(name, found, room, fit, sampling)
             key = [room[0].to_i, room[1].to_i, fit.to_s, sampling.to_s]
             kept = @copies[name]
-            return kept[1] if kept && kept[0] == key && !kept[1].disposed?
+            if kept && kept[0] == key && !kept[1].disposed?
+              @copies[name] = @copies.delete(name) if @most
+              return kept[1]
+            end
 
             part = found[1]
             plan = Scaled.plan(part.width, part.height, room, fit, sampling)
             return nil unless plan
 
             @single ? dispose : forget(name)
-            copy = Scaled.picture(found[0], part, plan)
-            @copies[name] = [key, copy]
+            copy = Scaled.picture(found[0], part, plan, sampling)
+            @copies[name] = [key, copy, Copies.bytes(copy)]
+            @bytes += @copies[name][2]
+            forget(@copies.keys.first) while @most && @bytes > @most && @copies.size > 1
             copy
           end
 
           # Frees every copy it keeps.
           def dispose
-            @copies.each_value { |_key, copy| copy.dispose unless copy.disposed? }
+            @copies.each_value { |_key, copy, _bytes| copy.dispose unless copy.disposed? }
             @copies.clear
+            @bytes = 0
+          end
+
+          # Tells the bytes a copy's pixels take.
+          #
+          # @param copy [Bitmap] The copy.
+          # @return [Integer] Four bytes for each of its own pixels.
+          def self.bytes(copy)
+            native = copy.respond_to?(:mf_native_width)
+            (native ? copy.mf_native_width : copy.width) * (native ? copy.mf_native_height : copy.height) * 4
           end
 
           private
@@ -249,7 +273,10 @@ module Mod_Framework
           # @param name [Array] The picture's name.
           def forget(name)
             kept = @copies.delete(name)
-            kept[1].dispose if kept && !kept[1].disposed?
+            return unless kept
+
+            @bytes -= kept[2]
+            kept[1].dispose unless kept[1].disposed?
           end
         end
 
@@ -283,26 +310,63 @@ module Mod_Framework
           Mod_Framework.bridge.call(TOPIC, [width.to_i, height.to_i, room[0].to_i, room[1].to_i, fit.to_s, sampling.to_s])
         end
 
-        # Makes a copy of a part of a picture scaled as a plan tells.
+        # Makes a copy of a part of a picture scaled as a plan tells: a sharp one in one pass in the DLL
+        # into the copy's own pixels, else line by line with the game's copies.
         #
-        # The part is cut out first, since a stretch straight from a sheet blends in pixels of the
-        # pictures beside it at the edges.
+        # The part is cut out first on the game's way, since a stretch straight from a sheet blends
+        # in pixels of the pictures beside it at the edges.
         #
         # @param sheet [Bitmap] The picture.
         # @param part [Rect] The part of it.
         # @param plan [Array] The plan, as plan hands it out.
+        # @param sampling [Symbol] :sharp or :smooth, as the plan was made for.
         # @return [Bitmap] The scaled copy, the caller's to free.
-        def self.picture(sheet, part, plan)
+        def self.picture(sheet, part, plan, sampling)
           width, height, across, down = plan
+          scaled = Bitmap.new(width, height)
+          return scaled if copied?(sheet, part, scaled, sampling)
+
           alone = Bitmap.new(part.width, part.height)
           alone.blt(0, 0, sheet, part)
           tall = Bitmap.new(part.width, height)
           side(tall, alone, alone.rect, down, false)
           alone.dispose
-          scaled = Bitmap.new(width, height)
           side(scaled, tall, tall.rect, across, true)
           tall.dispose
           scaled
+        end
+
+        # Has the DLL copy a part of a picture scaled into a whole bitmap in one pass, each in its
+        # own pixels, which a bitmap at a scale holds more of than the game's.
+        #
+        # @param sheet [Bitmap] The picture.
+        # @param part [Rect] The part of it.
+        # @param scaled [Bitmap] The copy, as large as the part scaled.
+        # @param sampling [Symbol] :sharp or :smooth.
+        # @return [Boolean] Whether the DLL copied it.
+        def self.copied?(sheet, part, scaled, sampling)
+          Mod_Framework.bridge.call(COPY_TOPIC, [sheet.object_id * 2] + own_size(sheet) + own_box(sheet, part) +
+                                                [scaled.object_id * 2] + own_size(scaled) + [sampling.to_s]) == true
+        end
+
+        # Tells the pixels a bitmap holds.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @return [Array<Integer>] Its width and height in its own pixels.
+        def self.own_size(bitmap)
+          bitmap.respond_to?(:mf_native_width) ? [bitmap.mf_native_width, bitmap.mf_native_height] : [bitmap.width, bitmap.height]
+        end
+
+        # Tells a part of a bitmap in its own pixels.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @param part [Rect] The part, in the game's pixels.
+        # @return [Array<Integer>] x, y, width and height.
+        def self.own_box(bitmap, part)
+          scale = bitmap.respond_to?(:mf_scale_value) ? bitmap.mf_scale_value : 1
+          return [part.x, part.y, part.width, part.height] if scale == 1
+
+          Mod_Framework::Screen::Layer.box(part.x, part.y, part.width, part.height, scale)
         end
 
         # Scales one side of a picture onto another as its side of a plan tells.
@@ -342,7 +406,7 @@ module Mod_Framework
           end
         end
 
-        private_class_method :side, :line
+        private_class_method :copied?, :own_size, :own_box, :side, :line
       end
 
       # An image: a picture file of the mod, a Bitmap, a character's face, their figure (Figure) or

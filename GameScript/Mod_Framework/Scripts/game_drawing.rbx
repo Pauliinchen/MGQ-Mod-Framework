@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
+#      Paulinchen  2026-12-21: Kept whether a text draws whole by the scale of the picture it is measured on, which HD Text changes
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
 #                            - Measured a contents part that grows at the height the game gave its window, and told the height it got
 #                            - Sized a game window in its own space, so a window that centres itself reads the game's screen
@@ -699,7 +700,7 @@ module Mod_Framework
         def self.drawn_whole?(text, size, room)
           return true if LabelCache.width(text, size) <= room || text.strip.empty?
 
-          key = [text, size, room, Screen::Layer.current_factor]
+          key = [text, size, room, Screen::Layer.bitmap_scale(1, 1)]
           return @whole[key] if @whole.key?(key)
 
           @whole.clear if @whole.size >= WHOLE_KEPT
