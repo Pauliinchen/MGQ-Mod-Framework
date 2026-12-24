@@ -2,6 +2,7 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Put what is made or put on a viewport freed before onto the hidden one, logged with the script line and its mod
 #      Paulinchen  2026-12-23: Rounded a box's picture where it stands on the screen once it held still, drawn anew once there
 #                            - Left a box's picture shown cut at its left or top rounded by its own top left
 #      Paulinchen  2026-12-22: Added the elbow line from a box to a map character, edged dark on both sides
@@ -171,11 +172,13 @@ module Mod_Framework
       # The framework's sprites that lie on a viewport of the game, which move onto the screen just
       # before the game frees that viewport, and the sprites, windows, planes and tilemaps of the
       # game and of every mod that are still on it then, which move onto a hidden viewport of their
-      # own, or are freed with it where they cannot move, as RGSS3's tilemap cannot.
+      # own, or are freed with it where they cannot move, as RGSS3's tilemap cannot. What a script
+      # puts on a viewport freed before goes onto the hidden one too.
       #
-      # RGSS ends the game without a word when it draws a sprite whose viewport was freed, or when
-      # the garbage collector frees a sprite, a window or a tilemap that was still on a viewport as
-      # it was freed (in RGSS301.dll at 0x111a1c).
+      # RGSS ends the game without a word when it draws a sprite whose viewport was freed, when the
+      # garbage collector frees a sprite, a window or a tilemap that was still on a viewport as it
+      # was freed (in RGSS301.dll at 0x111a1c), or when a sprite made on a freed viewport first moves
+      # (at 0x110f86).
       module ViewportSprites
         # Who the hook on the freeing of a viewport is registered by.
         TAG = "Mod Framework viewport sprites"
@@ -198,8 +201,12 @@ module Mod_Framework
         # What lies on each viewport, by the viewport: each answers leave_viewport.
         @held = {}.compare_by_identity
 
-        # The hidden viewport what the game left on a freed viewport moves onto, nil before the first.
+        # The hidden viewport of what the game left or put on a freed viewport, nil before the first.
         @shelter = nil
+
+        # How many objects each place in the scripts put on a freed viewport after its first, by the
+        # place as place_of names it.
+        @again = {}
 
         # Notes something that lies on a viewport.
         #
@@ -256,6 +263,64 @@ module Mod_Framework
         # @return [Integer] The viewports.
         def self.viewports
           @held.size
+        end
+
+        # Runs the engine's method that puts an object on a viewport, the hidden one in place of a
+        # viewport freed before.
+        #
+        # @remarks Afterwards is too late: RGSS may end the game too as such an object is given another
+        #   viewport.
+        # @param object [Sprite, Window, Plane, Tilemap] What is put on it.
+        # @param args [Array] The method's arguments, the viewport first, if any.
+        # @param original [Hooks::Original] The engine's method.
+        # @return [Object] What the engine's method returns.
+        def self.put(object, args, original)
+          if args[0] && UI.freed?(args[0])
+            log_freed(object, caller)
+            args[0] = shelter
+          end
+          original.call
+        end
+
+        # Logs an object put on a viewport freed before, once for each place in the scripts, and
+        # counts the later ones.
+        #
+        # @param object [Sprite, Window, Plane, Tilemap] The object.
+        # @param trace [Array<String>] The backtrace of the call that put it there.
+        def self.log_freed(object, trace)
+          place = place_of(trace)
+          return @again[place] += 1 if @again[place]
+
+          @again[place] = 0
+          Mod_Framework.log("put a #{object.class.name} onto a hidden viewport, since the one it was given was freed before and moving it there would close the game: #{place}")
+        rescue StandardError => e
+          Mod_Framework.log("naming the script that used a freed viewport failed: #{Logging.failure(e)}") if Logging.first_time?(self, e.class)
+        end
+        private_class_method :log_freed
+
+        # Names the script line a backtrace comes from and the mod nearest to it, as the crash guard
+        # finds one, with the mod's own line where it only called the first.
+        #
+        # @param trace [Array<String>] The backtrace.
+        # @return [String] Such as "Camp_Notes.rb:20 (the mod Camp_Notes)".
+        def self.place_of(trace)
+          outside = trace.find { |frame| !Logging.own_frame?(frame) }
+          line = if outside.nil? then "the framework's own scripts"
+                 elsif CrashGuard.game_script(outside) then CrashGuard.section_named(outside)
+                 else Logging.site([outside])
+                 end
+          parts = trace.map { |frame| Logging.frame_parts(frame) }
+          nearest = Mods.nearest_mod_frame(parts)
+          return "#{line} (no mod)" unless nearest
+
+          called = Logging.site([trace[nearest]])
+          "#{line} (#{"called by #{called} of " unless called == line}the mod #{Mods.mod_of(parts[nearest][0])})"
+        end
+        private_class_method :place_of
+
+        # Logs how many more objects the places named before put on freed viewports, as the game closes.
+        def self.log_again
+          @again.each { |place, count| Mod_Framework.log("put #{count} more onto the hidden viewport: #{place}") if count > 0 }
         end
 
         # Notes a sprite, window, plane or tilemap of the game or of a mod on the viewport it was put
@@ -320,12 +385,14 @@ module Mod_Framework
         end
         private_class_method :class_names
 
-        # Tells the hidden viewport the left pictures move onto, made at first need.
+        # Tells the hidden viewport of what was left or put on a freed one, made at first need.
         #
+        # @remarks It is the game's whatever code needs it first, since a sprite made on it in a game's
+        #   screen takes its space.
         # @return [Viewport] The viewport.
         def self.shelter
           @shelter = nil if @shelter && UI.freed?(@shelter)
-          @shelter ||= ::Viewport.new.tap { |viewport| viewport.visible = false }
+          @shelter ||= Screen::Layer.in_space(false) { ::Viewport.new.tap { |viewport| viewport.visible = false } }
         end
         private_class_method :shelter
 
@@ -335,6 +402,7 @@ module Mod_Framework
           return unless defined?(::Viewport) && ::Viewport.method_defined?(:dispose)
 
           Hooks.before(::Viewport, :dispose, TAG) { Mod_Framework::UI::Engine::ViewportSprites.freeing(self) }
+          keep_off_freed(Screen::Tilemap, :initialize)
           return if ::Viewport.instance_variable_get(NOTED)
 
           # Marked on the game's class, which outlives a second load of the framework's scripts,
@@ -344,14 +412,27 @@ module Mod_Framework
             next unless Object.const_defined?(name)
 
             Hooks.after(Object.const_get(name), :initialize, TAG) { |*args| Mod_Framework::UI::Engine::ViewportSprites.note(self, args[0]) }
+            keep_off_freed(Object.const_get(name), :initialize)
           end
           %w[Sprite Window Plane Tilemap].each do |name|
             klass = Object.const_defined?(name) ? Object.const_get(name) : nil
             next unless klass && klass.method_defined?(:viewport=)
 
             Hooks.after(klass, :viewport=, TAG) { |viewport| Mod_Framework::UI::Engine::ViewportSprites.note(self, viewport) }
+            keep_off_freed(klass, :viewport=)
           end
         end
+
+        # Has a method that puts an object on a viewport take the hidden one for a freed one, see put.
+        #
+        # @remarks It wraps the hook that notes the object, which then hears of the viewport the engine
+        #   got.
+        # @param klass [Class] The object's class.
+        # @param name [Symbol] The method.
+        def self.keep_off_freed(klass, name)
+          Hooks.around(klass, name, TAG, nil, :lend => true) { |object, args, original| Mod_Framework::UI::Engine::ViewportSprites.put(object, args, original) }
+        end
+        private_class_method :keep_off_freed
       end
 
       # A picture the components of a root draw on, on a sprite of its own: a floating box's, or the
@@ -1172,5 +1253,6 @@ module Mod_Framework
 
     # Once the game runs, the framework's sprites leave a viewport before the game frees it.
     Run.on_start("viewport sprites") { Mod_Framework::UI::Engine::ViewportSprites.install }
+    Run.on_close("viewport sprites") { Mod_Framework::UI::Engine::ViewportSprites.log_again }
   end
 end

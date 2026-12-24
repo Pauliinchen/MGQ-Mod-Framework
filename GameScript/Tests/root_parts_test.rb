@@ -2,6 +2,7 @@
 #  root_parts_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that what a script makes or puts on a viewport freed before goes onto the hidden one, logged once a place
 #      Paulinchen  2026-12-23: Checked that a bubble moved off a HUD keeps a gap to it, less where only less fits
 #                            - Checked that a bubble takes its preferred side while it lies clear
 #                            - Took the map characters from character_support.rb, which the speech tests share
@@ -146,6 +147,38 @@ class Plane
   end
 end
 
+# A script of the game that makes a sprite on a viewport it is given, and how the game names its
+# scripts in a trace.
+GAME_BAR = <<-RUBY
+module GameBar
+  def self.make(viewport)
+    Sprite.new(viewport)
+  end
+end
+module ErrorLogWriter
+  ERROR_SECTION_NUM = /^(?:Section)?{?(\\d+)}?:/
+  ERROR_SECTION = /^(?:Section)?{?\\d+}?:/
+end
+RUBY
+
+# A mod that makes a bar on a viewport it is given, itself or by the game's script, or puts a plane
+# there.
+OLD_BAR = <<-RUBY
+module OldBar
+  def self.make(viewport)
+    Sprite.new(viewport)
+  end
+
+  def self.move(plane, viewport)
+    plane.viewport = viewport
+  end
+
+  def self.borrow(viewport)
+    GameBar.make(viewport)
+  end
+end
+RUBY
+
 # A menu scene whose spriteset shows no map character; the live map behind it lies elsewhere.
 class MenuScene
 end
@@ -225,6 +258,26 @@ in_game_folder do
           [!parallax.viewport.equal?(map_view), parallax.viewport.visible, $logged.grep(/moved 1 picture.*: Plane$/).size], [true, false, 1])
     check("a tilemap left on a viewport the game frees is freed with it [freed, logged]",
           [tilemap.disposed?, $logged.grep(/freed 1 picture.*: Tilemap$/).size], [true, 1])
+
+    # A mod's bar draws on the map's viewport, which the game freed as a battle opened, as after an
+    # escape (MGQ Online issue #109, RGSS301.dll at 0x110f86): made there three times, or put there.
+    $RGSS_SCRIPTS = [nil, [1, "Base/Sprite", "", GAME_BAR]]
+    eval(GAME_BAR, TOPLEVEL_BINDING, "{0001}", 1)
+    eval(OLD_BAR, TOPLEVEL_BINDING, "Patch/Old_Bar.rb", 1)
+    old_plane = Plane.new
+    bars = Array.new(3) { OldBar.make(map_view) }
+    OldBar.move(old_plane, map_view)
+    OldBar.borrow(map_view)
+    frame
+    check("a sprite made and a plane put on a viewport freed before lie on the hidden viewport [the sprites, the plane]",
+          [bars.map { |bar| bar.viewport.equal?(parallax.viewport) }, old_plane.viewport.equal?(parallax.viewport)], [[true] * 3, true])
+    check("the log names each place once with its class, line and mod, a script of the game by its whole name",
+          $logged.grep(/put a \w+ onto a hidden viewport/).map { |line| [line[/put a (\w+)/, 1], line[/close the game: (.*)/, 1]] },
+          [["Sprite", "Old_Bar.rb:3 (the mod Old_Bar)"], ["Plane", "Old_Bar.rb:7 (the mod Old_Bar)"],
+           ["Sprite", "(Base/Sprite):3:in `new' (called by Old_Bar.rb:11 of the mod Old_Bar)"]])
+    live = Viewport.new
+    check("a sprite on a live viewport stays there", OldBar.make(live).viewport.equal?(live), true)
+    live.dispose
 
     # A root with :menu opens in a menu scene of its own and goes back as it closes.
     $called = []
@@ -475,4 +528,5 @@ in_game_folder do
     behind.close
     $scene_now = :map
   end
+  check("the log counts the later cases of a place as the game closes", $logged.grep(/put 2 more onto the hidden viewport: Old_Bar.rb:3 /).size, 1)
 end
