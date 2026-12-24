@@ -2,7 +2,8 @@
 #  message_room_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that the choice list ends at the message's right edge on a screen wider than the message's band
+#      Paulinchen  2026-12-24: Checked that the box of a question with two choices or a number ends on the top of a box docked at the bottom
+#                            - Checked that the choice list ends at the message's right edge on a screen wider than the message's band
 #      Paulinchen  2026-12-21: Checked the message the player moves with Alt, the boxes with it following it, on a page change, beside a
 #                              docked box and put back by Interface Positions
 #                            - Moved into the Mod Framework from MGQ Online's bar_room_test.rb, against any box docked along an edge
@@ -25,11 +26,12 @@
 # shows stays where it is when the box moves; with the box hidden for a CG every box stands where
 # the game puts it, while the room before the CG stays at hand for a part that must not jump. The
 # player moves the map's message with Alt: it stands where they left it on every page, kept in the
-# room, the boxes with it following it, until Interface Positions puts it back. The room the docks
+# room, the boxes with it following it, until Interface Positions puts it back. With Speech Bubbles
+# the box of a question holds its choices and ends where the room does, and pages by its text. The room the docks
 # leave is C#'s (Docks), as the places the player arranges are (LayoutModel); here the fake tree
 # and the fake DLL tell them.
 
-require_relative "layer_support"
+require_relative "speech_support"
 
 # The game's message window with Yanfly's, its gold window, name box, choice list, number input and
 # key item choice, placed and sized as the game's scripts do, made anew for each boot.
@@ -294,5 +296,88 @@ in_game_folder do
     check("Interface Positions puts it back where the room places a top message, as narrow as the room beside a box docked at the " \
           "right, its name box under it [message x, y, width, name y]",
           [message.x, message.y, message.width, message.name_window.y], [0, 32, 400, 152])
+  end
+end
+
+# The game's map with the choice list and the number input a message keeps, each sized as the game
+# sizes it only once it is placed, the number made without a height.
+QUESTION_GAME = lambda do
+  SPEECH_MAP.call
+  Object.send(:remove_const, :Window_NumberInput) if Object.const_defined?(:Window_NumberInput)
+  Object.class_eval <<-RUBY
+    class Window_ChoiceList
+      attr_accessor :viewport, :active, :pause, :arrows_visible, :ox, :oy
+      def initialize(message)
+        super(0, 0, 120, 48)
+        @message_window, @openness, @ox, @oy, @contents_opacity, @opacity = message, 0, 0, 0, 255, 255
+      end
+      def refresh; end
+      def item_max; $game_message.choices.size; end
+      def update_placement; self.height = item_max * line_height + 24; end
+    end
+    class Window_NumberInput < Window_Base
+      attr_accessor :viewport, :active, :pause, :arrows_visible, :ox, :oy
+      def initialize(message)
+        super(0, 0, 0, 0)
+        @message_window, @openness, @ox, @oy, @contents_opacity, @opacity = message, 0, 0, 0, 255, 255
+      end
+      def item_max; 4; end
+      def col_max; 4; end
+      def update_placement; self.width, self.height = 104, 48; end
+    end
+    class Game_Message
+      attr_accessor :digits
+      def num_input?; !digits.nil?; end
+    end
+  RUBY
+end
+
+# With Speech Bubbles on, a question of one row over a Bar at the bottom: the box the framework
+# draws, its text and the two choices or the number under it, ends on the Bar's top, and so does a
+# line that asks nothing; the text pages by its own rows, whatever the box holds.
+in_game_folder do
+  tree = FakeTree.new
+  fake = tree_dll(tree)
+  boot_tree(fake, :game => QUESTION_GAME) do
+    ui = Mod_Framework::UI
+    engine = ui::Engine
+    speech = Mod_Framework::Speech
+    fake.answer(speech::SPEAKER_TOPIC) { |_request| { "name" => "", "member" => -1, "event" => -1, "by" => "" } }
+    speech.instance_variable_set(:@on, true)
+    leader = Member.new("Luka")
+    $game_player = Game_Player.new(100, 400)
+    $game_party = Struct.new(:members, :all_members, :leader, :in_battle).new([leader], [leader], leader, false)
+    $game_map = Struct.new(:map_id, :events, :interpreter, :screen).new(1, {}, Game_Interpreter.new, Struct.new(:pictures).new([]))
+    $game_message = Game_Message.new
+    $game_message.background = 0
+    $game_message.position = 2
+    $game_message.face_name = ""
+    $scene_now = Scene_Map.new([$game_player])
+    tree.post("free", [0, 0, 640, 448])
+    frame
+    message = Window_Message.new
+    choices = Window_ChoiceList.new(message)
+    message.instance_variable_set(:@choice_window, choices)
+    number = Window_NumberInput.new(message)
+    message.instance_variable_set(:@number_window, number)
+    # The height of what the box draws: its contents parts under one another and its paper's frame and room.
+    drawn = lambda do
+      parts = tree.nodes.values.select { |node| engine::Tree.component(tree.nodes.key(node)).is_a?(engine::GameContents) && node[:props]["visible"] != false }
+      parts.map { |node| Array(node[:props]["size"])[1] || node[:props]["measured"][1] }.inject(0, :+) + 2 * (engine::Box::FRAME + engine::Builtins.spacing(speech::PADDING))
+    end
+    ends = lambda do |asked, digits|
+      $game_message.choices = asked
+      $game_message.digits = digits
+      message.process_all_text
+      message.new_page("Open it?", {})
+      opened = digits ? number : asked.empty? ? nil : choices
+      [choices, number].each { |window| window.openness = window.equal?(opened) ? 255 : 0 }
+      opened.update_placement if opened
+      3.times { frame }
+      [speech.page_of(message).kind, message.y + drawn.call, message.contents.height]
+    end
+    check("the box of a question with two choices or with a number ends on the Bar's top, as that of a line alone, and its text pages by its " \
+          "one row [kind, the box's bottom, the height of the text's contents; two choices, a number, alone]",
+          [ends.call(%w[Yes No], nil), ends.call([], 4), ends.call([], nil)], [[:box, 448, speech::LINE]] * 3)
   end
 end

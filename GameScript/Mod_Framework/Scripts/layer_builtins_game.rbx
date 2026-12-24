@@ -2,6 +2,7 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Gave contents shown_height:, a part of another height than the inside its window keeps
 #      Paulinchen  2026-12-23: Gave contents shown_width:, a part narrower than the width its window keeps
 #                            - Gave contents pause_at: :text_end, the pause sign right after the last letter, in place of :right
 #      Paulinchen  2026-12-22: Added pause_at: to contents, the pause sign in the corner
@@ -125,6 +126,8 @@ module Mod_Framework
                                          :shown_width => { :type => :int,
                                                            :doc => "the part's width where it shows less of the window than the window's width:, which the window keeps, such as a speech bubble as wide as its text draws at the scale; " \
                                                                    "what the window draws past it is cut" },
+                                         :shown_height => { :type => :int,
+                                                            :doc => "the part's height where the window keeps another, such as a message box whose window is as high as its text and the choices under it together" },
                                          :pause_at => { :values => [:middle, :text_end], :default => :middle,
                                                         :doc => "where the pause sign shows: :middle at the middle of the part's foot, as the engine draws it, :text_end right after the window's last letter or icon, in the middle of its line" },
                                          :fills => { :type => :bool, :default => true,
@@ -177,6 +180,7 @@ module Mod_Framework
                               # height: sizes the game window; the part is as high as it measures, or to its lowest drawing.
                               options.delete(:height)
                               options[:width] = params[:shown_width] if params[:shown_width]
+                              options[:height] = params[:shown_height] if params[:shown_height]
                               next GamePanes.pane_options(options, params) unless params[:game_windows]
 
                               sight = windows.select { |each| GamePanes.in_sight?(each) && GamePanes.draws?(each) }.map { |each| each.object_id }

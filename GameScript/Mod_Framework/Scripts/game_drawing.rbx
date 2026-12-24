@@ -2,7 +2,9 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept what a window nobody sees draws in its recording alone, and painted it once a script or the screen needs it
+#      Paulinchen  2026-12-24: Drew the engine's down arrow by the height a contents part shows where shown_height: gives it one
+#                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
+#                            - Kept what a window nobody sees draws in its recording alone, and painted it once a script or the screen needs it
 #                            - Recorded no more on a copy of a recorded picture, which emptied the recording of the picture itself as it was freed
 #                            - Started a text that follows a run of another color where the canvas ends that run
 #                            - Took the width of a recorded text from the widths the labels share
@@ -1717,13 +1719,13 @@ module Mod_Framework
         # a pixel taller for the arrow that says it waits.
         #
         # @param window [Window_Base] The window.
+        # @param shown [Integer, nil] The height of the part that draws it, nil for the window's inside.
         # @return [Boolean] Whether it does.
-        def self.more_below?(window)
+        def self.more_below?(window, shown = nil)
           contents = window.contents
           return false if window.respond_to?(:page_row_max) || !arrows?(window) || window.openness < 255 || contents.nil? || contents.disposed?
 
-          bottom = bottom_padding(window)
-          contents.height - window.oy > window.height - window.padding - bottom
+          contents.height - window.oy > (shown || window.height - window.padding - bottom_padding(window))
         end
 
         # Keeps what a window drew as a page of another window, such as each page of the novel's
@@ -2223,7 +2225,7 @@ module Mod_Framework
         def redraw
           surface = self.surface
           window = live_window
-          return super unless @rect && window && (@more_shown || GameDrawing.more_below?(window)) && surface.respond_to?(:invalidate)
+          return super unless @rect && window && (@more_shown || GameDrawing.more_below?(window, @options[:height])) && surface.respond_to?(:invalidate)
 
           reach = [arrow_below(window) + MORE_ARROW.height - Spots::MARGIN, 0].max
           surface.invalidate(::Rect.new(@rect.x, @rect.y, @rect.width, @rect.height + reach))
@@ -2253,7 +2255,7 @@ module Mod_Framework
           draw_steps(canvas, window, dx, dy)
           drawers.each { |each| draw_window(canvas, each, *GameDrawing.held_offset(window, each)) }
           draw_pause(canvas, window, dx, dy) if GameDrawing.pause_step(window)
-          @more_shown = GameDrawing.more_below?(window)
+          @more_shown = GameDrawing.more_below?(window, @options[:height])
           draw_more(canvas, window) if @more_shown
           return unless GameDrawing.scrolls?(window)
 

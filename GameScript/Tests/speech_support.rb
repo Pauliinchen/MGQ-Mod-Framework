@@ -39,11 +39,20 @@ end
 # framework's measure of a page runs; and what the hooks of Speech Bubbles need of the game around
 # it.
 SPEECH_GAME = lambda do
-  %w[Game_Message Game_Map Game_Interpreter Window_Message Window_ChoiceList].each do |name|
+  %w[Game_Message Game_Map Game_Interpreter Game_Player Window_Message Window_ChoiceList].each do |name|
     Object.send(:remove_const, name) if Object.const_defined?(name)
   end
   Object.class_eval <<-RUBY
-    class Game_Message; attr_accessor :background, :face_name; def add(text); end; def clear; end; end
+    class Game_Message
+      attr_accessor :background, :face_name, :position
+      attr_writer :choices
+      def choices; @choices || []; end
+      def choice?; !choices.empty?; end
+      def num_input?; false; end
+      def item_choice?; false; end
+      def add(text); end
+      def clear; end
+    end
     class Game_Map; def setup(map_id); end; end
     class Game_Interpreter; def initialize(depth = 0); end; def clear; end; def command_117; end; end
     module DataManager; def self.setup_new_game; end; def self.load_game(index); end; end
@@ -84,7 +93,8 @@ SPEECH_GAME = lambda do
       def window_height; 120; end
       def standard_padding; 12; end
       def fitting_height(lines); lines * line_height + 2 * standard_padding; end
-      def create_contents; self.contents = Bitmap.new(width - 2 * standard_padding, height - 2 * standard_padding); end
+      def contents_height; height - 2 * standard_padding; end
+      def create_contents; self.contents = Bitmap.new(width - 2 * standard_padding, contents_height); end
       def update_placement; self.y = Graphics.height - height; end
       def line_height; 24; end
       def new_line_x; 0; end
@@ -221,6 +231,9 @@ SPEECH_MAP = lambda do
       def same_map?; @map_id == $game_map.map_id; end
     end
     class Game_Message; attr_accessor :face_index, :face_hue; end
+    class Game_Player < SpeechPlayer
+      def check_action_event; $game_map.setup_starting_event; end
+    end
     class Game_Event < FakeCharacter
       attr_reader :id
       attr_accessor :character_name

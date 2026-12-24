@@ -2,7 +2,8 @@
 #  game_speech.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Measured a line in several colors with each run right after the one before it, as it draws
+#      Paulinchen  2026-12-24: Placed the box of a line without a name by the height it draws, its choices counted, so it ends at the Bar's top
+#                            - Measured a line in several colors with each run right after the one before it, as it draws
 #                            - Offered Speech Bubbles as a row of UI Additions, whose Off turns the bubbles off too
 #      Paulinchen  2026-12-23: Kept the last row of a text in the box over the Bar on its page
 #                            - Read a name in a message's first row in every game, where it has no name box code
@@ -160,9 +161,20 @@ module Mod_Framework
     # the sides a bubble may take in the order a tie prefers them, whether it was logged, the log's
     # picture of the speaker [kind, file, index], what found the speaker, such as "the speaker
     # list", the number of the game's message it is a page of, where the line is written, for the
-    # log, and the width its text draws in at the scale, the room for the pause sign after its last
-    # line too (column).
-    Page = Struct.new(:kind, :name, :face, :character, :width, :rows, :font, :line, :serial, :side, :sides, :logged, :picture, :by, :message, :written, :column)
+    # log, the width its text draws in at the scale, the room for the pause sign after its last
+    # line too (column), whether it is its message's last page, and the height of the boxes the
+    # message keeps under its text (kept_height).
+    Page = Struct.new(:kind, :name, :face, :character, :width, :rows, :font, :line, :serial, :side, :sides, :logged, :picture, :by, :message, :written, :column, :last, :kept)
+
+    # What found the place of a line no one speaks beside the party leader, for the log.
+    INTERACTION = "interaction"
+
+    # What a message may ask of the player under its text, by the game's question, and the window
+    # it keeps for that.
+    ASKED = { :ex_choice? => :@ex_choice_window, :choice? => :@choice_window, :num_input? => :@number_window, :item_choice? => :@item_window }.freeze
+
+    # The game's code that opens the window of the party's gold, as its message converts it.
+    GOLD_CODE = "\e$"
 
     # The sides of its speaker a bubble may take, in the order a tie prefers them: away from the
     # leader at the left or at the right first, then above and below.
@@ -293,7 +305,8 @@ module Mod_Framework
       Hooks.before(::Window_Message, :process_all_text, TAG) { @mf_fresh = true }
       Hooks.after(::Window_Message, :close_and_wait, TAG) { Mod_Framework::Speech.closed(self) }
       Hooks.around(::Window_Message, :window_width, TAG, nil, :guard => paging) { |window, _args, _original| Mod_Framework::Speech.page_of(window).width + 2 * window.standard_padding }
-      Hooks.around(::Window_Message, :window_height, TAG, nil, :guard => paging) { |window, _args, _original| window.fitting_height(Mod_Framework::Speech.page_of(window).rows) }
+      Hooks.around(::Window_Message, :window_height, TAG, nil, :guard => paging) { |window, _args, _original| Mod_Framework::Speech.height_of(window) }
+      Hooks.around(::Window_Message, :contents_height, TAG, nil, :guard => paging) { |window, _args, _original| Mod_Framework::Speech.text_height(Mod_Framework::Speech.page_of(window)) }
       Hooks.around(::Window_Message, :line_height, TAG, nil, :guard => paging) { |window, _args, _original| Mod_Framework::Speech.page_of(window).line }
       Hooks.around(::Window_Message, :new_line_x, TAG, nil, :guard => paging) { |_window, _args, _original| 0 }
       Hooks.around(::Window_Message, :draw_face_hue, TAG, nil, :guard => paging) { |_window, _args, _original| nil }
@@ -404,6 +417,7 @@ module Mod_Framework
       shown = body.dup
       page = decide(window, shown, name)
       window.instance_variable_set(:@mf_speech, page)
+      page.kept = kept_height(window, page, shown) if page
       text.replace(shown) if page
       if page || sized_for
         resize(window)
@@ -435,6 +449,76 @@ module Mod_Framework
       row || ["", text]
     end
     private_class_method :named
+
+    # Tells the height of the window of a page: of a line without a name in the box, what the box
+    # draws, its text and the boxes the message keeps under it, or the pin's head beside them, inside
+    # its paper, so the game places the whole box; else the game's for its rows.
+    #
+    # @param window [Window_Message] The window.
+    # @return [Integer] The height.
+    def self.height_of(window)
+      page = page_of(window)
+      return window.fitting_height(page.rows) unless page.kind == :box
+
+      [text_height(page) + page.kept.to_i, head_beside(page) ? PIN : 0].max + paper_room
+    end
+
+    # Tells the room a page's paper takes on two opposite sides together: its frame and its padding.
+    #
+    # @return [Integer] The pixels.
+    def self.paper_room
+      2 * (UI::Engine::Box::FRAME + UI::Engine::Builtins.spacing(PADDING))
+    end
+    private_class_method :paper_room
+
+    # Tells the height of a page's text, by which the game pages on, whatever else its window holds.
+    #
+    # @param page [Page] The page.
+    # @return [Integer] The height.
+    def self.text_height(page)
+      page.rows * page.line
+    end
+
+    # Tells the height of the boxes the message keeps under the text of a page in the box, which show
+    # once the text is typed: its choices, number or item choice on its last page, at the size the
+    # game gives them, and the party's gold.
+    #
+    # @param window [Window_Message] The window, its page set, whose line height its choices take.
+    # @param page [Page] The page.
+    # @param text [String] The page's text, and the pages after it.
+    # @return [Integer] The height, 0 for a page that keeps none or is no box.
+    def self.kept_height(window, page, text)
+      return 0 unless page.kind == :box
+
+      gold = window.instance_variable_get(:@gold_window)
+      shown = gold && (gold.openness > 0 || text[/\A[^\f]*/].include?(GOLD_CODE)) ? [gold] : []
+      shown << asked_window(window) if page.last
+      shown.compact.map { |kept| kept.height - kept.padding - UI::Engine::GameDrawing.bottom_padding(kept) }.inject(0, :+)
+    rescue => e
+      log_once([:kept, e.class], "measuring the choices under a message FAILED, so its box is placed by its text: #{Logging.failure(e)}")
+      0
+    end
+    private_class_method :kept_height
+
+    # Hands out the window of what the message asks of the player, sized by its own rule.
+    #
+    # @remarks The game sizes it only as it opens, after the text; until its first use the number
+    #   input has no height at all.
+    # @param window [Window_Message] The window.
+    # @return [Window_Base, nil] The window, nil for a message that asks nothing.
+    def self.asked_window(window)
+      asked = ASKED.keys.find { |each| $game_message.respond_to?(each) && $game_message.__send__(each) }
+      kept = asked && window.instance_variable_get(ASKED[asked])
+      return nil unless kept
+
+      if kept.is_a?(::Window_ChoiceList)
+        kept.refresh
+        return nil if kept.item_max == 0
+      end
+      kept.update_placement
+      kept
+    end
+    private_class_method :asked_window
 
     # Sizes the message to its page, or to the game's own size without one, with contents to match,
     # and places it through the game's placement, which MessageRoom keeps in the free room.
@@ -822,7 +906,7 @@ module Mod_Framework
     # Sizes a page: the box over the Bar as wide as the screen leaves, the others as narrow as
     # holds the page in the game's rows, no wider than WIDEST and no narrower than the rows broken
     # as Japanese (Measure#break_rows), with room for the pause sign after its last line (signed),
-    # and as high as its lines.
+    # and as high as its lines; and tells whether it is its message's last page.
     #
     # @param window [Window_Message] The window.
     # @param page [Page] The page, whose width, rows, font and line it sets.
@@ -842,6 +926,7 @@ module Mod_Framework
           page.width = width
           page.rows = [lines || ROWS, full ? FULL_ROWS : 1].max
           page.column = full ? width : column(window, page, text)
+          page.last = lines && text !~ /\f.*\S/m ? true : false
           return
         end
         width += WIDTH_STEP
@@ -916,7 +1001,7 @@ module Mod_Framework
     # @return [Integer] The width.
     def self.full_text_width(page)
       screen = Screen::Layer.screen(true)
-      screen[0] - 2 * MARGIN - 2 * UI::Engine::Builtins.spacing(PADDING) - (head_beside(page) ? PIN + FACE_GAP : 0)
+      screen[0] - 2 * MARGIN - paper_room - (head_beside(page) ? PIN + FACE_GAP : 0)
     end
     private_class_method :full_text_width
 
@@ -1797,8 +1882,9 @@ module Mod_Framework
       end
 
       # Tells the params of the part that draws the game's text: the window's (contents_params), its
-      # pause sign after the last letter, and in a bubble with a pin as wide as the text draws
-      # (Page#column), so its sides keep the same room, while the window keeps the width it wraps at.
+      # pause sign after the last letter, as high as the text where the window is as high as the whole
+      # box (Speech.height_of), and in a bubble with a pin as wide as the text draws (Page#column), so
+      # its sides keep the same room, while the window keeps the width it wraps at.
       #
       # @param window [Window_Message] The window.
       # @param page [Page] The page.
@@ -1806,6 +1892,7 @@ module Mod_Framework
       # @return [Hash] The params.
       def column_params(window, page, inner)
         params = UI::Engine::WindowView.contents_params(window, inner).merge(:pause_at => :text_end)
+        params[:shown_height] = Speech.text_height(page) if page.kind == :box
         params[:shown_width] = page.column if params[:width] && page.column && Speech.pin_of(page)
         params
       end
