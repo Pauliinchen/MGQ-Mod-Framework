@@ -2,6 +2,7 @@
 #  hotkeys_page_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Expected the Message log's keybind before the quickslots'
 #      Paulinchen  2026-12-21: Pressed H and G, as UI Additions' quickslots hold the digits, and expected its keybinds after the mods'
 #      Paulinchen  2026-12-11: Bound Level Cap's Open under its heading, as the game's Menu has an Open row too
 #      Paulinchen  2026-12-03: Entered the page from its lit tab, read its help in the game's help window and gave the tabs the keys back by cancel
@@ -229,7 +230,7 @@ in_game_folder do
           "under the group of its rows since the website does not know it, none of the mod that is off, UI Additions' quickslots, and the note dim at the end",
           [shown[shown.index([:heading, "Online Arena"])..-1], list.rows.last[:color]],
           [[[:heading, "Online Arena"], "Open Arena", [:heading, "Discord"], "Post", [:heading, "Level Cap"], "Open",
-            [:heading, "UI Additions"]] + (1..10).map { |slot| "Quickslot #{slot}" } + [[:heading, "A mod's keybinds show here once it has run once."]], :dim])
+            [:heading, "UI Additions"], "Message log"] + (1..10).map { |slot| "Quickslot #{slot}" } + [[:heading, "A mod's keybinds show here once it has run once."]], :dim])
 
     # A free key is held yellow, nothing saved; a key World Map has asks in the warning first.
     party = press_on(tree, list, "Shortcut", KEY_G)

@@ -2,6 +2,7 @@
 #  bar_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered the Message log's button, and that a log opened during a message lets no other button or slot through
 #      Paulinchen  2026-12-21: Checked that the Bar and the Leader HUD keep the gaps C# counts their sizes with in a look whose spacing
 #                              unit is 5 px
 #                            - Checked that a frame of the Bar and the Leader HUD where nothing changed makes no object
@@ -19,7 +20,9 @@
 # says false leaves the Bar and its cell; the mod's party source of four players puts the own lead
 # third, left out while the Leader HUD shows and first while it is off; the Bar row Off hides the
 # Bar and gives the keybinds back, so the window's own opener opens it, which the Bar still tells and
-# closes; after F12 the Bar forgets the window it opened. In a look whose spacing unit is 5 px the
+# closes; after F12 the Bar forgets the window it opened. The Message log's button comes before the
+# mods', its keybind has no key until the player binds one, and it switches as theirs do; opened
+# during a message, as Up opens it, the log lets no other button and no slot through. In a look whose spacing unit is 5 px the
 # Bar's slots and frames and the Leader HUD keep the gaps in the pixels C# counts their sizes with.
 # How the Bar looks is the in-game suite's; its shapes are C#'s (BarShapesTests).
 
@@ -104,6 +107,7 @@ in_game_folder do
   fake = bar_dll(tree, shapes_asked)
   fake.answer("quickslots.read") { |_request| Array.new(10) }
   fake.answer("quickslots.look") { |_request| Array.new(10) { [nil, nil, []] } }
+  fake.answer("quickslots.gate") { |gates| gates["map_free"] ? (gates["busy"] ? "a wheel or a dialog is open" : nil) : "an event or a message runs" }
   boot_tree(fake, :game => BAR_GAME) do
     ui = Mod_Framework::UI
     bar = Mod_Framework::Additions::Bar
@@ -111,7 +115,7 @@ in_game_folder do
     additions = Mod_Framework::Additions
     party = %w[Alice Tamamo Alma Erubetie].each_with_index.map { |name, place| BarActor.new(place + 1, name) }
     $game_party = Struct.new(:leader, :all_members).new(party[0], party)
-    $game_system = Object.new
+    $game_system = Struct.new(:menu_disabled).new(false)
     step = open_bar_map
     step.call
     top = lambda { ui::Engine::Layer.tops.find { |each| each.id.to_s == "bar" } }
@@ -190,6 +194,42 @@ in_game_folder do
     check("the frames take the party source's frontline: the own lead, third there, left out while the Leader HUD shows and first while it is off",
           [hud_on, hud_off], [["Ilias's lead", "Tamamo's lead", "Alma's lead"], ["Me's lead", "Ilias's lead", "Tamamo's lead"]])
 
+    # Where the game's lines reach the log, its button stands first and has no key until one is bound.
+    log = Mod_Framework::MessageLogView
+    slot_gates = nil
+    fake.answer(log::ROWS_TOPIC) { |_request| [] }
+    fake.answer("quickslots.plan") { |request| slot_gates = request["gates"]; { "act" => "refuse" } }
+    Mod_Framework::Speech.instance_variable_set(:@installed, true)
+    2.times { step.call }
+    unbound = bar.tooltip(log::LogWindow)
+    Mod_Framework::Hotkeys.bind(log::HOTKEY, 0x76)
+    bar.press(log::LogWindow, "click")
+    step.call
+    opened = [bar.open_window, tree.nodes.keys.any? { |node| (part = ui::Engine::Tree.component(node)).respond_to?(:text) && part.text == log::EMPTY }]
+    bar.press(Bar_Test::Map, "click")
+    check("the Message log's button is the Bar's first, without a key until one is bound, opens the log, which says it has no lines, and " \
+          "switches to another window [cells, first, tooltip, bound, opened, switched]",
+          [shapes_asked.last["icons"].size, bar.entries.first.window, unbound, bar.tooltip(log::LogWindow), opened, bar.open_window],
+          [3, log::LogWindow, "Message log", "Message log (F7)", [log::LogWindow, true], Bar_Test::Map])
+    bar.close("the test")
+
+    # During a message Up opens the log over it: no other button and no slot gets through.
+    $game_message = Struct.new(:visible, :busy?).new(true, true)
+    2.times { step.call }
+    2.times { log.open_log }
+    $logged = []
+    bar.press(Bar_Test::Map, "click")
+    additions::Quickslots.press(1, false)
+    step.call
+    tops = ui::Engine::Layer.tops.map { |each| each.id.to_s }
+    check("with the log opened during a message, once however often asked, another button is refused with why, a slot is held back, and the log stays " \
+          "[open windows, tooltip, the slot's map_free, log]",
+          [tops.select { |id| %w[mf_message_log bar_test_map].include?(id) }, bar.tooltip(Bar_Test::Map), slot_gates["map_free"], $logged.grep(/\Abar: Map/)],
+          [["mf_message_log"], "Map (J)\nan event or a message runs", false, ["bar: Map (J) refused by click: an event or a message runs"]])
+    $game_message = nil
+    bar.close("the test")
+    step.call
+
     # The Bar row Off hides the Bar and gives the keybinds back; the window's own opener opens it.
     $logged = []
     off.call(additions::BAR_OPTION)
@@ -211,7 +251,7 @@ in_game_folder do
     step.call
     bar.press(Bar_Test::Notes, "click")
     ui::Engine::Layer.reset
-    Mod_Framework::Run.instance_variable_get(:@resets).each { |tag, block, _log| block.call if %w[bar quickslots].include?(tag) }
+    Mod_Framework::Run.instance_variable_get(:@resets).each { |tag, block, _log| block.call if %w[input bar quickslots].include?(tag) }
     forgotten = bar.open_window
     bar.press(Bar_Test::Notes, "click")
     check("after F12 the Bar forgets the window it opened, so a press opens it again", [forgotten, bar.open_window], [nil, Bar_Test::Notes])

@@ -2,7 +2,9 @@
 #  additions_bar.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Claimed the keybinds of the quickslots too while its row is on, so a slot closes an open window of the Bar and uses its item
+#      Paulinchen  2026-12-24: Kept the buttons held back during an event or a message while a window of the Bar is open, such as the Message log opened by Up
+#                            - Named a new button's keybind in the log by its action, so a button added while the scripts load reads no key before the DLL starts
+#                            - Claimed the keybinds of the quickslots too while its row is on, so a slot closes an open window of the Bar and uses its item
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions, shown while its Bar row is on, with the window buttons and the party source mods give it
 #                            - Gave the keybinds of its buttons back while its row is off, so each window's own opener opens it, and told and closed such a window as one the Bar opened
 #                            - Left the room of the game's message to the framework's message room
@@ -221,7 +223,7 @@ module Mod_Framework
         @entries.reject! { |each| each.window == window_class }
         @entries << Entry.new(id, name.to_s, icon_index.to_i, window_class, keybind, mod)
         @serial += 1
-        log("button #{name} added by #{mod}, keybind #{keybind ? key_of(keybind) : 'none'}")
+        log("button #{name} added by #{mod}, keybind #{keybind || 'none'}")
         true
       end
 
@@ -376,16 +378,13 @@ module Mod_Framework
       private_class_method :button_of
 
       # Tells why the buttons are dimmed now: an event or a message runs, anything types, or a wheel
-      # or a dialog holds the game's buttons. While a Bar window or a quickslot's list is open nothing
-      # dims, since a press switches from it.
+      # or a dialog holds the game's buttons (see busy?).
       #
       # @return [String, nil] Why, nil while the buttons may be pressed.
       def self.refusal
-        return nil if open_window || Quickslots.list_open?
-
         map_free = UI::Game.map_free?
         typing = UI.typing?
-        busy = UI.busy?
+        busy = busy?
         return @refusal if @gates_asked && map_free == @map_free && typing == @typing && busy == @busy
 
         @refusal = Mod_Framework.bridge.call(GATE_TOPIC, "map_free" => map_free, "typing" => typing, "busy" => busy, "menu_locked" => false)
@@ -397,6 +396,15 @@ module Mod_Framework
       rescue => e
         log_once(:refusal, "asking why the buttons are held back failed: #{Logging.failure(e)}")
         nil
+      end
+
+      # Tells whether a wheel or a dialog holds the game's buttons, which holds back the Bar's buttons
+      # and slots, but not an open window of the Bar or a quickslot's list, since a press switches
+      # from it.
+      #
+      # @return [Boolean] Whether one does.
+      def self.busy?
+        UI.busy? && !open_window && !Quickslots.list_open?
       end
 
       # Tells why the buttons show dimmed in this frame: refusal as the frame's first look found it.

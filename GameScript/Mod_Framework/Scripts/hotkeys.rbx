@@ -2,7 +2,8 @@
 #  hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept every hotkey quiet while an open menu or a select's list holds the game's buttons
+#      Paulinchen  2026-12-24: Took a hotkey defined without a key, by :key => :none, which the player binds
+#                            - Kept every hotkey quiet while an open menu or a select's list holds the game's buttons
 #                            - Kept a hotkey quiet while a window of another mod holds the game's buttons, logged with the window
 #                            - Let a hotkey defined with over_windows: work over the windows of other mods
 #                            - Told a group named Hotkeys as Keybinds where the player reads it
@@ -230,8 +231,8 @@ module Mod_Framework
     # @param action [Symbol] What it does, unique among every mod's hotkeys, so it starts with the
     #   mod's name, such as :sample_windows_open.
     # @param options [Hash] :key (its key in Classic until the player binds another: a name such as
-    #   "G" or "F5", or Windows' code of the key), :wasd_key (its key in WASD, the same way; :key
-    #   without; a game hotkey's own key in WASD, which it reads as bound while the player bound
+    #   "G" or "F5", Windows' code of the key, or :none for none until then), :wasd_key (its key in
+    #   WASD, the same way; :key without; a game hotkey's own key in WASD, which it reads as bound while the player bound
     #   none there), :name
     #   (its row's name, its group first, such as "[Sample] Open the Sample Windows"), :help (its
     #   row's help), :scenes (the scene classes it fires on, every scene without), :store (an object
@@ -253,8 +254,8 @@ module Mod_Framework
       return refuse(mod, "#{action} is defined already by #{@hotkeys[action].mod}") if @hotkeys.key?(action)
 
       key = options[:game] ? UNBOUND : key_code(options[:key])
-      return refuse(mod, "#{action} has no key: #{options[:key].inspect}") unless options[:game] || code?(key)
-      if !options[:game] && framework_key?(key, action, UI::Engine::Controls::CLASSIC)
+      return refuse(mod, "#{action} has no key: #{options[:key].inspect}") unless options[:game] || key == UNBOUND || code?(key)
+      if key != UNBOUND && framework_key?(key, action, UI::Engine::Controls::CLASSIC)
         return refuse(mod, "#{action} (#{options[:name] || action}) has #{Options::Keys.name(key)}, one of the framework's own keys, and stays unbound")
       end
 
@@ -1145,11 +1146,13 @@ module Mod_Framework
     end
     private_class_method :off_scene
 
-    # Reads a hotkey's key as its definition gives it: a key's name, such as "G" or "F5", or a code.
+    # Reads a hotkey's key as its definition gives it: a key's name, such as "G" or "F5", a code, or
+    # :none.
     #
-    # @param key [String, Integer, nil] The key.
-    # @return [Integer, Object] Windows' code of a named key, else the key as given.
+    # @param key [String, Integer, Symbol, nil] The key.
+    # @return [Integer, Object] Windows' code of a named key, UNBOUND for :none, else the key as given.
     def self.key_code(key)
+      return UNBOUND if key == :none
       return key unless key.is_a?(String)
 
       name = key.strip.upcase
@@ -1362,11 +1365,11 @@ module Mod_Framework
     # takes that key for itself, which leaves it no key in WASD, logged once.
     #
     # @param hotkey [Hotkey] The hotkey, its Classic default set.
-    # @param given [String, Integer, nil] Its :wasd_key.
+    # @param given [String, Integer, Symbol, nil] Its :wasd_key.
     # @return [Integer] Windows' code of the key, UNBOUND for none.
     def self.wasd_default(hotkey, given)
       key = given.nil? ? hotkey.default : key_code(given)
-      return key if !Mod_Framework.available? || wasd_takes?(key, hotkey.action)
+      return key if key == UNBOUND || !Mod_Framework.available? || wasd_takes?(key, hotkey.action)
 
       mod = Mods.name_of(hotkey.mod) || hotkey.mod
       name = code?(key) ? Options::Keys.name(key) : given.inspect

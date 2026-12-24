@@ -2,6 +2,7 @@
 #  speech_speaker_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered the Message log a save brings back
 #      Paulinchen  2026-12-23: Covered how many Show Texts there are where a line is written
 #                            - Created
 #

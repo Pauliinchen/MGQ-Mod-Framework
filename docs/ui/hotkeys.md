@@ -65,7 +65,8 @@ module Camp_Notes
 end
 ```
 
-- `key:` takes a name (`"G"`, `"F5"`) or a key code. `name:` starts with your mod's name in
+- `key:` takes a name (`"G"`, `"F5"`), a key code, or `:none` for a keybind without a key until the
+  player binds one. `name:` starts with your mod's name in
   brackets, which names the keybind in the log; the Keybinds page lists it under the title the Mod
   List shows for your mod, without the brackets; a group named "... Hotkeys" reads "... Keybinds"
   wherever the player sees it. The block runs on the `scenes:` given, on every

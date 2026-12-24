@@ -6,8 +6,8 @@
 
 UI Additions is the part of the framework that adds to the game's own screens: the Equipment
 Window in place of the game's equip screen, the Leader HUD at the top left of the map, and the Bar
-along an edge of the map with ten quickslots, a button for each window mods put on it and the
-party's faces; and the Speech Bubbles, off until the player turns them on. The player sets each on
+along an edge of the map with ten quickslots, a button for the Message log and each window
+mods put on it, and the party's faces; and the Speech Bubbles, off until the player turns them on. The player sets each on
 the Mods tab of Settings:
 
 | Row | Values | What it does |
@@ -93,7 +93,8 @@ module Camp_Journal
 end
 ```
 
-`Bar.button(id, name, icon_index, window_class, keybind = nil)` puts a button after those there;
+`Bar.button(id, name, icon_index, window_class, keybind = nil)` puts a button after those there, the
+framework's own for the Message log first;
 a second call for the same window takes the first one's place. The button shows the icon of the
 IconSet in a small box with the keybind's key at its bottom right, and its tooltip reads
 "Journal (J)". A click opens the window with `UI.open`, a click on its button again closes it, and
@@ -112,7 +113,9 @@ The window class may answer:
 | `self.badge?` | whether its button carries the gold dot, which never shows while the window is open | the button has no dot and no room for one |
 
 The buttons dim with why while an event or a message runs, while anything types, and while a
-wheel or a dialog is open; a press then buzzes. The Bar is mouse only: no key steps between its
+wheel or a dialog is open; a press then buzzes. An open window of the Bar holds back no button, since
+a press switches from it, but during an event or a message the buttons stay dimmed, also while the
+player reads the Message log over it. The Bar is mouse only: no key steps between its
 buttons.
 
 A mod that must run without the Bar checks it first:

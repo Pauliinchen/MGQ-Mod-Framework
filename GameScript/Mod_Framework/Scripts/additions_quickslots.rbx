@@ -2,6 +2,7 @@
 #  additions_quickslots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Held the slots back during an event or a message while a window of the Bar is open, which a refused press leaves open
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions, the slots kept in the save's @mf_quickslots and their keybinds the framework's
 #                            - Drew a slot's key through the key label the Bar's window buttons share, at the bottom right in the theme's highlight color
 #                            - Moved an item's count to the slot's top right
@@ -243,13 +244,12 @@ module Mod_Framework
         @serial += 1
       end
 
-      # Reads what holds every slot back now. While a Bar window or one of the lists is open nothing
-      # does, since a press switches from it, but the game's locked menu.
+      # Reads what holds every slot back now, as it holds back the Bar's buttons (Bar.refusal), and
+      # the game's locked menu.
       #
       # @return [Hash] "map_free", "typing", "busy" and "menu_locked".
       def self.gates
-        own = list_open? || !Bar.open_window.nil?
-        { "map_free" => own || UI::Game.map_free?, "typing" => !own && UI.typing?, "busy" => !own && UI.busy?,
+        { "map_free" => UI::Game.map_free?, "typing" => UI.typing?, "busy" => Bar.busy?,
           "menu_locked" => $game_system && $game_system.menu_disabled ? true : false }
       end
 
@@ -356,7 +356,8 @@ module Mod_Framework
       private_class_method :grow_of
 
       # Takes a press of a slot by a click or its keybind: asks the DLL what it does and does it. A
-      # Bar window open closes first, as one click switches between Bar windows.
+      # Bar window open closes first, as one click switches between Bar windows, but not during an
+      # event or a message, which refuses the press.
       #
       # The gates are read before that window closes, since it holds the game's buttons until the
       # frame ends and would refuse the press as a dialog.
@@ -368,7 +369,7 @@ module Mod_Framework
 
         held = gates
         close_list("switching to quickslot #{slot}")
-        Bar.close("switching to quickslot #{slot}") if Bar.open_window
+        Bar.close("switching to quickslot #{slot}") if held["map_free"] && Bar.open_window
         reread if $game_system && !$game_system.equal?(@system)
         entry = @slots[slot - 1]
         plan = Mod_Framework.bridge.call(PLAN_TOPIC, "slot" => slot, "key" => by_key, "gates" => held, "facts" => facts(entry), "target" => nil)
@@ -456,7 +457,7 @@ module Mod_Framework
 
         reason = Bar.refusal
         close_list("a right click on quickslot #{slot}")
-        Bar.close("switching to the list of quickslot #{slot}") if Bar.open_window
+        Bar.close("switching to the list of quickslot #{slot}") if reason.nil? && Bar.open_window
         open_slot_list(slot, reason)
       rescue => e
         log("a right click on quickslot #{slot} failed: #{Logging.failure(e)}")

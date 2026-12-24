@@ -2,6 +2,7 @@
 #  controls_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that a kept WASD is still WASD after the start
 #      Paulinchen  2026-12-21: Expected UI Additions' quickslots on the Keybinds page on JoiPlay
 #      Paulinchen  2026-11-15: Walked up with I once the WASD row Up holds it, W walking no more
 #                            - Picked the layout in the row Layout of the Keybinds page, which Options > Mods no longer holds
@@ -17,9 +18,9 @@
 # the Keybinds page and no Controls row in Options > Mods, Classic as the game's own input, the
 # switch to WASD through the row with a held button that waits until it is let go, W A S D walking
 # without A pressing the game's X, the number row's 1 as X, the names of the keys in WASD, Up moved
-# to I walking up where W no longer does, and the switch back; then a bad stored value, a game without the DLL, where no Layout row shows and the
-# layout stays Classic, and JoiPlay, where the game's own key uses keep their buttons and show no
-# rows.
+# to I walking up where W no longer does, and the switch back; then a kept WASD at the next start, a
+# bad stored value, a game without the DLL, where no Layout row shows and the layout stays Classic,
+# and JoiPlay, where the game's own key uses keep their buttons and show no rows.
 
 require_relative "game_lists_support"
 
@@ -106,6 +107,19 @@ in_game_folder do
     row[:on_change].call("Classic")
     keys_frame([KEY_A], [:X])
     check("back in Classic the engine's X counts again and Classic is kept", [Input.press?(:X), controls.layout, told.last.first], [true, "classic", "classic"])
+  end
+end
+
+# A kept WASD is the layout after the next start: no script reads it before the DLL runs.
+in_game_folder do
+  tree = FakeTree.new
+  dll = tree_dll(tree)
+  told = []
+  dll.answer("ini.read") { |(path)| path.to_s.include?("Mod_Framework") ? { "ui_controls" => "wasd" } : {} }
+  dll.answer("input.controls") { |layout| told << layout.first; nil }
+  boot_tree(dll, :game => CONTROLS_GAME) do
+    frame
+    check("a kept WASD is still WASD after the start, and C# is told so", [Mod_Framework::UI::Engine::Controls.layout, told.last], %w[wasd wasd])
   end
 end
 

@@ -120,7 +120,8 @@ KEYBINDS
                   tag in the Mod List
    1 to 0         use the quickslot of the Bar with that number
    Up             open the Message log, the story lines before this
-                  one, while a story line waits for a key
+                  one, while a story line waits for a key; its
+                  button on the Bar opens it at any time on the map
    Ctrl + arrow   jump out of a list to the part beside it
                   (on a gamepad, hold A with the d-pad)
 

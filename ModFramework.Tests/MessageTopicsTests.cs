@@ -2,6 +2,7 @@
 //  MessageTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Covered the message log a save brings back, in place of the topic that emptied it
 //      Paulinchen  2026-12-23: Checked a name in a message's first row in a translated game, and an actor's Japanese name there
 //                            - Covered a party member who is a pair, and the event that runs a line as a figure of the speaker list
 //                            - Covered the speaker list the framework ships
@@ -559,18 +560,38 @@ public sealed class MessageTopicsTests
     }
 
     /// <summary>
-    /// Asserts that a new game empties the log.
+    /// Walks the log through a save: a new game starts it empty, the save brings the same rows back
+    /// and the log goes on from them, and of a save another program changed only the rows of the
+    /// right shape come back, the newest where they are more than the log keeps.
     /// </summary>
     [Fact]
-    public void Log_StartsEmptyAfterClear()
+    public void Log_ComesBackFromASave()
     {
         var ui = Context();
         ui.Value(MessageTopics.PlaceTopic, "Iliasville");
         Line(ui, "Hans", "Thanks, Luka!");
+        ui.Value(MessageTopics.PlaceTopic, "Iliasville Mountains");
+        Line(ui, "Luka", "Crap, guess I have to fight them!");
+        RubyArray saved = ui.Value(MessageTopics.RowsTopic).AsArray();
 
-        ui.Value(MessageTopics.ClearTopic);
-
+        Assert.Equal(0, ui.Value(MessageTopics.RestoreTopic, new RubyArray()).AsInt());
         Assert.Empty(ui.Value(MessageTopics.RowsTopic).AsArray());
+
+        Assert.Equal(2, ui.Value(MessageTopics.RestoreTopic, saved).AsInt());
+        Assert.Equal(saved, ui.Value(MessageTopics.RowsTopic).AsArray());
+        ui.Value(MessageTopics.PlaceTopic, "Iliasville Mountains");
+        Line(ui, "Luka", "They got away.");
+        Assert.Equal(saved.Count + 1, ui.Value(MessageTopics.RowsTopic).AsArray().Count);
+
+        var changed = new RubyArray { "line", new RubyArray { "line", "Hans", 5 }, new RubyArray(), new RubyArray { "place", RubyNil.Value } };
+        for (int line = 0; line < MessageLog.MostLines + 5; line++)
+        {
+            changed.Add(new RubyArray { "line", "Hans", "face", "x_fc1", 0, $"Line {line}" });
+        }
+
+        Assert.Equal(MessageLog.MostLines, ui.Value(MessageTopics.RestoreTopic, changed).AsInt());
+        Assert.Equal("Hans: Line 5", Show(ui.Value(MessageTopics.RowsTopic).AsArray()[0]));
+        Assert.Equal(0, ui.Value(MessageTopics.RestoreTopic, "nothing").AsInt());
     }
 
     /// <summary>

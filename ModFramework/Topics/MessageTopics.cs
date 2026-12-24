@@ -2,6 +2,7 @@
 //  MessageTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Restored the message log from the rows a save kept, in place of the topic that emptied it
 //      Paulinchen  2026-12-23: Left out whether the game writes names as first rows, told of each message now, and the hero's name, the first actor's
 //                            - Took how many Show Texts there are where a line is written
 //                            - Added the topics that tell whether a message shows as a toast and what the toast shows
@@ -129,9 +130,21 @@ internal static class MessageTopics
     public const string LastTopic = "ui.message_log.last";
 
     /// <summary>
-    /// The topic that forgets the log, as another game loads.
+    /// The topic that starts the log anew: the rows a save kept, as <see cref="RowsTopic"/> lists
+    /// them, or an empty list for a new game, in, a row of another shape left out; how many lines
+    /// the log holds then, out.
     /// </summary>
-    public const string ClearTopic = "ui.message_log.clear";
+    public const string RestoreTopic = "ui.message_log.restore";
+
+    /// <summary>
+    /// What the row of a line starts with.
+    /// </summary>
+    private const string LineRow = "line";
+
+    /// <summary>
+    /// What the row of a place's marker starts with.
+    /// </summary>
+    private const string PlaceRow = "place";
 
     /// <summary>
     /// Registers the topics on a context, with a log of its own.
@@ -196,10 +209,10 @@ internal static class MessageTopics
         });
         context.Register(RowsTopic, (_, _) => Rows(log.Rows()));
         context.Register(LastTopic, (_, request) => Rows(log.Last(request.AsArray()[0].AsInt(), request.AsArray()[1].AsInt())));
-        context.Register(ClearTopic, (_, _) =>
+        context.Register(RestoreTopic, (_, request) =>
         {
-            log.Clear();
-            return RubyNil.Value;
+            log.Restore(SavedRows(request));
+            return log.Lines;
         });
     }
 
@@ -334,11 +347,51 @@ internal static class MessageTopics
         foreach (T row in rows)
         {
             answer.Add(row is LoggedLine line
-                ? new RubyArray { "line", line.Name, line.Picture, line.File, line.Index, line.Text }
-                : new RubyArray { "place", row?.ToString() ?? "" });
+                ? new RubyArray { LineRow, line.Name, line.Picture, line.File, line.Index, line.Text }
+                : new RubyArray { PlaceRow, row?.ToString() ?? "" });
         }
 
         return answer;
+    }
+
+    /// <summary>
+    /// Reads the rows a save kept.
+    /// </summary>
+    /// <remarks>A save may hold anything under the log's key, and a row it broke must not cost the others.</remarks>
+    /// <param name="saved">The rows as <see cref="RowsTopic"/> lists them.</param>
+    /// <returns>Each row of that shape, a <see cref="LoggedLine"/> or a marker's place name.</returns>
+    private static IEnumerable<object> SavedRows(RubyValue saved)
+    {
+        foreach (RubyValue row in saved as RubyArray ?? [])
+        {
+            if (SavedRow(row) is object read)
+            {
+                yield return read;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads a row a save kept.
+    /// </summary>
+    /// <param name="saved">The row.</param>
+    /// <returns>The <see cref="LoggedLine"/> or the marker's place name, null for a row of another shape.</returns>
+    private static object? SavedRow(RubyValue saved)
+    {
+        try
+        {
+            RubyArray row = saved.AsArray();
+            return row.Count == 0 ? null : (row[0].AsText(), row.Count) switch
+            {
+                (LineRow, 6) => new LoggedLine(row[1].AsText(), row[2].AsText(), row[3].AsText(), row[4].AsInt(), row[5].AsText()),
+                (PlaceRow, 2) => row[1].AsText(),
+                _ => null,
+            };
+        }
+        catch (RubyValueException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

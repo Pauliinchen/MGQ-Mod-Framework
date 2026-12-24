@@ -2,6 +2,7 @@
 #  layer_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked a declared hotkey by its name, so a class loaded before the DLL starts reads no key
 #      Paulinchen  2026-12-23: Added own_side, the side of its character the root the component lies in takes
 #      Paulinchen  2026-12-10: Counted the time of a watch for its mod
 #      Paulinchen  2026-12-02: Took a lone empty Hash after a param as its default, which is refused as shared
@@ -215,7 +216,7 @@ module Mod_Framework
         # @param options [Hash] :tab (a tab's id in the component's tabs the hotkey opens it on).
         # @raise [Engine::MarkupError] It names no hotkey defined so far.
         def hotkey(name, options = {})
-          unless name.is_a?(Symbol) && !Mod_Framework::Hotkeys.code(name).nil?
+          unless name.is_a?(Symbol) && Mod_Framework::Hotkeys.names.include?(name)
             near = name.is_a?(Symbol) ? Engine::Declarations.nearest(name, Mod_Framework::Hotkeys.names) : nil
             raise Engine::MarkupError, Engine::Errors.placed("hotkey :#{name} is no hotkey; define it with Mod_Framework::Hotkeys.define before the class#{near ? "; did you mean :#{near}?" : ''}", caller)
           end

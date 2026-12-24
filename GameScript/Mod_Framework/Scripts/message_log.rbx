@@ -2,16 +2,20 @@
 #  message_log.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Put a button on the Bar and a keybind that open the Message log at any time
+#                            - Kept the log's rows with each save
+#                            - Said so where the log has no lines yet
 #      Paulinchen  2026-12-23: Took a line's picture from the speech's picture of a speaker, which a bubble's pin shows too
 #      Paulinchen  2026-12-22: Created
 #
 #----------------------------------------------------------------
 
 module Mod_Framework
-  # The Message log: the story's lines since the game started or loaded, as a visual novel's
+  # The Message log: the newest lines of the story, kept with each save, as a visual novel's
   # history, newest at the bottom, a faint marker naming the place above the lines said there, the
-  # marker of the lines being read kept over the rows. Up opens it while a message waits for the
-  # player, and so does the Log button of the box over the Bar; the novel scenes keep their own.
+  # marker of the lines being read kept over the rows. Its button on the Bar and its keybind open it
+  # on the map, Up while a message waits for the player, and the Log button of the box over the Bar;
+  # the novel scenes keep their own.
   #
   # It must never interrupt the game, so every entry point rescues.
   module MessageLogView
@@ -25,8 +29,12 @@ module Mod_Framework
     # Who hooks the game's message.
     TAG = "Mod Framework message log"
 
-    # The topic of C#'s MessageTopics that lists the log's rows.
+    # The topics of C#'s MessageTopics that list the log's rows and start it anew from a save's.
     ROWS_TOPIC = "ui.message_log.rows"
+    RESTORE_TOPIC = "ui.message_log.restore"
+
+    # What the contents of a save keep the rows under.
+    SAVE_KEY = :mod_framework_message_log
 
     # The keys its key help names: those the rows scroll by, a line and a page, and cancel.
     KEYS = [{ :key => ["Up", "Down"], :text => "Line" }, { :key => ["Page Up", "Page Down"], :text => "Page" }, { :button => :B, :text => "Close" }]
@@ -36,6 +44,14 @@ module Mod_Framework
     ID = :mf_message_log
     WIDTH = 620
     PAGE_HEIGHT = 400
+
+    # What the window says without a line.
+    EMPTY = "No lines yet"
+
+    # The keybind that opens the log, its button on the Bar and that button's icon.
+    HOTKEY = :mf_message_log
+    BUTTON = :mf_message_log_button
+    ICON = 4
 
     # The id of the paper that scrolls the rows, and the start of the ids of the markers.
     PAGE_ID = :mf_message_log_page
@@ -58,11 +74,13 @@ module Mod_Framework
     # The marks around a place's name.
     DIAMOND = "\u25c6"
 
-    # How often the story logged a line or the log was emptied, which renders an open log anew.
+    # How often the story logged a line or a save or a new game started the log anew, which renders
+    # an open log anew.
     @serial = 0
 
-    # The handle of the open log, nil while it is closed.
-    @handle = nil
+    # The rows as C# listed them last and the serial they were listed at, nil before.
+    @rows = nil
+    @rows_at = nil
 
     # Hooks Up on a message that waits for the player.
     def self.install
@@ -96,12 +114,11 @@ module Mod_Framework
       @serial
     end
 
-    # Opens the Message log unless it is open.
+    # Opens the Message log unless it is open, whatever opened it.
     def self.open_log
-      return if @handle && @handle.open?
+      return if UI::Engine::HotkeyOpener.new(LogWindow).open?
 
-      @handle = UI.open(LogWindow) { |_result, why| Mod_Framework::MessageLogView.closed(why) }
-      log("the Message log opened")
+      log("the Message log opened") if UI.open(LogWindow) { |_result, why| Mod_Framework::MessageLogView.closed(why) }
     rescue => e
       log_once([:open, e.class], "opening the Message log FAILED: #{Logging.failure(e)}")
     end
@@ -110,39 +127,89 @@ module Mod_Framework
     #
     # @param why [Symbol] What closed it.
     def self.closed(why)
-      @handle = nil
       log("the Message log closed (#{why})")
     end
 
-    # Lists the log's rows.
+    # Lists the log's rows, which the window shows and a save keeps: plain arrays, texts and numbers,
+    # read anew once the log changed.
     #
+    # @remarks The game makes a save's contents at the start of every battle too.
     # @return [Array<Array>] Each ["line", name, picture, file, index, text] or ["place", name].
     def self.rows
-      Array(Mod_Framework.bridge.call(ROWS_TOPIC))
+      return @rows if @rows_at == @serial
+
+      @rows = Array(Mod_Framework.bridge.call!(ROWS_TOPIC))
+      @rows_at = @serial
+      @rows
     rescue => e
       log_once([:rows, e.class], "reading the Message log FAILED: #{Logging.failure(e)}")
       []
     end
 
+    # Adds the log's rows to the contents of a save.
+    #
+    # @param contents [Hash] The contents the game made.
+    # @return [Hash] The contents.
+    def self.saved(contents)
+      contents[SAVE_KEY] = rows
+      contents
+    rescue => e
+      log_once([:saved, e.class], "keeping the Message log with the save FAILED: #{Logging.failure(e)}")
+      contents
+    end
+
+    # Starts the log anew from the contents of a save the game loaded.
+    #
+    # @param contents [Hash] The contents.
+    def self.loaded(contents)
+      restore(contents[SAVE_KEY], contents.key?(SAVE_KEY) ? "a save" : "a save without a log")
+    end
+
+    # Starts the log anew from the rows a save kept, empty for a save without them, for a new game and
+    # for rows the bridge refuses.
+    #
+    # @param saved [Object, nil] The rows as rows listed them, nil for none.
+    # @param why [String] What starts it anew, for the log.
+    def self.restore(saved, why)
+      lines = Mod_Framework.bridge.call(RESTORE_TOPIC, saved) || Mod_Framework.bridge.call(RESTORE_TOPIC)
+      logged
+      log("the Message log starts with #{lines.to_i == 1 ? '1 line' : "#{lines.to_i} lines"} (#{why})")
+    rescue => e
+      log_once([:restore, e.class], "starting the Message log anew FAILED: #{Logging.failure(e)}")
+    end
+
+    Hotkeys.define(HOTKEY, :key => :none, :name => "#{Additions::GROUP}#{TITLE}", :help => "Opens the Message log on the map: the newest lines of the story.",
+                           :scenes => Object.const_defined?(:Scene_Map) ? ::Scene_Map : nil, :log => self)
+
     # The Message log's window.
     class LogWindow < UI::Component
+      hotkey HOTKEY
+
+      # Tells whether the log's button is on the Bar: where the game's lines reach the log.
+      #
+      # @return [Boolean] Whether it is.
+      def self.on_bar?
+        Speech.installed?
+      end
+
       watch { Mod_Framework::MessageLogView.serial }
 
       # The place of the marker the scrolled rows passed last, nil for none.
       state :pinned, nil
 
       # Describes the window: the count of lines in its title row, a rule, the marker of the lines
-      # at the top of the sight over the rows that scroll, newest at the bottom, a rule and the key
-      # help.
+      # at the top of the sight over the rows that scroll, newest at the bottom, or that there are no
+      # lines yet, a rule and the key help.
       def render
         rows = MessageLogView.rows
         count = rows.count { |row| row[0] == "line" }
         newest = rows.rindex { |row| row[0] == "line" }
-        window TITLE, id: ID, width: WIDTH, opaque: true, title_note: count == 1 ? "1 line" : "#{count} lines" do
+        window TITLE, id: ID, width: WIDTH, opaque: true, close_outside: true, title_note: count == 1 ? "1 line" : "#{count} lines" do
           divider
           heading(rows)
           paper scroll: :vertical, focusable: true, autofocus: true, height: PAGE_HEIGHT, id: PAGE_ID, padding: PAGE_PADDING, border: false, background: false,
                 on_scroll: ->(lines) { scrolled(lines) } do
+            no_lines if count == 0
             stack spacing: 2 do
               rows.each_with_index do |row, place|
                 next marker(row[1], place) if row[0] == "place" && place > 0
@@ -162,6 +229,13 @@ module Mod_Framework
       end
 
       private
+
+      # Describes what the paper says without a line, in its middle.
+      def no_lines
+        stack height: PAGE_HEIGHT - 2 * UI::Engine::Builtins.spacing(PAGE_PADDING), justify: :center do
+          text EMPTY, color: :dim, align: :center
+        end
+      end
 
       # Keeps the last marker scrolled up past the top of the sight for the heading.
       #
@@ -242,6 +316,8 @@ module Mod_Framework
       end
     end
 
+    # At load rather than as the game starts, so it stands before the buttons of the mods.
+    Additions::Bar.button(BUTTON, TITLE, ICON, LogWindow, HOTKEY)
     Run.on_start("message log", :dll => true) { Mod_Framework::MessageLogView.install }
   end
 end

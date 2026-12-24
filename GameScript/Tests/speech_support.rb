@@ -2,7 +2,8 @@
 #  speech_support.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told where a letter starts on the canvas
+#      Paulinchen  2026-12-24: Made and read a save's contents, as the game's DataManager does
+#                            - Told where a letter starts on the canvas
 #      Paulinchen  2026-12-23: Sized the message's contents, placed it and set its font on each page, as the game does
 #                            - Drew an icon of a text's \I code as the game's message does, its room after it
 #                            - Handed out a character sheet from the game's cache, as a speaker's pin reads its figure from it
@@ -55,7 +56,7 @@ SPEECH_GAME = lambda do
     end
     class Game_Map; def setup(map_id); end; end
     class Game_Interpreter; def initialize(depth = 0); end; def clear; end; def command_117; end; end
-    module DataManager; def self.setup_new_game; end; def self.load_game(index); end; end
+    module DataManager; def self.setup_new_game; end; def self.make_save_contents; { :party => $game_party }; end; def self.extract_save_contents(contents); $game_party = contents[:party]; end; end
     module Graphics; def self.frame_rate; 60; end; end
     class Window_Base
       def text_size(text); contents.text_size(text); end

@@ -2,6 +2,7 @@
 //  MessageLog.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Restored the log from the rows a save kept, in place of emptying it
 //      Paulinchen  2026-12-22: Created
 //
 //----------------------------------------------------------------
@@ -89,12 +90,24 @@ internal sealed class MessageLog
     }
 
     /// <summary>
-    /// Forgets every line and place, as another game loads.
+    /// Starts the log anew from the rows a save kept, as a game loads, or empty, as a new game starts.
     /// </summary>
-    public void Clear()
+    /// <param name="rows">Each a <see cref="LoggedLine"/> or a marker's place name, as <see cref="Rows"/> lists them.</param>
+    public void Restore(IEnumerable<object> rows)
     {
         _entries.Clear();
         _lines = 0;
+        foreach (object row in rows)
+        {
+            if (row is LoggedLine line)
+            {
+                AddLine(line);
+            }
+            else if (row is string place)
+            {
+                AddPlace(place);
+            }
+        }
     }
 
     /// <summary>

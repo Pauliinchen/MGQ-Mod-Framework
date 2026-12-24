@@ -2,7 +2,8 @@
 #  game_speech.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Placed the box of a line without a name by the height it draws, its choices counted, so it ends at the Bar's top
+#      Paulinchen  2026-12-24: Kept the Message log with each save
+#                            - Placed the box of a line without a name by the height it draws, its choices counted, so it ends at the Bar's top
 #                            - Measured a line in several colors with each run right after the one before it, as it draws
 #                            - Offered Speech Bubbles as a row of UI Additions, whose Off turns the bubbles off too
 #      Paulinchen  2026-12-23: Kept the last row of a text in the box over the Bar on its page
@@ -87,7 +88,6 @@ module Mod_Framework
     LINE_TOPIC = "ui.message_log.line"
     PLACE_TOPIC = "ui.message_log.place"
     LAST_TOPIC = "ui.message_log.last"
-    CLEAR_TOPIC = "ui.message_log.clear"
 
     # The font size and line height the game's message takes in a bubble and a box (20
     # pixels high at 1280x960, as in the decided pictures), and in the box over the Bar (31 pixels).
@@ -209,6 +209,9 @@ module Mod_Framework
     # figure.
     @actors_sent = false
 
+    # Whether the game's message is hooked.
+    @installed = false
+
     # Hooks the game's message and offers the Speech Bubbles row.
     def self.install
       return unless defined?(::Window_Message) && defined?(::Game_Interpreter)
@@ -221,6 +224,7 @@ module Mod_Framework
       hook_window
       hook_log
       hook_common_events
+      @installed = true
       [:Scene_Title, :Scene_Map].each { |name| Hooks.after(Object.const_get(name), :start, TAG) { Mod_Framework::Speech.hand_over } if Object.const_defined?(name) }
       Options.keep(OPTION, Additions::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] }, lambda { picked? ? ON : OFF },
                    lambda { |value| pick(value == ON) })
@@ -235,6 +239,13 @@ module Mod_Framework
       log("Speech Bubbles is left out: this version of the game has no Window_Message##{lacking.join(' and no Window_Message#')}")
     end
     private_class_method :left_out
+
+    # Tells whether the game's message is hooked, so its lines reach the Message log.
+    #
+    # @return [Boolean] Whether it is; false in a game left out.
+    def self.installed?
+      @installed
+    end
 
     # Tells whether the Speech Bubbles row says On.
     #
@@ -338,9 +349,12 @@ module Mod_Framework
       Hooks.after(::Game_Map, :setup, TAG) { |*_args| Mod_Framework::Speech.place(display_name) }
       Hooks.after(::Scene_Map, :start, TAG) { Mod_Framework::Speech.place($game_map.display_name) } if defined?(::Scene_Map)
       Hooks.after(::Scene_Battle, :start, TAG) { Mod_Framework::Speech.place($game_map.display_name) } if defined?(::Scene_Battle)
-      [:setup_new_game, :load_game].each do |name|
-        Hooks.after(::DataManager.singleton_class, name, TAG) { |*_args| Mod_Framework::Speech.cleared(name) } if defined?(::DataManager)
-      end
+      return unless defined?(::DataManager)
+
+      saves = ::DataManager.singleton_class
+      Hooks.around(saves, :make_save_contents, TAG) { |_manager, _args, original| Mod_Framework::MessageLogView.saved(original.call) }
+      Hooks.after(saves, :extract_save_contents, TAG) { |contents| Mod_Framework::MessageLogView.loaded(contents) }
+      Hooks.after(saves, :setup_new_game, TAG) { Mod_Framework::MessageLogView.restore(nil, "a new game") }
     end
     private_class_method :hook_log
 
@@ -1208,17 +1222,6 @@ module Mod_Framework
       log("the Message log notes the place #{name}")
     rescue => e
       log_once([:place, e.class], "noting a place for the Message log FAILED: #{Logging.failure(e)}")
-    end
-
-    # Starts the Message log empty for a new game or a loaded save.
-    #
-    # @param why [Symbol] :setup_new_game or :load_game.
-    def self.cleared(why)
-      Mod_Framework.bridge.call(CLEAR_TOPIC)
-      MessageLogView.logged
-      log("the Message log starts empty (#{why})")
-    rescue => e
-      log_once([:cleared, e.class], "emptying the Message log FAILED: #{Logging.failure(e)}")
     end
 
     # Lists the lines before the current one the box over the Bar shows above it.
