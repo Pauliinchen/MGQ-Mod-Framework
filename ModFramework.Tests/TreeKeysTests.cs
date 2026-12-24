@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-24: Checked that the key that wakes a resting field types once whenever its character comes
 //                            - Checked that a key pressed as the game's window comes to the front loses no letter typed after it
+//                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-11-17: Checked that a text field reached by Tab, an arrow or the d-pad waits for typing and waits again once Enter ended it
 //      Paulinchen  2026-11-15: Named the Game Hotkeys by their fixed actions
 //                            - Checked that a typing text field takes confirm as the gamepad's only while the plugged pad holds it
@@ -201,7 +202,7 @@ public sealed class TreeKeysTests
 
         var page = new TreeHarness();
         page.Frame(Adds(
-            Node(1, null, "window", ("layer", true), ("pages", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true), ("pages", true)),
             Node(2, 1, "tabs"),
             Node(3, 1, "stack", ("pages", true)),
             Node(4, 3, "list", ("rows", 20), ("index", 0), Measured(100, 72))));
@@ -500,7 +501,7 @@ public sealed class TreeKeysTests
     {
         _tree.Frame(Hotkeys(("compare", SKey), ("jump", ShiftKey)));
         _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "button", Measured(40, 20), ("hotkey", "compare")),
             Node(3, 1, "button", Measured(40, 20), ("hotkey", "jump"))));
 
@@ -532,7 +533,7 @@ public sealed class TreeKeysTests
     public void ExtraButtons_GoToTheNearestPartThatTakesThem()
     {
         _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true), ("extra_buttons", new RubyArray { "Y" })),
+            Node(1, null, "window", ("layer", true), ("captures", true), ("extra_buttons", new RubyArray { "Y" })),
             Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72), ("extra_buttons", new RubyArray { "Z", "Y" }))));
 
         Assert.Equal(["2 button Z"], Events(Extra(_tree, UiExtraButton.Z)));
@@ -558,7 +559,7 @@ public sealed class TreeKeysTests
         const int FavoriteKey = 0x38;
         _tree.Frame(Hotkeys(("game_show_only_favorites", FavoriteKey)));
         _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72), ("extra_buttons", new RubyArray { "Z" }),
                  ("button_hotkeys", new RubyHash { { "Z", "game_show_only_favorites" } }))));
         _tree.Frame();

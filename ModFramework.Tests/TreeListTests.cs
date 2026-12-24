@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
+//                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-12-10: Checked that a fresh UP on the first line of a list that up_cancels takes cancel
 //                            - Checked that a plain arrow stays inside an area and cancel steps home before the window closes
 //                            - Checked that the jump key DOWN from a plane passes the taller area beside it
@@ -441,7 +442,7 @@ public sealed class TreeListTests
 
         var layer = new TreeHarness();
         layer.Frame(Adds(
-            Node(1, null, "window", ("layer", true), ("submits", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true), ("submits", true)),
             Node(2, 1, "list", ("rows", 3), ("index", 2), ("submits", false), Measured(100, 72)),
             Node(3, 1, "button", Measured(40, 20))));
         Assert.Empty(Events(layer.Frame(buttons: Repeated(UiButton.Down) | Held(UiButton.Down))));
@@ -453,14 +454,14 @@ public sealed class TreeListTests
         Assert.Contains("3 focus", Events(layer.Press(UiButton.Down)));
 
         var grid = new TreeHarness();
-        grid.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "list", ("rows", 5), ("row_cells", 3), ("index", 4), Measured(300, 48))));
+        grid.Frame(Adds(Node(1, null, "window", ("layer", true), ("captures", true)), Node(2, 1, "list", ("rows", 5), ("row_cells", 3), ("index", 4), Measured(300, 48))));
         Assert.Equal(["2 change 1"], Events(grid.Press(UiButton.Down)));
         Assert.Equal(["2 change 4"], Events(grid.Press(UiButton.Up)));
         Assert.Equal(["2 change 0"], Events(grid.Press(UiButton.Right)));
 
         var cards = new TreeHarness();
         cards.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "grid", ("layout", "grid"), ("columns", new RubyArray { RubyNil.Value, RubyNil.Value })),
             Node(3, 2, "box", ("focusable", true), ("clickable", true), Measured(60, 40)),
             Node(4, 2, "box", ("focusable", true), ("clickable", true), Measured(60, 40)),
@@ -481,7 +482,7 @@ public sealed class TreeListTests
 
         var toggles = new TreeHarness();
         toggles.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "stack", ("layout", "row")),
             Node(3, 2, "list", ("rows", 2), ("index", 0), ("toggle_rows", new RubyArray { 1, 0 }), Measured(100, 48)),
             Node(4, 2, "button", Measured(40, 20))));
@@ -567,7 +568,7 @@ public sealed class TreeListTests
     public void JumpKeys_LeaveTheListAndTheRow()
     {
         _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "stack", ("layout", "row")),
             Node(3, 2, "list", ("rows", 3), ("index", 0), ("toggle_rows", new RubyArray { 1, 0, 0 }), Measured(100, 72)),
             Node(4, 2, "button", Measured(40, 20)),
@@ -589,7 +590,7 @@ public sealed class TreeListTests
         var held = new TreeHarness();
         held.Input.Pad = FakeInput.Holding("DOWN", "A");
         held.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72)),
             Node(3, 1, "button", Measured(40, 20))), extra: HeldA);
         Assert.Equal(["2 change 1"], Events(held.Frame(buttons: Triggered(UiButton.Down) | Repeated(UiButton.Down), extra: HeldA)));
@@ -642,7 +643,7 @@ public sealed class TreeListTests
     public void PlainArrows_StayInsideAnAreaAndCancelStepsHomeBeforeClosing()
     {
         RubyHash opened = _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true), ("closable", true), ("cancel_home", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true), ("closable", true), ("cancel_home", true)),
             Node(2, 1, "stack", ("layout", "row")),
             Node(3, 2, "plane", ("plane", new RubyArray { "hive", 2 }), ("number", 0), Measured(110, 140)),
             Node(4, 2, "stack"),
@@ -675,7 +676,7 @@ public sealed class TreeListTests
     public void ColumnTitles_AreReachedOnlyByTheJumpKey()
     {
         RubyHash opened = _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "stack", ("layout", "row")),
             Node(3, 2, "stack", ("clickable", true), ("focusable", true), ("jump_only", true), Measured(60, 20)),
             Node(4, 2, "stack", ("clickable", true), ("focusable", true), ("jump_only", true), Measured(60, 20)),

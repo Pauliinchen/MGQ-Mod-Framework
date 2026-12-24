@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Put a window with layer: :dialogs in the dialogs' band
 #      Paulinchen  2026-12-23: Placed a bubble that stands at at: as a hud, at its own depth among the bubbles
 #      Paulinchen  2026-12-22: Kept no place of a root with save_place: false
 #      Paulinchen  2026-12-21: Told where the game's screen puts a game window a view lays in the band so its box lands at a place
@@ -534,7 +535,7 @@ module Mod_Framework
 
         # Tells a root's depth: z: within the band of its layer, the map's for a hud that follows a
         # character, that of the game's windows for a hud that draws one (game_view?), that of :over or
-        # :notices for a hud in one and that of :hud or :over for a window in one.
+        # :notices for a hud in one and that of :hud, :over or :dialogs for a window in one.
         #
         # @param type [Symbol] The root's markup name.
         # @param params [Hash] Its params.
@@ -545,6 +546,7 @@ module Mod_Framework
                   elsif type == :hud && game_view?(params, part) then :game_window
                   elsif type == :hud && [:over, :notices].include?(params[:layer]) then params[:layer]
                   elsif type == :window && [:hud, :over].include?(params[:layer]) then params[:layer]
+                  elsif type == :window && params[:layer] == :dialogs then :dialog
                   else type
                   end
           band, start = BAND[layer]

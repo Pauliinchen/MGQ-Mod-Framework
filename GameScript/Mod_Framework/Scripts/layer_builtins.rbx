@@ -2,8 +2,9 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Took theme: :player, the player's pick, on every built-in and on a patched game window
-#      Paulinchen  2026-12-24: Gave a paper and a hud plate_opacity:, how see-through their frame and background draw
+#      Paulinchen  2026-12-24: Let a window lie with the dialogs by layer: :dialogs
+#                            - Took theme: :player, the player's pick, on every built-in and on a patched game window
+#                            - Gave a paper and a hud plate_opacity:, how see-through their frame and background draw
 #      Paulinchen  2026-12-23: Let a bubble with a pin take the corner places above and below its character in sides:
 #                            - Removed a chip's shape:, which nothing draws any more
 #                            - Gave a hud that follows a character preferred_side:, the side of sides: it takes while that side lies clear
@@ -367,10 +368,10 @@ module Mod_Framework
 
         # The params of a window that may rest under the game's windows while it holds no keys.
         WINDOW_LAYER = {
-          :layer => { :values => [:windows, :over, :hud], :default => :windows,
-                      :doc => ":windows lies with the framework's windows above the game's; :over above the game's windows but under the framework's windows and dialogs; " \
+          :layer => { :values => [:windows, :dialogs, :over, :hud], :default => :windows,
+                      :doc => ":windows lies with the framework's windows above the game's; :dialogs with the dialogs above every window; :over above the game's windows but under the framework's windows and dialogs; " \
                               ":hud with the HUD parts under the game's windows, such as the message box, and without its frame; it may change while the window shows, such as a chat " \
-                              "that rests under the message box while closed and rises above everything while it types" },
+                              "that rests under the message box while closed and rises above the windows and dialogs open while it types" },
           :mouse => { :values => [:all, :parts, :none], :default => :all,
                       :doc => ":all takes the pointer on all of it, :parts only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel and lets it through elsewhere, :none nowhere, " \
                               "such as a chat's log of recent lines while it is closed; it may change while the window shows" }

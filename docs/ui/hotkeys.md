@@ -76,7 +76,8 @@ end
   key the player needs at any moment and that takes nothing away from the open window, such as a bug
   report or a screenshot; leave it out for a key that opens a list or uses an item. It counts for the
   block, `pressed?` and `held?`, not for a component the keybind opens with `hotkey :name`. The
-  keybind still stays quiet for every other reason, such as while the player types.
+  keybind still stays quiet for every other reason, such as while the player types or while a menu or
+  a select's list opened from a part is open.
 - `log:` names where a failing block is logged, such as your mod's module.
 
 ### A key in each layout
@@ -187,7 +188,9 @@ end
   one of the game's extra buttons (Shift, A, S and D) it works wherever no screen uses that button.
 - **Over an open window only its own mod's keybinds work:** those of the mod that opened the topmost
   window or wheel, or defined its component, whether they run a block or your code asks `pressed?` or
-  `held?`. A keybind defined with `over_windows: true` works over the windows of every mod.
+  `held?`. A keybind defined with `over_windows: true` works over the windows of every mod. While a
+  menu or a select's list opened from a part is open, no such keybind works, not even its own mod's,
+  since the menu lies above everything the keybind could open.
 - **A keybind of a mod that is not loaded is remembered,** so the Keybinds tab at the title lists it
   while the mod is on, and a key the player binds there reaches it once the mod defines it again. Once
   the mod loads without defining it, it is forgotten.

@@ -2,6 +2,7 @@
 #  layer_window_layer_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that the log opened to type lies with the dialogs
 #      Paulinchen  2026-11-06: Created
 #
 #----------------------------------------------------------------
@@ -9,8 +10,8 @@
 # Covers a window of the UI layer that rests under the game's windows while it holds no keys (design
 # v2 section 6.5) in a booted game against FakeTree, through a mod's camp log: closed, its recent
 # lines lie in the HUD band under the game's windows, without a frame, letting the pointer through;
-# opened to type, it rises into the windows' band with its frame and takes the pointer on all of it;
-# closed again, it rests under them once more.
+# opened to type, it rises to the dialogs with its frame and takes the pointer on all of it; closed
+# again, it rests under them once more.
 
 require_relative "layer_support"
 
@@ -22,7 +23,7 @@ CAMP_LOG = <<-RUBY
       state :open, false
 
       def render
-        window nil, id: :camp_log, captures: :typing, frame: open, mouse: (open ? :all : :none), layer: (open ? :windows : :hud), width: 300 do
+        window nil, id: :camp_log, captures: :typing, frame: open, mouse: (open ? :all : :none), layer: (open ? :dialogs : :hud), width: 300 do
           text "Ana: wait at the inn", id: :camp_log_line
         end
       end
@@ -52,12 +53,12 @@ in_game_folder do
     # and letting the pointer through.
     check("the log while closed [in the HUD band, framed, takes the pointer, over the game's windows]", look.call, [true, false, false, false])
 
-    # Opened to type: in the windows' band with its frame, taking the pointer.
+    # Opened to type: at the dialogs' depth with its frame, taking the pointer.
     log.open = true
     frame
     Graphics.update
     check("the log while open [in the HUD band, framed, takes the pointer, over the game's windows]", look.call, [false, true, true, true])
-    check("the log's depth while open lies in the windows' band", ui::BANDS[:windows].include?(tree.nodes[root.node][:props]["z"]), true)
+    check("the log's depth while open is a dialog's", tree.nodes[root.node][:props]["z"], ui::Engine::Placement.depth(:dialog, {}))
 
     # Closed again: back under the game's windows.
     log.open = false

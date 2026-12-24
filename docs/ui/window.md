@@ -218,7 +218,7 @@ false keeps the window open.
 
 <!-- example: window-rest -->
 ```ruby
-window nil, anchor: :bottom_left, width: 320, captures: :typing, frame: typing, layer: (typing ? :windows : :hud),
+window nil, anchor: :bottom_left, width: 320, captures: :typing, frame: typing, layer: (typing ? :dialogs : :hud),
             mouse: (typing ? :all : :none), on_cancel: -> { self.typing = false; false } do
   log -> { lines }, rows_shown: 3
   text_field(bind: :line, placeholder: "Say something", on_submit: ->(text) { say(text) }) if typing
@@ -226,13 +226,16 @@ end
 ```
 ![A log of lines resting under the game's windows, then rising framed above them as it types](images/window-rest.gif)
 
-`layer:` puts the window in a layer of the screen: `:windows` with the framework's windows, `:over`
-above the game's windows but under the framework's windows and dialogs, or `:hud` with the HUD
-parts under the game's windows, such as the message box, drawn without its frame. `mouse:` says
-where it takes the pointer: `:all`, `:parts` (its buttons and the parts with a tooltip) or `:none`.
-Both may change while the window shows, as `frame:` may. Here the log of recent lines rests under
-the message box while the player walks and lets the pointer through; once the player opens it to
-type, it rises framed above everything, and cancel lays it back down.
+`layer:` puts the window in a layer of the screen: `:windows` with the framework's windows,
+`:dialogs` with the dialogs above every window, `:over` above the game's windows but under the
+framework's windows and dialogs, or `:hud` with the HUD parts under the game's windows, such as the
+message box, drawn without its frame. `mouse:` says where it takes the pointer: `:all`, `:parts`
+(its buttons and the parts with a tooltip) or `:none`. Both may change while the window shows, as
+`frame:` may; a window that rises to a higher layer goes on top of the parts of the same depth there,
+and back in a lower one it takes the place it had. Here the log of recent lines rests under the
+message box while the player walks and lets the pointer through; once the player opens it to type, it
+rises framed above the windows and dialogs open, and a question asked meanwhile shows above it.
+Cancel lays it back down and gives the keys back to the window under it.
 
 ## Params, events and keys
 
@@ -271,7 +274,7 @@ Opened by `UI.open`.
 | `menu:` | true, false | `false` |  | opened outside the game's menu, it opens in a menu scene of its own over the blurred map, which waits behind it, and the game goes back as it closes; opened in a menu it opens in place |
 | `title_note:` | a text |  | yes | a short text at the right end of the title row, small and dim, such as a count of lines |
 | `frame:` | true, false | `true` |  | false draws neither its frame nor its background and keeps no room for them, so only the papers it holds show, such as the mod browser over the whole screen; it may change while the window shows, such as a chat framed only while it types |
-| `layer:` | `:windows`, `:over`, `:hud` | `:windows` |  | :windows lies with the framework's windows above the game's; :over above the game's windows but under the framework's windows and dialogs; :hud with the HUD parts under the game's windows, such as the message box, and without its frame; it may change while the window shows, such as a chat that rests under the message box while closed and rises above everything while it types |
+| `layer:` | `:windows`, `:dialogs`, `:over`, `:hud` | `:windows` |  | :windows lies with the framework's windows above the game's; :dialogs with the dialogs above every window; :over above the game's windows but under the framework's windows and dialogs; :hud with the HUD parts under the game's windows, such as the message box, and without its frame; it may change while the window shows, such as a chat that rests under the message box while closed and rises above the windows and dialogs open while it types |
 | `mouse:` | `:all`, `:parts`, `:none` | `:all` |  | :all takes the pointer on all of it, :parts only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel and lets it through elsewhere, :none nowhere, such as a chat's log of recent lines while it is closed; it may change while the window shows |
 | `join:` | true, false | `false` |  | with beside: a game window such as "Window_TitleCommand", or a window by #id one of whose parts follows a game window with game_window:, such as the title commands the framework draws, the two share one cursor with that game window: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, the arrow back or the pointer moving onto the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it |
 | `cover:` | true, false, a game window, its class name such as "Window_Config", or a part's #id such as "#mf_config_rows" | `false` |  | true: it lies over the window that opened it at that window's place, such as a dialog as large as the window it stands in for; a game window or its class name, such as "Window_Config": it lies exactly over that game window, its place and size, such as the Mods tab of Settings over the game's options list; either window hides until it closes |

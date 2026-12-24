@@ -2,6 +2,7 @@
 //  TreeCancelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-11-17: Checked that a field Tab went into waits for confirm before cancel stops its typing
 //      Paulinchen  2026-11-15: Pressed cancel on the gamepad where a check means the gamepad's
 //      Paulinchen  2026-11-09: Covered cancel closing the Equipment Window from the slot list it opened on
@@ -232,7 +233,7 @@ public sealed class TreeCancelTests
     public void LayerCancel_WalksBackTheWayThePlayerCame()
     {
         _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "button", Measured(40, 20)),
             Node(3, 1, "tabs"),
             Node(4, 3, "stack", Measured(100, 20)),
@@ -244,7 +245,7 @@ public sealed class TreeCancelTests
 
         var slides = new TreeHarness();
         slides.Frame(Adds(
-            Node(1, null, "window", ("layer", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true)),
             Node(2, 1, "slides", ("layout", "row"), ("shown", 2)),
             Node(3, 2, "stack"),
             Node(4, 3, "list", ("rows", 3), ("index", 0), Measured(100, 72)),
@@ -378,7 +379,7 @@ public sealed class TreeCancelTests
         var hotkey = new TreeHarness();
         hotkey.Frame(Hotkeys(("compare", 0x43)));
         hotkey.Input.Down.Add(0x43);
-        RubyHash opening = hotkey.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "button", Measured(40, 20), ("hotkey", "compare"))));
+        RubyHash opening = hotkey.Frame(Adds(Node(1, null, "window", ("layer", true), ("captures", true)), Node(2, 1, "button", Measured(40, 20), ("hotkey", "compare"))));
         hotkey.Input.Down.Clear();
         hotkey.Frame();
         Assert.DoesNotContain("2 click", Events(opening));
@@ -388,7 +389,7 @@ public sealed class TreeCancelTests
         int downX = (1 << (int)UiExtraButton.X) | heldX;
         var skip = new TreeHarness();
         skip.Frame(extra: heldX);
-        skip.Frame(Adds(Node(1, null, "window", ("layer", true), ("extra_buttons", new RubyArray { "X" })), Node(2, 1, "button", Measured(40, 20))), extra: heldX);
+        skip.Frame(Adds(Node(1, null, "window", ("layer", true), ("captures", true), ("extra_buttons", new RubyArray { "X" })), Node(2, 1, "button", Measured(40, 20))), extra: heldX);
         Assert.Empty(Events(skip.Frame(extra: downX)));
         skip.Frame();
         Assert.Equal(["1 button X"], Events(skip.Frame(extra: downX)));
@@ -423,7 +424,7 @@ public sealed class TreeCancelTests
     {
         var tree = new TreeHarness();
         RubyHash opened = tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true), ("pages", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true), ("pages", true)),
             Node(2, 1, "slides", ("layout", "row"), ("shown", 2), ("slide_keys", true), ("slide_back", false)),
             Node(3, 2, "stack"),
             Node(4, 3, "stack", ("layout", "row")),

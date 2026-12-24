@@ -2,6 +2,8 @@
 //  TreeFocusTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Checked that a chat opened over a dialog gives the keys back to it, and that a chat at rest never takes them, also with its tabs shown
+//                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-12-08: Checked that a button that closes its root is a key stop the focus starts on only when alone
 //                            - Checked that the focus asked for a window shown without the keys and then given them lands on its first stop
 //      Paulinchen  2026-11-17: Checked that LEFT and RIGHT stay inside a box the keys entered
@@ -33,7 +35,7 @@ namespace MGQParadox.ModFramework.Tests;
 /// <summary>
 /// Covers where the component tree moves the focus: the arrows and Tab by where the parts lie, out
 /// of lists, out of grids of cards that leave their ends and between the columns of a row, the parts that are key stops, the focus coming back
-/// as roots close, hide or are made anew or the part that had it turned off, a window joined to a game window, modal roots, the old focus rules outside the new UI layer,
+/// as roots close, hide, rest or are made anew or the part that had it turned off, a window joined to a game window, modal roots, the old focus rules outside the new UI layer,
 /// containers the keys enter, slides, and the part marked autofocus in a reading pane.
 /// </summary>
 public sealed class TreeFocusTests
@@ -409,6 +411,83 @@ public sealed class TreeFocusTests
     }
 
     /// <summary>
+    /// Asserts a chat opened over a dialog that opened after it: its field takes the focus and Escape
+    /// asks only the field; a question that comes up meanwhile takes the focus and gives it back to
+    /// the field; and once the chat rests again, by cancel or by a text sent, the dialog's button has
+    /// the focus back and confirm presses it, though the chat's tabs still show for lines unread, and
+    /// a HUD part that lay above the chat does again. The same over a window, also where the field
+    /// only hides. With nothing open, the chat leaves the focus to no one, so another mod's chat at
+    /// rest never starts typing.
+    /// </summary>
+    [Fact]
+    public void Chat_GivesTheFocusBackBelowAsItRests()
+    {
+        var tree = new TreeHarness(new FakeTyping());
+        tree.Frame(Adds(
+            Node(20, null, "window", ("layer", true), ("captures", false), ("z", 200)),
+            Node(21, 20, "text_field", Measured(100, 24))));
+        tree.Frame(new RubyHash { { "blur", 21 } });
+        tree.Frame(Adds(
+            Node(10, null, "window", ("layer", true), ("captures", false), ("z", 200)),
+            Node(11, 10, "label", Measured(100, 24)),
+            Node(13, 10, "tabs"),
+            Node(14, 13, "stack", ("layout", "row")),
+            Node(15, 14, "button", Measured(40, 20)),
+            Node(16, 14, "button", Measured(40, 20))));
+        tree.Frame(Adds(Node(40, null, "box", ("layer", true), ("captures", false), ("z", 200))));
+        tree.Frame(Adds(
+            Node(1, null, "dialog", ("layer", true), ("captures", true), ("z", 1050)),
+            Node(2, 1, "button", Measured(40, 20), ("acts", true)),
+            Node(3, 1, "button", Measured(40, 20), ("acts", true))));
+        tree.Frame(new RubyHash { { "focus", 3 } });
+
+        Assert.Equal(12, Focus(OpenChat()));
+        Assert.DoesNotContain("1 close", Events(tree.Key(ComponentTree.EscapeKey, Triggered(UiButton.Cancel))));
+        RubyHash rested = RestChat();
+        Assert.Equal(3, Focus(rested));
+        Assert.Equal(new RubyArray { 20, 10, 40, 1 }, rested["order"]);
+        Assert.Contains("3 click", Events(tree.Press(UiButton.Confirm)));
+
+        Assert.Equal(12, Focus(OpenChat()));
+        Assert.Equal(31, Focus(tree.Frame(Adds(
+            Node(30, null, "dialog", ("layer", true), ("captures", true), ("z", 1050)),
+            Node(31, 30, "button", Measured(40, 20), ("acts", true))))));
+        Assert.Equal(12, Focus(tree.Frame(new RubyHash { { "remove", new RubyArray { 30 } } })));
+        Assert.Equal(3, Focus(RestChat()));
+
+        Assert.Null(Focus(tree.Frame(new RubyHash { { "remove", new RubyArray { 1 } } })));
+        Assert.Equal(51, Focus(tree.Frame(Adds(
+            Node(50, null, "window", ("layer", true), ("captures", true), ("z", 1000)),
+            Node(51, 50, "button", Measured(40, 20), ("acts", true))))));
+        Assert.Equal(12, Focus(OpenChat()));
+        Assert.Equal(51, Focus(RestChat()));
+        Assert.Equal(12, Focus(OpenChat()));
+        RubyHash hidden = Set(10, ("captures", false), ("z", 200));
+        hidden["set"].AsArray().Add(Set(12, "visible", false)["set"].AsArray()[0]);
+        Assert.Equal(51, Focus(tree.Frame(hidden)));
+        tree.Frame(new RubyHash { { "remove", new RubyArray { 12, 50 } } });
+
+        Assert.Equal(12, Focus(OpenChat()));
+        Assert.Null(Focus(RestChat()));
+
+        RubyHash OpenChat()
+        {
+            RubyHash open = Adds(Node(12, 10, "text_field", Measured(100, 24)));
+            open["set"] = Set(10, ("captures", true), ("z", 1050))["set"];
+            open["focus"] = 12;
+            return tree.Frame(open);
+        }
+
+        RubyHash RestChat()
+        {
+            RubyHash rest = Set(10, ("captures", false), ("z", 200));
+            rest["remove"] = new RubyArray { 12 };
+            rest["blur"] = 12;
+            return tree.Frame(rest);
+        }
+    }
+
+    /// <summary>
     /// Asserts that a window joined to a game window takes no focus as it opens, nor as another root
     /// closes after the focus left it, so the game window keeps the keys, and takes it on the part
     /// that held it once the scripts hand it over.
@@ -486,7 +565,7 @@ public sealed class TreeFocusTests
         {
             var tabs = new TreeHarness();
             tabs.Frame(Adds(
-                Node(1, null, "window", ("layer", layer)),
+                Node(1, null, "window", ("layer", layer), ("captures", layer)),
                 Node(10, 1, "button", Measured(40, 20)),
                 Node(2, 1, "tabs"),
                 Node(3, 2, "stack", ("layout", "row")),
@@ -655,7 +734,7 @@ public sealed class TreeFocusTests
     public void FocusIn_LandsOnThePartMarkedAutofocus()
     {
         RubyHash opened = _tree.Frame(Adds(
-            Node(1, null, "window", ("layer", true), ("at", Pair(0, 0)), ("size", Pair(300, 200)), ("layout", "row")),
+            Node(1, null, "window", ("layer", true), ("captures", true), ("at", Pair(0, 0)), ("size", Pair(300, 200)), ("layout", "row")),
             Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72)),
             Node(3, 1, "box", ("scroll", true), ("grow", 1), ("focusable", true), ("jump_only", true), ("keep_ends", true)),
             Node(4, 3, "button", Measured(60, 24)),

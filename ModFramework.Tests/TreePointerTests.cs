@@ -2,6 +2,7 @@
 //  TreePointerTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-12-14: Checked a tooltip hidden while the player arranges the boxes and on a part that moves, and one a key's
 //                              focus showed moved with its part
 //      Paulinchen  2026-11-20: Checked a dial turned round past the top by the keys, a press and a drag
@@ -321,7 +322,7 @@ public sealed class TreePointerTests
 
         var menu = new TreeHarness();
         RubyHash shown = menu.Frame(Adds(
-            Node(1, null, "window", ("layer", true), ("context_menu", true)),
+            Node(1, null, "window", ("layer", true), ("captures", true), ("context_menu", true)),
             Node(2, 1, "button", ("measured", Pair(40, 20)))));
         int[] part = Rect(shown, 2);
         string context = $"1 context {part[0]} {part[1] + part[3]}";

@@ -2,7 +2,8 @@
 #  layer_hotkey_claim_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that another mod's keybind stays quiet over an open window unless it is defined to work there, and the window's own mod keeps its keybinds
+#      Paulinchen  2026-12-24: Checked that every keybind stays quiet while a menu holds the keys, and works while one the keys never reach shows
+#                            - Checked that another mod's keybind stays quiet over an open window unless it is defined to work there, and the window's own mod keeps its keybinds
 #      Paulinchen  2026-12-20: Created
 #
 #----------------------------------------------------------------
@@ -13,7 +14,8 @@
 # presses, the hotkey opens nothing itself and the window the bar opens leaves the hotkey to the
 # bar; released, the hotkey opens the window again. While the window is open, a hotkey of another mod
 # does nothing unless it is defined with over_windows:, which still waits while the player types, and
-# one of the window's own mod still runs.
+# one of the window's own mod still runs. While a menu is open over it, neither runs, but for the
+# answers of a question; a menu the keys never reach and a toast keep none quiet.
 
 require_relative "layer_support"
 
@@ -46,7 +48,8 @@ LEDGER = <<-RUBY
 
       def render
         window "Ledger", id: :camp_ledger, if: -> { Camp_Ledger.shut_reason || true } do
-          text "40 G spent at the inn."
+          text "40 G spent at the inn.", id: :camp_ledger_line, on_click: -> { UI.menu(["Strike out"], at: [40, 40], mouse_only: true) { |_choice, _index| } }
+          menu "Sort", id: :camp_ledger_sort, items: ["By day"]
         end
       end
     end
@@ -153,9 +156,34 @@ in_game_folder do
     Graphics.update
     check("a keybind of another mod defined with over_windows: works over the ledger and not while the player types into a field " \
           "[reports: over the ledger, after a press while typing; typing]", [reported, typing], [[1, 1], true])
+    counted = $counted
+    ledger = Mod_Framework::UI::Engine::Layer.tops.find { |top| top.id == "camp_ledger" }.root.engine
+    tell(tree, [[ledger.find(:camp_ledger_sort).node, "click"]])
+    menu = Mod_Framework::UI::Engine::Tree.roots.last
+    kept = logged_lines { [KEY_R, KEY_T].each { |code| press_ledger_key(code) } }.grep(/ignored/)
+    pressed = [[$reports.to_i, $counted]]
+    question = Mod_Framework::UI.confirm("Close the ledger?") { |_yes| nil }
+    frame
+    Graphics.update
+    answered = press_ledger_key(hotkeys.code(:decline)) { hotkeys.pressed?(:decline) }
+    question.close
+    frame
+    tell(tree, [[menu.node, "close", "cancel"]])
+    tell(tree, [[ledger.find(:camp_ledger_line).node, "click"]])
+    pointer_menu = Mod_Framework::UI::Engine::Tree.roots.last
+    Mod_Framework.toast("40 G spent")
+    frame
+    Graphics.update
+    [KEY_R, KEY_T].each { |code| press_ledger_key(code) }
+    pressed << [$reports.to_i, $counted]
+    check("over an open menu neither the keybind with over_windows: nor the ledger's own mod's runs, a menu the keys never reach and a toast keep both " \
+          "[reports, counted: over the menu; over the menu of the pointer]", pressed, [[1, counted], [2, counted + 1]])
+    check("both menus lie in the popups' band", [menu, pointer_menu].map { |popup| Mod_Framework::UI::BANDS[:popups].include?(popup.z) }, [true, true])
+    check("the log names the menu", kept.map { |line| line[/ignored: .*/] }, ["ignored: an open menu holds the game's buttons (Dialog mf_menu)"] * 2)
+    check("a question asked while the menu is open still hears the keybind of its answer", answered, true)
     tell(tree, [[nodes_of(tree, "window").last, "close", "hotkey"]])
     check("over the open ledger another mod's keybinds do nothing while the ledger's own mod's still run, and all run again once it closed " \
-          "[U read, sheets written: open, closed; counted]", [over, sheets.call, $counted], [[false, 0], [true, 1], 1])
+          "[U read, sheets written: open, closed; counted]", [over, sheets.call, counted], [[false, 0], [true, 1], 1])
     check("the log says which window kept each quiet", [quiet.size, quiet.first.to_s[/ignored: .*/]], [2, "ignored: the open window camp_ledger holds the game's buttons"])
 
     # A bar claims L: it reads the press, the hotkey opens nothing, and the window the bar opens

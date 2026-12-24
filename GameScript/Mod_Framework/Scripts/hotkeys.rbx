@@ -2,7 +2,8 @@
 #  hotkeys.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept a hotkey quiet while a window of another mod holds the game's buttons, logged with the window
+#      Paulinchen  2026-12-24: Kept every hotkey quiet while an open menu or a select's list holds the game's buttons
+#                            - Kept a hotkey quiet while a window of another mod holds the game's buttons, logged with the window
 #                            - Let a hotkey defined with over_windows: work over the windows of other mods
 #                            - Told a group named Hotkeys as Keybinds where the player reads it
 #      Paulinchen  2026-12-20: Let a part that reads a hotkey itself, such as a bar holding a window's button, claim its presses
@@ -69,11 +70,11 @@ module Mod_Framework
   #
   # A hotkey stays quiet while a question box is open, while a key row waits for its key, while a
   # text field types, when an open window of the framework took its key, such as Tab moving the
-  # focus, and while a window of another mod holds the game's buttons, unless it is defined with
-  # :over_windows (see held_back). On a key of one of the game's extra buttons in the layout in use
-  # (Shift, A, S and D as F1 binds them in Classic, Shift, 1, 2 and 3 in WASD) it works wherever no
-  # screen uses that button; where one does, the button wins and the clash is logged once. Without
-  # the DLL no key is read, so no hotkey fires and none gets a row.
+  # focus, while a menu or a select's list holds the game's buttons, and while a window of another
+  # mod does, unless it is defined with :over_windows (see held_back). On a key of one of the game's
+  # extra buttons in the layout in use (Shift, A, S and D as F1 binds them in Classic, Shift, 1, 2
+  # and 3 in WASD) it works wherever no screen uses that button; where one does, the button wins and
+  # the clash is logged once. Without the DLL no key is read, so no hotkey fires and none gets a row.
   # Where the player picks no layout (UI::Engine::Controls.supported?), as on JoiPlay, the game
   # hotkeys follow their buttons and get no rows, while the mods' hotkeys keep theirs.
   #
@@ -166,7 +167,7 @@ module Mod_Framework
     #   another, UNBOUND for none.
     # @!attribute game [GameHotkeys::Use, nil] The game's use it moves, nil for a mod's hotkey.
     # @!attribute buzz [Boolean] Whether a press the opener of its component class refuses buzzes.
-    # @!attribute over_windows [Boolean] Whether it works over the windows of other mods, see held_back.
+    # @!attribute over_windows [Boolean] Whether it works over the windows of other mods, though not over a menu, see held_back.
     Hotkey = Struct.new(:action, :default, :name, :help, :scenes, :store, :setting, :block, :logger, :mod, :row, :wasd_default, :game, :buzz, :over_windows)
 
     # The Keybinds page's row that forgets the keys bound in the layout in use.
@@ -239,7 +240,8 @@ module Mod_Framework
     #   added), :log (where its failures and refused presses are logged, such as the mod's module),
     #   :buzz (true: a press the component its class opens refuses, such as by its window's if:,
     #   plays the buzzer), :over_windows (true: its block, pressed? and held? work over an open window
-    #   of another mod too, such as for a bug report or a screenshot; false without).
+    #   of another mod too, but not over an open menu, such as for a bug report or a screenshot; false
+    #   without).
     # @yield Runs when its key goes down on one of its scenes and it is not quiet.
     # @return [Boolean] Whether it was defined; a second definition of an action is refused, and so
     #   are a :key that is one of the framework's own keys in Classic and a :setting another hotkey
@@ -1067,18 +1069,25 @@ module Mod_Framework
     private_class_method :quiet_reason
 
     # Tells which open window keeps a hotkey from what lies under it: the topmost root that holds the
-    # game's buttons. The mod that opened the window and the one that defined its component keep their
-    # hotkeys over it, and so do the answers of a question box and a hotkey defined with
-    # :over_windows; a hotkey claimed by a part, or with a root and no block, is refused by its holder
-    # or its root instead, which close and switch their windows by it.
+    # game's buttons. A popup, such as a menu or a select's list, keeps every hotkey. Over a window the
+    # mod that opened it and the one that defined its component keep their hotkeys, and so does a
+    # hotkey defined with :over_windows. The answers of a question box are never held back; a hotkey
+    # claimed by a part, or with a root and no block, is refused by its holder or its root instead,
+    # which close and switch their windows by it.
+    #
+    # A popup lies above every window and dialog, so what a hotkey opened there would lie under it
+    # without the keys.
     #
     # @param hotkey [Hotkey] The hotkey.
     # @return [String, nil] Why it stays quiet, nil when no window keeps it.
     def self.held_back(hotkey)
-      return nil if hotkey.over_windows || @claims[hotkey.action] || (@roots[hotkey.action] && !hotkey.block) || UI::Engine::Confirm.open?
+      return nil if @claims[hotkey.action] || (@roots[hotkey.action] && !hotkey.block) || UI::Engine::Confirm.open?
 
       holder = UI::Engine::Tree.top_holder
       return nil unless holder
+
+      return "an open menu holds the game's buttons (#{holder.describe})" if UI::BANDS[:popups].include?(holder.z.to_i)
+      return nil if hotkey.over_windows
 
       window = holder.stands_for
       top = UI::Engine::Layer.tops.find { |each| each.root && each.root.engine.equal?(window) }

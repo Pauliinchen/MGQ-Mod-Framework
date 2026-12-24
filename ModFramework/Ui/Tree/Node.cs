@@ -2,6 +2,8 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Let a root of the UI layer take the focus as it opens only while it holds the game's buttons
+//                            - Added a root's place among its depth before it rose
 //      Paulinchen  2026-12-22: Added whether a box keeps to the end of what it holds until the player scrolls it
 //      Paulinchen  2026-12-12: Added the game place of a help and the room above the whole rows of a part that is no list
 //      Paulinchen  2026-12-11: Added the text that scrolls its lines by itself, where it is in its loop, and a move of its lines that
@@ -416,8 +418,12 @@ internal sealed class Node
     /// <summary>Gets whether Tab moves the focus inside it, as a root.</summary>
     public bool TakesTab => Kind is NodeKind.Window or NodeKind.Dialog || (Layer && Captures);
 
-    /// <summary>Gets whether it gives the focus to its first focusable component when it opens.</summary>
-    public bool FocusesOnOpen => !Joined && (Kind is NodeKind.Window or NodeKind.Dialog || (Layer && Captures));
+    /// <summary>
+    /// Gets whether a root starts the focus by itself, as when it opens: a window or a dialog, and in
+    /// the UI layer every root while it holds the game's buttons.
+    /// </summary>
+    /// <remarks>A focus started in a chat at rest would have its field type.</remarks>
+    public bool FocusesOnOpen => !Joined && (Layer ? Captures : Kind is NodeKind.Window or NodeKind.Dialog);
 
     /// <summary>
     /// Gets whether a root shares one cursor with a game window beside it, which hands it the focus;
@@ -1295,6 +1301,9 @@ internal sealed class Node
 
     /// <summary>Gets or sets a root's place among the roots of the same depth, higher on top.</summary>
     public long Raise { get; set; }
+
+    /// <summary>Gets or sets the <see cref="Raise"/> a root had before it rose to a greater depth, null while it lies where it opened.</summary>
+    public long? RaiseBelow { get; set; }
 
     /// <summary>Gets or sets the component inside a root that had the focus last, null for none.</summary>
     public Node? LastFocus { get; set; }

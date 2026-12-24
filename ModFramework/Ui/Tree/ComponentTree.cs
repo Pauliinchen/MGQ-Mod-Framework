@@ -2,6 +2,8 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Gave the focus back below once a root's focused part went and the root holds no buttons
+//                            - Put a root of the UI layer on top as it rises to a greater depth, and back at its place as it goes down
 //      Paulinchen  2026-12-14: Hid a tooltip the pointer showed once its component moved, and moved one a key's focus showed with it
 //      Paulinchen  2026-12-12: Moved a component among its siblings, keeping it with its steady height, its scrolling and the focus
 //      Paulinchen  2026-12-11: Moved the texts that scroll by themselves a tick on, held while the pointer is on them
@@ -916,6 +918,26 @@ internal sealed partial class ComponentTree : IUiModel
     }
 
     /// <summary>
+    /// Puts a root whose depth changed on top of the others of its depth when it rose, and at the
+    /// place it had among them when it went down again.
+    /// </summary>
+    /// <param name="root">The root.</param>
+    /// <param name="before">The depth it had.</param>
+    private void RaiseTo(Node root, int before)
+    {
+        if (root.Z > before)
+        {
+            root.RaiseBelow ??= root.Raise;
+            root.Raise = ++_raise;
+        }
+        else if (root.Z < before && root.RaiseBelow is { } kept)
+        {
+            root.Raise = kept;
+            root.RaiseBelow = null;
+        }
+    }
+
+    /// <summary>
     /// Lists the roots shown that take input, topmost first: those down to the topmost modal one.
     /// </summary>
     /// <returns>The roots.</returns>
@@ -1045,6 +1067,11 @@ internal sealed partial class ComponentTree : IUiModel
             {
                 node.Raise = ++_raise;
                 opened.Add(node);
+            }
+
+            if (node.IsRoot && node.Layer)
+            {
+                RaiseTo(node, z);
             }
 
             if (node.IsRoot && (node.Z != z || opened.Contains(node)) && _roots.Contains(node))
@@ -1301,8 +1328,9 @@ internal sealed partial class ComponentTree : IUiModel
     /// <summary>
     /// Removes a component with everything it holds. The focus inside it, and the focus its root
     /// kept, go to a component of the root with the same focus key, else the focus goes to the
-    /// root's first component when that root focuses on opening; a root removed with no focus left
-    /// gives it back below.
+    /// root's first component when that root focuses on opening. A root removed with no focus left
+    /// gives it back below, and so does one of the UI layer that holds no buttons and has no
+    /// component to take it, such as a chat whose field goes once the text is sent.
     /// </summary>
     /// <param name="node">The component.</param>
     private void Remove(Node node)
@@ -1341,9 +1369,16 @@ internal sealed partial class ComponentTree : IUiModel
         {
             Restore(null);
         }
-        else if (hadFocus && !TryFocusKey(root, focusKey) && root.FocusesOnOpen && Focus.First(root) is { } first)
+        else if (hadFocus && !TryFocusKey(root, focusKey))
         {
-            TryFocus(first);
+            if (root.FocusesOnOpen && Focus.First(root) is { } first)
+            {
+                TryFocus(first);
+            }
+            else if (root.Layer && !root.Captures)
+            {
+                Restore(root);
+            }
         }
     }
 
@@ -1667,6 +1702,10 @@ internal sealed partial class ComponentTree : IUiModel
         else if (next is not null)
         {
             TryFocus(next);
+        }
+        else if (root.Layer && !root.Captures)
+        {
+            Restore(root);
         }
     }
 
