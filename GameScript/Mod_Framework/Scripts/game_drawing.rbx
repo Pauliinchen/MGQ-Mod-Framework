@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
+#      Paulinchen  2026-12-24: Took a text away once a window erases its letters, and cut one erased in part to what is left of it
+#                            - Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
 #      Paulinchen  2026-12-23: Joined the letters of a text into runs by one rule for every list of drawings, such as the measure of a speech page's text
 #                            - Showed the pause sign once the last letter typed is whole, right after where the canvas draws it
@@ -482,9 +483,10 @@ module Mod_Framework
         #
         # @param window [Window_Base] The window.
         # @return [Array<Array>] The drawings, each its kind first: [:text, x, y, width, height, text,
-        #   align, color, size, advance, natural, typed, lefts], natural the text's own width, typed
-        #   the frame each letter was typed in while one fades in (see typed), else nil, and lefts
-        #   where its letters start while they fade (letter_left), [:blt, x, y, picture,
+        #   align, color, size, advance, natural, typed, lefts, parts], natural the text's own width,
+        #   typed the frame each letter was typed in while one fades in (see typed), else nil, lefts
+        #   where its letters start while they fade (letter_left), and parts what is left of a text
+        #   erased in part (parts_left), nil for a whole one, [:blt, x, y, picture,
         #   part, opacity, copied], [:stretch, box, picture, part, opacity, copied], [:fill, x, y,
         #   width, height, color] or [:gradient, x, y, width, height, color, color, vertical]; copied
         #   tells whether the picture is a copy the drawing keeps.
@@ -534,7 +536,7 @@ module Mod_Framework
           natural = bitmap.text_size(shown).width
           advance = shown.size <= LETTER ? natural : nil
           last = ops.last
-          if advance && align == 0 && last && last[0] == :text && last[9] && last[6] == 0 && last[2] == y && last[4] == height &&
+          if advance && align == 0 && last && last[0] == :text && last[9] && !last[13] && last[6] == 0 && last[2] == y && last[4] == height &&
              last[7] == color && last[8] == font.size && last[1] + last[9] == x
             last[5] += shown
             last[3] = x + width - last[1]
@@ -640,7 +642,8 @@ module Mod_Framework
           changed(bitmap)
         end
 
-        # Forgets what was drawn starting inside a box, or everything.
+        # Forgets what a box erases, or everything: a text by where its letters stand (parts_left),
+        # any other drawing once it starts inside the box.
         #
         # @param bitmap [Bitmap] The picture.
         # @param rect [Array<Integer>, nil] The box's x, y, width and height, nil for all.
@@ -650,13 +653,76 @@ module Mod_Framework
                    ops.slice!(0, ops.size)
                  else
                    x, y, width, height = rect
-                   inside = ops.select { |op| (left, top = origin(op)) && left >= x && top >= y && left < x + width && top < y + height }
+                   inside = ops.select do |op|
+                     next erase_text(bitmap, op, [x, y, x + width, y + height]) if op[0] == :text
+
+                     left, top = origin(op)
+                     left >= x && top >= y && left < x + width && top < y + height
+                   end
                    ops.reject! { |op| inside.any? { |each| each.equal?(op) } }
                    inside
                  end
           gone.each { |op| free(op) }
           changed(bitmap)
         end
+
+        # Erases a box from a recorded text and tells whether nothing of its letters is left; a text
+        # erased in part keeps what is left of it and shows it whole at once.
+        #
+        # @param bitmap [Bitmap] The picture it was drawn on.
+        # @param op [Array] The drawing, a :text.
+        # @param hole [Array<Integer>] The box erased: its left, top, right and bottom.
+        # @return [Boolean] Whether the text is gone.
+        def self.erase_text(bitmap, op, hole)
+          letters = letters_box(bitmap, op)
+          return true if letters[0] >= letters[2] || letters[1] >= letters[3]
+          return false if hole[0] >= letters[2] || hole[1] >= letters[3] || hole[2] <= letters[0] || hole[3] <= letters[1]
+
+          left = parts_left(op, letters, hole)
+          return true if left.empty?
+
+          op[13] = left
+          op[11] = op[12] = nil
+          false
+        end
+        private_class_method :erase_text
+
+        # Tells where the letters of a recorded text can stand on its picture: its own width as it
+        # lines up in its box, squeezed into a narrower one, by a line of its font in the middle of
+        # the box's height.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param op [Array] The drawing, a :text.
+        # @return [Array<Integer>] The left, top, right and bottom.
+        def self.letters_box(bitmap, op)
+          width = [op[10], op[3]].min
+          height = [op[8], op[4]].min
+          left = op[1] + LabelCache.lead(op[6], op[3], width)
+          top = op[2] + (op[4] - height) / 2
+          [[left, 0].max, [top, 0].max, [left + width, bitmap.width].min, [top + height, bitmap.height].min]
+        end
+        private_class_method :letters_box
+
+        # Tells what is left of a recorded text once a box is erased from it. A box that reaches an
+        # edge of the letters erases all beyond that edge too, where only their outline stands.
+        #
+        # @param op [Array] The drawing, a :text.
+        # @param letters [Array<Integer>] Where its letters stand, see letters_box.
+        # @param hole [Array<Integer>] The box erased: its left, top, right and bottom.
+        # @return [Array<Array<Integer>>] The left, top, right and bottom of each part left.
+        def self.parts_left(op, letters, hole)
+          room = op[4]
+          whole = [op[1] - room, op[2] - room, op[1] + op[3] + room, op[2] + op[4] + room]
+          x, y = (0..1).map { |side| hole[side] <= letters[side] ? whole[side] : hole[side] }
+          right, bottom = (2..3).map { |side| hole[side] >= letters[side] ? whole[side] : hole[side] }
+          (op[13] || [whole]).flat_map do |part|
+            from, to = [part[1], y].max, [part[3], bottom].min
+            next [part] if from >= to || x >= part[2] || right <= part[0]
+
+            [[part[0], part[1], part[2], from], [part[0], from, x, to], [right, from, part[2], to], [part[0], to, part[2], part[3]]].select { |each| each[0] < each[2] && each[1] < each[3] }
+          end
+        end
+        private_class_method :parts_left
 
         # Frees the copy a drawing kept of a picture.
         #
@@ -851,7 +917,8 @@ module Mod_Framework
 
         # Draws a recorded text onto a canvas in its fitting_size, cut at its right edge, at its left
         # edge where it starts further left than EDGE_ROOM, and at the window's floor, its letters
-        # still fading in see-through (fading_cut); a text wholly outside is left out.
+        # still fading in see-through (fading_cut) and a text erased in part drawn part by part
+        # (erased_cut); a text wholly outside is left out.
         #
         # @param canvas [Canvas] Where it draws.
         # @param op [Array] The drawing, a :text.
@@ -865,12 +932,37 @@ module Mod_Framework
           return if width <= 0 || top >= floor || top + op[4] <= 0
 
           look = { :color => ::Color.new(*op[7]), :size => size, :align => op[6], :rows => [0, floor], :span => left < -EDGE_ROOM ? [0, left + width] : nil }
+          return erased_cut(canvas, op, left, top, width, look, dx, dy) if op[13]
+
           first = fading_from(op)
           return canvas.text(left, top, width, op[4], op[5], look) unless first
 
           fading_cut(canvas, op, left, top, width, look, first)
         end
         private_class_method :text_cut
+
+        # Draws what is left of a recorded text erased in part, each part in its own columns and rows of
+        # the one text, so no letter moves.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :text with parts left (see parts_left).
+        # @param left [Integer] The text's box's left on the canvas.
+        # @param top [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param look [Hash] The options of Canvas#text it draws with, whose :span and :rows cut it.
+        # @param dx [Integer] How far right it moves.
+        # @param dy [Integer] How far down.
+        def self.erased_cut(canvas, op, left, top, width, look, dx, dy)
+          columns = look[:span]
+          first, floor = look[:rows]
+          op[13].each do |part|
+            from, to = part[0] + dx, part[2] + dx
+            from, to = [from, columns[0]].max, [to, columns[1]].min if columns
+            rows = [[part[1] + dy, first].max, [part[3] + dy, floor].min]
+            canvas.text(left, top, width, op[4], op[5], look.merge(:span => [from, to], :rows => rows)) if from < to && rows[0] < rows[1]
+          end
+        end
+        private_class_method :erased_cut
 
         # Draws a recorded text whose last letters fade in: the text up to the first of them whole,
         # then each of them as opaque as its age makes it (letter_opacity), each in its own columns of

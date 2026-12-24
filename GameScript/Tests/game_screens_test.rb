@@ -2,7 +2,8 @@
 #  game_screens_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a window that shows through four windows it keeps, as the gems of Equip Info, shows them in its pane
+#      Paulinchen  2026-12-24: Checked that a text a window erases is gone from its pane, and one erased in part is cut there
+#                            - Checked that a window that shows through four windows it keeps, as the gems of Equip Info, shows them in its pane
 #                            - Checked that a window with a frame that a list keeps inside it shows in a box of its own over the list
 #      Paulinchen  2026-12-12: Checked that a list holding a hidden window inside it keeps the width the frame gives it
 #                            - Checked that Warp's bar of worlds takes at least its window's width, not a fixed width
@@ -370,6 +371,29 @@ in_game_folder do
       define_method(:clear, engine_clear)
       remove_method(:get_pixel)
     end
+
+    # A mod that narrows a job's name erases the full one by its letters, a pixel or two inside the
+    # box the game drew it in, and draws it again; another erases the end of a row's text for a count.
+    rewritten = Window_Base.new(0, 0, 260, 96)
+    rewritten.contents = Bitmap.new(236, 72)
+    ui::Engine::GameDrawing.watch(rewritten)
+    drawn_on = rewritten.contents
+    drawn_on.font.size = 20
+    drawn_on.draw_text(100, 0, 120, 24, "Dragon Tamer")
+    drawn_on.clear_rect(100, 1, 120, 22)
+    drawn_on.draw_text(100, 0, 100, 24, "Drgn Tamer")
+    drawn_on.draw_text(0, 24, 200, 24, "Healing Herb")
+    drawn_on.clear_rect(60, 24, 176, 24)
+    drawn_on.draw_text(60, 24, 40, 24, "x12")
+    drawn_on.draw_text(0, 48, 200, 24, "Whole Row")
+    drawn_on.clear_rect(0, 48, 200, 2)
+    cut = Class.new(canvas.class) do
+      def text(x, y, _width, _height, text, options = {}); @texts << [x, y, text, options[:span] && options[:span][1]]; end
+    end.new
+    ui::Engine::GameDrawing.draw(cut, rewritten, 0, 0)
+    check("a text whose letters a window erases is gone, one erased in part ends where it was erased, and one erased only above its letters " \
+          "stays whole [each text's left, top, text and the column it is cut at]",
+          cut.texts, [[100, 0, "Drgn Tamer", nil], [0, 24, "Healing Herb", 60], [60, 24, "x12", nil], [0, 48, "Whole Row", nil]])
 
     # The game picks a target as its confirm on an item used on allies does: the target list, made
     # before the item windows, opens beside them on the side away from the cursor's column and the
