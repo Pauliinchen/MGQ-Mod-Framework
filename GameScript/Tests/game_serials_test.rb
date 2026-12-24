@@ -2,6 +2,7 @@
 #  game_serials_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told the party whether it is in a battle
 #      Paulinchen  2026-11-10: Checked that the equip rows ask the game once per item until the character changes
 #      Paulinchen  2026-11-06: Named a persona's first id in its data, as Paradox does
 #                            - Checked that a character whose persona changed keeps its own count
@@ -146,6 +147,7 @@ in_game_folder do
     def ana.equippable_slot?(_slot, _item); true; end
     $game_party = Object.new
     def $game_party.equip_items; [:sword, :shield]; end
+    def $game_party.in_battle; false; end
     2.times { game.equip_rows(ana, 0) }
     once = asked.size
     ana.change_equip(0, 120)

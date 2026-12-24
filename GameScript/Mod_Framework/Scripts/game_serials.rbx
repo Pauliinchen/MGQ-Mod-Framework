@@ -2,6 +2,8 @@
 #  game_serials.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Renewed the kept max HP and MP at every change the game works them out from: buffs cleared, the raises of the values, the game's feature cache, a battle's start and end and its members
+#                            - Renewed everyone's kept max values with one character's in a battle, where the members raise each other's
 #      Paulinchen  2026-12-21: Told how far a character is from one of their levels to the next
 #                            - Wrote a level, HP or MP numbers and the names of HP and MP as the framework's boxes write them
 #      Paulinchen  2026-12-02: Followed the change points through wraps that make no object per call
@@ -304,7 +306,6 @@ module Mod_Framework
             methods.each { |method| yield(owner, method) if owner.method_defined?(method) || owner.private_method_defined?(method) }
           end
         end
-        private_class_method :each_method
 
         # Finds a class by its name, nil where the game has none.
         #
@@ -313,14 +314,12 @@ module Mod_Framework
         def self.constant(path)
           path.split("::").inject(Object) { |scope, name| scope.const_defined?(name) ? scope.const_get(name) : (return nil) }
         end
-        private_class_method :constant
       end
     end
 
     module Game
-      # Each character's max HP and MP as last read, [mhp, mmp] by character, renewed after its
-      # gear, states or level changed or the game refreshed it, since the game works them out from
-      # all traits on every read.
+      # Each character's max HP and MP as last read, [mhp, mmp] by character, renewed at the change
+      # points of what the game works them out from on every read, see RENEWED_BY and install_renewals.
       @kept = {}
 
       # The game's characters the kept values belong to, so a loaded save forgets them.
@@ -547,14 +546,25 @@ module Mod_Framework
         Engine::Serials.serial(name, actor)
       end
 
-      # Forgets a character's kept max values and the items it can wear, or everyone's.
+      # Forgets a character's kept max values and the items it can wear, or everyone's; in a battle
+      # everyone's max values go with one character's, since the members raise each other's there. A
+      # mod that changes what the game's max values come from without the game's own methods calls it.
       #
       # @param actor [Game_Actor, nil] The character, nil for everyone.
+      # @return [nil] Always.
       def self.renew(actor = nil)
-        actor ? @kept.delete(actor) : @kept.clear
+        renew_points(actor)
         actor ? @fits.delete(actor) : @fits.clear
         nil
       end
+
+      # Forgets a character's kept max values, everyone's in a battle, or everyone's.
+      #
+      # @param actor [Game_Actor, nil] The character, nil for everyone.
+      def self.renew_points(actor = nil)
+        actor.nil? || ($game_party && $game_party.in_battle) ? @kept.clear : @kept.delete(actor)
+      end
+      private_class_method :renew_points
 
       # Tells a battler's max HP and MP, keeping a character's until they are renewed.
       #
@@ -599,19 +609,45 @@ module Mod_Framework
       # The serials whose change may move a character's max HP and MP and the items it can wear.
       RENEWED_BY = [:gear, :states, :level]
 
+      # The methods after which a character's kept values are renewed, by class: a refresh, and the
+      # buffs and the raises of the max values themselves cleared, which the game does without one.
+      RENEWED_AFTER = { "Game_BattlerBase" => [:refresh, :clear_buffs, :clear_param_plus] }
+
+      # The methods after which everyone's max values are renewed, by class: the members raise each
+      # other's in a battle only, so its start and end and a change of the members move them.
+      ALL_RENEWED_AFTER = { "Game_Party" => [:on_battle_start, :on_battle_end], "Game_Party::BattleMember" => [:refresh] }
+
+      # The game's cache of what a character's gear, states, job, race and abilities add, which the
+      # max values are worked out from.
+      FEATURES = "CacheActorFeatures"
+
       # Forgets the kept values once a change may move them.
       Engine::Serials.follow do |name, actor, everyone|
         Mod_Framework::UI::Game.renew(actor) if RENEWED_BY.include?(name) && (actor || everyone)
       end
+
+      # Hooks the game's methods that change what the max values are worked out from without bumping
+      # a serial of RENEWED_BY, once the game runs.
+      def self.install_renewals
+        serials = Engine::Serials
+        serials.each_method(RENEWED_AFTER) do |owner, method|
+          Hooks.after(owner, method, serials::TAG) { |*_args| Mod_Framework::UI::Game.renew(self) if self.is_a?(::Game_Actor) }
+        end
+        serials.each_method(ALL_RENEWED_AFTER) do |owner, method|
+          Hooks.after(owner, method, serials::TAG) { |*_args| Mod_Framework::UI::Game.__send__(:renew_points) }
+        end
+        cache = serials.constant(FEATURES)
+        return unless cache
+
+        Hooks.after(cache.singleton_class, :init_actor, serials::TAG) { |actor| Mod_Framework::UI::Game.renew(actor) }
+        Hooks.after(cache.singleton_class, :init, serials::TAG) { Mod_Framework::UI::Game.__send__(:renew_points) }
+      end
     end
 
-    # Once the game runs, its change points bump the serials and a refresh renews a character's
-    # kept max values.
+    # Once the game runs, its change points bump the serials and renew the kept max values.
     Run.on_start("serials") do
       Mod_Framework::UI::Engine::Serials.install
-      if defined?(::Game_BattlerBase) && ::Game_BattlerBase.method_defined?(:refresh)
-        Hooks.after(::Game_BattlerBase, :refresh, Engine::Serials::TAG) { Mod_Framework::UI::Game.renew(self) if self.is_a?(::Game_Actor) }
-      end
+      Mod_Framework::UI::Game.install_renewals
     end
   end
 end

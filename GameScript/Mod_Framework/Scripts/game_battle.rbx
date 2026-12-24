@@ -2,6 +2,7 @@
 #  game_battle.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Ran the game's update of a status window only once its character's HP, MP or max values changed
 #      Paulinchen  2026-11-19: Drew the battle's windows through the framework's view of the game's windows, placed by patch rows
 #                            - Let the pointer pass through the vitals, which lie over the cards of the poker skill
 #                            - Drew the enemies' Status of the untranslated game as a plain box
@@ -87,6 +88,7 @@ module Mod_Framework
       Screen::Layer.game_layout(::Scene_Battle, gate, :bottom)
       UI::Engine::WindowView.rows(ROWS)
       register("Window_BattleActorStatus") do |klass|
+        rest_status(klass)
         UI.replace_window(klass, UI::Engine::WindowView, :if => gate, :params => lambda { |window| { :view => :"#{VITALS_ID}_#{window.x / [window.width, 1].max + 1}", :box => :bottom, :mouse => :none } })
       end
       TITLED.each do |name, id, command, keys|
@@ -103,6 +105,32 @@ module Mod_Framework
       Hooks.after(::PopupResults, :refresh, LOG_TAG) { Mod_Framework::GameBattle.popups_changed(self, true) }
       Hooks.after(::PopupResults, :clear, LOG_TAG) { Mod_Framework::GameBattle.popups_changed(self, false) }
       Hooks.after(::Scene_Battle, :terminate, LOG_TAG) { Mod_Framework::GameBattle.hide_popups }
+    end
+
+    # Has the status windows run the update of their parent class alone while they show what they drew
+    # last (status_drawn?), since the game's own update works the max HP and MP out twice a window on
+    # every frame.
+    #
+    # @remarks It goes in before the window is replaced, so the hooks on its update stay around it.
+    # @param klass [Class] The game's Window_BattleActorStatus.
+    def self.rest_status(klass)
+      Hooks.around(klass, :update, LOG_TAG, nil, :lend => true, :guard => lambda { |window| Mod_Framework::GameBattle.status_drawn?(window) }) do |window, _args, _original|
+        klass.superclass.instance_method(:update).bind(window).call
+      end
+    end
+    private_class_method :rest_status
+
+    # Tells whether a status window shows its character's HP, MP and max values as they are, as the
+    # game's update compares them.
+    #
+    # @param window [Window_BattleActorStatus] The window.
+    # @return [Boolean] Whether it does; false without a character.
+    def self.status_drawn?(window)
+      actor = window.instance_variable_get(:@actor)
+      return false unless actor
+
+      window.instance_variable_get(:@hp) == actor.hp && window.instance_variable_get(:@mp) == actor.mp &&
+        window.instance_variable_get(:@mhp) == UI::Game.mhp(actor) && window.instance_variable_get(:@mmp) == UI::Game.mmp(actor)
     end
 
     # Replaces a window class of the game by its name: now where the game has it, else as the game

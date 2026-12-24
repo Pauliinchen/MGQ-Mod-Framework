@@ -2,7 +2,8 @@
 #  additions_leader_hud.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Left the colors of the HP and MP bars and the shade of the borders to the unit frame
+#      Paulinchen  2026-12-24: Read the leader's max HP and MP from the kept values
+#                            - Left the colors of the HP and MP bars and the shade of the borders to the unit frame
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions from MGQ Online, drawn as a unit frame beside the boxes of other zones
 #                            - Read the leader's look, name, HP and MP without making an object while they stay
 #      Paulinchen  2026-12-15: Asked where the HUD, the party box and a box that takes its steps lie through their handles
@@ -145,7 +146,7 @@ module Mod_Framework
         return nil unless actor
 
         now = kind == :hp ? actor.hp : actor.mp
-        most = kind == :hp ? actor.mhp : actor.mmp
+        most = kind == :hp ? UI::Game.mhp(actor) : UI::Game.mmp(actor)
         kept = @points[kind]
         return kept if kept && kept[0] == now && kept[1] == most
 

@@ -2,6 +2,7 @@
 #  additions_party_frames.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Read the HP and MP of the party's characters from the kept values
 #      Paulinchen  2026-12-21: Drew a frame as one framed box as high as a slot, the HP and MP bars touching the face and each other
 #                            - Moved into the Mod Framework's UI Additions, the frontline read from the Bar's party source or the own party
 #                            - Left the own lead out while the Leader HUD shows and put it first while it does not
@@ -146,7 +147,7 @@ module Mod_Framework
 
         $game_party.all_members.select { |actor| actor.exist? }.first(FRONTLINE).each_with_index.map do |actor, place|
           { :key => "own/#{actor.id}", :name => actor.name.to_s, :face => [actor.face_name.to_s, actor.face_index], :level => actor.base_level.to_i,
-            :hp => percent(actor.hp_rate), :mp => percent(actor.mp_rate), :own_lead => place.zero? }
+            :hp => percent(UI::Game.hp_rate(actor)), :mp => percent(UI::Game.mp_rate(actor)), :own_lead => place.zero? }
         end
       end
       private_class_method :own_places
