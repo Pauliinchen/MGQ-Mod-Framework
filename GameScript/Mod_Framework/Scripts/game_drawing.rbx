@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Took a text away once a window erases its letters, and cut one erased in part to what is left of it
+#      Paulinchen  2026-12-24: Took the width of a recorded text from the widths the labels share
+#                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
 #                            - Cut the letters fading in where the canvas starts them
 #                            - Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
@@ -534,7 +535,7 @@ module Mod_Framework
           font = bitmap.font
           color = font.color
           color = [color.red.to_i, color.green.to_i, color.blue.to_i, color.alpha.to_i]
-          natural = bitmap.text_size(shown).width
+          natural = LabelCache.measured(bitmap, shown)
           advance = shown.size <= LETTER ? natural : nil
           last = ops.last
           if advance && align == 0 && last && last[0] == :text && last[9] && !last[13] && last[6] == 0 && last[2] == y && last[4] == height &&

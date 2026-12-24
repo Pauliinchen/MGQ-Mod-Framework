@@ -2,7 +2,8 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that the framework's view of a window draws its frame and background as see-through as the window
+#      Paulinchen  2026-12-24: Checked that a new formation list draws its patched rows once, and those of a mod loaded later too
+#                            - Checked that the framework's view of a window draws its frame and background as see-through as the window
 #      Paulinchen  2026-12-21: Loaded the framework's Equipment Window of UI Additions
 #      Paulinchen  2026-12-14: Checked that the component drawn in a game window's place lies in the band of the game's windows, over the HUD parts
 #      Paulinchen  2026-11-19: Covered a replaced window the game leaves undisposed as its scene ends
@@ -760,8 +761,17 @@ SQUAD_MARKS = <<-'RUBY'
   end
 RUBY
 
+# A mod that draws one character's name in the system color in the formation list, by who it is.
+HERO_MARK = <<-'RUBY'
+  Mod_Framework::UI.patch "Window_MenuStatus" do |formation|
+    formation.rows { |rows| rows.map { |row| $game_party.members[row[:index]].name == "Alice" ? row.merge(name_color: 16) : row } }
+  end
+RUBY
+
 # The formation list greys the texts, faces and icons of the characters past the share, draws a line
-# above the first of them, and follows a share that grows as it refreshes.
+# above the first of them, and follows a share that grows as it refreshes. It draws each row once as
+# it is made, also after a mod loaded later patched its rows too, which the open list takes at its
+# next update.
 in_game_folder do
   tree = FakeTree.new
   boot_tree(tree_dll(tree), :game => lambda { define_game_lists; define_menu_status }) do
@@ -771,6 +781,8 @@ in_game_folder do
     load_mod("Patch/Squad_Marks.rb", SQUAD_MARKS)
     frame
     formation = Window_MenuStatus.new
+    names = $game_party.members.map { |member| member.name }
+    check("a new list draws each row once, in the looks its patch gives", formation.drawn.map(&:first), names)
     error = Mod_Framework::UI::Engine::Theme.palette_for(formation).now(:error).to_a
     colors = colors_drawn(formation, 4)
     icons_at = lambda { formation.icons.map { |_icon, _x, y| y } }
@@ -787,15 +799,26 @@ in_game_folder do
     formation.refresh
     check("a share that grows moves the line and the grey as the list refreshes",
           [$faces_drawn, lines.call.map { |_x, y| y }, opaque_grey?(colors_drawn(formation, 4)["Tamamo"])], [["Actor1", "Actor2", "Actor3"], [72], false])
+
+    load_mod("Patch/Hero_Mark.rb", HERO_MARK)
+    formation.update
+    again = Window_MenuStatus.new
+    marks = [formation, again].map { |list| colors_drawn(list, 4) }.map { |drawn| [drawn["Alice"], opaque_grey?(drawn["Erubetie"])] }
+    check("a mod loaded later marks its row in the open list and in the next one, which draws each row once too [Alice's color and whether Erubetie is grey; the rows drawn]",
+          [marks, again.drawn.map(&:first)], [[[[132.0, 170.0, 255.0, 255.0], true]] * 2, names])
+
+    # A mod's list that refreshes only once its members changed.
+    lazy = Class.new(Window_MenuStatus) do
+      def refresh
+        return if @shown == $game_party.members.size
+
+        @shown = $game_party.members.size
+        super
+      end
+    end
+    check("a new list whose own refresh does nothing the second time draws its rows once too", lazy.new.drawn.map(&:first), names)
   end
 end
-
-# A mod that draws one character's name in the system color in the formation list, by who it is.
-HERO_MARK = <<-'RUBY'
-  Mod_Framework::UI.patch "Window_MenuStatus" do |formation|
-    formation.rows { |rows| rows.map { |row| $game_party.members[row[:index]].name == "Alice" ? row.merge(name_color: 16) : row } }
-  end
-RUBY
 
 # The formation swaps two characters and draws only their two rows anew, as Paradox does: each
 # character keeps its own color at its new place.

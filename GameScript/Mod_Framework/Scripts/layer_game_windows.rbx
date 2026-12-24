@@ -2,7 +2,8 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
+#      Paulinchen  2026-12-24: Drew the rows of a new list window once, after the patches that give them looks
+#                            - Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
 #                            - Dressed a patched window in the player's pick for theme: :player
 #                            - Told whether the component of a mod draws a window now
 #                            - Drew the frame and the background of a game window as see-through as the window's opacity
@@ -151,6 +152,9 @@ module Mod_Framework
         @looked = {}
         @started = false
 
+        # Whether a patch gives the rows of a window class looks, see row_patched?.
+        @row_patched = {}
+
         # The id each class's place is kept under, see place_id.
         @place_ids = {}
 
@@ -167,6 +171,7 @@ module Mod_Framework
         # of them takes the patches anew at its next update.
         def self.patched
           @for_class = {}
+          @row_patched = {}
           @looked = {}
           return unless @started
 
@@ -184,16 +189,17 @@ module Mod_Framework
           end
         end
 
-        # Notes the window's class for its scene and the window for its default view, and looks for
-        # the classes the patches name but were not there, once per class of the windows made: a
-        # class defined after its patch, such as by
-        # a mod loaded as the player enters, is hooked as its first window is made and takes the
-        # patches at its first update.
+        # Notes the window's class for its scene and the window for its default view, has the rows of a
+        # window whose patches give them looks wait for the patches (Rows.wait), and looks for the
+        # classes the patches name but were not there, once per class of the windows made: a class
+        # defined after its patch, such as by a mod loaded as the player enters, is hooked as its first
+        # window is made and takes the patches at its first update.
         #
         # @param window [Window_Base] The window just made.
         def self.window_made(window)
           SceneViews.made(window)
           ReplacedWindows.made_any(window)
+          Rows.wait(window) if row_patched?(window)
           return if @missing.empty? || @looked[window.class]
 
           @looked[window.class] = true
@@ -246,14 +252,26 @@ module Mod_Framework
           { :ids => ids, :types => ids.empty? ? [] : [COMMAND], :exposes => [] }
         end
 
-        # Takes a game window as it is made: a class whose command list was made before it was
-        # hooked makes it anew, and the window takes the patches on it.
+        # Takes a game window as it is made: the window takes the patches on it, then draws the rows
+        # that waited for them.
         #
         # @param window [Window_Base] The window.
         def self.made(window)
           return if window.instance_variable_get(:@mf_game_made)
 
           window.instance_variable_set(:@mf_game_made, true)
+          Rows.wait(window, false)
+          take_patches(window)
+          window.refresh if Rows.left_out?(window)
+          # A list whose own refresh does nothing while its rows stay the same would stay empty.
+          window.draw_all_items if Rows.left_out?(window)
+        end
+
+        # Runs the patches on a window just made: a class whose command list was made before it was
+        # hooked makes it anew.
+        #
+        # @param window [Window_Base] The window.
+        def self.take_patches(window)
           fresh = hook_list(window.class)
           note_rows(window) unless fresh
           if fresh || window.instance_variable_get(:@mf_patch_version) != Patches.version
@@ -264,6 +282,7 @@ module Mod_Framework
         rescue => e
           log_once([:made, window.class, e.class], "the patches of a #{window.class} FAILED as it was made: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
         end
+        private_class_method :take_patches
 
         # Follows a game window after its update: a window made before its class was hooked takes
         # the patches as if made now, any other the patches registered since it last took them, and
@@ -654,20 +673,52 @@ module Mod_Framework
           end
         end
 
-        # Runs a patch's block without a window and tells whether it sets at: on the window.
+        # Tells whether a patch's block sets at: on the window, see asks_window?.
         #
         # @param patch [Patches::Patch] The patch.
         # @return [Boolean] Whether it does.
         def self.places?(patch)
-          handle = Patches::Handle.new(patch, nil)
-          patch.block.call(handle)
-          handle.ops.any? { |op| op.kind == :set && op.text.nil? && op.values[0].is_a?(Hash) && op.values[0].key?(:at) }
-        rescue StandardError => e
-          log_once([:places, patch.seq, e.class], "#{patch.mod}: could not tell ahead whether the patch of #{patch.text} places its window, " \
-                                                  "so the scene's window is decided as it is made: #{Logging.failure(e)}")
-          false
+          asks_window?(patch, "places its window, so the scene's window is decided as it is made") do |op|
+            op.kind == :set && op.values[0].is_a?(Hash) && op.values[0].key?(:at)
+          end
         end
         private_class_method :places?
+
+        # Tells whether a window being made is a list the framework hooked whose rows a patch gives
+        # looks, worked out once per class. A command window is none: its patches run as it makes its
+        # list, before it draws.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it is.
+        def self.row_patched?(window)
+          klass = window.class
+          known = @row_patched[klass]
+          return known unless known.nil?
+          return false unless klass.ancestors.any? { |each| @classes[each] }
+
+          list = window.respond_to?(:refresh) && !klass.method_defined?(:make_command_list)
+          @row_patched[klass] = list && patches_for(window).any? { |patch| asks_window?(patch, "gives rows looks, so they may draw a second time") { |op| op.kind == :rows } }
+        end
+        private_class_method :row_patched?
+
+        # Runs a patch's block without a window and tells whether it asks for an operation on the
+        # window itself.
+        #
+        # @param patch [Patches::Patch] The patch.
+        # @param what [String] What is asked and what follows where the block fails without a window,
+        #   for the log.
+        # @yieldparam op [Patches::Op] An operation on the window.
+        # @yieldreturn [Boolean] Whether it is the one looked for.
+        # @return [Boolean] Whether it does; false where the block fails without a window.
+        def self.asks_window?(patch, what)
+          handle = Patches::Handle.new(patch, nil)
+          patch.block.call(handle)
+          handle.ops.any? { |op| op.text.nil? && yield(op) }
+        rescue StandardError => e
+          log_once([:asks, patch.seq, what, e.class], "#{patch.mod}: could not tell ahead whether the patch of #{patch.text} #{what}: #{Logging.failure(e)}")
+          false
+        end
+        private_class_method :asks_window?
 
         # Runs every patch on a window: its block with each target, then the operations it asked
         # for, hiding last, and keeps what they did on the window.
@@ -1136,7 +1187,8 @@ module Mod_Framework
         private_class_method :install_handlers
 
         # Runs the patches on a window anew: a command window makes its list again, any other runs
-        # the patches on itself and draws its rows again where they take looks or took them.
+        # the patches on itself and draws its rows again where they take looks or took them, unless
+        # they still wait to be drawn (made).
         #
         # @param window [Window_Base] The window.
         def self.catch_up(window)
@@ -1147,7 +1199,7 @@ module Mod_Framework
             run_patches(window, nil)
             Rows.forget(window)
             redraw = !window.instance_variable_get(:@mf_patch_state)[:row_ops].empty? || (looked && !looked.empty?)
-            window.refresh if redraw && window.respond_to?(:refresh)
+            window.refresh if redraw && !Rows.left_out?(window) && window.respond_to?(:refresh)
           end
           follow_list(window)
         end
@@ -1520,12 +1572,33 @@ module Mod_Framework
             window.instance_variable_set(:@mf_row_looks, nil)
           end
 
-          # Draws all rows of a list window, their looks worked out anew once for them all.
+          # Has a list window leave out drawing all its rows while it is made, or draw them again.
+          #
+          # @param window [Window_Selectable] The window.
+          # @param on [Boolean] Whether it leaves them out.
+          def self.wait(window, on = true)
+            window.instance_variable_set(:@mf_rows_wait, on)
+          end
+
+          # Tells whether a list window left out drawing its rows and has not drawn them since.
+          #
+          # @param window [Window_Base] The window.
+          # @return [Boolean] Whether it did.
+          def self.left_out?(window)
+            window.instance_variable_get(:@mf_rows_left_out) ? true : false
+          end
+
+          # Draws all rows of a list window, their looks worked out anew once for them all; leaves them
+          # out while they wait for the window's patches.
           #
           # @param window [Window_Selectable] The window.
           # @param original [Proc] Draws the rows as the game does.
           # @return [Object] What the drawing returns.
           def self.drawing_all(window, original)
+            waits = window.instance_variable_get(:@mf_rows_wait)
+            window.instance_variable_set(:@mf_rows_left_out, waits)
+            return if waits
+
             forget(window)
             window.instance_variable_set(:@mf_drawing_rows, true)
             begin
