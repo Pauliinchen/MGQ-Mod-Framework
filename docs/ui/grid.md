@@ -14,7 +14,8 @@ the grid's width, so the items keep their shares as the window gets wider or nar
   or last line, Up and Down go to the part above or below; from there back into the grid they land
   on its item nearest across.
 - A grid of cards (or papers) wraps like a list: a fresh press at an edge goes to the other end, Up
-  and Down in the same column, Right on the last card to the first; a held arrow stops there. The
+  and Down in the same column, Right on the last card to the first; a held arrow stops there. At
+  the edge an arrow brought the focus in from, the opposite arrow goes back where it came from. The
   jump key held with an arrow leaves the grid. With `leave_ends: true` Up on its first line and Down
   on its last move the focus to the part above or below instead, such as a search field over the
   cards; Left and Right still wrap.
@@ -99,7 +100,7 @@ Written `grid ...` with a `do ... end` block of markup.
 | `spacing:` | `0`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`, `4`, `4.5`, `5`, `5.5`, `6` | `2` |  | room between its items, across and down, 4 px a unit, also half a unit such as 2.5 |
 | `leave_ends:` | true, false | `false` |  | in a grid of cards, Up on its first line and Down on its last move the focus to the part above or below instead of wrapping, such as a search field over the cards; Left and Right still wrap |
 
-**Keys:** the arrows move between the items, Up and Down to the item in the line above or below that spans the column where the focused item starts, out of the first or last line to the part above or below; in a grid of cards a fresh press at an edge wraps to the other end, a held arrow stops there
+**Keys:** the arrows move between the items, Up and Down to the item in the line above or below that spans the column where the focused item starts, out of the first or last line to the part above or below; in a grid of cards a fresh press at an edge wraps to the other end, but at the edge an arrow brought the focus in from goes back where it came from, and a held arrow stops there
 
 **Pad:** as the keys
 

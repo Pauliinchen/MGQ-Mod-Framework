@@ -2,6 +2,7 @@
 //  TreeHarness.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-17: Read a focus that rests on a text field as the focus too
 //      Paulinchen  2026-11-15: Pressed a game button on the gamepad and tapped a key whose key message comes a frame late
 //      Paulinchen  2026-11-11: Tapped a key whose key message comes while the key poll misses it
 //                            - Handed the text box the input model and ran it in a frame's tick with what it posted
@@ -196,7 +197,8 @@ internal sealed class TreeHarness
     /// <returns>The component, null when the focus stayed.</returns>
     public static int? Focus(RubyHash report)
     {
-        string? focus = Events(report).LastOrDefault(text => text.EndsWith(" focus", System.StringComparison.Ordinal));
+        string? focus = Events(report).LastOrDefault(text => text.EndsWith(" focus", System.StringComparison.Ordinal) ||
+                                                             text.EndsWith(" focus rest", System.StringComparison.Ordinal));
         return focus is null ? null : int.Parse(focus.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
     }
 

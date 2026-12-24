@@ -29,7 +29,8 @@ module Mod_Framework
                                          :leave_ends => { :type => :bool, :default => false,
                                                           :doc => "in a grid of cards, Up on its first line and Down on its last move the focus to the part above or below instead of wrapping, such as a search field over the cards; Left and Right still wrap" } },
                             :keys => "the arrows move between the items, Up and Down to the item in the line above or below that spans the column where the focused item starts, out of the first or last line to the part above or below; " \
-                                     "in a grid of cards a fresh press at an edge wraps to the other end, a held arrow stops there",
+                                     "in a grid of cards a fresh press at an edge wraps to the other end, but at the edge an arrow brought the focus in from goes back " \
+                                     "where it came from, and a held arrow stops there",
                             :pad => "as the keys", :mouse => "as its parts",
                             :make => lambda { |options| Grid.new(options) },
                             :options => lambda { |params| common(params).merge(:columns => GRID_COLUMNS, :gap => spacing(params[:spacing] || 2), :leave_ends => params[:leave_ends] == true) })
@@ -85,7 +86,8 @@ module Mod_Framework
                                                      :doc => "for a card with several actions: the arrows stop on it whole; confirm goes inside onto the action picked there last, cancel inside comes back out" } },
                             :events => { :click => "nothing; with clickable: true, confirm or a click on it pressed it",
                                          :enter => "nothing; with enter: true, the focus went inside it", :leave => "nothing; with enter: true, the focus came out of it" },
-                            :keys => "with clickable: true, the arrows stop on it as one part and confirm presses it; with enter: true, the arrows stop on it whole, confirm goes in and cancel comes back out; " \
+                            :keys => "with clickable: true, the arrows stop on it as one part and confirm presses it; with enter: true, the arrows stop on it whole, confirm goes in, " \
+                                     "the arrows stay inside, and cancel comes back out; " \
                                      "else the keys reach its actions as any buttons",
                             :pad => "as the keys", :mouse => "with clickable: true, a click anywhere on it presses it; else a click on an action presses it",
                             :make => lambda { |options| Box.new(options) },

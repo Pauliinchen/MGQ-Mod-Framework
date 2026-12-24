@@ -2,6 +2,9 @@
 //  TreeKeysTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Checked that the key that wakes a resting field types once whenever its character comes
+//                            - Checked that a key pressed as the game's window comes to the front loses no letter typed after it
+//      Paulinchen  2026-11-17: Checked that a text field reached by Tab, an arrow or the d-pad waits for typing and waits again once Enter ended it
 //      Paulinchen  2026-11-15: Named the Game Hotkeys by their fixed actions
 //                            - Checked that a typing text field takes confirm as the gamepad's only while the plugged pad holds it
 //                            - Checked that a tap whose key message comes a frame late types
@@ -22,6 +25,7 @@
 //----------------------------------------------------------------
 
 using System.Collections.Generic;
+using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui;
@@ -142,8 +146,37 @@ public sealed class TreeKeysTests
             Node(3, 1, "button", Measured(40, 20)),
             Node(4, 1, "text_field", Measured(100, 24))));
         field.Frame(new RubyHash { { "focus", 3 } });
-        Assert.Contains("4 focus", Events(field.Press(key: ComponentTree.TabKey)));
+        Assert.Contains("4 focus rest", Events(field.Press(key: ComponentTree.TabKey)));
         Assert.Contains("3 focus", Events(field.Press(key: ComponentTree.TabKey)));
+    }
+
+    /// <summary>
+    /// Asserts that a text field the focus reaches by an arrow or a gamepad's d-pad waits for typing,
+    /// the arrows walking on past it; that confirm starts its typing; that once Enter ended the
+    /// typing it waits again, so the arrows walk on; and that a field the scripts move the focus
+    /// to, as a window opening ready to type does, types at once.
+    /// </summary>
+    [Fact]
+    public void TextField_ReachedByAnArrowWaitsForConfirm()
+    {
+        int down = Triggered(UiButton.Down) | Repeated(UiButton.Down);
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "button", Measured(40, 20)),
+            Node(3, 1, "text_field", Measured(100, 24)),
+            Node(4, 1, "button", Measured(40, 20))));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+
+        Assert.Contains("3 focus rest", Events(_tree.Key(ComponentTree.DownKey, down)));
+        Assert.Contains("4 focus", Events(_tree.Key(ComponentTree.DownKey, down)));
+        Assert.Contains("3 focus rest", Events(_tree.PadPress(UiButton.Up)));
+        Assert.Equal(["3 click"], Events(_tree.Press(UiButton.Confirm)));
+        _tree.Frame(Set(3, "typing", true));
+        _tree.Frame(Set(3, "typing", false));
+        Assert.Contains("4 focus", Events(_tree.Key(ComponentTree.DownKey, down)));
+
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        Assert.Contains("3 focus", Events(_tree.Frame(new RubyHash { { "focus", 3 } })));
     }
 
     /// <summary>
@@ -575,9 +608,8 @@ public sealed class TreeKeysTests
 
     /// <summary>
     /// Asserts that in WASD a text field the focus reaches by S waits for typing, S moving on past
-    /// it, while one reached by the Down arrow types at once; that H wakes a waiting field with its
-    /// key and Shift's state; and that 1, the game's X, presses no X inside a part that reads the
-    /// number row's digits but does on a button outside it.
+    /// it; that H wakes a waiting field with its key and Shift's state; and that 1, the game's X,
+    /// presses no X inside a part that reads the number row's digits but does on a button outside it.
     /// </summary>
     [Fact]
     public void Wasd_AFieldReachedByALetterWaitsAndDigitsStayWithTheirPart()
@@ -597,8 +629,6 @@ public sealed class TreeKeysTests
         Assert.Contains("5 focus", Events(_tree.Key(SKey, down)));
         Assert.Contains("3 focus rest", Events(_tree.Key(WKey, up)));
         Assert.Contains(Events(_tree.Key(HKey)), text => text.StartsWith("3 wake", System.StringComparison.Ordinal));
-        _tree.Frame(new RubyHash { { "focus", 2 } });
-        Assert.Contains("3 focus", Events(_tree.Key(ComponentTree.DownKey, down)));
 
         int x = (1 << (int)UiExtraButton.X) | (1 << ((2 * UiExtraButtons.Count) + (int)UiExtraButton.X));
         _tree.Frame(new RubyHash { { "focus", 5 } });
@@ -646,5 +676,123 @@ public sealed class TreeKeysTests
         Assert.DoesNotContain("2 change 3", Events(paged));
         Assert.True(paged["scroll"].AsHash()[3].AsArray()[0].AsInt() > 0);
         Assert.Equal(3, Focus(_tree.Frame(new RubyHash { { "focus_in", 3 } })));
+    }
+
+    /// <summary>
+    /// Asserts that the letter that wakes a resting field stands there once and the letters typed after
+    /// it stay, the same one again too: its character came in the tick the field opens in, comes in the
+    /// next one, comes with its key message many ticks later, also after the letter of a key pressed
+    /// before it, or never comes; and that so does a letter
+    /// of another script, one of AltGr, one after a dead key it does not combine with, a paste and the digit of a numeric field on a layout where the key
+    /// types a sign.
+    /// </summary>
+    /// <param name="number">Whether the field is numeric.</param>
+    /// <param name="key">Windows' code of the key that wakes it.</param>
+    /// <param name="types">What the key types by the keyboard's layout.</param>
+    /// <param name="earlier">What a key pressed before it types, which comes in the tick of the waking key's message, a tick ahead of its character.</param>
+    /// <param name="late">The ticks after the opening one in which its key message and its character come, -1 for never.</param>
+    /// <param name="next">What the player types right after, in the tick after it.</param>
+    /// <param name="text">What the field then holds.</param>
+    [Theory]
+    [InlineData(false, 0x4C, "l", "", 0, "l", "ll")]
+    [InlineData(false, 0x4C, "l", "", 1, "l", "ll")]
+    [InlineData(false, 0x4C, "l", "", 20, "l", "ll")]
+    [InlineData(false, 0x4C, "l", "w", 20, "l", "lwl")]
+    [InlineData(false, 0x4C, "\u00B4l", "", 1, "l", "\u00B4ll")]
+    [InlineData(false, 0x56, "\u0016", "", 0, "l", "potionl")]
+    [InlineData(false, 0x4C, "l", "", -1, "a", "la")]
+    [InlineData(false, 0x46, "\u0430", "", 1, "\u0430", "\u0430\u0430")]
+    [InlineData(false, 0x45, "\u20AC", "", 1, "e", "\u20ACe")]
+    [InlineData(true, 0x31, "&", "", 1, "12", "112")]
+    public void RestingField_TypesTheKeyThatWakesItOnce(bool number, int key, string types, string earlier, int late, string next, string text)
+    {
+        var keyboard = new FakeTyping { Clipboard = "potion" };
+        var tree = new TreeHarness(keyboard);
+        tree.Input.Types[key] = types;
+        tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "button", Measured(40, 20)),
+            number ? Node(3, 1, "numeric_field", Measured(100, 24), ("number", 4), ("confirm_to_type", true), ("takes", "0")) : Node(3, 1, "text_field", Measured(100, 24))));
+        tree.Frame(new RubyHash { { "focus", 2 } });
+        tree.Press(UiButton.Down);
+
+        tree.Input.Down.Add(key);
+        if (late == 0)
+        {
+            tree.Input.Presses.Note(key);
+            tree.Input.Presses.NoteCharacter();
+        }
+
+        RubyArray wake = tree.Frame()["events"].AsArray().Select(entry => entry.AsArray()).Single(entry => entry[1].AsText() == "wake")[2].AsArray();
+        var request = new RubyHash { { "text", "" }, { "echo", new RubyArray { wake[0], 4 } } };
+        if (number)
+        {
+            request.Add("number", new RubyArray { RubyNil.Value, RubyNil.Value });
+        }
+
+        int box = tree.Ui.Value(EditModel.OpenTopic, request).AsInt();
+        tree.Ui.Value(EditModel.TypeTopic, new RubyHash { { "id", box }, { "text", wake[1] } });
+        var take = new RubyArray { box, -1, 1, 0, 0 };
+        for (int tick = 1; tick <= late; tick++)
+        {
+            if (tick == late - 1 && earlier.Length > 0)
+            {
+                tree.Input.Presses.Note(key);
+                keyboard.Typed.Enqueue((earlier, 1));
+            }
+
+            if (tick == late)
+            {
+                tree.Input.Presses.Note(key);
+                tree.Input.Presses.NoteCharacter();
+                keyboard.Typed.Enqueue((types, 1));
+            }
+
+            tree.Frame(edit: take);
+        }
+
+        keyboard.Typed.Enqueue((next, 1));
+        tree.Frame(edit: take);
+
+        Assert.Equal(text, tree.Edited!["text"].AsText());
+    }
+
+    /// <summary>
+    /// Asserts that a key pressed just before the game's window comes to the front, whose messages go
+    /// to the window that was in front while the game reads it as held, opens a resting field, and that
+    /// the line typed then keeps every letter, that key's own among them.
+    /// </summary>
+    [Fact]
+    public void RestingField_KeepsTheLineAfterAKeyWhoseMessagesWentToAnotherWindow()
+    {
+        const int TKey = 0x54;
+        var keyboard = new FakeTyping();
+        var tree = new TreeHarness(keyboard);
+        tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "button", Measured(40, 20)),
+            Node(3, 1, "text_field", Measured(100, 24))));
+        tree.Frame(new RubyHash { { "focus", 2 } });
+        tree.Press(UiButton.Down);
+        tree.Input.Front = false;
+        tree.Frame();
+
+        tree.Input.Down.Add(TKey);
+        tree.Input.Front = true;
+        Assert.Contains("3 wake [84, \"t\"]", Events(tree.Frame()));
+
+        int box = tree.Ui.Value(EditModel.OpenTopic, new RubyHash { { "text", "t" }, { "echo", new RubyArray { TKey, 4 } } }).AsInt();
+        var take = new RubyArray { box, -1, 1, 0, 0 };
+        tree.Input.Down.Clear();
+        tree.Frame(edit: take);
+        foreach (char letter in "ell them")
+        {
+            tree.Input.Presses.Note(char.ToUpperInvariant(letter));
+            tree.Input.Presses.NoteCharacter();
+            keyboard.Typed.Enqueue((letter.ToString(), 1));
+            tree.Frame(edit: take);
+        }
+
+        Assert.Equal("tell them", tree.Edited!["text"].AsText());
     }
 }

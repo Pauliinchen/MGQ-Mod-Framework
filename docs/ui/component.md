@@ -387,8 +387,12 @@ end
 - The focus starts on the first part that takes the keys, or on the one with `autofocus: true`.
 - Up or Down into a row of parts lands on the part of the row nearest across, such as from a list
   onto the toggle right above it.
-- Lists wrap like the game's own. Ctrl with an arrow (on a gamepad, A held with the d-pad) jumps
-  out of a list toward the parts around it.
+- Lists wrap like the game's own. A list or a grid of cards the player entered by an arrow is left
+  the same way back: at the edge they came in from, the opposite arrow returns to the part they
+  came from instead of wrapping, so Up on the first row of a list reached by Down from a search
+  field goes back to the field. A list the focus starts on wraps at both ends. Ctrl with an arrow
+  (on a gamepad, A held with the d-pad) jumps out of a list toward the parts around it.
+- Inside a `paper enter: true` the arrows stay inside it; cancel comes back out.
 - Cancel walks back the way the player came: out of a typing field, out of a menu or a popover, out
   of a `paper enter: true`, back from a page of tabs or slides, then `on_cancel`, then it closes.
   Cancel on the part the window opened on closes it at once, whichever way the player came back.

@@ -2,6 +2,7 @@
 //  KeyPresses.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Noted the keys whose character came
 //      Paulinchen  2026-11-11: Created
 //
 //----------------------------------------------------------------
@@ -25,7 +26,7 @@ internal sealed class KeyPresses
     public const int Words = 4;
 
     /// <summary>
-    /// Guards <see cref="noted"/>.
+    /// Guards every field below.
     /// </summary>
     private readonly object gate = new();
 
@@ -33,6 +34,16 @@ internal sealed class KeyPresses
     /// The keys noted since the last take.
     /// </summary>
     private readonly ulong[] noted = new ulong[Words];
+
+    /// <summary>
+    /// The keys whose character came since the last take of them.
+    /// </summary>
+    private readonly ulong[] typed = new ulong[Words];
+
+    /// <summary>
+    /// The key noted last.
+    /// </summary>
+    private int last;
 
     /// <summary>
     /// Tells whether a set holds a key.
@@ -51,6 +62,21 @@ internal sealed class KeyPresses
         lock (gate)
         {
             noted[code >> 6] |= 1UL << (code & 63);
+            last = code;
+        }
+    }
+
+    /// <summary>
+    /// Notes that a character came, which is the one of the key noted last.
+    /// </summary>
+    /// <remarks>
+    /// Windows queues a key's character ahead of the next key message.
+    /// </remarks>
+    public void NoteCharacter()
+    {
+        lock (gate)
+        {
+            typed[last >> 6] |= 1UL << (last & 63);
         }
     }
 
@@ -64,6 +90,19 @@ internal sealed class KeyPresses
         {
             noted.CopyTo(into);
             Array.Clear(noted);
+        }
+    }
+
+    /// <summary>
+    /// Hands out the keys whose character came since the last take of them and forgets them.
+    /// </summary>
+    /// <param name="into">Where the set goes, <see cref="Words"/> words.</param>
+    public void TakeTyped(Span<ulong> into)
+    {
+        lock (gate)
+        {
+            typed.CopyTo(into);
+            Array.Clear(typed);
         }
     }
 }

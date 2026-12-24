@@ -2,6 +2,7 @@
 //  IInputSource.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Handed out the keys whose character came and told the character a key types
 //      Paulinchen  2026-11-15: Read the gamepads the game reads, in place of whether one is plugged in
 //      Paulinchen  2026-11-11: Handed out the keys that sent the game's window a key message
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -72,11 +73,31 @@ internal interface IInputSource
     int TakeWheel();
 
     /// <summary>
+    /// Gets whether keys send the game's window key messages, which <see cref="TakeKeyPresses"/> and
+    /// <see cref="TakeTypedKeys"/> hand out.
+    /// </summary>
+    bool HasKeyMessages => false;
+
+    /// <summary>
     /// Takes the keys that sent the game's window a key message since the last take.
     /// </summary>
     /// <param name="into">Where the keys go as a set of every key code, see
     /// <see cref="Windows.KeyPresses"/>; a source without key messages leaves it empty.</param>
     void TakeKeyPresses(Span<ulong> into) => into.Clear();
+
+    /// <summary>
+    /// Takes the keys whose character came to the game's window since the last take.
+    /// </summary>
+    /// <param name="into">Where the keys go, as for <see cref="TakeKeyPresses"/>.</param>
+    void TakeTypedKeys(Span<ulong> into) => into.Clear();
+
+    /// <summary>
+    /// Works out what a key types now, by the keyboard's layout, Shift, AltGr and Caps Lock.
+    /// </summary>
+    /// <param name="code">Windows' code of the key.</param>
+    /// <returns>What it types, a control character as with Enter among it, empty for a key that types nothing by itself, such as a dead key;
+    /// null for a source that cannot tell.</returns>
+    string? CharacterOf(int code) => null;
 
     /// <summary>
     /// Reads the game's key settings of F1, RGSS3's ButtonAssign.

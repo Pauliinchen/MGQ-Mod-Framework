@@ -2,6 +2,7 @@
 //  TreeCancelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-17: Checked that a field Tab went into waits for confirm before cancel stops its typing
 //      Paulinchen  2026-11-15: Pressed cancel on the gamepad where a check means the gamepad's
 //      Paulinchen  2026-11-09: Covered cancel closing the Equipment Window from the slot list it opened on
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -173,9 +174,10 @@ public sealed class TreeCancelTests
     /// Asserts what a cancel key that left a field does: a field that asks is told the cancel before
     /// its blur; the 0 of the numpad's 0 reaches no text box afterwards; a text field that is a root
     /// of its own closes only when closable; a field typed into only once confirmed takes cancel as
-    /// putting its text back while it types; and in the new UI layer the first cancel in a field Tab
-    /// went into only stops the typing with the focus kept, confirm types again, and cancel in the
-    /// field that rests closes the window, while a window of today's screens closes at once.
+    /// putting its text back while it types; and in the new UI layer a field Tab went into waits
+    /// until confirm types, the first cancel then only stops the typing with the focus kept, and
+    /// cancel in the field that rests closes the window, while a window of today's screens closes at
+    /// once.
     /// </summary>
     [Fact]
     public void TextField_TellsAndStopsWhatACancelKeyLeft()
@@ -209,8 +211,7 @@ public sealed class TreeCancelTests
 
         var layer = new TreeHarness();
         layer.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "button", Measured(40, 20)), Node(3, 1, "text_field", Measured(100, 24))));
-        Assert.Contains("3 focus", Events(layer.Press(key: ComponentTree.TabKey)));
-        Assert.Equal(["3 rest"], Events(layer.Press(key: ComponentTree.EscapeKey)));
+        Assert.Contains("3 focus rest", Events(layer.Press(key: ComponentTree.TabKey)));
         Assert.Equal(["3 click"], Events(layer.Press(UiButton.Confirm)));
         layer.Frame(Set(3, "typing", true));
         Assert.Equal(["3 rest"], Events(layer.Press(key: ComponentTree.EscapeKey)));

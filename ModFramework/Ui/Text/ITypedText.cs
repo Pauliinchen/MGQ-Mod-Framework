@@ -2,6 +2,7 @@
 //  ITypedText.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Put the clipboard's text in place of Ctrl+V on request
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
 //                            - Started and stopped taking what is typed
 //      Paulinchen  2026-10-23: Created
@@ -27,4 +28,11 @@ public interface ITypedText
     /// <returns>The characters, Enter, Backspace and Escape among them as \r, \b and \u001b, the
     /// clipboard's text in place of Ctrl+V; and how many keys went down.</returns>
     (string Text, int Keys) Take();
+
+    /// <summary>
+    /// Puts the clipboard's text in place of Ctrl+V's character.
+    /// </summary>
+    /// <param name="typed">What a key types.</param>
+    /// <returns>The text with it; the same text for a keyboard that types no Ctrl+V.</returns>
+    string WithPaste(string typed) => typed;
 }

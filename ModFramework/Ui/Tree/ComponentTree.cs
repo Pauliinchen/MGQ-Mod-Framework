@@ -2,6 +2,9 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-18: Watched the digits that wake a numeric field as it gets the focus
+//      Paulinchen  2026-11-17: Let a text or number field the focus reaches by Tab or an arrow wait for typing
+//                            - Noted the arrow the focus came into a list or a grid of boxes by
 //      Paulinchen  2026-11-16: Docked a root with edges at its own length, on the edge and at the spot the player left it, never leaving its dock
 //                            - Kept a root of a zone in its zone at the size the player gave it while they only resized it
 //                            - Told the room the docks leave free, where the zones stack
@@ -1554,13 +1557,14 @@ internal sealed partial class ComponentTree : IUiModel
         EndCarryOutside(node);
         NoteWayIn(_focus, node);
         NoteHandOver(_focus, node, cancelled);
+        NoteArrowEntry(_focus, node, cancelled);
         _focus = node;
         KeepRootFocus(Focus.RootOf(node), node);
         for (Node? step = node.Parent; step is not null; step = step.Parent)
         {
             step.LastInner = node;
         }
-        if (RestByLetter(node))
+        if (RestByKey(node))
         {
             Event(node.Id, "focus", "rest");
         }
@@ -1572,6 +1576,11 @@ internal sealed partial class ComponentTree : IUiModel
         foreach (int code in node.Keys)
         {
             _input.Watch(code & ~Node.AltFlag);
+        }
+
+        if (node.TypesNumber)
+        {
+            WatchWakeKeys();
         }
     }
 

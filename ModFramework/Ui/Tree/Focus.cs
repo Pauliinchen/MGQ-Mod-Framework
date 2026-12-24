@@ -2,6 +2,8 @@
 //  Focus.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-17: Kept LEFT and RIGHT inside a box the keys entered, as UP and DOWN stay
+//                            - Told the grid of boxes a component lies in a box of
 //      Paulinchen  2026-11-09: Found the row an arrow leaves inside what is left of a list's padding
 //                            - Let UP and DOWN leave a grid that hands the focus on past its first and last lines
 //                            - Moved UP and DOWN into a row onto its part nearest across
@@ -342,7 +344,8 @@ internal static class Focus
     /// <summary>
     /// Finds where LEFT or RIGHT moves the focus: in the nearest row or grid the focused component
     /// stands in, the part of the child beside the one holding it; at its end, the same in the row or
-    /// grid around that one, never round. From a box picked as a whole the box beside is picked whole.
+    /// grid around that one, never round, and never out of a box the keys entered. From a box picked
+    /// as a whole the box beside is picked whole.
     /// A part the keys reach only by the jump key is passed over unless it is held or the focus leaves
     /// such a part.
     /// </summary>
@@ -357,7 +360,8 @@ internal static class Focus
     public static Node? Along(Node current, int step, bool jumping = false)
     {
         bool jumpOnly = jumping || current.JumpOnly;
-        for (Node? row = RowAround(current); row is not null; row = RowAround(row))
+        Node? entered = EnteredBox(current);
+        for (Node? row = RowAround(current); row is not null && (entered is null || Inside(row, entered)); row = RowAround(row))
         {
             int index = row.Children.FindIndex(child => Inside(current, child));
             for (int next = index + step; index >= 0 && next >= 0 && next < row.Children.Count; next += step)
@@ -743,11 +747,19 @@ internal static class Focus
     }
 
     /// <summary>
+    /// Finds the grid of boxes, such as cards, whose box a component is or lies in, which wraps at its
+    /// edges.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <returns>The grid, null for none.</returns>
+    public static Node? BoxGrid(Node node) => GridOf(node) is { } found && InBox(node, found.Cell) ? found.Grid : null;
+
+    /// <summary>
     /// Finds the nearest box the keys enter that a component lies inside, the box itself left out.
     /// </summary>
     /// <param name="node">The component.</param>
     /// <returns>The box, null for none.</returns>
-    private static Node? EnteredBox(Node node)
+    public static Node? EnteredBox(Node node)
     {
         for (Node? step = node.Parent; step is not null; step = step.Parent)
         {

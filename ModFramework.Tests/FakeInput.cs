@@ -2,6 +2,7 @@
 //  FakeInput.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Handed out the keys whose character came and typed by a layout a test sets
 //      Paulinchen  2026-11-15: Reported a gamepad plugged in and idle until a test holds its buttons or unplugs it
 //      Paulinchen  2026-11-11: Handed out the key messages a test notes
 //      Paulinchen  2026-11-04: Added the key settings of F1 with one key bound otherwise and a keyboard that types
@@ -43,6 +44,12 @@ internal sealed class FakeInput : IInputSource
     /// Gets the keys that sent the game's window a key message, which the next take hands out.
     /// </summary>
     public KeyPresses Presses { get; } = new();
+
+    /// <summary>
+    /// Gets what keys type by the keyboard's layout, by Windows' code; a key it lacks types the
+    /// character its code stands for.
+    /// </summary>
+    public Dictionary<int, string> Types { get; } = [];
 
     /// <summary>
     /// Gets or sets whether the mouse buttons are swapped.
@@ -103,7 +110,16 @@ internal sealed class FakeInput : IInputSource
     }
 
     /// <inheritdoc />
+    public bool HasKeyMessages => true;
+
+    /// <inheritdoc />
     public void TakeKeyPresses(Span<ulong> into) => Presses.Take(into);
+
+    /// <inheritdoc />
+    public void TakeTypedKeys(Span<ulong> into) => Presses.TakeTyped(into);
+
+    /// <inheritdoc />
+    public string? CharacterOf(int code) => Types.GetValueOrDefault(code);
 
     /// <inheritdoc />
     public PadState? ReadPad() => Pad;
@@ -149,9 +165,17 @@ internal sealed class FakeTyping : ITypedText
     /// </summary>
     public bool Active { get; private set; }
 
+    /// <summary>
+    /// Gets the text Ctrl+V pastes.
+    /// </summary>
+    public string Clipboard { get; init; } = "";
+
     /// <inheritdoc />
     public void SetActive(bool on) => Active = on;
 
     /// <inheritdoc />
     public (string Text, int Keys) Take() => Typed.Count > 0 ? Typed.Dequeue() : (string.Empty, 0);
+
+    /// <inheritdoc />
+    public string WithPaste(string typed) => typed.Replace("\u0016", Clipboard, StringComparison.Ordinal);
 }

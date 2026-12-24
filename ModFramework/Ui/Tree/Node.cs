@@ -2,6 +2,8 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-17: Kept a text field that rested resting once its typing ends
+//                            - Added the part and the arrow the focus came into a list or a grid of boxes by
 //      Paulinchen  2026-11-16: Added the edges a root docked at its own length may be moved to
 //      Paulinchen  2026-11-15: Added the game hotkeys that press a part's extra buttons and step its page
 //                            - Added whether a part takes a right click itself
@@ -864,8 +866,9 @@ internal sealed class Node
     public bool Typing { get; private set; }
 
     /// <summary>
-    /// Gets whether a text field rests with the focus but without typing, since its first cancel in
-    /// a root of the UI layer, until it types again or the focus leaves it.
+    /// Gets whether a text field rests with the focus but without typing, since the focus reached it
+    /// by Tab or an arrow or since its first cancel in a root of the UI layer, until the focus leaves
+    /// it: once its typing ends it rests again.
     /// </summary>
     public bool Resting { get; private set; }
 
@@ -1185,6 +1188,13 @@ internal sealed class Node
     public Node? HandedFrom { get; set; }
 
     /// <summary>
+    /// Gets or sets the part the focus came from into this list or grid of boxes in a root of the new
+    /// UI layer by an arrow, with that arrow's way, where the opposite arrow at that edge walks
+    /// back to; null while the focus came another way.
+    /// </summary>
+    public (Node From, int Vertical, int Horizontal)? ArrowEntry { get; set; }
+
+    /// <summary>
     /// Gets or sets the component a root gave the focus to as it first opened, where cancel walks no
     /// way back in a root of the new UI layer; null for none.
     /// </summary>
@@ -1417,7 +1427,7 @@ internal sealed class Node
             case "fit_columns": FitColumns = Whole(name, value); break;
             case "arrows": Arrows = value.AsBool(); break;
             case "confirm_to_type": ConfirmToType = value.AsBool(); break;
-            case "typing": Typing = value.AsBool(); Resting &= !Typing; break;
+            case "typing": Typing = value.AsBool(); break;
             case "number": Number = Kind is NodeKind.NumericField or NodeKind.Slider ? value.AsInt() : Whole(name, value); break;
             case "number_min": NumberMin = value.IsNil ? null : value.AsInt(); break;
             case "number_max": NumberMax = value.IsNil ? null : value.AsInt(); break;

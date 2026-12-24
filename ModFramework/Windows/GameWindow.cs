@@ -2,6 +2,7 @@
 //  GameWindow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Noted the keys whose character came
 //      Paulinchen  2026-11-15: Hooked the game's message queue again for a moved F1, which the engine's message loop reads there
 //                            - Handed the engine the command of a moved engine key and held back the old key's, in place of the queue hook
 //                            - Hooked the game's message queue for the moved engine keys, as the engine reads F2 in its message loop
@@ -211,7 +212,7 @@ internal static unsafe partial class GameWindow
     /// <summary>
     /// Hands every message on, telling the game its application is active whenever Windows says
     /// either while it keeps running, passing what is typed to <see cref="Keyboard"/> while it wants
-    /// it, noting each key that went down in <see cref="KeyPresses"/>, gathering the mouse wheel's
+    /// it, noting each key that went down and typed in <see cref="KeyPresses"/>, gathering the mouse wheel's
     /// turns in <see cref="Wheel"/>, and routing the commands and keys of a moved engine key as
     /// <see cref="EngineKeys.Translate"/> says.
     /// </summary>
@@ -234,6 +235,10 @@ internal static unsafe partial class GameWindow
             if (message is KeyDown or SystemKeyDown)
             {
                 KeyPresses.Note((int)wParam & 0xFF);
+            }
+            else if (message == Character)
+            {
+                KeyPresses.NoteCharacter();
             }
 
             if (message == SystemKeyDown)

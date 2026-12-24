@@ -2,6 +2,10 @@
 //  TreeListTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
+//      Paulinchen  2026-11-18: Checked that a digit starts the typing of a numeric field
+//      Paulinchen  2026-11-17: Checked that the arrows walk past a numeric field that does not type
+//                            - Checked that the opposite arrow at the edge an arrow came in from walks back in place of wrapping
 //      Paulinchen  2026-11-15: Checked that a note at a list's end scrolls into sight with the cursor on the last row
 //                            - Held the gamepad's Down and A for the jump keys of a gamepad
 //                            - Read the key a text field's enter names
@@ -482,6 +486,57 @@ public sealed class TreeListTests
     }
 
     /// <summary>
+    /// Asserts that in the new UI layer the opposite arrow at the edge an arrow brought the focus in
+    /// from walks back where it came from instead of wrapping: UP on the first row of a list entered
+    /// by DOWN, which still wraps at its other end and stops a held arrow, and wraps at both ends
+    /// once the scripts put the focus there, as on a screen's only list; LEFT on the first column of
+    /// a grid of cards entered by RIGHT; and DOWN on the last line of a grid of card boxes entered by
+    /// UP.
+    /// </summary>
+    [Fact]
+    public void Edges_WalkBackTheWayAnArrowCameIn()
+    {
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "button", Measured(40, 20)),
+            Node(3, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72))));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        Assert.Equal(3, Focus(_tree.Press(UiButton.Down)));
+        Assert.Equal(2, Focus(_tree.Press(UiButton.Up)));
+        Assert.Equal(3, Focus(_tree.Press(UiButton.Down)));
+        Assert.Empty(Events(_tree.Repeat(UiButton.Up)));
+        _tree.Press(UiButton.Down);
+        _tree.Press(UiButton.Down);
+        Assert.Contains("3 change 0", Events(_tree.Press(UiButton.Down)));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        _tree.Frame(new RubyHash { { "focus", 3 } });
+        Assert.Contains("3 change 2", Events(_tree.Press(UiButton.Up)));
+
+        var cards = new TreeHarness();
+        cards.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("layout", "row")),
+            Node(2, 1, "button", Measured(40, 20)),
+            Node(3, 1, "list", ("rows", 6), ("row_cells", 3), ("index", 0), Measured(300, 48))));
+        cards.Frame(new RubyHash { { "focus", 2 } });
+        Assert.Equal(3, Focus(cards.Press(UiButton.Right)));
+        Assert.Equal(["3 change 3"], Events(cards.Press(UiButton.Down)));
+        Assert.Equal(2, Focus(cards.Press(UiButton.Left)));
+
+        var boxes = new TreeHarness();
+        boxes.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "grid", ("layout", "grid"), ("columns", new RubyArray { RubyNil.Value, RubyNil.Value })),
+            Node(3, 2, "box", ("focusable", true), ("clickable", true), Measured(60, 40)),
+            Node(4, 2, "box", ("focusable", true), ("clickable", true), Measured(60, 40)),
+            Node(5, 2, "box", ("focusable", true), ("clickable", true), Measured(60, 40)),
+            Node(6, 2, "box", ("focusable", true), ("clickable", true), Measured(60, 40)),
+            Node(7, 1, "button", Measured(40, 20))));
+        boxes.Frame(new RubyHash { { "focus", 7 } });
+        Assert.Equal(5, Focus(boxes.Press(UiButton.Up)));
+        Assert.Equal(7, Focus(boxes.Press(UiButton.Down)));
+    }
+
+    /// <summary>
     /// Asserts that in the new UI layer Ctrl with an arrow, or a gamepad's A held with the d-pad,
     /// jumps from any row of a list to the part under it and out of a row that keeps LEFT and RIGHT,
     /// while Shift, the game's A on the keyboard, held with DOWN still moves the cursor and an A held
@@ -549,16 +604,16 @@ public sealed class TreeListTests
     }
 
     /// <summary>
-    /// Asserts that a numeric field that does not type steps by its step with the arrows, the wheel
-    /// and a click on an arrow, buzzing at its bound, while a click between the arrows and confirm
-    /// start typing; that while it types LEFT and RIGHT step nothing, Z, bound to confirm and typing
+    /// Asserts that the arrows walk past a numeric field that does not type, while the wheel and a
+    /// click on an arrow step it by its step, buzzing at its bound, and a digit of the number row,
+    /// a click between the arrows and confirm start typing; that while it types LEFT and RIGHT step nothing, Z, bound to confirm and typing
     /// nothing into it, gives Enter and cancel puts the number back; and that UP and DOWN step what it
     /// types from the number the text gives within the bounds, buzzing where it stays, while the jump
     /// key held with DOWN moves on; and that Tab walks out of it to the next part, Shift+Tab back,
     /// and cancel, once it no longer types, goes the cancel chain.
     /// </summary>
     [Fact]
-    public void NumericField_StepsUntilItTypesAsATextField()
+    public void NumericField_IsWalkedPastUntilItTypesAsATextField()
     {
         _tree.Frame(Adds(
             Node(1, null, "window", ("at", Pair(0, 0)), ("size", Pair(200, 100))),
@@ -566,15 +621,16 @@ public sealed class TreeListTests
                  ("takes", "0"), ("rows", 1), ("at", Pair(0, 0)), ("size", Pair(100, 24))),
             Node(3, 1, "button", ("at", Pair(0, 40)), ("size", Pair(100, 24)))));
         _tree.Frame(new RubyHash { { "focus", 2 } });
-        Assert.Equal(["2 number 6"], Events(_tree.Repeat(UiButton.Up)));
-        Assert.Equal(["2 number 4"], Events(_tree.Repeat(UiButton.Down)));
-        Assert.Equal(["2 number 6"], Events(_tree.Repeat(UiButton.Right)));
-        Assert.Equal(["2 number 4"], Events(_tree.Repeat(UiButton.Left)));
-        Assert.Equal(["2 number 2"], Events(_tree.Repeat(UiButton.Left)));
-        RubyHash atEnd = _tree.Repeat(UiButton.Left);
+        Assert.Equal(3, Focus(_tree.Repeat(UiButton.Down)));
+        _tree.Frame(new RubyHash { { "focus", 2 } });
+        Assert.Equal(["2 wake [49, \"1\"]"], Events(_tree.Key(0x31)));
+
+        _tree.Point(10, 10);
+        _tree.Frame();
+        Assert.Equal(["2 number 2"], Events(_tree.Click()));
+        RubyHash atEnd = _tree.Click();
         Assert.Equal([], Events(atEnd));
         Assert.Equal(["buzzer"], Cues(atEnd));
-
         _tree.Point(90, 10);
         _tree.Frame();
         Assert.Equal(["2 number 4"], Events(_tree.Click()));

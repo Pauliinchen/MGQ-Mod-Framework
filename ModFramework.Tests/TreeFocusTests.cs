@@ -2,6 +2,7 @@
 //  TreeFocusTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-17: Checked that LEFT and RIGHT stay inside a box the keys entered
 //      Paulinchen  2026-11-15: Pressed cancel on the gamepad in a text field
 //      Paulinchen  2026-11-09: Checked that a grid of cards that leaves its ends hands the focus to the parts above and below
 //                            - Checked that UP and DOWN into a row land on its part nearest across
@@ -135,7 +136,8 @@ public sealed class TreeFocusTests
     /// <summary>
     /// Asserts that RIGHT moves the focus out of a list to the next part of the row around it and LEFT
     /// from the first part of an inner row back to the list; that RIGHT and LEFT step between the
-    /// columns of a row onto the part each column held last, inside a box the keys entered too; and
+    /// columns of a row onto the part each column held last, but stay inside a box the keys entered
+    /// until cancel picks the box; and
     /// that RIGHT hands the focus from a text field of one line to the button beside it only while the
     /// caret stands at the end of its text.
     /// </summary>
@@ -167,11 +169,10 @@ public sealed class TreeFocusTests
             Node(10, 7, "stack", ("clickable", true), ("focusable", true)),
             Node(11, 10, "custom", Measured(60, 24))));
         columns.Frame(new RubyHash { { "focus", 4 } });
+        Assert.Null(Focus(columns.Repeat(UiButton.Right)));
+        Assert.Equal(3, Focus(columns.Frame(buttons: Triggered(UiButton.Cancel))));
         Assert.Equal(8, Focus(columns.Repeat(UiButton.Right)));
         Assert.Equal(10, Focus(columns.Repeat(UiButton.Down)));
-        Assert.Equal(4, Focus(columns.Repeat(UiButton.Left)));
-        Assert.Equal(3, Focus(columns.Frame(buttons: Triggered(UiButton.Cancel))));
-        Assert.Equal(10, Focus(columns.Repeat(UiButton.Right)));
         Assert.Equal(4, Focus(columns.Repeat(UiButton.Left)));
 
         var field = new TreeHarness();

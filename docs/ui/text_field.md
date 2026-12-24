@@ -10,6 +10,11 @@ keybinds stay quiet while it types. Bind it to a state and the state keeps its t
 value, `label:`, is a caption above it, as on every input. The first cancel stops typing; the next
 one goes on as anywhere else in the window.
 
+A field the player reaches by Tab or an arrow waits: the arrows walk on past it, and confirm, a
+click or a key it types starts typing; Enter then keeps the text and stops typing. A field reached
+any other way, by a click, as its window opens or as the scripts move the focus there, types at
+once.
+
 ## Examples
 
 ### Bound to a state
@@ -151,7 +156,7 @@ Written `text_field label, ...`.
 | `on_refuse` | nothing; it could not start typing, as its text box did not open |
 | `on_cancel` | nothing; the first cancel stopped its typing, such as to empty a search |
 
-**Keys:** typing, Left, Right, Home, End and Ctrl+V; Enter submits, as does a key bound to confirm that it does not type; the first cancel stops typing and the next goes on; Up and Down leave a field of one line, and with leave_sides: Right at the end of its text and Left at its start; Tab goes into the window's first field and back while the window shows no tabs
+**Keys:** reached by Tab or an arrow it waits: the arrows walk on past it, and confirm, a click or a key it types starts typing; reached any other way, such as by a click or as its window opens, it types at once; typing, Left, Right, Home, End and Ctrl+V; Enter submits, as does a key bound to confirm that it does not type, and in a field that waited stops typing; the first cancel stops typing and the next goes on; Up and Down leave a field of one line, and with leave_sides: Right at the end of its text and Left at its start; Tab goes into the window's first field and back while the window shows no tabs
 
 **Pad:** A opens the game's letter pages unless letters: false, titled by its label: or else the caption of the field it sits in, where B takes the last letter away and closes them on an empty text; B as cancel
 

@@ -92,7 +92,7 @@ Written `card ...` with a `do ... end` block of markup.
 | `on_enter` | nothing; with enter: true, the focus went inside it |
 | `on_leave` | nothing; with enter: true, the focus came out of it |
 
-**Keys:** with clickable: true, the arrows stop on it as one part and confirm presses it; with enter: true, the arrows stop on it whole, confirm goes in and cancel comes back out; else the keys reach its actions as any buttons
+**Keys:** with clickable: true, the arrows stop on it as one part and confirm presses it; with enter: true, the arrows stop on it whole, confirm goes in, the arrows stay inside, and cancel comes back out; else the keys reach its actions as any buttons
 
 **Pad:** as the keys
 

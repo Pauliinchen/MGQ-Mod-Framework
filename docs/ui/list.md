@@ -371,7 +371,7 @@ Written `list items, ...`.
 | `on_refuse` | the item of a row with disabled: true the player tried to pick, or the item and -1 or 1 of a step of a dim arrow, which buzzed |
 | `on_page` | Q or W, or a gamepad's shoulder without tabs in view, reached it from the focus upward: -1 for the page before, 1 for the next |
 
-**Keys:** Up/Down, Page Up/Down and Home/End move; confirm picks; Left and Right walk a row's toggles and confirm presses one; on a row with a value Left and Right step it and stay in the row at its end; the keys skip a list without bind:, bind_index:, on_submit:, on_change:, on_toggle:, on_side: or reorder:, which shows rows to read: no cursor, and the pointer neither lights nor picks them, while their tooltips show
+**Keys:** Up/Down, Page Up/Down and Home/End move; a fresh press at an end wraps, but at the edge an arrow brought the focus in from the opposite arrow goes back where it came from; confirm picks; Left and Right walk a row's toggles and confirm presses one; on a row with a value Left and Right step it and stay in the row at its end; the keys skip a list without bind:, bind_index:, on_submit:, on_change:, on_toggle:, on_side: or reorder:, which shows rows to read: no cursor, and the pointer neither lights nor picks them, while their tooltips show
 
 **Pad:** the d-pad moves; A picks
 

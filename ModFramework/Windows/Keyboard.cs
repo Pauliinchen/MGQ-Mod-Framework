@@ -2,6 +2,7 @@
 //  Keyboard.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Told the character a key types before its message comes
 //      Paulinchen  2026-11-12: Cut a paste longer than 65,536 characters
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
@@ -12,6 +13,7 @@
 //
 //----------------------------------------------------------------
 
+using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -45,9 +47,20 @@ internal static partial class Keyboard
     private const int PasteMost = 65_536;
 
     /// <summary>
+    /// The bit of a key's state while it is down.
+    /// </summary>
+    private const byte KeyIsDown = 0x80;
+
+    /// <summary>
     /// Asks ToUnicodeEx to leave the keyboard's state alone, so RGSS's own translating stays as it is.
     /// </summary>
     private const uint KeepKeyboardState = 0x4;
+
+    /// <summary>
+    /// Windows' codes of Shift, Ctrl and Alt without a side, by which a layout picks a key's character;
+    /// AltGr is Ctrl and Alt.
+    /// </summary>
+    private static readonly int[] Modifiers = [0x10, 0x11, 0x12];
 
     /// <summary>
     /// Guards every field below.
@@ -158,13 +171,24 @@ internal static partial class Keyboard
             keys = 0;
         }
 
-        if (typed.Contains(Paste))
-        {
-            typed = typed.Replace(Paste.ToString(), Pasted());
-        }
-
-        return (typed, pressed);
+        return (WithPaste(typed), pressed);
     }
+
+    /// <summary>
+    /// Puts the clipboard's text in place of Ctrl+V's character.
+    /// </summary>
+    /// <param name="typed">What was typed.</param>
+    /// <returns>The text with it.</returns>
+    public static string WithPaste(string typed) => typed.Contains(Paste) ? typed.Replace(Paste.ToString(), Pasted()) : typed;
+
+    /// <summary>
+    /// Works out what a key types with the keyboard's layout and the modifiers held now, whose key
+    /// messages may still wait.
+    /// </summary>
+    /// <param name="virtualKey">The key's virtual key code.</param>
+    /// <param name="held">Tells whether a key is held now.</param>
+    /// <returns>What it types, Enter as \r, empty for a dead key and a key that types nothing.</returns>
+    public static string CharacterOf(int virtualKey, Func<int, bool> held) => Characters((uint)virtualKey, 0, held);
 
     /// <summary>
     /// Reads what a paste types: the clipboard's text, cut to <see cref="PasteMost"/>, without control characters.
@@ -187,9 +211,11 @@ internal static partial class Keyboard
     /// Works out the characters a key press types with the keyboard's layout and the keys held.
     /// </summary>
     /// <param name="virtualKey">The key's virtual key code.</param>
-    /// <param name="scanCode">The key's scan code.</param>
+    /// <param name="scanCode">The key's scan code, 0 for none.</param>
+    /// <param name="held">Tells whether a modifier is held now, null to take the modifiers as the
+    /// thread's messages left them.</param>
     /// <returns>The characters, none for a key that types nothing.</returns>
-    private static unsafe string Characters(uint virtualKey, uint scanCode)
+    private static unsafe string Characters(uint virtualKey, uint scanCode, Func<int, bool>? held = null)
     {
         var state = stackalloc byte[256];
         var buffer = stackalloc char[8];
@@ -203,6 +229,11 @@ internal static partial class Keyboard
             }
 
             return string.Empty;
+        }
+
+        foreach (int modifier in held is null ? [] : Modifiers)
+        {
+            state[modifier] = (byte)(held!(modifier) ? KeyIsDown : 0);
         }
 
         var count = ToUnicodeEx(virtualKey, scanCode, state, buffer, 8, KeepKeyboardState, GetKeyboardLayout(0));

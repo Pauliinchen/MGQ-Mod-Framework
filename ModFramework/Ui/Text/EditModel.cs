@@ -2,6 +2,8 @@
 //  EditModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Left out the character of the key that opened a box by the keyboard's layout, and only while it is on its way
+//                            - Stopped leaving it out once another character is typed after that key went up
 //      Paulinchen  2026-11-15: Moved the caret by no direction whose WASD letter typed in the same tick
 //      Paulinchen  2026-11-12: Told a run of refused characters, such as the rest of a paste past the most, as one refusal
 //      Paulinchen  2026-11-11: Moved the caret by no direction whose numpad digit typed in the same tick
@@ -21,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using MGQParadox.ModFramework.Bridge;
@@ -181,6 +184,15 @@ internal sealed class EditModel : IUiModel
     public TextEditor? Editor => _box?.Editor;
 
     /// <summary>
+    /// The ticks a key's message may come after the key reads as held.
+    /// </summary>
+    /// <remarks>
+    /// The game's message loop can fall many frames behind the keys, and without an end a key that
+    /// sends no message would swallow the same letter typed much later.
+    /// </remarks>
+    private const int MessageLateTicks = 60;
+
+    /// <summary>
     /// Gets the frames after a key left a text field in which its character still types nothing.
     /// </summary>
     public static int DropFrames => 3;
@@ -192,14 +204,20 @@ internal sealed class EditModel : IUiModel
     /// <param name="key">Windows' code of the key.</param>
     public void Drop(int key)
     {
-        int? character = key switch
-        {
-            >= 0x41 and <= 0x5A or >= 0x30 and <= 0x39 => key,
-            >= 0x60 and <= 0x69 => '0' + (key - 0x60),
-            0x20 => ' ',
-            _ => null,
-        };
-        _dropped = character is int known ? (known, _host.Now) : null;
+        _dropped = InputModel.PlainCharacter(key) is int known ? (known, _host.Now) : null;
+    }
+
+    /// <summary>
+    /// Tells what a key that opens a box types into it at once: its character, or the clipboard's
+    /// text for a Ctrl+V whose character came before the box could take it.
+    /// </summary>
+    /// <param name="key">Windows' code of the key.</param>
+    /// <returns>The text without control characters, empty for a key that types nothing by itself.</returns>
+    public string WakingText(int key)
+    {
+        string typed = _input.CharacterOf(key);
+        typed = _input.CharacterCame(key) ? _keyboard.WithPaste(typed) : typed;
+        return string.Concat(typed.Where(character => !char.IsControl(character)));
     }
 
     /// <summary>
@@ -461,35 +479,41 @@ internal sealed class EditModel : IUiModel
     /// <param name="typed">What was typed this tick.</param>
     /// <param name="alt">Whether the left Alt is held.</param>
     /// <returns>The code points to type.</returns>
-    private ReadOnlySpan<int> Filtered(Box box, string typed, bool alt)
+    private int[] Filtered(Box box, string typed, bool alt)
     {
         int[] points = Undropped(CodePoints.Of(typed));
-        int from = 0;
-        if (box.EchoKey is int key)
+        if (box.Echo.Count > 0)
         {
-            box.EchoTicks--;
-            if (box.EchoTicks <= 0 || points.Length > 0)
+            box.EchoMessageWaits = box.EchoMessageWaits && box.EchoLateTicks-- > 0 && _input.KeyMessageWaits(box.EchoKey);
+            box.EchoTicks -= box.EchoMessageWaits ? 0 : 1;
+            bool came = false;
+            while (box.Echo.TryPeek(out int echo) && Array.FindIndex(points, point => Upper(point) == echo) is >= 0 and int at)
             {
-                box.EchoKey = null;
+                points = Without(points, at);
+                box.Echo.Dequeue();
+                came = true;
             }
 
-            if (points.Length > 0 && AsciiUpper(points[0]) == key)
+            // While the key is held, another character may be of a key pressed before it; once it is up,
+            // its own may never come, as after a press whose messages went to another window.
+            bool passed = points.Length > 0 && !_input.KeyDown(box.EchoKey);
+            if (box.EchoTicks <= 0 || (!came && (passed || _input.CharacterCame(box.EchoKey))))
             {
-                from = 1;
+                box.Echo.Clear();
             }
         }
 
         if (box.AltCodeTicks > 0)
         {
             box.AltLeft = alt ? box.AltCodeTicks : Math.Max(box.AltLeft - 1, 0);
-            if (box.AltLeft > 0 && points.Length > from)
+            if (box.AltLeft > 0 && points.Length > 0)
             {
-                _host.Context.Log.Write(string.Create(CultureInfo.InvariantCulture, $"ui: dropped {points.Length - from} characters typed with Alt"));
+                _host.Context.Log.Write(string.Create(CultureInfo.InvariantCulture, $"ui: dropped {points.Length} characters typed with Alt"));
                 return [];
             }
         }
 
-        return points.AsSpan(from);
+        return points;
     }
 
     /// <summary>
@@ -593,22 +617,42 @@ internal sealed class EditModel : IUiModel
     }
 
     /// <summary>
-    /// Sets or clears the key whose character the box leaves out once.
+    /// Sets or clears the key whose character the box leaves out once; a key whose character came
+    /// already, or that types none, is none to leave out.
     /// </summary>
     /// <param name="box">The box.</param>
-    /// <param name="echo">[key, ticks], nil for none.</param>
-    private static void SetEcho(Box box, RubyValue echo)
+    /// <param name="echo">[key, ticks its character may take once the key's message came], nil for none.</param>
+    private void SetEcho(Box box, RubyValue echo)
     {
-        box.EchoKey = echo.IsNil ? null : echo.AsArray()[0].AsInt();
-        box.EchoTicks = echo.IsNil ? 0 : echo.AsArray()[1].AsInt();
+        box.Echo.Clear();
+        if (echo.IsNil)
+        {
+            return;
+        }
+
+        int key = echo.AsArray()[0].AsInt();
+        if (_input.CharacterCame(key))
+        {
+            return;
+        }
+
+        foreach (int point in CodePoints.Of(_input.CharacterOf(key)))
+        {
+            box.Echo.Enqueue(Upper(point));
+        }
+
+        box.EchoKey = key;
+        box.EchoTicks = echo.AsArray()[1].AsInt();
+        box.EchoMessageWaits = _input.KeyMessageWaits(key);
+        box.EchoLateTicks = MessageLateTicks;
     }
 
     /// <summary>
-    /// Upper-cases an ASCII letter, as Ruby 1.9's upcase does; any other code point stays.
+    /// Upper-cases a letter of any script; any other code point stays.
     /// </summary>
     /// <param name="point">The code point.</param>
     /// <returns>The code point upper-cased.</returns>
-    private static int AsciiUpper(int point) => point is >= 'a' and <= 'z' ? point - ('a' - 'A') : point;
+    private static int Upper(int point) => Rune.ToUpperInvariant(new Rune(point)).Value;
 
     /// <summary>
     /// Leaves out the first character of a key that left a text field, while it may still come.
@@ -623,15 +667,23 @@ internal sealed class EditModel : IUiModel
             return points;
         }
 
-        int at = Array.FindIndex(points, point => AsciiUpper(point) == dropped.Character);
+        int at = Array.FindIndex(points, point => Upper(point) == dropped.Character);
         if (at < 0)
         {
             return points;
         }
 
         _dropped = null;
-        return [.. points[..at], .. points[(at + 1)..]];
+        return Without(points, at);
     }
+
+    /// <summary>
+    /// Leaves one character out.
+    /// </summary>
+    /// <param name="points">What was typed.</param>
+    /// <param name="at">The character's place.</param>
+    /// <returns>What was typed without it.</returns>
+    private static int[] Without(int[] points, int at) => [.. points[..at], .. points[(at + 1)..]];
 
     /// <summary>
     /// Names an outcome as the scripts read it.
@@ -660,11 +712,20 @@ internal sealed class EditModel : IUiModel
         /// <summary>Gets or sets whether the box takes no typing but Escape, and no Delete.</summary>
         public bool Locked { get; set; }
 
-        /// <summary>Gets or sets the Windows code of the key whose character the box leaves out once, null for none.</summary>
-        public int? EchoKey { get; set; }
+        /// <summary>Gets or sets the Windows code of the key whose character the box leaves out once.</summary>
+        public int EchoKey { get; set; }
 
-        /// <summary>Gets or sets the ticks the key's character may still arrive in.</summary>
+        /// <summary>Gets what of that character is still to leave out, upper-cased: more than one code point after a dead key it does not combine with.</summary>
+        public Queue<int> Echo { get; } = new();
+
+        /// <summary>Gets or sets the ticks the character may still arrive in once the key's message came.</summary>
         public int EchoTicks { get; set; }
+
+        /// <summary>Gets or sets whether the key's message is still on its way.</summary>
+        public bool EchoMessageWaits { get; set; }
+
+        /// <summary>Gets or sets the ticks the key's message may still arrive in.</summary>
+        public int EchoLateTicks { get; set; }
 
         /// <summary>Gets or sets the ticks after Alt was let go in which what arrives is dropped, 0 for none.</summary>
         public int AltCodeTicks { get; set; }

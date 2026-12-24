@@ -2,6 +2,7 @@
 //  WindowsInput.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Handed out the keys whose character came and told the character a key types
 //      Paulinchen  2026-11-15: Read the buttons, sticks and hat of the gamepads the game reads
 //      Paulinchen  2026-11-11: Handed out the keys that sent the game's window a key message
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
@@ -134,7 +135,16 @@ internal sealed partial class WindowsInput : IInputSource
     public int TakeWheel() => GameWindow.Wheel.Take();
 
     /// <inheritdoc />
+    public bool HasKeyMessages => true;
+
+    /// <inheritdoc />
     public void TakeKeyPresses(Span<ulong> into) => GameWindow.KeyPresses.Take(into);
+
+    /// <inheritdoc />
+    public void TakeTypedKeys(Span<ulong> into) => GameWindow.KeyPresses.TakeTyped(into);
+
+    /// <inheritdoc />
+    public string CharacterOf(int code) => Keyboard.CharacterOf(code, KeyDown);
 
     /// <inheritdoc />
     public byte[]? ButtonAssign()

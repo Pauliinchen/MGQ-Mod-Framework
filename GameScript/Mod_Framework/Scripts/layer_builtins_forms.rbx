@@ -2,6 +2,8 @@
 #  layer_builtins_forms.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Removed confirm_to_type: of a numeric field, which nothing uses since the number box waits for confirm
+#      Paulinchen  2026-11-17: Stepped a numeric field by the arrow keys only while it types, and let it type at once with confirm_to_type: false
 #      Paulinchen  2026-11-11: Named the match an autocomplete takes complete, told to on_complete with its place
 #      Paulinchen  2026-11-09: Checked a field's caption_width: as pixels or texts of which the widest sets it
 #                            - Told that an autocomplete in a field titles its letter pages by the field's caption
@@ -81,15 +83,17 @@ module Mod_Framework
                                                          :min => { :type => :int, :doc => "the least number; a number typed below it becomes it, the left arrow dims there and a minus types only while it is below 0" },
                                                          :max => { :type => :int, :doc => "the largest number; a number typed past it becomes it and the right arrow dims there" },
                                                          :step => { :type => :int, :default => 1, :doc => "what a step adds or takes away" },
-                                                         :arrows => { :type => :bool, :default => true, :doc => "false shows no arrows; the arrow keys and the wheel still step it" },
+                                                         :arrows => { :type => :bool, :default => true, :doc => "false shows no arrows; the wheel still steps it, and Up and Down while it types" },
                                                          :adornment => { :kind => :live, :type => :text, :doc => "a text after the number, such as \"G\" or \"%\"" }).merge(FORM_INPUT),
                             :events => { :change => "its number, as the player stepped it or as typing it ended", :submit => "its number within its bounds, as Enter gave it" },
-                            :keys => "Up and Right step it up, Down and Left down, buzzing at a bound; confirm starts typing: the digit row, the numpad, a minus where " \
-                                     "min: allows one, Backspace, Left and Right; Ctrl+V pastes a number whole or buzzes; Up and Down step the number typed; any other key " \
-                                     "buzzes; Enter keeps the number within its bounds and submits; the first cancel puts the number back. The arrows never leave it: " \
-                                     "Tab walks on to the next part and Shift+Tab back, cancel goes back the way the window's cancel goes, the jump key held with an " \
-                                     "arrow or a click moves on, and in a form Enter moves on to the next field or sends it from its last",
-                            :pad => "the d-pad steps it; A starts typing and A again submits; the game's A held with the d-pad moves on",
+                            :keys => "confirm, or a digit of the number row in place of the number, starts typing: the digit row, the numpad, a minus where min: allows one, Backspace, Left and Right; Ctrl+V pastes a " \
+                                     "number whole or buzzes; Up and Down step the number typed, buzzing at a bound; any other key buzzes; Enter keeps the number " \
+                                     "within its bounds, submits and stops typing; the first cancel puts the number back. While it does not type the arrows walk " \
+                                     "past it as past any part; Tab walks on to the next part and Shift+Tab back, typing or not, cancel goes back the way the " \
+                                     "window's cancel goes, the jump key held with an arrow or a click moves on, and in a form Enter moves on to the next field " \
+                                     "or sends it from its last",
+                            :pad => "A starts typing and A again submits; while it types the d-pad's Up and Down step it, else the d-pad walks past it; the " \
+                                    "game's A held with the d-pad moves on",
                             :mouse => "a click on an arrow steps it, a click elsewhere starts typing; the wheel steps it",
                             :make => lambda { |options| NumericField.new(options) },
                             :options => lambda do |params|

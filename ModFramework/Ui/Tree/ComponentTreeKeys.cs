@@ -2,6 +2,13 @@
 //  ComponentTreeKeys.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
+//      Paulinchen  2026-11-18: Started the typing of a numeric field that waits for confirm by a digit of the number row
+//      Paulinchen  2026-11-17: Let a text or number field the focus reaches by Tab or an arrow wait for typing, and stepped a
+//                              number field by the arrows only while it types
+//                            - Walked the focus back by the opposite arrow at the edge of a list or a grid of boxes an arrow
+//                              brought it in from, in place of wrapping
+//                            - Kept a slides from turning its page by LEFT or RIGHT inside a box the keys entered
 //      Paulinchen  2026-11-15: Named the key bound to confirm that gave a text field's text
 //                            - Kept a WASD letter typed into a text field from leaving it as a direction
 //                            - Kept the keyboard's own keys of a button or a page step quiet while the game hotkey a part names
@@ -102,15 +109,20 @@ internal sealed partial class ComponentTree
     private const int RowZero = 0x30, RowNine = 0x39, LetterA = 0x41, LetterZ = 0x5A;
 
     /// <summary>
-    /// Whether a step of the arrows in this tick comes from a letter of the WASD layout.
+    /// Whether a move of the focus in this tick comes from Tab or an arrow: the arrow keys, a
+    /// gamepad's d-pad or stick, or a letter of the WASD layout.
     /// </summary>
-    private bool _byLetter;
+    private bool _byKey;
 
     /// <summary>
-    /// The text field the focus reached by a letter of the WASD layout, which waits for typing, null
-    /// for none.
+    /// The text field the focus reached by Tab or an arrow, which waits for typing, null for none.
     /// </summary>
-    private Node? _restedByLetter;
+    private Node? _restedByKey;
+
+    /// <summary>
+    /// The arrow that moves the focus in this tick, as -1, 0 or 1 down and right; both 0 for none.
+    /// </summary>
+    private (int Vertical, int Horizontal) _arrow;
 
     /// <summary>
     /// The hotkeys the scripts defined: each hotkey's name with its key and why it is off its scenes,
@@ -497,7 +509,7 @@ internal sealed partial class ComponentTree
 
         if (button == UiExtraButton.A)
         {
-            return focus == _restedByLetter && focus.Resting;
+            return focus == _restedByKey && focus is { Resting: true, Typing: false };
         }
 
         return ReadsDigits(focus) && Keys().Binding.KeysOf(button.ToString()).Any(code => code is >= RowZero and <= RowNine && _input.KeyDown(code));
@@ -523,29 +535,32 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Starts the typing of a text field that waits since the focus reached it by a letter of the
-    /// WASD layout, once a key it types that is no key of the layout went down: the field gets that
-    /// key and whether Shift is held, so it types the key's character.
+    /// Starts the typing of a text field that waits since the focus reached it by Tab or an arrow,
+    /// once a key it types that is no key of the layout went down, or of a numeric field that waits
+    /// for confirm once a digit of the number row went down, also one of the layout, as a part that
+    /// reads digits takes them: the field gets that key and the character to type, in a numeric field
+    /// the key's digit whatever the keyboard's layout makes of it.
     /// </summary>
     /// <returns>Whether a key woke it.</returns>
     private bool WakeByKey()
     {
-        if (_focus is not { Resting: true } field || field != _restedByLetter)
+        bool number = _focus is { TypesNumber: true, ConfirmToType: true, Typing: false };
+        if (_focus is not { Typing: false } field || !(number || (field.Resting && field == _restedByKey)))
         {
             return false;
         }
 
         var layout = _input.Layout;
-        for (int code = RowZero; code <= LetterZ; code++)
+        for (int code = RowZero; code <= (number ? RowNine : LetterZ); code++)
         {
             bool letter = code >= LetterA;
-            if ((code > RowNine && !letter) || !_input.WentDown(code) || (letter && KeyNames.LeavesField(field.Takes, code)) || OfLayout(layout, code))
+            if ((code > RowNine && !letter) || !_input.WentDown(code) || (letter && KeyNames.LeavesField(field.Takes, code)) || (!number && OfLayout(layout, code)))
             {
                 continue;
             }
 
-            _restedByLetter = null;
-            Event(field.Id, "wake", new RubyArray { code, _input.KeyDown(ShiftKey) });
+            _restedByKey = null;
+            Event(field.Id, "wake", new RubyArray { code, number ? ((char)code).ToString() : _edit?.WakingText(code) ?? _input.CharacterOf(code) });
             _taken.Add(code);
             return true;
         }
@@ -563,20 +578,30 @@ internal sealed partial class ComponentTree
         ButtonAssignment.Buttons.Values.Concat(ButtonAssignment.Directions).Any(button => layout.KeysOf(button).Contains(code));
 
     /// <summary>
-    /// Has a text field the focus reaches by a letter of the WASD layout wait for typing, and watches
-    /// the keys that wake it.
+    /// Has a text or number field the focus reaches by Tab or an arrow wait for typing, so the arrows
+    /// walk on past it, and watches the keys that wake it.
     /// </summary>
     /// <param name="node">The part the focus moves to.</param>
     /// <returns>Whether it waits.</returns>
-    private bool RestByLetter(Node node)
+    private bool RestByKey(Node node)
     {
-        if (!_byLetter || node.Kind != NodeKind.TextField || node.ConfirmToType)
+        if (!_byKey || !node.TypesText || node.ConfirmToType)
         {
             return false;
         }
 
         node.Rest();
-        _restedByLetter = node;
+        _restedByKey = node;
+        WatchWakeKeys();
+        return true;
+    }
+
+    /// <summary>
+    /// Watches the keys that wake a field that waits for typing: the number row's digits and the
+    /// letters.
+    /// </summary>
+    private void WatchWakeKeys()
+    {
         for (int code = RowZero; code <= LetterZ; code++)
         {
             if (code <= RowNine || code >= LetterA)
@@ -584,8 +609,6 @@ internal sealed partial class ComponentTree
                 _input.Watch(code);
             }
         }
-
-        return true;
     }
 
     /// <summary>
@@ -805,6 +828,70 @@ internal sealed partial class ComponentTree
             to.HandedFrom = from;
         }
     }
+
+    /// <summary>
+    /// Notes the part the focus comes from by an arrow into a list or a grid of boxes of a root of the
+    /// UI layer, with that arrow, so the opposite arrow at that edge walks back; a part it leaves
+    /// forgets its entry, and a move that walks back the way it came, or that comes another way,
+    /// notes none.
+    /// </summary>
+    /// <param name="from">The component that held the focus, null for none.</param>
+    /// <param name="to">The component that gets it.</param>
+    /// <param name="cancelled">Whether cancel moves it.</param>
+    private void NoteArrowEntry(Node? from, Node to, bool cancelled)
+    {
+        bool back = false;
+        if (from is not null)
+        {
+            foreach (Node left in EdgeParts(from).Where(part => !Inside(to, part)))
+            {
+                back |= left.ArrowEntry?.From == to;
+                left.ArrowEntry = null;
+            }
+        }
+
+        bool byArrow = (_arrow.Vertical == 0) != (_arrow.Horizontal == 0);
+        foreach (Node entered in EdgeParts(to).Where(part => from is null || !Inside(from, part)))
+        {
+            entered.ArrowEntry = from is not null && byArrow && !back && !cancelled && Focus.RootOf(to).Layer && Focus.RootOf(from) == Focus.RootOf(to)
+                ? (from, _arrow.Vertical, _arrow.Horizontal)
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Lists the parts around a component whose edges an arrow may walk back from: the list it is,
+    /// and the grid of boxes it lies in a box of.
+    /// </summary>
+    /// <param name="node">The component.</param>
+    /// <returns>The parts.</returns>
+    private static IEnumerable<Node> EdgeParts(Node node)
+    {
+        if (node.Kind == NodeKind.List)
+        {
+            yield return node;
+        }
+
+        if (Focus.BoxGrid(node) is { } grid)
+        {
+            yield return grid;
+        }
+    }
+
+    /// <summary>
+    /// Finds where a fresh press of an arrow at the edge of a list or a grid of boxes walks back to:
+    /// the part the focus came from into it, when the arrow is the opposite of the one that brought
+    /// it and that part may still take the focus.
+    /// </summary>
+    /// <param name="part">The list or the grid.</param>
+    /// <param name="vertical">-1 for UP, 1 for DOWN, 0 for neither.</param>
+    /// <param name="horizontal">-1 for LEFT, 1 for RIGHT, 0 for neither.</param>
+    /// <returns>The part, null for none.</returns>
+    private Node? EdgeBack(Node part, int vertical, int horizontal) =>
+        part.ArrowEntry is { } entry && entry.Vertical == -vertical && entry.Horizontal == -horizontal && _nodes.ContainsKey(entry.From.Id) &&
+        Focus.RootOf(entry.From) == Focus.RootOf(part) && Focus.Shown(entry.From) && Focus.CanHold(entry.From) && Focus.Enabled(entry.From)
+            ? entry.From
+            : null;
 
     /// <summary>
     /// Finds where cancel walks the focus back to from a list of a root of the UI layer: the
@@ -1222,6 +1309,7 @@ internal sealed partial class ComponentTree
             Event(field.Id, "submit");
         }
 
+        _byKey = true;
         Node root = Focus.RootOf(field);
         if (PadShoulder(buttons) is int shoulder and not 0)
         {
@@ -1261,10 +1349,12 @@ internal sealed partial class ComponentTree
         }
         else if (field.Rows <= 1 && (Went(UpKey) || Went(DownKey)))
         {
-            MoveFocus(Focus.Across(field, Went(UpKey) ? -1 : 1));
+            _arrow = (Went(UpKey) ? -1 : 1, 0);
+            MoveFocus(Focus.Across(field, _arrow.Vertical));
         }
         else if (field.Rows <= 1 && field.LeaveSides && CaretSide(field, buttons) is int side and not 0)
         {
+            _arrow = (0, side);
             MoveAlong(field, side);
         }
         else if (pad != 0 && field.Keys.Contains(padKey))
@@ -1273,8 +1363,12 @@ internal sealed partial class ComponentTree
         }
         else if (field.Rows <= 1 && pad != 0)
         {
+            _arrow = (pad, 0);
             MoveFocus(Focus.Across(field, pad));
         }
+
+        _byKey = false;
+        _arrow = default;
     }
 
     /// <summary>
@@ -1428,15 +1522,15 @@ internal sealed partial class ComponentTree
         // A root joined to a game window shares one cursor with its commands, so L, R, Page Up and
         // Page Down do nothing in it, as on the title's commands.
         bool shoulders = keysRoot is not { Joined: true };
+        _byKey = true;
         TabKeys(keysRoot, split, carrying);
-        if (ShoulderKeys(buttons, keysRoot, split, shoulders, carrying) || _focus is not { } focus)
+        if (!ShoulderKeys(buttons, keysRoot, split, shoulders, carrying) && _focus is { } focus)
         {
-            return false;
+            ArrowKeys(focus, buttons, split, shoulders, carrying);
         }
 
-        _byLetter = _input.FromLetter(UiButton.Up) || _input.FromLetter(UiButton.Down) || _input.FromLetter(UiButton.Left) || _input.FromLetter(UiButton.Right);
-        ArrowKeys(focus, buttons, split, shoulders, carrying);
-        _byLetter = false;
+        _byKey = false;
+        _arrow = default;
         return false;
     }
 
@@ -1536,9 +1630,9 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Takes the arrows and the game's L and R left to the focused component: they move a list's
-    /// cursor, step a numeric field, a slider or a select or move the focus, also away from a focused component
-    /// that takes no input now. In a root of the UI layer an arrow with the jump key held moves the
-    /// focus out.
+    /// cursor, step a slider or a select or move the focus, also away from a focused component
+    /// that takes no input now, and past a numeric field that does not type. In a root of the UI
+    /// layer an arrow with the jump key held moves the focus out.
     /// </summary>
     /// <param name="focus">The focused component.</param>
     /// <param name="buttons">The game's buttons of the tick.</param>
@@ -1550,6 +1644,7 @@ internal sealed partial class ComponentTree
         bool enabled = Focus.Enabled(focus);
         int vertical = buttons.Repeated(UiButton.Up) ? -1 : buttons.Repeated(UiButton.Down) ? 1 : 0;
         int horizontal = buttons.Repeated(UiButton.Left) ? -1 : buttons.Repeated(UiButton.Right) ? 1 : 0;
+        _arrow = (vertical, horizontal);
         int page = split || !shoulders ? 0 : Shoulders(focus, buttons.Repeated(UiButton.L) ? -1 : buttons.Repeated(UiButton.R) ? 1 : 0);
         if (CarryArrows(vertical, horizontal))
         {
@@ -1573,9 +1668,6 @@ internal sealed partial class ComponentTree
             case NodeKind.List when enabled:
                 ListArrows(focus, buttons, vertical, horizontal, page, carrying);
                 break;
-            case NodeKind.NumericField when enabled && (horizontal != 0 || vertical != 0):
-                StepNumeric(focus, horizontal != 0 ? horizontal : -vertical);
-                break;
             case NodeKind.Slider when enabled && horizontal != 0:
                 StepSlider(focus, horizontal);
                 break;
@@ -1592,8 +1684,9 @@ internal sealed partial class ComponentTree
     /// <summary>
     /// Takes the arrows and the shoulders in a focused list. LEFT and RIGHT, which a list does not
     /// use, move the focus out of it. A list of a root of the UI layer wraps on a fresh press at its
-    /// end and stops for a held arrow, and a row there that uses LEFT and RIGHT keeps the focus at its
-    /// ends.
+    /// end and stops for a held arrow, but at the edge an arrow brought the focus in from a fresh
+    /// press of the opposite arrow walks back, and a row there that uses LEFT and RIGHT keeps the
+    /// focus at its ends.
     /// </summary>
     /// <param name="focus">The focused list.</param>
     /// <param name="buttons">The game's buttons of the tick.</param>
@@ -1616,7 +1709,11 @@ internal sealed partial class ComponentTree
         }
         else if (vertical != 0 && !StepLine(focus, vertical) && !carrying && (focus.Round == true || focus.LeaveEnds || LayerWraps(focus)))
         {
-            if (focus.Round == true)
+            if (buttons.Triggered(vertical < 0 ? UiButton.Up : UiButton.Down) && EdgeBack(focus, vertical, 0) is { } back)
+            {
+                MoveFocus(back);
+            }
+            else if (focus.Round == true)
             {
                 StepCursor(focus, vertical < 0 ? focus.Rows : -focus.Rows);
             }
@@ -1642,6 +1739,11 @@ internal sealed partial class ComponentTree
             {
                 _events.Add(new RubyArray { focus.Id, "side", focus.Cursor, horizontal });
             }
+        }
+        else if (horizontal != 0 && !carrying && buttons.Triggered(horizontal < 0 ? UiButton.Left : UiButton.Right) && AtSide(focus, horizontal) &&
+                 EdgeBack(focus, 0, horizontal) is { } back)
+        {
+            MoveFocus(back);
         }
         else if (horizontal != 0 && focus.LeaveSides && !carrying && AtSide(focus, horizontal))
         {
@@ -1702,7 +1804,8 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Takes an arrow that would leave a grid of boxes of a root of the UI layer at its edge: a fresh
-    /// press wraps the focus to the other end, as a list does, and a held arrow stops there.
+    /// press wraps the focus to the other end, as a list does, or walks back at the edge an arrow
+    /// brought the focus in from, and a held arrow stops there.
     /// </summary>
     /// <param name="focus">The focused component.</param>
     /// <param name="buttons">The game's buttons of the tick.</param>
@@ -1719,7 +1822,8 @@ internal sealed partial class ComponentTree
         UiButton arrow = vertical < 0 ? UiButton.Up : vertical > 0 ? UiButton.Down : horizontal < 0 ? UiButton.Left : UiButton.Right;
         if (buttons.Triggered(arrow))
         {
-            MoveFocus(target);
+            Node? back = Focus.BoxGrid(focus) is { } grid ? EdgeBack(grid, vertical, vertical != 0 ? 0 : horizontal) : null;
+            MoveFocus(back ?? target);
         }
 
         return true;
@@ -1827,7 +1931,7 @@ internal sealed partial class ComponentTree
         {
             MoveFocus(next);
         }
-        else if (Focus.SlidesOf(focus) is { } slides)
+        else if (Focus.SlidesOf(focus) is { } slides && (Focus.EnteredBox(focus) is not { } box || Inside(slides, box)))
         {
             MoveIntoPage(slides, focus, step);
         }

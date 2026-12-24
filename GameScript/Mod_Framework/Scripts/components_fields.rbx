@@ -2,6 +2,9 @@
 #  components_fields.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Typed the character of the key that wakes a resting field once, by the keyboard's layout
+#      Paulinchen  2026-11-18: Let a digit that wakes a numeric field take the place of its number
+#      Paulinchen  2026-11-17: Let a text field the focus reaches by Tab or an arrow wait for typing, and rest again once Enter gave its text
 #      Paulinchen  2026-11-15: Drew the completions and the letter pad in the look of their text field
 #                            - Cast the shadow of a popover under the completions
 #                            - Logged what gave a text field's text: Enter typed, a key bound to confirm or a gamepad's confirm
@@ -82,7 +85,7 @@ module Mod_Framework
         # Alt codes while the left Alt, the framework's arranging key, is held.
         ALT_CODE_FRAMES = 3
 
-        # Frames in which the character of the hotkey that opened a field may still arrive.
+        # Frames in which the character of the key that opened a field may still arrive.
         ECHO_FRAMES = 4
 
         # Windows' codes of the keys a name in :keys may stand for, besides letters, digits and F keys.
@@ -358,11 +361,11 @@ module Mod_Framework
           [[(root? ? ROOT_WIDTH : MIN_WIDTH) - 2 * INSET, placeholder].max, line_count * row_height]
         end
 
-        # Takes an event of C#'s tree: the focus starts and ends typing, but a focus that came by W,
-        # A, S or D in WASD rests until confirm, a click or a key it types wakes it (wake: the key's
-        # code and whether Shift is held, whose character it types first); rest ends typing with the
-        # focus kept until a click starts it again, a key it claims steers its list or goes to the key
-        # blocks, and a gamepad's confirm or a key bound to confirm that it does not type gives the text.
+        # Takes an event of C#'s tree: the focus starts and ends typing, but a focus that came by Tab
+        # or an arrow rests until confirm, a click or a key it types wakes it (wake: the key's code and
+        # its character, which it types first); rest ends typing with the focus kept
+        # until a click starts it again, a key it claims steers its list or goes to the key blocks, and
+        # a gamepad's confirm or a key bound to confirm that it does not type gives the text.
         #
         # @param name [String] The event.
         # @param values [Array] Its value, if it has one.
@@ -393,8 +396,7 @@ module Mod_Framework
             stop_typing
             return tell_root(:typing_cancelled, self)
           when "wake"
-            code, shift = values[0]
-            return wake(code.to_i, shift == true)
+            return wake(*values[0])
           when "revert"
             revert_typing
             return tell_root(:typing_cancelled, self)
@@ -624,14 +626,16 @@ module Mod_Framework
         # Starts typing by a key that woke the field while it rested, typing the key's character.
         #
         # @param code [Integer] Windows' code of the key.
-        # @param shift [Boolean] Whether Shift was held, for a capital.
-        def wake(code, shift)
+        # @param character [String] What the key types, empty for a key that types nothing by itself.
+        def wake(code, character)
+          @woken_by = code
           begin_typing
-          character = KEY_CHARACTERS[code]
-          return unless @editor && character
+          return if @editor.nil? || character.empty?
 
-          @editor.type_now(shift ? character.upcase : character)
+          @editor.type_now(character)
           edited
+        ensure
+          @woken_by = nil
         end
 
         # Refuses to start typing with the buzzer, and tells refuse.
@@ -720,7 +724,6 @@ module Mod_Framework
           return mod_log("#{describe} took the focus, but its text box did not open") unless editor.id
 
           @editor = editor
-          @resting = false
           @saved_text = @options[:text].to_s
           editor.lock(true) if @options[:read_only]
           editor.edit(@options[:text].to_s, @caret) if @caret
@@ -782,13 +785,14 @@ module Mod_Framework
         end
 
         # Tells the text box's options from the field's, and what it never types: the Alt codes of the
-        # numpad, and the character of a hotkey that went down just now, which opened it.
+        # numpad, and the character of the key that opened it: the one that woke it, or a hotkey that
+        # went down just now.
         #
         # @return [Hash] :max_chars, :allowed and :mask, as given, :alt_codes and :echo.
         def typing_options
           options = { :alt_codes => ALT_CODE_FRAMES }
-          hotkey = Hotkeys.recent_key
-          options[:echo] = [hotkey, ECHO_FRAMES] if hotkey
+          opener = @woken_by || Hotkeys.recent_key
+          options[:echo] = [opener, ECHO_FRAMES] if opener
           options[:max_chars] = @options[:max_length].to_i if @options[:max_length]
           options[:allowed] = @options[:allowed] if @options[:allowed].is_a?(Regexp)
           options[:mask] = @options[:mask].to_s if @options[:mask]
@@ -843,12 +847,13 @@ module Mod_Framework
           end
         end
 
-        # Gives the text: the steered list picks its cursor's row, else the submit blocks get the text.
+        # Gives the text: the steered list picks its cursor's row, else the submit blocks get the text,
+        # and a field that waited for typing rests again.
         def submit_text
           return take_completion unless completions.empty?
           return @steered.submit_cursor if @steered
 
-          stop_typing if @options[:confirm_to_type]
+          stop_typing if @options[:confirm_to_type] || @resting
           emit(:submit, @options[:text].to_s)
         end
 
@@ -885,10 +890,12 @@ module Mod_Framework
       end
 
       # A number the player types as into a text field, between arrows that step it, as MudBlazor's
-      # numeric field: confirm or a click starts typing, and C#'s text box keeps the text a whole
+      # numeric field: confirm, a click or a digit of the number row, which takes the place of the
+      # number, starts typing, and C#'s text box keeps the text a whole
       # number (NumberRule). Enter, a pad's confirm or the focus leaving takes the number within
-      # :min and :max, and cancel puts it back. While it does not type, C#'s tree steps it by :step
-      # within its bounds as LEFT and RIGHT, the wheel or a click on an arrow asks. An arrow dims at
+      # :min and :max, and cancel puts it back. C#'s tree steps it by :step within its bounds as UP
+      # and DOWN ask while it types, and the wheel or a click on an arrow at any time; while it does
+      # not type the arrow keys walk past it. An arrow dims at
       # its end; :arrows false shows none. :adornment is a text after the number, such as a unit.
       #
       # Events: change (number), submit (number, as confirm gave it), type, refuse, revert.
@@ -1062,11 +1069,12 @@ module Mod_Framework
           super
         end
 
-        # Tells the text typing starts with: its number.
+        # Tells the text typing starts with: its number, or nothing as a digit woke it, which takes
+        # the number's place.
         #
         # @return [String] The text.
         def typing_text
-          @options[:value].to_i.to_s
+          @woken_by ? "" : @options[:value].to_i.to_s
         end
 
         # Tells the text box's options: a text field's, with the bounds of the number it types.

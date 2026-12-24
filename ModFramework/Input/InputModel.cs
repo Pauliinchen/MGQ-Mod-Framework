@@ -2,6 +2,7 @@
 //  InputModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Told whether the character of a key came and what a key types
 //      Paulinchen  2026-11-15: Took the keys the player bound to the directions, confirm and cancel of WASD with the layout
 //                            - Told a button the gamepad's only while a plugged gamepad holds a button bound to it
 //                            - Told a button the keyboard's while one of its keys sent a key message in the last two ticks
@@ -28,6 +29,7 @@ using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Ui;
+using MGQParadox.ModFramework.Ui.Tree;
 using MGQParadox.ModFramework.Windows;
 
 namespace MGQParadox.ModFramework.Input;
@@ -164,6 +166,7 @@ internal sealed class InputModel : IUiModel
     /// </summary>
     private const int NumpadNine = 0x69;
 
+
     /// <summary>
     /// The lowest key code a script may watch.
     /// </summary>
@@ -205,6 +208,16 @@ internal sealed class InputModel : IUiModel
     /// direction.
     /// </remarks>
     private readonly ulong[] _pressedBefore = new ulong[KeyPresses.Words];
+
+    /// <summary>
+    /// The keys whose character came between the last tick and the one before, as <see cref="_pressed"/>.
+    /// </summary>
+    private readonly ulong[] _typed = new ulong[KeyPresses.Words];
+
+    /// <summary>
+    /// The keys of <see cref="_typed"/> one tick before.
+    /// </summary>
+    private readonly ulong[] _typedBefore = new ulong[KeyPresses.Words];
 
     /// <summary>
     /// The gamepads' report at this tick, read the first time the tick needs it; null for a source
@@ -450,6 +463,53 @@ internal sealed class InputModel : IUiModel
     public bool WentDown(int code) => _wentDown.Contains(code);
 
     /// <summary>
+    /// Tells whether the key message of a key held or tapped just now is still on its way: none came
+    /// in the last two ticks.
+    /// </summary>
+    /// <param name="code">Windows' code of the key.</param>
+    /// <returns>Whether it is; false for a source without key messages.</returns>
+    public bool KeyMessageWaits(int code) => _source.HasKeyMessages && !KeyPresses.Holds(_pressed, code) && !KeyPresses.Holds(_pressedBefore, code);
+
+    /// <summary>
+    /// Tells whether the character of a key came in the last two ticks, so none is on its way.
+    /// </summary>
+    /// <param name="code">Windows' code of the key.</param>
+    /// <returns>Whether it did.</returns>
+    public bool CharacterCame(int code) => KeyPresses.Holds(_typed, code) || KeyPresses.Holds(_typedBefore, code);
+
+    /// <summary>
+    /// Tells what a key types now, by the keyboard's layout and the modifiers held; for a source
+    /// that cannot tell, the character the key's code stands for, which for Enter, Tab, Backspace and
+    /// Escape is the control character of the same number.
+    /// </summary>
+    /// <param name="code">Windows' code of the key.</param>
+    /// <returns>What it types, Enter as \r, empty for a key that types nothing by itself.</returns>
+    public string CharacterOf(int code)
+    {
+        if (_source.CharacterOf(code) is { } typed)
+        {
+            return typed;
+        }
+
+        int? plain = PlainCharacter(code) ?? (code < ' ' ? code : null);
+        string character = plain is int known ? ((char)known).ToString() : string.Empty;
+        return KeyDown(ComponentTree.ShiftKey) ? character : character.ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Tells the character a key's code stands for, whatever the keyboard's layout.
+    /// </summary>
+    /// <param name="code">Windows' code of the key.</param>
+    /// <returns>The capital letter, digit or space, null for any other key.</returns>
+    public static int? PlainCharacter(int code) => code switch
+    {
+        >= 0x41 and <= 0x5A or >= 0x30 and <= 0x39 => code,
+        >= NumpadZero and <= NumpadNine => '0' + (code - NumpadZero),
+        0x20 => ' ',
+        _ => null,
+    };
+
+    /// <summary>
     /// Tells whether one of the game's buttons comes from the keyboard at the last tick: the game
     /// reads it and no plugged gamepad holds a button bound to it (see <see cref="PadState.Holds"/>);
     /// where the gamepads cannot be read, one of its keys in the layout in use or a direction's
@@ -573,10 +633,14 @@ internal sealed class InputModel : IUiModel
         var front = _source.GameInFront();
         _pressed.CopyTo(_pressedBefore, 0);
         _source.TakeKeyPresses(_pressed);
+        _typed.CopyTo(_typedBefore, 0);
+        _source.TakeTypedKeys(_typed);
         if (!front)
         {
             Array.Clear(_pressed);
             Array.Clear(_pressedBefore);
+            Array.Clear(_typed);
+            Array.Clear(_typedBefore);
         }
 
         _padRead = false;

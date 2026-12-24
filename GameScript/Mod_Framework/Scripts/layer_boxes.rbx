@@ -3,6 +3,9 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Made a menu at least a window's least width, so one beside a row ends at the row's edge
+#      Paulinchen  2026-11-18: Let the number box's field wait for confirm or a digit as every field does, its key line naming what
+#                              the keys do while it waits and while it types
+#      Paulinchen  2026-11-17: Let the number box's field type as the box opens, as its arrows step the number only while it types
 #      Paulinchen  2026-11-16: Drew a menu's back whole, so no text behind it reads through
 #                            - Showed the foot line of a menu only in the middle of the screen, never at a spot or the pointer
 #      Paulinchen  2026-11-07: Greyed a menu choice by disabled:
@@ -87,13 +90,15 @@ module Mod_Framework
       end
     end
 
-    # The number box of UI.number, a dialog of the UI layer: a numeric field, a note under it, an OK
-    # and a Back button and a key line. Its parts take ids from its own (by default mf_number):
+    # The number box of UI.number, a dialog of the UI layer: a numeric field, which waits for confirm
+    # or a digit as every field does, a note under it, an OK and a Back button and a key line, which
+    # names what the keys do while the field waits and while it types. Its parts take ids from its
+    # own (by default mf_number):
     # <id>_digits, <id>_note, <id>_ok, <id>_back and <id>_keys. It closes with [number given,
     # number shown], or nil.
     class NumberBox < Component
-      # The words of the key line for the keys that step and type the number.
-      KEY_TEXTS = { :step => "Change", :type => "Type" }
+      # The words of the key line for the keys that step, type and put back the number.
+      KEY_TEXTS = { :step => "Change", :type => "Type", :undo => "Undo" }
 
       # The number it starts at.
       param :start, 0
@@ -115,6 +120,9 @@ module Mod_Framework
       # The number the field shows.
       state(:number) { start.to_i }
 
+      # Whether a field types, which changes the key line.
+      watch { UI.typing? }
+
       # Describes the box.
       def render
         dialog title, id: box_id, close_outside: true, on_cancel: -> { close([nil, number]); false } do
@@ -125,12 +133,21 @@ module Mod_Framework
             button ok_text, id: :"#{box_id}_ok", on_click: -> { close([kept, number]) }
             button cancel_text, id: :"#{box_id}_back", on_click: -> { close([nil, number]) }
           end
-          key_help id: :"#{box_id}_keys", entries: [{ button: :B, text: cancel_text }, { button: :C, text: ok_text },
-                                                    { key: "Up/Down", text: KEY_TEXTS[:step] }, { key: "0-9", text: KEY_TEXTS[:type] }]
+          key_help id: :"#{box_id}_keys", entries: key_entries
         end
       end
 
       private
+
+      # Tells the key line: while the field waits, cancel goes back and confirm or a digit types;
+      # while it types, confirm gives the number, Up and Down step it and cancel puts it back.
+      #
+      # @return [Array<Hash>] The entries.
+      def key_entries
+        return [{ button: :C, text: ok_text }, { key: "Up/Down", text: KEY_TEXTS[:step] }, { button: :B, text: KEY_TEXTS[:undo] }] if UI.typing?
+
+        [{ button: :C, text: KEY_TEXTS[:type] }, { key: "0-9", text: KEY_TEXTS[:type] }, { button: :B, text: cancel_text }]
+      end
 
       # Tells the number shown kept within min: and max:.
       #
