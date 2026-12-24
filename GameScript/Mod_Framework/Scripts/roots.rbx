@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Hid the pictures of a hidden root once instead of on every frame, and looked through a root's parts for
 #                              pictures of their own only once its parts changed
+#                            - Went only through the parts with pictures of their own as it places them
 #                            - Told the root a popup stands for, the one its part lies in
 #      Paulinchen  2026-12-23: Judged a place by the boxes a root draws in there, for the characters it covers and the HUDs it keeps clear of
 #                            - Let a root that follows lie at a corner place above or below its character, as a bubble with a pin hangs from its corner
@@ -1896,17 +1897,22 @@ module Mod_Framework
           serial = Tree.serial
           unless @pictures_serial == serial
             @pictures_serial = serial
-            @holds_pictures = scrolls_part? || @children.any? { |child| pictured?(child) }
+            (@pictured ||= {}.compare_by_identity).clear
+            note_pictured(self)
           end
-          @holds_pictures
+          !@pictured.empty?
         end
 
-        # Tells whether a component or one it holds draws on a picture of its own.
+        # Notes a component and those it holds that draw on a picture of their own or hold one that
+        # does, which place_parts goes through.
         #
         # @param component [Component] The component.
-        # @return [Boolean] Whether one does.
-        def pictured?(component)
-          component.layered? || component.scrolls_part? || component.children.any? { |child| pictured?(child) }
+        # @return [Boolean] Whether it is one of them.
+        def note_pictured(component)
+          pictured = component.scrolls_part? || (component.layered? && !component.equal?(self))
+          component.children.each { |child| pictured = true if note_pictured(child) }
+          @pictured[component] = true if pictured
+          pictured
         end
 
         # Places the pictures of the components on pictures of their own and of the parts they scroll,
@@ -1937,7 +1943,7 @@ module Mod_Framework
             end
           end
           clip = UI.overlap(clip, shifted(component.rect, shift)) if clip && component.clips? && component.rect
-          component.children.each { |child| place_parts(child, shown && child.visible?, depth, clip, ready, surfaces, shift, opacity) }
+          component.children.each { |child| place_parts(child, shown && child.visible?, depth, clip, ready, surfaces, shift, opacity) if @pictured[child] }
         end
 
         # Places one picture of a part and shows it once the root shows whole and it is not unseen.

@@ -2,7 +2,8 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Rounded a box that shows nothing yet at its new place at once
+#      Paulinchen  2026-12-24: Left a picture alone that is placed where it lies already
+#                            - Rounded a box that shows nothing yet at its new place at once
 #                            - Kept what lies on a viewport in a Screen::IdList
 #                            - Put what is made or put on a viewport freed before onto the hidden one, logged with the script line and its mod
 #      Paulinchen  2026-12-23: Rounded a box's picture where it stands on the screen once it held still, drawn anew once there
@@ -479,15 +480,47 @@ module Mod_Framework
             picture.dispose if picture && !picture.disposed?
             @sprite.bitmap = Bitmap.respond_to?(:mf_by_edges) ? Bitmap.mf_by_edges(width, height) : Bitmap.new(width, height)
             @dirty = true
+            @rest = nil
           end
           @x = x
           @y = y
           left = shift ? x + shift[0] : x
           top = shift ? y + shift[1] : y
+          opacity ||= Component::OPAQUE
+          return if rests?(left, top, z, clip, opacity)
+
           show_part(left, top, width, height, clip)
           @sprite.z = z
-          @sprite.opacity = opacity || Component::OPAQUE
+          @sprite.opacity = opacity
+          @rest = settled? ? [left, top, z, opacity, Screen::Layer.object_factor(@sprite), clip && clip.x, clip && clip.y, clip && clip.width, clip && clip.height] : nil
         end
+
+        # Tells whether it lies as it was placed last, so placing it there again changes nothing.
+        #
+        # @param left [Integer] Where its top left corner lies on the screen.
+        # @param top [Integer] Its top.
+        # @param z [Integer] Its depth.
+        # @param clip [Rect, nil] What may show of it on the screen, nil for all of it.
+        # @param opacity [Integer] How opaque it is drawn.
+        # @return [Boolean] Whether it does.
+        def rests?(left, top, z, clip, opacity)
+          rest = @rest
+          return false unless rest && rest[0] == left && rest[1] == top && rest[2] == z && rest[3] == opacity && rest[4] == Screen::Layer.object_factor(@sprite)
+          return rest[5].nil? unless clip
+
+          rest[5] == clip.x && rest[6] == clip.y && rest[7] == clip.width && rest[8] == clip.height
+        end
+        private :rests?
+
+        # Tells whether nothing but a new place moves its picture on the screen: it lies on no
+        # viewport, which may move, and is rounded where it stands (round_to_place).
+        #
+        # @return [Boolean] Whether it is so.
+        def settled?
+          picture = @sprite.bitmap
+          @sprite.viewport.nil? && (!picture.respond_to?(:mf_by_edges?) || !picture.mf_by_edges? || !picture.mf_away.nil?)
+        end
+        private :settled?
 
         # Shows the part of its picture that lies inside a clip, with the picture's top left corner at
         # a place on the screen, setting only what changed, since this runs every frame.
@@ -549,6 +582,7 @@ module Mod_Framework
         #
         # @param opacity [Integer] How opaque, 0 to 255.
         def fade(opacity)
+          @rest = nil
           @sprite.opacity = opacity
         end
 
