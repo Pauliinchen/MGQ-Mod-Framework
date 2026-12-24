@@ -2,7 +2,8 @@
 #  additions_bar.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept the buttons held back during an event or a message while a window of the Bar is open, such as the Message log opened by Up
+#      Paulinchen  2026-12-24: Lit a window button's plate as an even square around its icon's box, over the box's shadow
+#                            - Kept the buttons held back during an event or a message while a window of the Bar is open, such as the Message log opened by Up
 #                            - Named a new button's keybind in the log by its action, so a button added while the scripts load reads no key before the DLL starts
 #                            - Claimed the keybinds of the quickslots too while its row is on, so a slot closes an open window of the Bar and uses its item
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions, shown while its Bar row is on, with the window buttons and the party source mods give it
@@ -74,8 +75,8 @@ module Mod_Framework
       WINDOW_LINE = 24
       WINDOW_PADDING = 12
 
-      # A button's cell: its plate, which lights around the box with its shadow, and with the badge's
-      # room after the plate.
+      # A button's cell: its plate, a square that lights around the box, and with the badge's room after
+      # the plate.
       ICON_WIDTH = 22
       BADGE_WIDTH = 29
 
@@ -86,9 +87,8 @@ module Mod_Framework
       BOX = 20
       SHADOW = 1
 
-      # The room the plate keeps left of the box, as much as the shadow takes right of it, so the box
-      # lies in the middle of the lit plate.
-      BOX_LEFT = ICON_WIDTH - BOX - SHADOW
+      # The room the plate keeps around the box, which the box's shadow falls into.
+      BOX_EDGE = (ICON_WIDTH - BOX) / 2
 
       # The box's shadow: black, partly see-through.
       SHADOW_COLOR = [0, 0, 0, 110]
@@ -741,10 +741,10 @@ module Mod_Framework
 
       # Tells the picture a box's shadow is blended from, made once and again after it was freed.
       #
-      # @return [Bitmap] The picture, as large as a box with its shadow, all in the shadow's color.
+      # @return [Bitmap] The picture, as large as a box, all in the shadow's color.
       def self.shadow_sheet
         @shadow_sheet = nil if @shadow_sheet && @shadow_sheet.disposed?
-        @shadow_sheet ||= Bitmap.new(BOX + SHADOW, BOX + SHADOW).tap { |sheet| sheet.fill_rect(sheet.rect, Color.new(*SHADOW_COLOR)) }
+        @shadow_sheet ||= Bitmap.new(BOX, BOX).tap { |sheet| sheet.fill_rect(sheet.rect, Color.new(*SHADOW_COLOR)) }
       end
 
       # Tells the least room the game's message needs: its width for the face and a readable line,
@@ -937,18 +937,21 @@ module Mod_Framework
 
         # Describes the button, in a holder as high as a row of the Bar so the rows of icons lie as far
         # apart as the slots' rows: its plate, every button's as wide, and the badge's room after it.
+        #
+        # @remarks The part the pointer lights lies over the box, whose edge covers part of the plate's
+        #   frame otherwise.
         def render
           bar = Bar
           opens = window_class
           side = bar.measure("slot")
           stack height: bar.measure("line"), justify: :center, visible: bar.on_bar?(opens) do
             stack row: true, spacing: 0, height: side do
-              paper clickable: true, width: ICON_WIDTH, height: side, padding: 0, border: false,
-                    background: bar.open_window == opens ? :primary : false, disabled: !bar.dimmed.nil?,
-                    tooltip: -> { bar.tooltip(opens) }, on_click: -> { bar.press(opens, "click") }, on_right_click: -> {} do
-                stack row: true, spacing: 0, height: side do
-                  stack width: BOX_LEFT, height: side
-                  boxed_icon(bar.key_of(hotkey), !bar.dimmed.nil?)
+              stack layered: true, spacing: 0, width: ICON_WIDTH, height: ICON_WIDTH, align_self: :center do
+                box_shadow
+                in_plate(background: bar.open_window == opens ? :primary : false, disabled: !bar.dimmed.nil?) { boxed_icon }
+                paper clickable: true, width: ICON_WIDTH, height: ICON_WIDTH, padding: 0, border: false, background: false, disabled: !bar.dimmed.nil?,
+                      tooltip: -> { bar.tooltip(opens) }, on_click: -> { bar.press(opens, "click") }, on_right_click: -> {} do
+                  in_plate { component Quickslots::KeyLabel, key_name: bar.key_of(hotkey), dimmed: !bar.dimmed.nil? }
                 end
               end
               if opens.respond_to?(:badge?)
@@ -961,50 +964,45 @@ module Mod_Framework
 
         private
 
-        # Describes the icon in its box with the key of its keybind at the box's bottom right, as a
-        # slot shows its own, and the box's shadow beside and under it.
+        # Describes a part as large as the box in the middle of the plate's room.
         #
-        # @param key [String] The key's name, empty while none is bound.
-        # @param dimmed [Boolean] Whether the button is dimmed.
-        def boxed_icon(key, dimmed)
-          stack spacing: 0, width: BOX + SHADOW, height: BOX + SHADOW, align_self: :center do
-            stack row: true, spacing: 0, height: BOX do
-              stack layered: true, spacing: 0, width: BOX, height: BOX, background: -> { Mod_Framework::Additions::Bar.box_color } do
-                stack spacing: 0, width: BOX, height: BOX, justify: :center do
-                  icon icon_index, size: ICON_SIZE, align_self: :center
-                end
-                component Quickslots::KeyLabel, key_name: key, dimmed: dimmed
-              end
-              box_shadow upright: true
-            end
-            box_shadow
+        # @param look [Hash] The params of the room round it, such as its fill.
+        # @yield Describes the part.
+        def in_plate(look = {}, &part)
+          stack look.merge(spacing: 0, width: ICON_WIDTH, height: ICON_WIDTH, justify: :center) do
+            stack(layered: true, spacing: 0, width: BOX, height: BOX, align_self: :center, &part)
+          end
+        end
+
+        # Describes the icon in its box.
+        def boxed_icon
+          stack spacing: 0, width: BOX, height: BOX, justify: :center, background: -> { Mod_Framework::Additions::Bar.box_color } do
+            icon icon_index, size: ICON_SIZE, align_self: :center
           end
         end
       end
 
-      # The shadow of a button's box, 1 px right of it or under it and moved 1 px along, blended over
-      # what lies under it.
+      # The shadow of a button's box, beside and under it and moved along by its own width, under the
+      # button's plate, so a lit plate shows whole.
       class BoxShadow < UI::Drawn
-        # Whether it is the upright shadow right of the box rather than the flat one under it.
-        param :upright, false
-
-        # Takes its room: as high as the box beside it, or as wide as the box and its upright shadow
-        # under it.
+        # Takes the plate's room.
         #
         # @param _width [Integer, nil] The room's width.
         # @param _height [Integer, nil] The room's height.
         # @return [Array<Integer>] The width and height.
         def measure(_width, _height)
-          upright ? [SHADOW, BOX] : [BOX + SHADOW, SHADOW]
+          [ICON_WIDTH, ICON_WIDTH]
         end
 
-        # Draws the shadow, leaving free the corner the box's offset leaves.
+        # Draws the shadow's flat strip, then the upright one down to it.
         #
         # @param bitmap [Bitmap] The game's picture it draws on.
         # @param rect [Rect] Its place.
         def draw(bitmap, rect)
-          shade = upright ? Rect.new(0, 0, SHADOW, BOX - SHADOW) : Rect.new(0, 0, BOX, SHADOW)
-          bitmap.blt(rect.x + (upright ? 0 : SHADOW), rect.y + (upright ? SHADOW : 0), Bar.shadow_sheet, shade)
+          far = BOX_EDGE + BOX
+          near = BOX_EDGE + SHADOW
+          bitmap.blt(rect.x + near, rect.y + far, Bar.shadow_sheet, Rect.new(0, 0, BOX, SHADOW))
+          bitmap.blt(rect.x + far, rect.y + near, Bar.shadow_sheet, Rect.new(0, 0, SHADOW, BOX - SHADOW))
         end
       end
 
