@@ -2,6 +2,7 @@
 //  PictureScale.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Enlarged a smooth picture in one pass too, blended to the last bit as the game's copies blend
 //      Paulinchen  2026-12-21: Shrank a smooth picture in one pass, each pixel the average of the pixels it covers
 //                            - Copied a part of a sharp picture scaled in one pass into another, each pixel its nearest
 //                            - Shared where a smooth scaled pixel lies between two lines with the screen transitions
@@ -104,8 +105,8 @@ internal static unsafe class PictureScale
     /// Copies a part of a picture scaled into a whole other picture by the plan of
     /// <see cref="Topic"/>: [the picture's object_id * 2, its width, its height, the part's x, y,
     /// width and height, the copy's object_id * 2, its width, its height, sampling]; answers whether
-    /// it copied, false for a smooth picture that grows on a side, where the part lies outside the
-    /// picture or where the pixels were not found.
+    /// it copied, false for a smooth picture that grows on one side and shrinks on the other, where the
+    /// part lies outside the picture or where the pixels were not found.
     /// </summary>
     public const string CopyTopic = "ui.picture.scaled_copy";
 
@@ -128,24 +129,23 @@ internal static unsafe class PictureScale
     /// <summary>
     /// Copies a part of a picture scaled into a whole other picture: sharp, each pixel taking its
     /// nearest pixel of the part as <see cref="Side"/> plans it; smooth and no larger on either
-    /// side, each pixel the average of the pixels it covers (<see cref="Average"/>).
+    /// side, each pixel the average of the pixels it covers (<see cref="Average"/>); smooth and no
+    /// smaller on either, each pixel blended as the game's line by line copies do (<see cref="Enlarge"/>).
     /// </summary>
-    /// <remarks>
-    /// A smooth picture that grows is left to the game's line by line copies, whose blending the
-    /// approved looks hold.
-    /// </remarks>
     /// <param name="picture">The picture's Bitmap: its object_id * 2.</param>
     /// <param name="size">The picture's pixels.</param>
     /// <param name="part">The part of it.</param>
     /// <param name="copy">The copy's Bitmap: its object_id * 2.</param>
     /// <param name="copySize">The copy's pixels, the size the part scales to.</param>
     /// <param name="sampling">How the pixels scale.</param>
-    /// <returns>Whether it copied; false for a smooth picture that grows on a side, where the part
-    /// lies outside the picture or where the pixels were not found.</returns>
+    /// <returns>Whether it copied; false for a smooth picture that grows on one side and shrinks on
+    /// the other, where the part lies outside the picture or where the pixels were not found.</returns>
     public static bool Copy(nuint picture, ScreenSize size, Box part, nuint copy, ScreenSize copySize, PictureSampling sampling)
     {
-        bool averaged = sampling == PictureSampling.Smooth;
-        if ((averaged && (copySize.Width > part.Width || copySize.Height > part.Height)) || part.Width <= 0 || part.Height <= 0 || part.X < 0 || part.Y < 0 || part.X + part.Width > size.Width || part.Y + part.Height > size.Height)
+        bool smooth = sampling == PictureSampling.Smooth;
+        bool shrinks = copySize.Width <= part.Width && copySize.Height <= part.Height;
+        bool grows = copySize.Width >= part.Width && copySize.Height >= part.Height;
+        if ((smooth && !shrinks && !grows) || part.Width <= 0 || part.Height <= 0 || part.X < 0 || part.Y < 0 || part.X + part.Width > size.Width || part.Y + part.Height > size.Height)
         {
             return false;
         }
@@ -157,26 +157,74 @@ internal static unsafe class PictureScale
             return false;
         }
 
-        if (averaged)
+        if (smooth && shrinks)
         {
             Average(from, size, part, to, copySize);
             return true;
         }
 
-        int[] across = NearestLines(part.Width, copySize.Width);
-        int[] down = NearestLines(part.Height, copySize.Height);
+        ScaleSample[] across = Lines(part.Width, copySize.Width, sampling);
+        ScaleSample[] down = Lines(part.Height, copySize.Height, sampling);
+        if (smooth)
+        {
+            Enlarge(from, size, part, to, copySize, across, down);
+            return true;
+        }
+
         for (int y = 0; y < copySize.Height; y++)
         {
-            uint* source = GamePictures.Row(from, size.Width, size.Height, part.Y + down[y]) + part.X;
+            uint* source = GamePictures.Row(from, size.Width, size.Height, part.Y + down[y].From) + part.X;
             uint* row = GamePictures.Row(to, copySize.Width, copySize.Height, y);
             for (int x = 0; x < copySize.Width; x++)
             {
-                row[x] = source[across[x]];
+                row[x] = source[across[x].From];
             }
         }
 
         return true;
     }
+
+    /// <summary>
+    /// Enlarges a part of a picture into a whole other picture, each row blended from two rows of the
+    /// part and each of its pixels then from two pixels of that row, as the game's copies of the rows
+    /// and then of the columns draw them.
+    /// </summary>
+    /// <param name="from">The picture's first pixel.</param>
+    /// <param name="size">The picture's pixels.</param>
+    /// <param name="part">The part of it, no larger than the copy on either side.</param>
+    /// <param name="to">The copy's first pixel.</param>
+    /// <param name="copySize">The copy's pixels.</param>
+    /// <param name="across">Each column's sample.</param>
+    /// <param name="down">Each row's sample.</param>
+    private static void Enlarge(uint* from, ScreenSize size, Box part, uint* to, ScreenSize copySize, ScaleSample[] across, ScaleSample[] down) =>
+        PictureRows.Each(copySize.Height, (first, end) =>
+        {
+            var line = new uint[part.Width];
+            for (int y = first; y < end; y++)
+            {
+                uint* upper = GamePictures.Row(from, size.Width, size.Height, part.Y + down[y].From) + part.X;
+                uint* lower = GamePictures.Row(from, size.Width, size.Height, part.Y + down[y].Toward) + part.X;
+                for (int x = 0; x < line.Length; x++)
+                {
+                    line[x] = Blended(upper[x], lower[x], down[y].Weight);
+                }
+
+                uint* row = GamePictures.Row(to, copySize.Width, copySize.Height, y);
+                for (int x = 0; x < across.Length; x++)
+                {
+                    row[x] = Blended(line[across[x].From], line[across[x].Toward], across[x].Weight);
+                }
+            }
+        });
+
+    /// <summary>
+    /// Blends a pixel toward another as a sample tells.
+    /// </summary>
+    /// <param name="from">The pixel it takes.</param>
+    /// <param name="toward">The pixel it blends toward.</param>
+    /// <param name="weight">How much of that pixel it takes, 0 to 255.</param>
+    /// <returns>The blended pixel, the first whole at no weight.</returns>
+    private static uint Blended(uint from, uint toward, int weight) => weight == 0 ? from : EngineBlend.Over(from, toward, (uint)weight);
 
     /// <summary>
     /// Shrinks a part of a picture into a whole other picture, each pixel the average of the block of
@@ -372,15 +420,17 @@ internal static unsafe class PictureScale
              (nuint)(uint)request[7].AsLong(), new ScreenSize(request[8].AsInt(), request[9].AsInt()), SamplingOf(request[10].AsText()));
 
     /// <summary>
-    /// Tells the line of the picture each pixel of a sharp side takes, a copy taking its own line.
+    /// Tells the sample of each pixel of a side that is sharp or does not shrink, a side of the same
+    /// length taking its own lines.
     /// </summary>
     /// <param name="from">The side's length in the picture.</param>
     /// <param name="to">Its scaled length.</param>
-    /// <returns>The lines.</returns>
-    private static int[] NearestLines(int from, int to)
+    /// <param name="sampling">How its pixels scale.</param>
+    /// <returns>The samples.</returns>
+    private static ScaleSample[] Lines(int from, int to, PictureSampling sampling)
     {
-        SideScale side = Side(from, to, PictureSampling.Sharp);
-        return side.Way == ScaleWay.Copy ? [.. Enumerable.Range(0, from)] : [.. side.Samples.Select(sample => sample.From)];
+        SideScale side = Side(from, to, sampling);
+        return side.Way == ScaleWay.Copy ? [.. Enumerable.Range(0, from).Select(line => new ScaleSample(line, line, 0))] : [.. side.Samples];
     }
 
     /// <summary>

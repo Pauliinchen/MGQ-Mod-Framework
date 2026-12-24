@@ -7,7 +7,6 @@
 //----------------------------------------------------------------
 
 using System;
-using System.Threading.Tasks;
 
 namespace MGQParadox.ModFramework.Ui.Pictures;
 
@@ -33,12 +32,6 @@ internal static unsafe class RadialBlur
 
     /// <summary>A full turn in radians, as the engine rounds it.</summary>
     private const double Turn = 6.28318;
-
-    /// <summary>The rows a core works at a time.</summary>
-    private const int BandRows = 16;
-
-    /// <summary>The most cores, so the sound and the DLL's own threads keep theirs.</summary>
-    private const int MostCores = 4;
 
     /// <summary>
     /// Blurs a Bitmap in place.
@@ -87,12 +80,9 @@ internal static unsafe class RadialBlur
         }
 
         uint[] picture = new Span<uint>(pixels, checked(width * height)).ToArray();
-        int bands = (height + BandRows - 1) / BandRows;
-        var cores = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, MostCores) };
-        Parallel.For(0, bands, cores, band =>
+        PictureRows.Each(height, (first, end) =>
         {
-            int end = Math.Min((band + 1) * BandRows, height);
-            for (int y = band * BandRows; y < end; y++)
+            for (int y = first; y < end; y++)
             {
                 Row(picture, GamePictures.Row(pixels, width, height, y), width, height, y, turns);
             }

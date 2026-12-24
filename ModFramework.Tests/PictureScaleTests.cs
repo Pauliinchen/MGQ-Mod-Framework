@@ -2,6 +2,7 @@
 //  PictureScaleTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Checked a smooth face enlarged in one pass to the last bit as the engine's copies draw it
 //      Paulinchen  2026-12-21: Checked a smooth face shrunk in one pass, each pixel the average of the pixels it covers
 //                            - Checked an icon with soft edges copied scaled in one pass byte for byte as the nearest at every factor
 //      Paulinchen  2026-11-09: Created
@@ -83,7 +84,8 @@ public sealed class PictureScaleTests
     /// Checks that a sharp icon of 8 by 4 pixels with soft alpha edges, beside another on its sheet,
     /// copies scaled in one pass byte for byte as the game's nearest copies drew it, each pixel its
     /// nearest pixel of the icon whole, at its own size, between whole factors and at twice it; that
-    /// a smooth one is left to the game's copies; and that a part outside the sheet is not copied.
+    /// a smooth one that grows across and shrinks down is left to the game's copies; and that a part
+    /// outside the sheet is not copied.
     /// </summary>
     [Fact]
     public void SoftIcon_CopiesAsTheNearestAtEveryFactor()
@@ -109,9 +111,9 @@ public sealed class PictureScaleTests
             }
         }
 
-        nint smooth = bitmaps.Lay(12, 6, (_, _) => Clear);
-        Assert.False(Copy(ui, sheet, 2, smooth, 12, 6, "smooth"));
-        Assert.False(Copy(ui, sheet, 4, smooth, 12, 6, "sharp"));
+        nint other = bitmaps.Lay(12, 3, (_, _) => Clear);
+        Assert.False(Copy(ui, sheet, 2, other, 12, 3, "smooth"));
+        Assert.False(Copy(ui, sheet, 4, other, 12, 3, "sharp"));
     }
 
     /// <summary>
@@ -143,6 +145,40 @@ public sealed class PictureScaleTests
         nint third = bitmaps.Lay(3, 2, (_, _) => Clear);
         Assert.True(Copy(ui, sheet, 2, third, 3, 2, "smooth"));
         Assert.Equal(0xFF0000FFu, LaidBitmaps.Read(third, 3, 2)[0, 0]);
+    }
+
+    /// <summary>
+    /// Checks that a smooth picture of 4 by 2 pixels with soft and clear ones, beside another on its
+    /// sheet, enlarges to 6 by 3 as the engine draws it line by line: the rows copied and blended
+    /// toward the next at its weight, then the columns. The expected pixels are worked out with the
+    /// engine's own blend tables.
+    /// </summary>
+    [Fact]
+    public void SmoothFace_EnlargesToTheLastBitAsTheEngineBlends()
+    {
+        using var bitmaps = new LaidBitmaps();
+        uint[,] face =
+        {
+            { 0xFFE02010, 0xFF20C040, 0x8040A0F0, 0x00FFFFFF },
+            { 0xC8102030, 0xFF8090A0, 0x01FF0080, 0xFFFFFFFF },
+        };
+        uint[,] enlarged =
+        {
+            { 0xFFE02010, 0xFF7F7028, 0xFF22BD4F, 0xFF2DB28A, 0x8040A0F0, 0x00FFFFFF },
+            { 0xFF8D201C, 0xFF6E6446, 0xFF4EA67B, 0xFF49A3A5, 0x9F8DC5F5, 0x80FFFFFF },
+            { 0xC8102030, 0xE34F5F6F, 0xFF8090A0, 0xFF808E9F, 0x80FFFEFE, 0xFFFFFFFF },
+        };
+        nint sheet = bitmaps.Lay(6, 2, (x, y) => x < 2 ? 0xFF808080 : face[y, x - 2]);
+        nint copy = bitmaps.Lay(6, 3, (_, _) => Clear);
+        var ui = new UiContext();
+        PictureScale.Register(ui.Context);
+
+        Assert.True(ui.Value(PictureScale.CopyTopic, new RubyArray { (long)sheet, 6, 2, 2, 0, 4, 2, (long)copy, 6, 3, "smooth" }).AsBool());
+        uint[,] read = LaidBitmaps.Read(copy, 6, 3);
+        for (int y = 0; y < 3; y++)
+        {
+            Assert.Equal(Enumerable.Range(0, 6).Select(x => enlarged[y, x]), Enumerable.Range(0, 6).Select(x => read[x, y]));
+        }
     }
 
     /// <summary>

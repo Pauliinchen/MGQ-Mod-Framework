@@ -2,7 +2,8 @@
 #  components_pictures.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Asked UI::Pictures for the address of a picture the DLL works on
+#      Paulinchen  2026-12-24: Enlarged a smooth picture in one pass in the DLL
+#                            - Asked UI::Pictures for the address of a picture the DLL works on
 #      Paulinchen  2026-12-21: Let a keeper of scaled copies hold a most of bytes, the least recently used let go first
 #                            - Scaled a copy in one pass in the DLL into the copy's own pixels, the game's copies only where the DLL finds none
 #      Paulinchen  2026-12-11: Drew a picture's badge as every badge, a pill in the color of what it means
@@ -311,9 +312,8 @@ module Mod_Framework
           Mod_Framework.bridge.call(TOPIC, [width.to_i, height.to_i, room[0].to_i, room[1].to_i, fit.to_s, sampling.to_s])
         end
 
-        # Makes a copy of a part of a picture scaled as a plan tells: a sharp one, or a smooth one that
-        # shrinks, in one pass in the DLL into the copy's own pixels, else line by line with the game's
-        # copies.
+        # Makes a copy of a part of a picture scaled as a plan tells: in one pass in the DLL into the
+        # copy's own pixels, else line by line with the game's copies.
         #
         # The part is cut out first on the game's way, since a stretch straight from a sheet blends
         # in pixels of the pictures beside it at the edges.
@@ -341,14 +341,26 @@ module Mod_Framework
         # Has the DLL copy a part of a picture scaled into a whole bitmap in one pass, each in its
         # own pixels, which a bitmap at a scale holds more of than the game's.
         #
+        # @remarks The game's copies enlarge a smooth picture at a scale by the game's pixels, not by
+        #   its own, so that is left to them.
         # @param sheet [Bitmap] The picture.
         # @param part [Rect] The part of it.
         # @param scaled [Bitmap] The copy, as large as the part scaled.
         # @param sampling [Symbol] :sharp or :smooth.
         # @return [Boolean] Whether the DLL copied it.
         def self.copied?(sheet, part, scaled, sampling)
+          return false if sampling == :smooth && (scaled.width > part.width || scaled.height > part.height) && [sheet, scaled].any? { |each| scale_of(each) != 1 }
+
           Mod_Framework.bridge.call(COPY_TOPIC, [Pictures.address(sheet)] + own_size(sheet) + own_box(sheet, part) +
                                                 [Pictures.address(scaled)] + own_size(scaled) + [sampling.to_s]) == true
+        end
+
+        # Tells the scale of a bitmap.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @return [Numeric] How many of its own pixels one of the game's takes along a side.
+        def self.scale_of(bitmap)
+          bitmap.respond_to?(:mf_scale_value) ? bitmap.mf_scale_value : 1
         end
 
         # Tells the pixels a bitmap holds.
@@ -365,7 +377,7 @@ module Mod_Framework
         # @param part [Rect] The part, in the game's pixels.
         # @return [Array<Integer>] x, y, width and height.
         def self.own_box(bitmap, part)
-          scale = bitmap.respond_to?(:mf_scale_value) ? bitmap.mf_scale_value : 1
+          scale = scale_of(bitmap)
           return [part.x, part.y, part.width, part.height] if scale == 1
 
           Mod_Framework::Screen::Layer.box(part.x, part.y, part.width, part.height, scale)
@@ -408,7 +420,7 @@ module Mod_Framework
           end
         end
 
-        private_class_method :copied?, :own_size, :own_box, :side, :line
+        private_class_method :copied?, :scale_of, :own_size, :own_box, :side, :line
       end
 
       # An image: a picture file of the mod, a Bitmap, a character's face, their figure (Figure) or
