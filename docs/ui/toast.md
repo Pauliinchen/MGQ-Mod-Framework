@@ -132,8 +132,10 @@ player walks on without pressing a key. A message does when all of this holds:
 
 ![A chest just opened, its rapier told in a toast at the top left](images/speech-notice.png)
 
-Every other message keeps its box: a line of talk, a question, a sign, a mimic, a new party member, a
-line after an item the game told itself, or a gain with more talk after it. Only the event's commands
+Every other message waits for a key in its bubble or its box: a line of talk, a question, a sign, a
+mimic, a new party member, a line after an item the game told itself, or a gain with more talk after
+it. One nobody speaks shows beside the party leader where the player checked an object, such as a
+sign, until someone speaks or the map changes, and else in the message box. Only the event's commands
 count, never the words, so a translation changes nothing. In a battle, while the notices hide and
 while Game Screens says Old Look, every message keeps its box.
 

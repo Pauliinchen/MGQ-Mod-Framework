@@ -8,7 +8,6 @@
 #                            - Recorded no more on a copy of a recorded picture, which emptied the recording of the picture itself as it was freed
 #                            - Started a text that follows a run of another color where the canvas ends that run
 #                            - Took the width of a recorded text from the widths the labels share
-#                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
 #                            - Cut the letters fading in where the canvas starts them
 #                            - Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own

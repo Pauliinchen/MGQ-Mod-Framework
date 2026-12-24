@@ -10,7 +10,8 @@ module Mod_Framework
   # The messages of the map's events that Speech Bubbles shows as toasts: those nobody speaks that
   # tell a gain, a full heal or a locked chest and that nothing after them waits for, as C#'s
   # MessageNotices tells by the event's commands. The event runs on and the player walks on at once.
-  # Every other message keeps its box, and with Speech Bubbles off each stays the game's own.
+  # Every other message waits for a key where Speech places it, and with Speech Bubbles off each
+  # stays the game's own.
   #
   # It must never interrupt the game, so a message whose toast fails shows as the game's.
   module MessageNotices

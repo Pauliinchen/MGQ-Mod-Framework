@@ -189,7 +189,8 @@ The framework adds to the game's own screens. Each addition has a row under *UI 
   - The speaker's face, or their map sprite, sits in a round pin on the bubble's corner that points at them, and the bubble follows them.
   - A speaker who is not on the screen, such as a companion not on the map, or whom the framework cannot tell for sure gets the same bubble without the point, in the middle of the left or right half of the screen. Hold **Alt** and drag to move it until the next line.
   - Items you get, and gold, new skills, full heals and locked chests where no more talk follows, show as small notices in the *Notice Corner* that need no key.
-  - Other lines without a speaker's name, such as signs, narration, a mimic or a new party member, keep the message box and wait for a key.
+  - Signs, books and other objects you check show beside your party leader, without a name or a face, until someone speaks or the map changes.
+  - Other lines without a speaker's name, such as narration, keep the message box and wait for a key.
   - In a scene with a full-body picture the line shows in a box over the Bar, the two lines before it above it.
   - The letters appear one after another. Confirm shows the rest of the page at once, and the message skip works as before.
 

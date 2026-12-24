@@ -2,7 +2,8 @@
 #  speech_speaker_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Covered the Message log a save brings back
+#      Paulinchen  2026-12-24: Covered the lines of an object the player checks, beside the party leader until a speaker says one
+#                            - Covered the Message log a save brings back
 #      Paulinchen  2026-12-23: Covered how many Show Texts there are where a line is written
 #                            - Created
 #
@@ -12,7 +13,11 @@
 # against FakeTree: a line an event says after it moved the party to another map still names the
 # page it is written on, and an event of the new map with the same id does not run it; and in a
 # game without a name box, as the untranslated one, a message's first row is its name label, left
-# out of the text of its bubble and its log. C#'s answers are faked, the scripts' questions are not.
+# out of the text of its bubble and its log. An object the player checks by confirm says its lines
+# beside the party leader, in a common event it calls and from a script of it too, until a named line
+# or another map ends that, while an event that started by itself says them in the box. The Message
+# log comes back with a save, empties for a new game and for a save without it, and never costs a
+# save. C#'s answers are faked, the scripts' questions are not.
 
 require_relative "speech_support"
 
@@ -40,7 +45,8 @@ def speaker_event(id, page)
   event
 end
 
-# The game's map, which moves to another map with its own events while its interpreter runs on.
+# The game's map, which moves to another map with its own events while its interpreter runs on and
+# sets up the event a check started; the common event an interpreter calls is the test's.
 SPEAKER_MAP = lambda do
   SPEECH_MAP.call
   Object.class_eval <<-RUBY
@@ -48,8 +54,11 @@ SPEAKER_MAP = lambda do
       attr_reader :map_id, :events, :interpreter, :screen
       def initialize(maps); @maps, @interpreter, @screen = maps, Game_Interpreter.new, Struct.new(:pictures).new([]); end
       def setup(map_id); @map_id, @events = map_id, @maps[map_id]; end
+      def start(id); @starting = @events[id]; end
+      def setup_starting_event; @interpreter.setup(@starting.instance_variable_get(:@page).list, @starting.id); true; end
       def display_name; "Iliasville"; end
     end
+    class Game_Interpreter; def command_117; @call.call; end; end
   RUBY
 end
 
@@ -68,7 +77,7 @@ in_game_folder do
     speech.instance_variable_set(:@on, true)
     walk = speaker_page("\\n<Hans>This way!", "\\n<Hans>Here we are.")
     other = speaker_page("\\n<Soldier>Halt!")
-    $game_player = SpeechPlayer.new(100, 400)
+    $game_player = Game_Player.new(100, 400)
     leader = Member.new("Luka")
     $game_party = Struct.new(:members, :all_members, :leader, :in_battle).new([leader], [leader], leader, false)
     $game_map = Game_Map.new(12 => { 40 => speaker_event(40, walk) }, 7 => { 40 => speaker_event(40, other) })
@@ -79,11 +88,13 @@ in_game_folder do
     $game_message.clear
     $scene_now = Scene_Map.new([$game_player])
     message = Window_Message.new
-    say = lambda do |index, text|
+    # Says a line; a block runs between its text and its page, as the game opens the window between.
+    say = lambda do |index, text, &opening|
       interpreter = $game_map.interpreter
       interpreter.instance_variable_set(:@index, index)
       $game_message.clear
       $game_message.add(text)
+      opening.call if opening
       message.process_all_text
       message.new_page(text, {})
       3.times { frame }
@@ -117,5 +128,84 @@ in_game_folder do
     message.new_page("ありがとう。", {})
     check("a message's first row is its speaker's name, left out of its text and its log, for its next page too [name, text left, rows, log, next page's name]",
           [label.name, text, label.rows, logged, speech.page_of(message).name], ["ハンス", "ルカ、助かったよ！", 1, [["ハンス", "ルカ、助かったよ！"]], "ハンス"])
+
+    # A sign the player checks: its lines show beside the party leader with no name and no face, one
+    # in a common event it calls too; Hans says one, and the next without a name is in the box. A
+    # script at the end of its page adds a text of its own, which is no line of the story.
+    sign = speaker_page("Iliasville.", "It is old.", "\\n<Hans>Do not lean on it!", "He walks off.")
+    sign.list << SpeakerCommand.new(355, ["$game_message.add('It creaks.')"])
+    $game_map = Game_Map.new(12 => { 41 => speaker_event(41, sign) }, 7 => {})
+    $game_map.setup(12)
+    place = lambda do |index, line, name = "", &opening|
+      message.instance_variable_set(:@name_text, name)
+      say.call(index, line, &opening)
+      page = speech.page_of(message)
+      [page.kind, page.character.equal?($game_player), page.name, speech.pin_of(page).nil?]
+    end
+    beside_leader = [:bubble, true, "", true]
+    in_box = [:box, false, "", true]
+    $game_map.start(41)
+    $game_player.check_action_event
+    $logged = []
+    $game_message.face_name = "sign_fc1"
+    first = place.call(1, "Iliasville.")
+    $game_message.face_name = ""
+    told = $logged.grep(/\Aspeech: page .*interaction/).size
+    called = nil
+    $game_map.interpreter.instance_variable_set(:@call, lambda do
+      common = Game_Interpreter.new(1)
+      common.setup(speaker_page("It is old.").list, 41)
+      common.instance_variable_set(:@index, 1)
+      called = place.call(3, "It is old.")
+    end)
+    $game_map.interpreter.command_117
+    named = place.call(5, "Do not lean on it!", "Hans")
+    after = place.call(7, "He walks off.")
+    check("a sign the player checks speaks beside the party leader without a name and a face, in a common event it calls too, and in the box " \
+          "once Hans said a line; the log names the interaction [first, called, Hans's kind, after, log lines]",
+          [first, called, named[0], after, told], [beside_leader, beside_leader, :half, in_box, 1])
+    $game_player.check_action_event
+    again = place.call(1, "Iliasville.")
+    story = logged.size
+    # The script is the event's last command and waits for nothing, so the event ends before its page.
+    scripted = place.call(8, "It creaks.") do
+      $game_map.interpreter.instance_variable_set(:@fiber, nil)
+      $game_map.interpreter.clear
+    end
+    scripted_lines = logged.size - story
+    $game_player.check_action_event
+    leaving = place.call(8, "It creaks.") { $game_map.setup(7) }
+    moved = place.call(3, "It is old.")
+    $game_map.setup(12)
+    $game_map.setup_starting_event
+    by_itself = place.call(1, "Iliasville.")
+    check("checked again it speaks beside the leader, the text its last script adds too, which the Message log leaves out, but in the box once the map changed, " \
+          "and where the event started by itself [checked, script, script's log lines, added before the map changed, moved, by itself]",
+          [again, scripted, scripted_lines, leaving, moved, by_itself], [beside_leader, beside_leader, 0, in_box, in_box, in_box])
+
+    # The Message log goes into a save as plain rows, read once until a line is logged, and comes
+    # back as the save loads; a new game and a save without it start it empty; C# refusing to
+    # list it or to take it back leaves the save and the load whole.
+    log = Mod_Framework::MessageLogView
+    rows = [["place", "Iliasville"], ["line", "Hans", "", "", 0, "Hello."]]
+    listed = 0
+    restored = []
+    fake.answer(log::ROWS_TOPIC) { |_request| listed += 1; rows }
+    fake.answer(log::RESTORE_TOPIC) { |request| restored << request; Array(request).size }
+    log.logged
+    saves = Array.new(2) { DataManager.make_save_contents }
+    party = $game_party
+    DataManager.setup_new_game
+    DataManager.extract_save_contents(Marshal.load(Marshal.dump(log::SAVE_KEY => saves[1][log::SAVE_KEY])))
+    DataManager.extract_save_contents(:party => party)
+    check("the log is in each save beside the game's own contents, listed once, and a new game, the save and one without a log start it anew [kept, listed, restored]",
+          [saves.map { |save| [save[log::SAVE_KEY], save[:party].equal?(party)] }, listed, restored], [[[rows, true]] * 2, 1, [nil, rows, nil]])
+    restored.clear
+    DataManager.extract_save_contents(:party => party, log::SAVE_KEY => [Member.new("Luka")])
+    fake.answer(log::ROWS_TOPIC) { |_request| raise "no rows" }
+    log.logged
+    broken = DataManager.make_save_contents
+    check("a log of a class C# refuses loads empty, and a log C# cannot list is saved empty [restored, party loaded, saved]",
+          [restored, $game_party.equal?(party), broken], [[nil], true, { :party => party, log::SAVE_KEY => [] }])
   end
 end

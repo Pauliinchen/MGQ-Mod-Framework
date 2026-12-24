@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Made and read a save's contents, as the game's DataManager does
+#                            - Let confirm start an event of the map, as the game's player checks the tile ahead
+#                            - Told what a message asks of the player and the height of its contents
 #                            - Told where a letter starts on the canvas
 #      Paulinchen  2026-12-23: Sized the message's contents, placed it and set its font on each page, as the game does
 #                            - Drew an icon of a text's \I code as the game's message does, its room after it

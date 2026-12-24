@@ -2,7 +2,8 @@
 #  game_speech.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept the Message log with each save
+#      Paulinchen  2026-12-24: Showed a line without a speaker beside the party leader in an event the player started by confirm, such as a sign's
+#                            - Kept the Message log with each save
 #                            - Placed the box of a line without a name by the height it draws, its choices counted, so it ends at the Bar's top
 #                            - Measured a line in several colors with each run right after the one before it, as it draws
 #                            - Offered Speech Bubbles as a row of UI Additions, whose Off turns the bubbles off too
@@ -47,8 +48,9 @@ module Mod_Framework
   # name, pause sign, choices and the other boxes it keeps, drawn in the theme's look where the
   # speaker is: in a bubble beside a speaker whose figure shows on the map, its pin pointing at
   # them; in the same bubble without a pointer in the middle of a screen half for a named speaker
-  # whose figure does not show; over the Bar in a scene with a full-body picture; and at the
-  # message's own place for a line without a name. The game's window still runs every rule, key
+  # whose figure does not show; over the Bar in a scene with a full-body picture; beside the party
+  # leader for a line no one speaks in an event the player started by confirm, such as a sign's; and
+  # at the message's own place for any other line without a name. The game's window still runs every rule, key
   # and timing; this script only sizes it to the text, types its letters at a visual novel's pace,
   # each fading in, and tells its view where it draws. Off, or for a message with a dim or
   # see-through background, the message draws and types as before.
@@ -72,7 +74,8 @@ module Mod_Framework
     OPTION = :mf_ui_speech_bubbles
     OPTION_NAME = "Speech Bubbles"
     OPTION_HELP = "Experimental. On: the story's lines show beside the character who speaks, in the middle of the screen's left or right half " \
-                  "while they are not on the screen, and over the Bar in scenes with a full-body picture. Items gained, full heals and locked chests " \
+                  "while they are not on the screen, and over the Bar in scenes with a full-body picture. " \
+                  "Signs, books and other objects you check show beside your party leader. Items gained, full heals and locked chests " \
                   "show as notices that need no key.\nOff: the game's message box."
     ON = "On"
     OFF = "Off"
@@ -224,6 +227,7 @@ module Mod_Framework
       hook_window
       hook_log
       hook_common_events
+      hook_interactions
       @installed = true
       [:Scene_Title, :Scene_Map].each { |name| Hooks.after(Object.const_get(name), :start, TAG) { Mod_Framework::Speech.hand_over } if Object.const_defined?(name) }
       Options.keep(OPTION, Additions::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] }, lambda { picked? ? ON : OFF },
@@ -340,12 +344,18 @@ module Mod_Framework
     end
     private_class_method :hook_choices
 
-    # Hooks what feeds the Message log: the story's Show Text lines as the game adds them, the map and the battle as places,
-    # and a new game or a loaded save, which starts it empty; and counts the game's messages as it
-    # clears each, so a page tells the message it belongs to.
+    # Hooks what feeds the Message log: the story's Show Text lines as the game adds them, the map
+    # and the battle as places, and the saves, which keep it, a new game starting it empty; notes
+    # whether a text belongs to an interaction as the game adds it too, since a script's event may
+    # end before the message opens; and counts the game's messages as it clears each, so a page tells
+    # the message it belongs to.
     def self.hook_log
-      Hooks.after(::Game_Message, :add, TAG) { |_text| @mf_story = true if Mod_Framework::Speech.story_line? }
-      Hooks.after(::Game_Message, :clear, TAG) { @mf_story = nil; Mod_Framework::Speech.message_ended }
+      Hooks.after(::Game_Message, :add, TAG) do |_text|
+        @mf_story = true if Mod_Framework::Speech.story_line?
+        # Set at every text, since one shown as a toast is never cleared.
+        @mf_interaction = Mod_Framework::Speech.interaction ? true : nil
+      end
+      Hooks.after(::Game_Message, :clear, TAG) { @mf_story = @mf_interaction = nil; Mod_Framework::Speech.message_ended }
       Hooks.after(::Game_Map, :setup, TAG) { |*_args| Mod_Framework::Speech.place(display_name) }
       Hooks.after(::Scene_Map, :start, TAG) { Mod_Framework::Speech.place($game_map.display_name) } if defined?(::Scene_Map)
       Hooks.after(::Scene_Battle, :start, TAG) { Mod_Framework::Speech.place($game_map.display_name) } if defined?(::Scene_Battle)
@@ -358,6 +368,13 @@ module Mod_Framework
     end
     private_class_method :hook_log
 
+    # Hooks the player's check of what confirm starts, by a key or a click, so the lines of the event
+    # it starts that no one speaks show beside the party leader (see interaction).
+    def self.hook_interactions
+      Hooks.after(::Game_Player, :check_action_event, TAG) { Mod_Framework::Speech.checked } if defined?(::Game_Player) && ::Game_Player.method_defined?(:check_action_event)
+    end
+    private_class_method :hook_interactions
+
     # Follows the common events the game's interpreters call: the game runs a called common event in
     # an interpreter of its own that it keeps nowhere, so the caller notes it as the interpreter is
     # made, and forgets it as the call or the caller ends. Notes where each interpreter's page is
@@ -365,7 +382,7 @@ module Mod_Framework
     def self.hook_common_events
       Hooks.around(::Game_Interpreter, :command_117, TAG) { |interpreter, _args, original| Mod_Framework::Speech.calling(interpreter, original) }
       Hooks.after(::Game_Interpreter, :initialize, TAG) { |*_args| Mod_Framework::Speech.called(self) }
-      Hooks.after(::Game_Interpreter, :clear, TAG) { @mf_child = @mf_written = nil }
+      Hooks.after(::Game_Interpreter, :clear, TAG) { @mf_child = @mf_written = @mf_pressed = nil }
       Hooks.before(::Game_Map, :setup, TAG) { |*_args| Mod_Framework::Speech.leaving }
     end
     private_class_method :hook_common_events
@@ -405,13 +422,56 @@ module Mod_Framework
       interpreter.instance_variable_get(:@mf_caller)
     end
 
+    # Marks the map's interpreter as run by the player's confirm where that started an event of the
+    # map; the game clears the mark with the interpreter, as the event ends or another starts.
+    def self.checked
+      interpreter = $game_map.interpreter
+      interpreter.instance_variable_set(:@mf_pressed, true) if interpreter.running? && interpreter.event_id.to_i > 0
+    rescue => e
+      log_once([:checked, e.class], "noting the event confirm started FAILED: #{Logging.failure(e)}")
+    end
+
+    # Finds the interpreter the player's confirm started that runs now: the one that runs, or a
+    # caller of its common event. The game's message notes it at each text it gets (see hook_log).
+    #
+    # @return [Game_Interpreter, nil] The interpreter, nil in a battle, while none the confirm started
+    #   runs, and past the first line a speaker said or a map change.
+    def self.interaction
+      return nil if $game_party.in_battle
+
+      interpreter = innermost($game_map.interpreter)
+      interpreter = caller_of(interpreter) until interpreter.nil? || interpreter.instance_variable_get(:@mf_pressed)
+      interpreter
+    end
+
+    # Tells whether the message's text belongs to an interaction, as noted when the game added it.
+    #
+    # @return [Boolean] Whether it does.
+    def self.interaction_text?
+      $game_message.instance_variable_get(:@mf_interaction) ? true : false
+    end
+    private_class_method :interaction_text?
+
+    # Ends the interaction the line belongs to, as a speaker says it: what follows without a speaker
+    # is narration, which shows at the message's own place.
+    def self.interaction_ended
+      $game_message.instance_variable_set(:@mf_interaction, nil)
+      pressed = interaction
+      pressed.instance_variable_set(:@mf_pressed, nil) if pressed
+    end
+    private_class_method :interaction_ended
+
     # Notes on the interpreters that run on where their pages are written, as the game leaves the
-    # map: the next map's events are not theirs, though one may have the same id.
+    # map: the next map's events are not theirs, though one may have the same id. Ends the
+    # interaction one of them runs, or a text still to show belongs to, too, as the object the player
+    # checked is left behind.
     def self.leaving
+      $game_message.instance_variable_set(:@mf_interaction, nil) if $game_message
       interpreter = $game_map.interpreter
       while interpreter
         written = written_at(interpreter)
         interpreter.instance_variable_set(:@mf_written, written) unless written.equal?(NOWHERE)
+        interpreter.instance_variable_set(:@mf_pressed, nil)
         interpreter = interpreter.instance_variable_get(:@mf_child)
       end
     rescue => e
@@ -431,6 +491,7 @@ module Mod_Framework
       shown = body.dup
       page = decide(window, shown, name)
       window.instance_variable_set(:@mf_speech, page)
+      interaction_ended unless name.empty?
       page.kept = kept_height(window, page, shown) if page
       text.replace(shown) if page
       if page || sized_for
@@ -696,8 +757,9 @@ module Mod_Framework
 
     # Picks where a speaker's page draws by the party member or the map's event C#'s
     # Speakers.Find picks: in a bubble beside their character while its figure shows on the
-    # screen (Game.figure_shows?); a named speaker's else in a bubble in a screen half; a line
-    # without a name in the box. The log's picture of a speaker without a face is the sprite of
+    # screen (Game.figure_shows?); a named speaker's else in a bubble in a screen half; a line no one
+    # speaks beside the party leader where the player checked an object (interaction), and else, as a
+    # line without a name, in the box. The log's picture of a speaker without a face is the sprite of
     # that same character.
     #
     # @param page [Page] The page, whose kind, name, character and picture it sets.
@@ -724,6 +786,9 @@ module Mod_Framework
       character = if member >= 0 then shown[member]
                   elsif found >= 0 then events[found][0]
                   end
+      interaction_ended if member >= 0 || found >= 0
+      return beside_leader(page) if page.name.empty? && interaction_text? && UI::Game.figure_shows?($game_player)
+
       page.picture = sprite_of(character) unless page.face
       page.kind = if character && UI::Game.figure_shows?(character) then :bubble
                   elsif page.name.empty? then :box
@@ -732,6 +797,18 @@ module Mod_Framework
       page.character = page.kind == :bubble ? character : nil
     end
     private_class_method :placed
+
+    # Places a line no one speaks in a bubble beside the party leader, without a picture, so its tail
+    # is the plain one.
+    #
+    # @param page [Page] The page.
+    def self.beside_leader(page)
+      page.kind = :bubble
+      page.character = $game_player
+      page.face = nil
+      page.by = INTERACTION
+    end
+    private_class_method :beside_leader
 
     # Hands C# the database's actors and the game's map files while the bubbles are on, as the title
     # or the map shows, which follows a change of the UI Additions row, or the row turns On, so the
