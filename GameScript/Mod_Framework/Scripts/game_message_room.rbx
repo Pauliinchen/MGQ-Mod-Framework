@@ -2,6 +2,7 @@
 #  game_message_room.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Ended the choice list at the message's right edge where the screen is wider than the message's band
 #      Paulinchen  2026-12-22: Took the shared test of whether a box covers the message
 #      Paulinchen  2026-12-21: Let the player move the game's message with Alt, the boxes with it following it, kept in its room
 #                            - Moved into the Mod Framework for every box docked along an edge
@@ -258,7 +259,8 @@ module Mod_Framework
       return unless message
 
       free = room
-      dx = box.x - along_x(along, box.width, 0, Graphics.width)
+      margin = Screen::Layer.band_margin
+      dx = box.x - along_x(along, box.width, margin, margin == 0 ? Graphics.width : Screen::LOGICAL_WIDTH)
       game_y = beside_y(box, message, gap, message.y >= Graphics.height / 2)
       dy = game_y < 0 ? 0 : box.y - game_y
       box.width = free[2] if along == :right && box.width > free[2]

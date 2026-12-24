@@ -2,6 +2,7 @@
 #  message_room_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that the choice list ends at the message's right edge on a screen wider than the message's band
 #      Paulinchen  2026-12-21: Checked the message the player moves with Alt, the boxes with it following it, on a page change, beside a
 #                              docked box and put back by Interface Positions
 #                            - Moved into the Mod Framework from MGQ Online's bar_room_test.rb, against any box docked along an edge
@@ -214,6 +215,16 @@ in_game_folder do
           "[message x, width, bottom, name box x, name box bottom]",
           [message.x, message.width, message.y + message.height, message.name_window.x, message.name_window.y + message.name_window.height],
           [106, 640, 608, 106, 488])
+    # The game places its boxes in the message's band, the middle 640 of that screen.
+    layer.instance_variable_set(:@ui_depth, 1)
+    layer.in_band(choices) do
+      choices.x = 640 - choices.width
+      choices.y = message.y - choices.height
+    end
+    Mod_Framework::MessageRoom.place_beside_message(choices, :right, 0)
+    check("at UI Size Medium the choice list the game placed in the message's band ends at the message's right edge, above it " \
+          "[list right, list bottom]", [choices.x + choices.width, choices.y + choices.height], [746, 488])
+    layer.instance_variable_set(:@ui_depth, 0)
     Window_Message.send(:define_method, :window_width, band_width)
     Graphics.define_singleton_method(:width, graphics[0])
     Graphics.define_singleton_method(:height, graphics[1])
