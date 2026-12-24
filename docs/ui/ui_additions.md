@@ -7,7 +7,8 @@
 UI Additions is the part of the framework that adds to the game's own screens: the Equipment
 Window in place of the game's equip screen, the Leader HUD at the top left of the map, and the Bar
 along an edge of the map with ten quickslots, a button for each window mods put on it and the
-party's faces. The player sets each on the Mods tab of Settings:
+party's faces; and the Speech Bubbles, off until the player turns them on. The player sets each on
+the Mods tab of Settings:
 
 | Row | Values | What it does |
 |---|---|---|
@@ -16,6 +17,7 @@ party's faces. The player sets each on the Mods tab of Settings:
 | Leader HUD | On, Off | the frame with the party leader's picture, name, level, HP, MP and level bars |
 | Leader HUD Look | Auto, Small, Large | the map sprite while the frame is narrow and the face once it is wide, or one of them at every size |
 | Bar | On, Off | the Bar; its windows' keybinds open them also while it is off |
+| Speech Bubbles | On, Off | the story's lines in a [bubble](bubble.md) beside the character who speaks |
 
 A save or a world that lists the Equipment Window as a mod counts it as installed, since it is
 part of the framework now.

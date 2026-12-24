@@ -116,9 +116,9 @@ on the map for its seconds of real time; outside the map it shows as a toast. Se
 
 ### An event's messages
 
-While the player has Speech Bubbles on (Settings > Display), some messages of the game's events, and
-of any mod's, show as toasts of the general stack by themselves, so the player walks on without
-pressing a key. A message does when all of this holds:
+While the player has Speech Bubbles on, a row of [UI Additions](ui_additions.md), some messages of
+the game's events, and of any mod's, show as toasts of the general stack by themselves, so the
+player walks on without pressing a key. A message does when all of this holds:
 
 1. Nobody speaks it: it has no face and no name.
 2. It is the game's own message of an item a Change Items, Change Weapons or Change Armor command

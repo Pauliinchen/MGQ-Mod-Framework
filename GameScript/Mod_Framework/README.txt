@@ -9,10 +9,10 @@ game's own menus, takes lag out of them, and adds the Equipment
 Window, the Leader HUD and the Bar with its quickslots to the game's
 screens.
 
-"Speech Bubbles" on the "Display" tab of "Settings", experimental and
-off by default, shows the story's lines in a bubble pointing at the
-speaker, and items you get, full heals and locked chests as small
-notices that need no key.
+"Speech Bubbles" under "UI Additions" on the "Mods" tab of "Settings",
+experimental and off by default, shows the story's lines in a bubble
+pointing at the speaker, and items you get, full heals and locked
+chests as small notices that need no key.
 
 The player guide explains everything the framework does:
 

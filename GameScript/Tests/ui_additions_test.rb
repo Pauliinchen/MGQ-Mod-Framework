@@ -2,17 +2,20 @@
 #  ui_additions_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that Speech Bubbles is a row of UI Additions, keeps an earlier pick and follows the group's switch
 #      Paulinchen  2026-12-21: Created
 #
 #----------------------------------------------------------------
 
 # Covers UI Additions as a player meets it: its entry in Settings > Mods with the UI Additions and
 # Equip Command rows, the Equipment Window the framework loads from its own folder, and the menu's
-# Equip, which opens the window while both rows say so and the game's screen otherwise.
+# Equip, which opens the window while both rows say so and the game's screen otherwise; and the
+# Speech Bubbles row in the same entry, with the pick a player made before it stood there.
 
 require_relative "game_lists_support"
 require_relative "layer_support"
 require_relative "equip_support"
+require_relative "speech_support"
 
 # Defines the game's options screen, and the menu scenes the Equipment Window replaces, before the
 # framework loads it from its folder.
@@ -81,5 +84,32 @@ in_game_folder do
           [["Off", :game_screen], ["Game's Screen", :game_screen], "1",
            ["ui additions: off", "ui additions: on", "ui additions: Equip opens the game's screen", "ui additions: Equip opens the Equipment Window"]])
     check("with both rows back on, Equip opens the Equipment Window again", equip.call.id, "ew_equipment_window")
+  end
+end
+
+# A player who had Speech Bubbles on before the row stood under UI Additions.
+in_game_folder do
+  fake = tree_dll(FakeTree.new)
+  boot_tree(fake, :game => SPEECH_MAP) do
+    additions = Mod_Framework::Additions
+    speech = Mod_Framework::Speech
+    options = Mod_Framework::Options
+    $data_actors, $data_mapinfos = [nil], {}
+    handed = 0
+    fake.answer(speech::ACTORS_TOPIC) { |_actors| handed += 1 }
+    Mod_Framework::Settings.store(additions::SETTING, 0)
+    Mod_Framework::Settings.store("ui_speech_bubbles", 1)
+    speech.instance_variable_set(:@on, nil)
+    row = additions_row(speech::OPTION)
+    speech.hand_over
+    off = [options.value_text(row), speech.on?, handed]
+    options.step(additions_row(additions::OPTION), 1)
+    Scene_Map.new([]).start
+    check("Speech Bubbles is a row of UI Additions that keeps the player's pick, shows none while UI Additions is Off, and is ready on the map " \
+          "once it is On again [name, tab; the row, bubbles on, times C# got the actors: Off, On]",
+          [[row[:name], row[:tab]], off, [options.value_text(row), speech.on?, handed]],
+          [["[UI Additions] Speech Bubbles", nil], ["On", false, 0], ["On", true, 1]])
+    options.step(row, 1)
+    check("turned Off it stays Off with UI Additions On", [options.value_text(row), speech.on?, Mod_Framework::Settings.setting("ui_speech_bubbles")], ["Off", false, "0"])
   end
 end

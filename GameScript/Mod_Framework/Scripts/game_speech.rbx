@@ -2,6 +2,7 @@
 #  game_speech.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Offered Speech Bubbles as a row of UI Additions, whose Off turns the bubbles off too
 #      Paulinchen  2026-12-23: Kept the last row of a text in the box over the Bar on its page
 #                            - Read a name in a message's first row in every game, where it has no name box code
 #                            - Sized the message to its page in the untranslated game too, and back once it closed
@@ -39,7 +40,7 @@
 #----------------------------------------------------------------
 
 module Mod_Framework
-  # Speech Bubbles, an experimental row of Settings > Display: the game's own message, its text,
+  # Speech Bubbles, an experimental row of UI Additions: the game's own message, its text,
   # name, pause sign, choices and the other boxes it keeps, drawn in the theme's look where the
   # speaker is: in a bubble beside a speaker whose figure shows on the map, its pin pointing at
   # them; in the same bubble without a pointer in the middle of a screen half for a named speaker
@@ -64,7 +65,7 @@ module Mod_Framework
     # The setting that keeps the Speech Bubbles row, 1 for On.
     SETTING = "ui_speech_bubbles"
 
-    # The Settings > Display row's key, name, help and values.
+    # The UI Additions row's key, name, help and values.
     OPTION = :mf_ui_speech_bubbles
     OPTION_NAME = "Speech Bubbles"
     OPTION_HELP = "Experimental. On: the story's lines show beside the character who speaks, in the middle of the screen's left or right half " \
@@ -207,9 +208,9 @@ module Mod_Framework
       hook_window
       hook_log
       hook_common_events
-      Hooks.after(::Scene_Title, :start, TAG) { Mod_Framework::Speech.hand_over } if defined?(::Scene_Title)
-      Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] }, lambda { on? ? ON : OFF },
-                   lambda { |value| pick(value == ON) }, :tab => Options::DISPLAY_TAB)
+      [:Scene_Title, :Scene_Map].each { |name| Hooks.after(Object.const_get(name), :start, TAG) { Mod_Framework::Speech.hand_over } if Object.const_defined?(name) }
+      Options.keep(OPTION, Additions::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] }, lambda { picked? ? ON : OFF },
+                   lambda { |value| pick(value == ON) })
     end
 
     # Leaves Speech Bubbles out of a game whose message it can not change: no row, and Off whatever
@@ -225,9 +226,16 @@ module Mod_Framework
     # Tells whether the Speech Bubbles row says On.
     #
     # @return [Boolean] Whether it does; false until the player picks On.
-    def self.on?
+    def self.picked?
       @on = Settings.setting(SETTING).to_s == "1" if @on.nil?
       @on
+    end
+
+    # Tells whether the bubbles show: while UI Additions and its Speech Bubbles row are on.
+    #
+    # @return [Boolean] Whether they do.
+    def self.on?
+      picked? && Additions.on?
     end
 
     # Keeps the Speech Bubbles row's value.
@@ -626,9 +634,9 @@ module Mod_Framework
     end
     private_class_method :placed
 
-    # Hands C# the database's actors and the game's map files while Speech Bubbles is On, as the
-    # title shows or the row turns On, so the maps are read before the first line asks for a
-    # speaker, and never while it is Off.
+    # Hands C# the database's actors and the game's map files while the bubbles are on, as the title
+    # or the map shows, which follows a change of the UI Additions row, or the row turns On, so the
+    # maps are read before the first line asks for a speaker, and never while they are off.
     def self.hand_over
       send_actors if on?
     rescue => e

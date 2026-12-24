@@ -154,16 +154,6 @@ A tab row runs over the rows: the game's rows first (*General*; the newest Engli
 - **Resolution** and **UI Size:** see [Screen size](#screen-size).
 - **Theme:** opens the Theme window in place of Settings, where you pick the look, Monarch, Legacy or Game's Default (see [Interface](#interface)), and the colors of every part of it; Settings comes back as it closes. It takes the place of the game's *Window Color*.
 - **Game Screens:** *New Look* (the default) shows the game's menus as windows over the map in your theme, the title's commands in the same look as its Mods box, and lets you type a name the game asks for into a field beside the character's face; *Old Look* keeps the game's own full-screen menus, windows, title and letter grid. A change counts from the next menu opened.
-- **Speech Bubbles:** experimental, *Off* by default. *On* shows the story's lines in a bubble beside the character who speaks; it needs *Game Screens* on *New Look*. *Off* keeps the game's message box. Older versions of the game, such as 2.41, have no such row.
-  - The speaker's face, or their map sprite, sits in a round pin on the bubble's corner that points at them, and the bubble follows them.
-  - A speaker who is not on the screen, such as a companion not on the map, or whom the framework cannot tell for sure gets the same bubble without the point, in the middle of the left or right half of the screen. Hold **Alt** and drag to move it until the next line.
-  - Items you get, and gold, new skills, full heals and locked chests where no more talk follows, show as small notices in the *Notice Corner* that need no key.
-  - Other lines without a speaker's name, such as signs, narration, a mimic or a new party member, keep the message box and wait for a key.
-  - In a scene with a full-body picture the line shows in a box over the Bar, the two lines before it above it.
-  - The letters appear one after another. Confirm shows the rest of the page at once, and the message skip works as before.
-
-  ![Luka's line in a bubble beside him, his face in the pin that points at him](ui/images/speech-beside.png)
-
 - **Interface Positions:** *Default* puts every window and box you moved back where it starts.
 - **Notice Corner:** the corner the notices of every mod show in.
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
@@ -188,13 +178,22 @@ The framework's settings are kept in the same file, the same in every save.
 
 ## UI Additions
 
-The framework adds to the game's own screens. Each addition is on from the start and has a row under *UI Additions* on the *Mods* tab of [Settings](#settings); a change counts at once and is the same in every save.
+The framework adds to the game's own screens. Each addition has a row under *UI Additions* on the *Mods* tab of [Settings](#settings) and is on from the start, all but *Speech Bubbles*; a change counts at once and is the same in every save.
 
 - **UI Additions:** *Off* hides every addition below, whatever its row says, and the game keeps its own screens.
 - **Equip Command:** *Equipment Window* makes the menu's *Equip* open one window with the equipment slots, the items for each and how they would change the stats; *Game's Screen* keeps the game's.
 - **Leader HUD:** a frame at the top left of the map with the party leader's picture, name, level, HP, MP and how far they are to their next base, job and race level. Hold **Alt** and drag it to move it, or its side to make it wider or narrower in six steps.
 - **Leader HUD Look:** *Auto* shows the leader's map sprite while the frame is narrow and their face once it is wide; *Small* and *Large* keep one of them at every width.
 - **Bar:** a bar along an edge of the map, at first in the middle of the bottom, with ten quickslots, a button for each window your mods put on it and the faces of the party's frontline, each with HP and MP: the second to fourth character while the Leader HUD shows the leader, the first to third while it is off. A click on a quickslot, or its keybind **1** to **0**, uses the item or skill it holds, as the game's menus would; a right click on a slot, or a click on an empty one, lists what it can hold. A button, or its keybind shown at its corner, opens its window and closes it again; one window of the Bar is open at a time. Hold **Alt** and drag the Bar to another edge, or drag its edge or corner to reshape it into one row, two rows or a column. The game's message keeps out of the band the Bar takes. While the Bar is off, the windows' keybinds still open them.
+- **Speech Bubbles:** experimental, *Off* by default. *On* shows the story's lines in a bubble beside the character who speaks; it needs *Game Screens* on *New Look*. *Off* keeps the game's message box. Older versions of the game, such as 2.41, have no such row.
+  - The speaker's face, or their map sprite, sits in a round pin on the bubble's corner that points at them, and the bubble follows them.
+  - A speaker who is not on the screen, such as a companion not on the map, or whom the framework cannot tell for sure gets the same bubble without the point, in the middle of the left or right half of the screen. Hold **Alt** and drag to move it until the next line.
+  - Items you get, and gold, new skills, full heals and locked chests where no more talk follows, show as small notices in the *Notice Corner* that need no key.
+  - Other lines without a speaker's name, such as signs, narration, a mimic or a new party member, keep the message box and wait for a key.
+  - In a scene with a full-body picture the line shows in a box over the Bar, the two lines before it above it.
+  - The letters appear one after another. Confirm shows the rest of the page at once, and the message skip works as before.
+
+  ![Luka's line in a bubble beside him, his face in the pin that points at him](ui/images/speech-beside.png)
 
 The quickslots are kept in each save.
 
