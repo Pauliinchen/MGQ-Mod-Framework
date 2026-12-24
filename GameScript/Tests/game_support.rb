@@ -2,7 +2,8 @@
 #  game_support.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Made a window whole, as RGSS makes it
+#      Paulinchen  2026-12-24: Gave the font its shadow and a picture's font its outline color, as RGSS has them
+#                            - Made a window whole, as RGSS makes it
 #      Paulinchen  2026-12-22: Gave a window its pause sign shown, as RGSS has it
 #      Paulinchen  2026-12-21: Let a picture be told where it lies on the picture it is copied into, as the framework tells a spare picture
 #      Paulinchen  2026-12-10: Let a color take new values, as RGSS does
@@ -119,7 +120,7 @@ Rect = Struct.new(:x, :y, :width, :height) do
 end
 
 # The game's font.
-Font = Struct.new(:size, :color, :bold, :outline, :out_color, :name, :italic)
+Font = Struct.new(:size, :color, :bold, :outline, :out_color, :name, :italic, :shadow)
 
 # Tells the outline color every font of the game starts with, half see-through black.
 #
@@ -158,7 +159,7 @@ class Bitmap
   def initialize(width, height)
     @width = width
     @height = height
-    @font = Font.new(24, Color.new(255, 255, 255))
+    @font = Font.new(24, Color.new(255, 255, 255), nil, nil, Font.default_out_color)
     @fills = []
     @texts = []
     @copies = []

@@ -2,7 +2,9 @@
 #  screen_classes.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Measured a text drawn at a scale once, and the height of a font's line once
+#      Paulinchen  2026-12-24: Readied a bitmap before another one copies from it
+#                            - Told the box a text draws in
+#                            - Measured a text drawn at a scale once, and the height of a font's line once
 #                            - Drew from a spot of a bitmap's own pixels as a picture at a scale
 #                            - Told where a text's line lies among a bitmap's own pixels
 #                            - Laid every piece of a window's skin over the pixels its box covers, so two pieces meet with no gap and no overlap
@@ -989,6 +991,11 @@ class Bitmap
     @scale ? Rect.new(0, 0, @logical_width, @logical_height) : mf_native_rect
   end
 
+  # Readies the bitmap to be copied from: nothing to do for most, while a game window's contents
+  # paint what waits on them (GameDrawing.paint).
+  def mf_ready
+  end
+
   # Copies part of another bitmap, stretched where the two scales differ.
   #
   # @param x [Integer] Where it goes.
@@ -997,6 +1004,7 @@ class Bitmap
   # @param source_rect [Rect] The part copied.
   # @param opacity [Integer] The opacity, 0 to 255.
   def blt(x, y, source, source_rect, opacity = 255)
+    source.mf_ready
     mf_drawn if @mf_clear_planes
     to = @scale || 1
     from = source.mf_scale_value
@@ -1058,6 +1066,7 @@ class Bitmap
   # @param source_rect [Rect] The part copied.
   # @param opacity [Integer] The opacity, 0 to 255.
   def stretch_blt(dest_rect, source, source_rect, opacity = 255)
+    source.mf_ready
     mf_drawn if @mf_clear_planes
     return mf_native_stretch_blt(dest_rect, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity) unless @scale
 
@@ -1160,20 +1169,57 @@ class Bitmap
 
     x, y, width, height, text, align = mf_unpacked(args)
     align ||= 0
-    left, wide = mf_text_sides(x, width, align)
-    mf_in_font do |shrink, least, size|
+    mf_in_text_box(x, y, width, height, text, align) do |left, top, wide, tall, shrink|
       if shrink
-        _left, top, _wide, tall = mf_edges(x, y, width, height)
         mf_draw_large_text(left, top, wide, tall, text, align, shrink)
       else
-        mf_fit_text(text.to_s, wide, least)
-        top, tall = mf_text_rows(y, height, size)
         mf_native_draw_text(left, top, wide, tall, text, align)
       end
     end
   end
 
+  # Tells the box draw_text draws a text in, in the font set now, which reaches past the text's own.
+  #
+  # @param args [Array] As draw_text takes them.
+  # @return [Array<Numeric>] Its left, top, right and bottom in the game's pixels, unrounded.
+  def mf_text_box(*args)
+    x, y, width, height, text, align = mf_unpacked(args)
+    return [x, y, x + width, y + height] unless @scale
+
+    mf_in_text_box(x, y, width, height, text, align || 0) do |left, top, wide, tall, _shrink|
+      [left, top, left + wide, top + tall].map { |edge| edge / @scale.to_f }
+    end
+  end
+
   private
+
+  # Runs a block with the font at the size a text draws in, handing it the box the engine draws the
+  # text in among the bitmap's own pixels.
+  #
+  # @param x [Numeric] The text's box's left in the game's pixels.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @param text [Object] The text.
+  # @param align [Integer] How the text lines up, as draw_text takes it.
+  # @yieldparam left [Integer] The box's left.
+  # @yieldparam top [Integer] Its top.
+  # @yieldparam wide [Integer] Its width.
+  # @yieldparam tall [Integer] Its height.
+  # @yieldparam shrink [Float, nil] How much smaller than asked the font is, see mf_in_font.
+  # @return [Object] What the block answers.
+  def mf_in_text_box(x, y, width, height, text, align)
+    left, wide = mf_text_sides(x, width, align)
+    mf_in_font do |shrink, least, size|
+      if shrink
+        _left, top, _wide, tall = mf_edges(x, y, width, height)
+      else
+        mf_fit_text(text.to_s, wide, least)
+        top, tall = mf_text_rows(y, height, size)
+      end
+      yield left, top, wide, tall, shrink
+    end
+  end
 
   # Takes the mark of a clear bitmap off as something draws on it, and has the planes that show it
   # painted again.

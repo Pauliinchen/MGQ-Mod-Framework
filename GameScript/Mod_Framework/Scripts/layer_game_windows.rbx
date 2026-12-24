@@ -2,7 +2,8 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Drew the rows of a new list window once, after the patches that give them looks
+#      Paulinchen  2026-12-24: Had what a window draws before its view opens wait until then
+#                            - Drew the rows of a new list window once, after the patches that give them looks
 #                            - Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
 #                            - Dressed a patched window in the player's pick for theme: :player
 #                            - Told whether the component of a mod draws a window now
@@ -1448,6 +1449,7 @@ module Mod_Framework
               window.instance_variable_set(:@mf_hidden, reasons - [reason])
             end
             window.visible = window.instance_variable_get(:@mf_game_visible)
+            GameDrawing.follow_sight(window)
           end
 
           # Tells whether a window is kept hidden.
@@ -1470,7 +1472,7 @@ module Mod_Framework
           # @param original [Proc] Sets it.
           # @return [Object] What setting it returns.
           def self.set(window, value, original)
-            return original.call(value) unless hidden?(window)
+            return set_shown(window, value, original) unless hidden?(window)
 
             window.instance_variable_set(:@mf_game_visible, value)
             reasons = window.instance_variable_get(:@mf_hidden)
@@ -1481,6 +1483,21 @@ module Mod_Framework
             hide_back(window)
             result
           end
+
+          # Sets the visible of a window that is not kept hidden and tells GameDrawing.
+          #
+          # @remarks A class hooked before GameDrawing hooks Window_Base, such as the message's, does
+          #   not pass that hook.
+          # @param window [Window_Base] The window.
+          # @param value [Boolean] What the game sets.
+          # @param original [Proc] Sets it.
+          # @return [Object] What setting it returns.
+          def self.set_shown(window, value, original)
+            result = original.call(value)
+            GameDrawing.turned(window, value)
+            result
+          end
+          private_class_method :set_shown
 
           # Hands out the engine's own visible= of a window, bound to it once.
           #
@@ -2218,6 +2235,7 @@ module Mod_Framework
 
           window.instance_variable_set(:@mf_free, true)
           GameDrawing.followed(window)
+          GameDrawing.unmade(window)
           @fresh << window
         rescue => e
           log_once([:made_any, window.class, e.class], "noting a #{window.class} for its view FAILED, so the game draws it: #{Logging.failure(e)}")
@@ -2232,6 +2250,7 @@ module Mod_Framework
             @fresh = []
             fresh.each { |window| mark_kept(window) unless window.disposed? }
             fresh.each { |window| start_default(window) }
+            fresh.each { |window| GameDrawing.made(window) }
           end
           @drawn.each_key { |window| GameWindows::Hidden.hide_back(window) unless window.disposed? }
         rescue => e

@@ -2,7 +2,9 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Started a text that follows a run of another color where the canvas ends that run
+#      Paulinchen  2026-12-24: Kept what a window nobody sees draws in its recording alone, and painted it once a script or the screen needs it
+#                            - Recorded no more on a copy of a recorded picture, which emptied the recording of the picture itself as it was freed
+#                            - Started a text that follows a run of another color where the canvas ends that run
 #                            - Took the width of a recorded text from the widths the labels share
 #                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
 #                            - Cut the letters fading in where the canvas starts them
@@ -84,7 +86,10 @@ module Mod_Framework
       # its size and its width, each picture copied, such as an icon or a face, and each fill and
       # gradient. The windows a scene makes while UI.redraw_scene draws it are recorded until its
       # component shows; from then on only those a contents part follows. So are a window that
-      # UI.replace_window draws and the windows made with it, such as the message's choices.
+      # UI.replace_window draws and the windows made with it, such as the message's choices. While
+      # nobody sees a window, since the framework or the game hides it or its scene is still being
+      # made, its recording alone holds what it draws, and paint draws that on its picture once
+      # someone needs the picture.
       module GameDrawing
         extend Logging
 
@@ -128,6 +133,26 @@ module Mod_Framework
         # Where a recorded text keeps the run it goes on from, see join.
         FOLLOWED = 14
 
+        # Where a drawing keeps the calls it was made with while they wait to be painted, see hold.
+        WAITING = 15
+
+        # Where a call that waits keeps the box it draws in, once a box is cleared, see reach.
+        REACH = 3
+
+        # The most calls that wait on one picture, some 200 bytes each, before they are painted; the
+        # copies of pictures that wait hold no more pixels than the picture itself.
+        MOST_WAITING = 1000
+
+        # The values of a font that waits with a text, beside its two colors, and what sets each.
+        FONT_VALUES = [:name, :size, :bold, :italic, :shadow, :outline]
+        FONT_SETTERS = FONT_VALUES.map { |name| :"#{name}=" }
+
+        # How far a side may lie off a whole pixel and still count as whole.
+        PIXEL_SLACK = 0.001
+
+        # The calls of a picture that read or change its pixels and record nothing.
+        PIXEL_CALLS = [:get_pixel, :set_pixel, :blur, :radial_blur, :hue_change, :mf_native_blt, :mf_native_stretch_blt, :mf_native_fill_rect]
+
         # The fills a part with fills: false leaves out.
         FILLS = [:fill, :gradient]
 
@@ -137,34 +162,29 @@ module Mod_Framework
         # Records what is drawn on a contents picture, mixed into each picture recorded; a picture no
         # longer recorded keeps it and records nothing.
         module Recorder
-          # Draws a text and records it.
+          # Records a text and draws it, unless it waits.
           def draw_text(*args)
-            GameDrawing.text(self, args) if @mf_ops
-            super
+            super unless @mf_ops && GameDrawing.text(self, args)
           end
 
-          # Copies a picture and records it.
+          # Records a picture copied and copies it, unless it waits.
           def blt(*args)
-            GameDrawing.copy(self, args) if @mf_ops
-            super
+            super unless @mf_ops && GameDrawing.copy(self, args)
           end
 
-          # Copies a picture scaled and records it.
+          # Records a picture copied scaled and copies it, unless it waits.
           def stretch_blt(*args)
-            GameDrawing.stretch(self, args) if @mf_ops
-            super
+            super unless @mf_ops && GameDrawing.stretch(self, args)
           end
 
-          # Fills a box and records it.
+          # Records a box filled and fills it, unless it waits.
           def fill_rect(*args)
-            GameDrawing.fill(self, args, :fill) if @mf_ops
-            super
+            super unless @mf_ops && GameDrawing.fill(self, args, :fill)
           end
 
-          # Fills a box with a gradient and records it.
+          # Records a box filled with a gradient and fills it, unless it waits.
           def gradient_fill_rect(*args)
-            GameDrawing.fill(self, args, :gradient) if @mf_ops
-            super
+            super unless @mf_ops && GameDrawing.fill(self, args, :gradient)
           end
 
           # Clears the picture and what it recorded.
@@ -175,8 +195,44 @@ module Mod_Framework
 
           # Clears a box and what was recorded in it.
           def clear_rect(*args)
-            GameDrawing.forget(self, GameDrawing.box(args)) if @mf_ops
+            GameDrawing.erase(self, GameDrawing.box(args)) if @mf_ops
             super
+          end
+
+          # Paints what waits before each call that reads or changes the pixels themselves.
+          #
+          # @remarks Only the calls the pictures have, since the framework asks a picture for some,
+          #   such as mf_native_blt, which JoiPlay's lack.
+          def self.guard_pixels
+            PIXEL_CALLS.each do |name|
+              next unless ::Bitmap.method_defined?(name)
+
+              define_method(name) do |*args|
+                mf_ready
+                super(*args)
+              end
+            end
+          end
+
+          # Paints what waits before the picture is copied from, see Bitmap#mf_ready.
+          def mf_ready
+            GameDrawing.paint(self) if @mf_ops
+          end
+
+          # Copies the picture itself, with what waits painted; the copy is not recorded.
+          #
+          # @return [Bitmap] The copy.
+          def clone
+            mf_ready
+            GameDrawing.unrecorded(super)
+          end
+
+          # Copies the picture itself as clone does.
+          #
+          # @return [Bitmap] The copy.
+          def dup
+            mf_ready
+            GameDrawing.unrecorded(super)
           end
 
           # Frees the picture and the copies its drawings kept.
@@ -202,6 +258,10 @@ module Mod_Framework
             @handed = [args[2], font.size]
           end
         end
+
+        # The object ids of the pictures calls wait on. Ids, so the list keeps no picture alive that
+        # the game let go of without disposing it.
+        @waiting = {}
 
         # The windows recorded since the scene's start, until its component shows.
         @made = []
@@ -230,13 +290,48 @@ module Mod_Framework
         # The scene whose component showed last, after which its windows keep the game's size.
         @settled = nil
 
-        # Hooks the setting of the game windows' contents and their making.
+        # Hooks the setting of the game windows' contents, their making, whether they show, and what
+        # puts a picture on the screen.
         def self.start
           return unless defined?(::Window_Base) && ::Window_Base.method_defined?(:contents=)
 
+          Recorder.guard_pixels
           Hooks.around(::Window_Base, :contents=, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameDrawing.replaced(window, original) }
           Hooks.after(::Window_Base, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::GameDrawing.presize(self) }
+          Hooks.after(::Window_Base, :visible=, TAG) { |visible| Mod_Framework::UI::Engine::GameDrawing.turned(self, visible) }
+          Screen::DrawnWindow::SHOWING.each do |name|
+            next unless defined?(::Graphics) && ::Graphics.respond_to?(name)
+
+            Hooks.before(::Graphics.singleton_class, name, TAG) { |*_args| Mod_Framework::UI::Engine::GameDrawing.paint_shown }
+          end
+          ready_sources unless ::Bitmap.method_defined?(:mf_ready)
         end
+
+        # Has the engine's pictures ready the picture they copy from, where the changed screen classes,
+        # which do so, are not loaded, as on JoiPlay.
+        def self.ready_sources
+          ::Bitmap.class_eval do
+            alias_method :mf_unready_blt, :blt
+            alias_method :mf_unready_stretch_blt, :stretch_blt
+
+            # Readies the picture to be copied from: nothing to do for one that is not recorded.
+            def mf_ready
+            end
+
+            # Copies a part of a picture once it is ready.
+            def blt(x, y, source, part, opacity = 255)
+              source.mf_ready
+              mf_unready_blt(x, y, source, part, opacity)
+            end
+
+            # Copies a part of a picture scaled once it is ready.
+            def stretch_blt(box, source, part, opacity = 255)
+              source.mf_ready
+              mf_unready_stretch_blt(box, source, part, opacity)
+            end
+          end
+        end
+        private_class_method :ready_sources
 
         # Gives a window made in a redrawn scene's start the size fit gave a window of its class at the
         # same size before, so the game draws it once at the size of its part; made_whole gives the
@@ -312,7 +407,8 @@ module Mod_Framework
         # UI.replace_window draws is made, of a window a contents part follows (followed), and while
         # the window's scene is redrawn, as the window is made and each time another picture
         # replaces its contents, such as at a size change, unless it was left out as the scene's
-        # component showed (settle).
+        # component showed (settle). What it draws waits while its scene or the window is still being
+        # made, and while nobody sees it (follow_sight).
         #
         # @param window [Window_Base] The window.
         # @param original [Hooks::Original] Sets the contents.
@@ -321,14 +417,83 @@ module Mod_Framework
           result = original.call
           if @making > 0
             window.instance_variable_set(:@mf_recorded, true)
-            @kept << window if watch(window)
+            if watch(window)
+              @kept << window
+              unmade(window)
+            end
           elsif window.instance_variable_get(:@mf_recorded)
             watch(window)
           elsif !window.instance_variable_get(:@mf_unrecorded) && SceneViews.redrawing? && watch(window)
             @made << window
+            unmade(window) unless @settled.equal?(Game.current_scene)
           end
+          follow_sight(window)
           result
         end
+
+        # Notes a window whose scene or view the framework is still making, so what it draws waits
+        # until made.
+        #
+        # @param window [Window_Base] The window.
+        def self.unmade(window)
+          window.instance_variable_set(:@mf_unmade, true)
+        end
+
+        # Has a window draw on its picture again once its scene or view is made, unless it is hidden.
+        #
+        # @param window [Window_Base] The window.
+        def self.made(window)
+          return if window.disposed?
+
+          window.instance_variable_set(:@mf_unmade, nil)
+          follow_sight(window)
+        end
+
+        # Notes whether the engine shows a window as its visible is set.
+        #
+        # @remarks Kept beside the window's visible, which a class may answer in its own way, such as
+        #   Equip Info's gems by the windows they keep.
+        # @param window [Window_Base] The window.
+        # @param visible [Boolean] What it was set to.
+        def self.turned(window, visible)
+          window.instance_variable_set(:@mf_off, visible ? nil : true)
+          follow_sight(window)
+        end
+
+        # Has what a window draws wait once it is hidden, and paints what waits once it is not, as it
+        # hides or shows or gets other contents.
+        #
+        # @param window [Window_Base] The window.
+        def self.follow_sight(window)
+          return watch(window, true) if hidden?(window)
+
+          bitmap = window.contents
+          return if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_ops).nil?
+
+          bitmap.instance_variable_set(:@mf_window, window)
+          paint(bitmap) unless unseen?(bitmap)
+        end
+
+        # Tells whether the framework or the game hides a window.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether one does.
+        def self.hidden?(window)
+          window.instance_variable_get(:@mf_off) || GameWindows::Hidden.hidden?(window) ? true : false
+        end
+        private_class_method :hidden?
+
+        # Tells whether nobody sees the window a picture belongs to: it is hidden or still being made.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @return [Boolean] Whether nobody does; false for a picture of no window.
+        def self.unseen?(bitmap)
+          window = bitmap.instance_variable_get(:@mf_window)
+          return false if window.nil? || window.disposed?
+
+          window.instance_variable_get(:@mf_unmade) || hidden?(window) ? true : false
+        end
+        private_class_method :unseen?
 
         # Counts a window UI.replace_window draws as it starts or ends being made.
         #
@@ -361,29 +526,61 @@ module Mod_Framework
         #
         # @param followed [Array<Window_Base>] The windows contents parts follow.
         def self.settle_kept(followed)
-          @kept.uniq.each do |window|
-            next if window.disposed? || followed.any? { |each| each.equal?(window) }
-
-            window.instance_variable_set(:@mf_recorded, nil)
-            bitmap = window.contents
-            next unless bitmap && !bitmap.disposed? && bitmap.instance_variable_get(:@mf_ops)
-
-            forget(bitmap, nil)
-            bitmap.instance_variable_set(:@mf_ops, nil)
-          end
-          @kept = []
+          kept, @kept = @kept, []
+          settle_each(kept, followed, :@mf_recorded, nil)
         end
 
-        # Records what is drawn on a window's contents from now on.
+        # Settles the windows just made: one no contents part follows is read no more and keeps only
+        # what waits on it while it is hidden.
+        #
+        # @param windows [Array<Window_Base>] The windows.
+        # @param followed [Array<Window_Base>] The windows contents parts follow.
+        # @param note [Symbol] The variable that notes it on a window no part follows.
+        # @param value [Boolean, nil] Its value.
+        def self.settle_each(windows, followed, note, value)
+          windows.uniq.each do |window|
+            next if window.disposed?
+
+            unless followed.any? { |each| each.equal?(window) }
+              window.instance_variable_set(note, value)
+              unread(window.contents)
+            end
+            made(window)
+          end
+        end
+        private_class_method :settle_each
+
+        # Notes that no part reads what a picture records, and frees the drawings already painted.
+        #
+        # @param bitmap [Bitmap, nil] The picture.
+        def self.unread(bitmap)
+          return if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_ops).nil?
+
+          bitmap.instance_variable_set(:@mf_unread, true)
+          painted = bitmap.instance_variable_get(:@mf_ops).reject { |op| op[WAITING] }
+          painted.each { |op| free(op) }
+          bitmap.instance_variable_get(:@mf_ops).select! { |op| op[WAITING] }
+        end
+        private_class_method :unread
+
+        # Records what is drawn on a window's contents from now on; never on those of a framework
+        # Window, which draw the framework's own parts.
         #
         # @param window [Window_Base] The window.
+        # @param unread [Boolean] Whether no part reads the recording, which then only holds what waits
+        #   to be painted; one a part reads already stays read.
         # @return [Boolean] Whether it started recording them.
-        def self.watch(window)
+        def self.watch(window, unread = false)
           bitmap = window.contents
-          return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_ops)
+          return false if bitmap.nil? || bitmap.disposed? || window.is_a?(Frame)
 
-          bitmap.extend(Recorder)
+          bitmap.instance_variable_set(:@mf_window, window)
+          bitmap.instance_variable_set(:@mf_unread, nil) unless unread
+          return false if bitmap.instance_variable_get(:@mf_ops)
+
+          bitmap.extend(Recorder) unless bitmap.is_a?(Recorder)
           bitmap.instance_variable_set(:@mf_ops, [])
+          bitmap.instance_variable_set(:@mf_unread, unread ? true : nil)
           changed(bitmap)
           true
         end
@@ -397,17 +594,8 @@ module Mod_Framework
           @presized.each { |window| unpresize(window) unless window.disposed? }
           @presized = []
           @settled = Game.current_scene
-          @made.uniq.each do |window|
-            next if window.disposed? || followed.any? { |each| each.equal?(window) }
-
-            window.instance_variable_set(:@mf_unrecorded, true)
-            bitmap = window.contents
-            next unless bitmap.instance_variable_get(:@mf_ops) && !bitmap.disposed?
-
-            forget(bitmap, nil)
-            bitmap.instance_variable_set(:@mf_ops, nil)
-          end
-          @made = []
+          made, @made = @made, []
+          settle_each(made, followed, :@mf_unrecorded, true)
         end
 
         # Tells how wide what a window drew reaches: its rightmost text, by the text's own width
@@ -496,10 +684,13 @@ module Mod_Framework
         #   (FOLLOWED), nil for a text on its own, [:blt, x, y, picture,
         #   part, opacity, copied], [:stretch, box, picture, part, opacity, copied], [:fill, x, y,
         #   width, height, color] or [:gradient, x, y, width, height, color, color, vertical]; copied
-        #   tells whether the picture is a copy the drawing keeps.
+        #   tells whether the picture is a copy the drawing keeps; a drawing of any kind keeps the
+        #   calls that wait to be painted in WAITING. None for a window no part reads.
         def self.ops(window)
           bitmap = window.contents
-          bitmap && !bitmap.disposed? ? bitmap.instance_variable_get(:@mf_ops) || [] : []
+          return [] if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_unread)
+
+          bitmap.instance_variable_get(:@mf_ops) || []
         end
 
         # Tells what a window's contents show now, which changes with each drawing on them.
@@ -516,14 +707,16 @@ module Mod_Framework
         # @param bitmap [Bitmap] The picture.
         # @param args [Array] The arguments of draw_text: a Rect or x, y, width and height, then the
         #   text and its alignment.
+        # @return [Boolean] Whether it waits, see hold.
         def self.text(bitmap, args)
           x, y, width, height = box(args)
           shown, align = args[0].is_a?(::Rect) ? [args[1], args[2]] : [args[4], args[5]]
           shown = shown.to_s
-          return if shown.empty?
+          return false if shown.empty?
 
           join(bitmap.instance_variable_get(:@mf_ops), bitmap, [x, y, width, height], shown, align.to_i)
           changed(bitmap)
+          hold(bitmap, :draw_text, args)
         end
 
         # Adds a text drawn on a picture to a list of drawings, joined to the text before it where
@@ -617,10 +810,12 @@ module Mod_Framework
         #
         # @param bitmap [Bitmap] The picture drawn on.
         # @param args [Array] The arguments of blt: x, y, the picture, its part and the opacity.
+        # @return [Boolean] Whether it waits, see hold.
         def self.copy(bitmap, args)
           source, part = kept(args[2], args[3])
           bitmap.instance_variable_get(:@mf_ops) << [:blt, args[0].to_i, args[1].to_i, source, part, args[4] || 255, !source.equal?(args[2])]
           changed(bitmap)
+          hold(bitmap, :blt, args[0, 2] + [source, part] + args[4..-1], draws_same?(bitmap, args[2], source, part, false))
         end
 
         # Records a picture copied scaled.
@@ -628,11 +823,13 @@ module Mod_Framework
         # @param bitmap [Bitmap] The picture drawn on.
         # @param args [Array] The arguments of stretch_blt: the box, the picture, its part and the
         #   opacity.
+        # @return [Boolean] Whether it waits, see hold.
         def self.stretch(bitmap, args)
           to = args[0]
           source, part = kept(args[1], args[2])
           bitmap.instance_variable_get(:@mf_ops) << [:stretch, ::Rect.new(to.x, to.y, to.width, to.height), source, part, args[3] || 255, !source.equal?(args[1])]
           changed(bitmap)
+          hold(bitmap, :stretch_blt, [to, source, part] + args[3..-1], draws_same?(bitmap, args[1], source, part, true))
         end
 
         # Keeps the part of a picture a drawing copies: the game's iconset as it is, any other picture
@@ -652,20 +849,286 @@ module Mod_Framework
         end
         private_class_method :kept
 
+        # Tells whether what a drawing keeps of a picture draws the very pixels the picture itself
+        # would: the iconset, or a copy as large in whole pixels at the scale it is drawn at.
+        #
+        # @remarks A copy taken at a scale is enlarged already, so stretching it samples the picture
+        #   twice, and a side of no whole pixels rounds elsewhere than where the picture lands.
+        # @param bitmap [Bitmap] The picture drawn on.
+        # @param source [Bitmap] The picture copied.
+        # @param copy [Bitmap] What the drawing keeps.
+        # @param part [Rect] Its part copied.
+        # @param stretched [Boolean] Whether it is copied scaled.
+        # @return [Boolean] Whether it does.
+        def self.draws_same?(bitmap, source, copy, part, stretched)
+          return source.equal?(@iconset) if source.equal?(copy)
+          return true unless bitmap.respond_to?(:mf_scale_value)
+
+          scale = bitmap.mf_scale_value
+          return false unless copy.mf_scale_value == scale && whole?(part.width * scale) && whole?(part.height * scale)
+
+          !stretched || (source.mf_scale_value == scale && !source.mf_sharp? && !source.mf_smooth?)
+        end
+        private_class_method :draws_same?
+
+        # Tells whether a length is whole pixels.
+        #
+        # @param length [Numeric] The length.
+        # @return [Boolean] Whether it is.
+        def self.whole?(length)
+          (length - length.round).abs < PIXEL_SLACK
+        end
+        private_class_method :whole?
+
         # Records a fill or a gradient; a fill without color clears its box.
         #
         # @param bitmap [Bitmap] The picture.
         # @param args [Array] The arguments: a Rect or x, y, width and height, then the colors and for
         #   a gradient whether it runs down.
         # @param kind [Symbol] :fill or :gradient.
+        # @return [Boolean] Whether it waits, see hold.
         def self.fill(bitmap, args, kind)
           x, y, width, height = box(args)
           rest = args[0].is_a?(::Rect) ? args[1..-1] : args[4..-1]
-          return forget(bitmap, [x, y, width, height]) if kind == :fill && rest[0].alpha.to_i == 0
+          if kind == :fill && rest[0].alpha.to_i == 0
+            erase(bitmap, [x, y, width, height])
+            return false
+          end
 
           bitmap.instance_variable_get(:@mf_ops) << ([kind, x, y, width, height] + rest.map { |each| each.is_a?(::Color) ? each.dup : each })
           changed(bitmap)
+          hold(bitmap, kind == :fill ? :fill_rect : :gradient_fill_rect, args)
         end
+
+        # Has the call of the drawing recorded last wait while nobody sees the picture; else paints
+        # what waits, so the call draws after it.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param name [Symbol] The method called.
+        # @param args [Array] Its arguments, a picture as the drawing keeps it.
+        # @param same [Boolean] Whether it draws the same later, see draws_same?.
+        # @return [Boolean] Whether it waits.
+        def self.hold(bitmap, name, args, same = true)
+          calls, pixels = bitmap.instance_variable_get(:@mf_waiting) || [0, 0]
+          pixels += waiting_pixels(name, args)
+          unless same && unseen?(bitmap) && calls < MOST_WAITING && pixels <= bitmap.width * bitmap.height
+            paint(bitmap)
+            return false
+          end
+
+          op = bitmap.instance_variable_get(:@mf_ops).last
+          (op[WAITING] ||= []) << [name, args.map { |each| own_value(each) }, name == :draw_text ? font_state(bitmap) : nil]
+          bitmap.instance_variable_set(:@mf_waiting, [calls + 1, pixels])
+          @waiting[bitmap.object_id] = true
+          true
+        end
+        private_class_method :hold
+
+        # Copies a value handed to a call that waits, which the game may change before it is painted.
+        #
+        # @param value [Object] The value.
+        # @return [Object] A copy of a box, a color or a text, else the value itself.
+        def self.own_value(value)
+          case value
+          when ::Rect, ::Color, ::String then value.dup
+          else value
+          end
+        end
+        private_class_method :own_value
+
+        # Tells the pixels of the picture a call that waits keeps a copy of; the iconset is no copy.
+        #
+        # @param name [Symbol] The method called.
+        # @param args [Array] Its arguments.
+        # @return [Integer] The pixels.
+        def self.waiting_pixels(name, args)
+          picture = name == :blt ? args[2] : (name == :stretch_blt ? args[1] : nil)
+          picture.nil? || picture.equal?(@iconset) ? 0 : picture.width * picture.height
+        end
+        private_class_method :waiting_pixels
+
+        # Tells a picture's font now, the same list again while it stays the same.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @return [Array] FONT_VALUES, then red, green, blue and alpha of its color and of its outline's.
+        def self.font_state(bitmap)
+          font = bitmap.font
+          color = font.color
+          edge = font.out_color
+          state = FONT_VALUES.map { |name| font.send(name) }
+          state.push(color.red, color.green, color.blue, color.alpha, edge.red, edge.green, edge.blue, edge.alpha)
+          kept = bitmap.instance_variable_get(:@mf_font_state)
+          kept == state ? kept : bitmap.instance_variable_set(:@mf_font_state, state)
+        end
+        private_class_method :font_state
+
+        # Sets a font to a state font_state told.
+        #
+        # @param font [Font] The font.
+        # @param state [Array] The state.
+        def self.use_state(font, state)
+          FONT_SETTERS.each_with_index { |name, index| font.send(name, state[index]) }
+          first = FONT_SETTERS.size
+          font.color = ::Color.new(*state[first, 4])
+          font.out_color = ::Color.new(*state[first + 4, 4])
+        end
+        private_class_method :use_state
+
+        # Paints what waits on a picture, in the order and in the fonts it was drawn in, and forgets the
+        # drawings no part reads.
+        #
+        # @param bitmap [Bitmap] The picture.
+        def self.paint(bitmap)
+          ops = bitmap.instance_variable_get(:@mf_ops)
+          return unless ops
+
+          paint_calls(bitmap, ops) if bitmap.instance_variable_get(:@mf_waiting)
+          return unless bitmap.instance_variable_get(:@mf_unread)
+
+          forget(bitmap, nil)
+          bitmap.instance_variable_set(:@mf_ops, nil) unless unseen?(bitmap)
+        end
+
+        # Paints the calls that wait on a picture, its font as it was after them.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param ops [Array<Array>] Its drawings, which record nothing meanwhile.
+        def self.paint_calls(bitmap, ops)
+          bitmap.instance_variable_set(:@mf_ops, nil)
+          none_waits(bitmap)
+          before = used = font_state(bitmap)
+          ops.each do |op|
+            calls = op[WAITING]
+            next unless calls
+
+            op[WAITING] = nil
+            calls.each do |name, args, state|
+              use_state(bitmap.font, used = state) if state && !state.equal?(used)
+              paint_call(bitmap, name, args)
+            end
+          end
+        ensure
+          bitmap.instance_variable_set(:@mf_ops, ops)
+          use_state(bitmap.font, before) unless used.equal?(before)
+        end
+        private_class_method :paint_calls
+
+        # Paints one call that waited; one that fails is logged and the others go on.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param name [Symbol] The method.
+        # @param args [Array] Its arguments.
+        def self.paint_call(bitmap, name, args)
+          bitmap.__send__(name, *args)
+        rescue => e
+          log_once([:paint, name, e.class], "painting a #{name} that waited on a #{bitmap.instance_variable_get(:@mf_window).class} FAILED: #{Logging.failure(e)}")
+        end
+        private_class_method :paint_call
+
+        # Notes that nothing waits on a picture any more.
+        #
+        # @param bitmap [Bitmap] The picture.
+        def self.none_waits(bitmap)
+          return unless bitmap.instance_variable_get(:@mf_waiting)
+
+          bitmap.instance_variable_set(:@mf_waiting, nil)
+          @waiting.delete(bitmap.object_id)
+        end
+        private_class_method :none_waits
+
+        # Paints what still waits on a window that shows, right before the game puts a picture on the
+        # screen, and logs it once per class of window: whatever showed the window should have had it
+        # painted, unless its scene is still being made. A closed one goes on waiting.
+        def self.paint_shown
+          return if @waiting.empty?
+
+          @waiting.each_key do |id|
+            bitmap = UI.living(id, ::Bitmap)
+            window = bitmap && !bitmap.disposed? ? bitmap.instance_variable_get(:@mf_window) : nil
+            next @waiting.delete(id) if window.nil?
+            next if window.disposed? || hidden?(window) || window.openness <= 0 || !window.contents.equal?(bitmap)
+
+            early = window.instance_variable_get(:@mf_unmade)
+            made(window)
+            if early
+              log_once([:early, window.class], "painted what waited on a #{window.class} before its scene was made, since a picture came on the screen")
+            else
+              log_once([:shown, window.class], "painted what waited on a #{window.class} only as it came on the screen: nothing asked for it before")
+            end
+          end
+        end
+
+        # Has a copy of a recorded picture record nothing, since it shares the picture's recording.
+        #
+        # @param copy [Bitmap] The copy.
+        # @return [Bitmap] The copy.
+        def self.unrecorded(copy)
+          copy.instance_variable_set(:@mf_ops, nil)
+          copy
+        end
+
+        # Erases a box from what a picture recorded, before the picture itself is cleared there: calls
+        # that wait wholly inside go, and where the box cuts through one all are painted first.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param rect [Array<Integer>] The box's x, y, width and height.
+        def self.erase(bitmap, rect)
+          drop_waiting(bitmap, [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]]) if bitmap.instance_variable_get(:@mf_waiting)
+          forget(bitmap, rect) if bitmap.instance_variable_get(:@mf_ops)
+        end
+
+        # Drops the calls that wait wholly inside a box, or paints all where it cuts through one.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param hole [Array<Integer>] The box: its left, top, right and bottom.
+        def self.drop_waiting(bitmap, hole)
+          waiting = bitmap.instance_variable_get(:@mf_ops).select { |op| op[WAITING] }
+          before = font_state(bitmap)
+          covered = waiting.map { |op| op[WAITING].map { |call| covered(call[REACH] ||= reach(bitmap, call), hole) } }
+          use_state(bitmap.font, before)
+          return paint(bitmap) if covered.any? { |each| each.include?(:part) }
+
+          waiting.zip(covered) do |op, each|
+            left = op[WAITING].zip(each).reject { |_call, how| how == :whole }.map { |call, _how| call }
+            op[WAITING] = left.empty? ? nil : left
+          end
+          left = waiting.map { |op| op[WAITING] || [] }.flatten(1)
+          return none_waits(bitmap) if left.empty?
+
+          bitmap.instance_variable_set(:@mf_waiting, [left.size, left.inject(0) { |sum, call| sum + waiting_pixels(call[0], call[1]) }])
+        end
+        private_class_method :drop_waiting
+
+        # Tells how much of a box another one covers.
+        #
+        # @param box [Array<Numeric>] The box: its left, top, right and bottom.
+        # @param hole [Array<Numeric>] The other.
+        # @return [Symbol] :whole, also of an empty box, :part or :none.
+        def self.covered(box, hole)
+          return :whole if box[0] >= box[2] || box[1] >= box[3]
+          return :none if hole[0] >= box[2] || hole[1] >= box[3] || hole[2] <= box[0] || hole[3] <= box[1]
+
+          hole[0] <= box[0] && hole[1] <= box[1] && hole[2] >= box[2] && hole[3] >= box[3] ? :whole : :part
+        end
+        private_class_method :covered
+
+        # Tells the box of its picture a call that waits draws in.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param call [Array] The call: its method, its arguments and a text's font.
+        # @return [Array<Integer>] Its left, top, right and bottom, inside the picture.
+        def self.reach(bitmap, call)
+          name, args, font = call
+          left, top, right, bottom = if name == :draw_text && bitmap.respond_to?(:mf_text_box)
+                                       use_state(bitmap.font, font)
+                                       bitmap.mf_text_box(*args)
+                                     else
+                                       x, y, width, height = name == :blt ? args[0, 2] + [args[3].width, args[3].height] : box(args)
+                                       [x, y, x + width, y + height]
+                                     end
+          [[left.floor, 0].max, [top.floor, 0].max, [right.ceil, bitmap.width].min, [bottom.ceil, bitmap.height].min]
+        end
+        private_class_method :reach
 
         # Forgets what a box erases, or everything: a text by where its letters stand (parts_left),
         # any other drawing once it starts inside the box.
@@ -674,6 +1137,7 @@ module Mod_Framework
         # @param rect [Array<Integer>, nil] The box's x, y, width and height, nil for all.
         def self.forget(bitmap, rect)
           ops = bitmap.instance_variable_get(:@mf_ops)
+          none_waits(bitmap) if rect.nil?
           gone = if rect.nil?
                    ops.slice!(0, ops.size)
                  else
@@ -753,8 +1217,11 @@ module Mod_Framework
         #
         # @param op [Array] The drawing.
         def self.free(op)
-          picture = op[0] == :blt ? op[3] : (op[0] == :stretch ? op[2] : nil)
-          picture.dispose if picture && op[6] && !picture.disposed?
+          picture, copied = case op[0]
+                            when :blt then [op[3], op[6]]
+                            when :stretch then [op[2], op[5]]
+                            end
+          picture.dispose if copied && !picture.disposed?
         end
         private_class_method :free
 
@@ -1333,15 +1800,18 @@ module Mod_Framework
           case op[0]
           when :blt then op[6] ? [:blt, op[1], op[2]] + kept(op[3], op[4]) + [op[5], true] : op.dup
           when :stretch then op[5] ? [:stretch, op[1]] + kept(op[2], op[3]) + [op[4], true] : op.dup
-          else op.dup
+          else op[0, WAITING]
           end
         end
         private_class_method :own_copy
 
-        # Counts a change of a picture's drawings.
+        # Counts a change of a picture's drawings, which has the parts that follow its window draw anew;
+        # not of one no part reads.
         #
         # @param bitmap [Bitmap] The picture.
         def self.changed(bitmap)
+          return if bitmap.instance_variable_get(:@mf_unread)
+
           bitmap.instance_variable_set(:@mf_drawn, bitmap.instance_variable_get(:@mf_drawn).to_i + 1)
         end
         private_class_method :changed

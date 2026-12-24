@@ -2,7 +2,8 @@
 #  screen_classes_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a line in two colors stands at 1280x960 and at 640x480 as in one color
+#      Paulinchen  2026-12-24: Checked that what a hidden window draws waits, and is painted as drawn at once for whoever reads it
+#                            - Checked that a line in two colors stands at 1280x960 and at 640x480 as in one color
 #                            - Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
 #                            - Checked that a plane with the game's empty picture is not painted until it gets another one or its picture is drawn on
 #                            - Checked the letters of a text and of a typed one at the UI factor of 1280x960, a typed one's at 640x480 too
@@ -55,7 +56,9 @@
 # name is not painted while scripts read it as they set it, and is painted again once it shows
 # another picture or something draws on its own. A text of the interface at 1280x960 has its letters
 # where the font drawn there puts them, built from copies or whole, and keeps them as it is typed;
-# a line a game window writes in two colors has them where it has them in one.
+# a line a game window writes in two colors has them where it has them in one. What a game window
+# draws while the framework hides it reaches its contents once something reads them, with the pixels
+# and the font it has drawn at once.
 
 require_relative "support"
 
@@ -86,7 +89,7 @@ end
 Color = Struct.new(:red, :green, :blue, :alpha)
 
 # The game's font, its normal size the engine's own.
-Font = Struct.new(:name, :size, :bold, :italic, :outline) do
+Font = Struct.new(:name, :size, :bold, :italic, :outline, :shadow) do
   # Tells the size texts take unless one is set, the game's normal font size.
   #
   # @return [Integer] The size.
@@ -1077,3 +1080,236 @@ counts = ["Potion", "ポーション", "Potion ポーション"].map do |text|
 end
 check("a text drawn at a scale is measured once, its line where every other line is [the texts measured, the rows]",
       [counts, lines.uniq.size], [[["Potion"], ["ポーション"], ["Potion ポーション"]], 1])
+
+# What a game window's contents hold while the framework hides the window, against contents drawn on
+# at once, at scale 1, at the UI factors of 1280x960 and 640x480 and at twice the game's size. The
+# engine's pictures here note a text's font in its ink, mix no colors, and count what is drawn.
+module HeldEngine
+  # The drawing calls that reached the engine, by the picture.
+  CALLS = Hash.new(0)
+
+  # Draws a text as the engine does, its ink told by its font too.
+  def mf_native_draw_text(*args)
+    CALLS[object_id] += 1
+    x, y, width, height, text, align = in_values(args)
+    shown = font
+    ink = [shown.name, shown.size, shown.bold, shown.italic, shown.shadow, shown.outline, shown.color.to_a, shown.out_color.to_a]
+    left = align == 2 ? x + width - text_size(text).width : x
+    text.each_char do |letter|
+      wide = letter_width(letter)
+      wide.times { |column| shown.size.times { |row| put(left + column, y + row, [letter, column, row, ink]) if left + column < x + width && row < height } }
+      left += wide
+    end
+  end
+
+  # Copies a part of a picture, its see-through pixels left out.
+  def mf_native_blt(x, y, source, part, opacity = 255)
+    CALLS[object_id] += 1
+    part.height.times { |row| part.width.times { |column| ink(x + column, y + row, source.read(part.x + column, part.y + row), opacity) } }
+  end
+
+  # Copies a part of a picture into a box.
+  def mf_native_stretch_blt(box, source, part, opacity = 255)
+    CALLS[object_id] += 1
+    box.height.times do |row|
+      box.width.times { |column| ink(box.x + column, box.y + row, source.read(part.x + column * part.width / box.width, part.y + row * part.height / box.height), opacity) }
+    end
+  end
+
+  # Fills a box.
+  def mf_native_fill_rect(*args)
+    CALLS[object_id] += 1
+    x, y, width, height, value = in_values(args)
+    height.times { |row| width.times { |column| put(x + column, y + row, value.to_a) } }
+  end
+
+  # Fills a box with a gradient.
+  def mf_native_gradient_fill_rect(*args)
+    CALLS[object_id] += 1
+    x, y, width, height, first, second, down = in_values(args)
+    height.times { |row| width.times { |column| put(x + column, y + row, [first.to_a, second.to_a, down ? row : column]) } }
+  end
+
+  # Clears a box.
+  def mf_native_clear_rect(*args)
+    x, y, width, height = in_values(args)
+    height.times { |row| width.times { |column| put(x + column, y + row, :clear) } }
+  end
+
+  # Clears the picture.
+  def clear
+    @pixels.map! { :clear }
+  end
+
+  # Makes a copy with pixels and a font of its own.
+  def initialize_copy(source)
+    super
+    @pixels = @pixels.dup
+    @font = font.dup
+  end
+
+  private
+
+  # Tells the arguments of a call with its box as four values.
+  def in_values(args)
+    args[0].is_a?(Rect) ? args[0].to_a + args[1..-1] : args
+  end
+
+  # Sets a pixel a copied picture draws on.
+  def ink(x, y, value, opacity)
+    put(x, y, opacity == 255 ? value : [value, opacity]) unless value == :clear
+  end
+end
+HeldEngine.instance_methods(false).concat(HeldEngine.private_instance_methods(false)).each { |name| Bitmap.send(:define_method, name, HeldEngine.instance_method(name)) }
+hidden_windows = {}
+engine.const_set(:Frame, Class.new) unless engine.const_defined?(:Frame)
+engine.const_set(:GameWindows, Module.new).const_set(:Hidden, Module.new).define_singleton_method(:hidden?) { |window| hidden_windows.key?(window) }
+drawing = engine::GameDrawing
+drawing::Recorder.guard_pixels
+# A game window: its contents, how far it is open and whether it was freed.
+held_class = Class.new do
+  attr_accessor :contents, :openness
+
+  def initialize
+    @openness = 255
+  end
+
+  def disposed?
+    false
+  end
+end
+held_window = lambda do |width = 120, height = 60|
+  window = held_class.new
+  window.contents = layer.in_space(true) { Bitmap.new(width, height) }
+  window.contents.font.color = Color.new(255, 255, 255, 255)
+  window.contents.font.out_color = Color.new(0, 0, 0, 128)
+  window
+end
+hidden_window = lambda do |*size|
+  window = held_window.call(*size)
+  hidden_windows[window] = true
+  drawing.watch(window)
+  drawing.follow_sight(window)
+  window
+end
+# What a window of the game draws: texts in several fonts, a color and a box changed in place, a
+# picture it frees right after, one copied scaled, bars, a part cleared through the letters of a text, as the Level
+# Cap mod clears it, a part cleared whole, and more drawn over it.
+draws = lambda do |contents|
+  font = contents.font
+  font.size = 18
+  contents.draw_text(2, 1, 100, 24, "Will it")
+  font.color.green = 0
+  font.bold = true
+  row = Rect.new(40, 1, 60, 24)
+  contents.draw_text(row, "Level", 2)
+  row.x = 0
+  face = layer.in_space(true) { Bitmap.new(20, 20) }
+  20.times { |row| face.fill_rect(0, row, 20, 1, Color.new(row, 0, 0, 255)) }
+  contents.blt(70, 20, face, Rect.new(5, 5, 10, 10))
+  contents.stretch_blt(Rect.new(84, 20, 30, 15), face, Rect.new(0, 0, 20, 20), 128)
+  face.fill_rect(0, 0, 20, 20, Color.new(9, 9, 9, 255))
+  face.dispose
+  contents.gradient_fill_rect(0, 40, 50, 6, Color.new(1, 0, 0, 255), Color.new(2, 0, 0, 255))
+  contents.fill_rect(Rect.new(0, 48, 50, 6), Color.new(3, 0, 0, 255))
+  contents.clear_rect(3, 5, 12, 10)
+  font.size = 12
+  font.bold = false
+  font.color = Color.new(0, 0, 255, 255)
+  contents.draw_text(4, 6, 30, 14, "99")
+  contents.clear_rect(0, 38, 60, 20)
+  contents.draw_text(0, 40, 60, 14, "till")
+  font.size = 20
+end
+pixels = lambda { |picture| (0...picture.mf_native_height).to_a.product((0...picture.mf_native_width).to_a).map { |y, x| picture.read(x, y) } }
+fonts = lambda { |picture| drawing.send(:font_state, picture) }
+shares = [1, 1.8045112781954886, 640 / 709.0, 2]
+at_scales = shares.map do |share|
+  layer.instance_variable_set(:@share, share)
+  direct = held_window.call.contents
+  draws.call(direct)
+  window = hidden_window.call
+  draws.call(window.contents)
+  hidden_windows.delete(window)
+  drawing.follow_sight(window)
+  [pixels.call(window.contents) == pixels.call(direct), fonts.call(window.contents) == fonts.call(direct)]
+end
+check("a hidden window's contents drawn on in several fonts, with pictures, cleared in part and drawn on again, once the window shows again at " \
+      "scale 1, at 1280x960, at 640x480 and at twice the size [the pixels as drawn at once, the font too]", at_scales, [[true, true]] * 4)
+
+# At twice the size every drawing waits, so nothing reaches the picture until something reads it.
+layer.instance_variable_set(:@share, 2)
+plain_draws = lambda do |contents|
+  contents.font.size = 18
+  contents.draw_text(2, 1, 100, 24, "Will it")
+  contents.fill_rect(0, 40, 50, 6, Color.new(1, 0, 0, 255))
+end
+direct = held_window.call.contents
+plain_draws.call(direct)
+expected = pixels.call(direct)
+copy_of = lambda { |&copy| lambda { |window| held_window.call.contents.tap { |to| copy.call(to, window.contents) } } }
+readers = {
+  "shown again" => lambda { |window| hidden_windows.delete(window); drawing.follow_sight(window); window.contents },
+  "copied from" => copy_of.call { |to, from| to.blt(0, 0, from, from.rect) },
+  "copied scaled" => copy_of.call { |to, from| to.stretch_blt(to.rect, from, from.rect) },
+  "cloned" => lambda { |window| window.contents.clone },
+  "a pixel read" => lambda { |window| window.contents.get_pixel(0, 0); window.contents },
+}
+read = readers.map do |name, reader|
+  window = hidden_window.call
+  plain_draws.call(window.contents)
+  waited = HeldEngine::CALLS[window.contents.object_id]
+  [name, waited, pixels.call(reader.call(window)) == expected]
+end
+check("a hidden window's contents draw nothing until they are read, and whoever reads them gets the drawing [the reader, the calls that " \
+      "reached the engine before, whether it got the drawing]", read, readers.keys.map { |name| [name, 0, true] })
+
+# The copies a hidden window's drawing keeps of the pictures it copies, whole and scaled, once it is cleared.
+window = hidden_window.call
+face = layer.in_space(true) { Bitmap.new(20, 20) }
+window.contents.blt(0, 0, face, face.rect)
+window.contents.stretch_blt(Rect.new(30, 0, 40, 40), face, face.rect)
+copies = drawing.ops(window).map { |op| op.find { |value| value.is_a?(Bitmap) } }
+window.contents.clear
+check("a hidden window's drawing frees the copies it kept of a picture copied whole and one copied scaled once it is cleared [the copy is its own, freed; the picture's own freed]",
+      [copies.map { |copy| [!copy.equal?(face), copy.disposed?] }, face.disposed?], [[[true, true]] * 2, false])
+
+# A window redrawn five times while hidden, and one that draws without end.
+window = hidden_window.call
+5.times { window.contents.clear; plain_draws.call(window.contents) }
+unread = [HeldEngine::CALLS[window.contents.object_id], drawing.ops(window).size]
+drawing.paint(window.contents)
+painted = [HeldEngine::CALLS[window.contents.object_id], pixels.call(window.contents) == expected]
+endless = hidden_window.call
+most = 0
+(drawing::MOST_WAITING * 2 + 5).times do |turn|
+  endless.contents.fill_rect(turn % 100, 0, 1, 1, Color.new(turn % 7, 0, 0, 255))
+  most = [most, drawing.ops(endless).count { |op| op[drawing::WAITING] }].max
+end
+check("a window redrawn five times while hidden paints its last drawing alone, and one that draws without end keeps no more calls waiting than the most " \
+      "[calls that reached the engine and drawings recorded while hidden, calls that painted it and its pixels, the most that waited]",
+      [unread, painted, most], [[0, 2], [2, true], drawing::MOST_WAITING])
+
+# Two windows of a class that show without anyone having told: what waits is painted right before
+# the picture shows, and the log names their class once, apart from one whose scene is still being
+# made. A closed one of that scene and a hidden one go on waiting, and the id of a picture the game
+# dropped, which another one has now, stops none of it.
+told = []
+Mod_Framework::Log.define_singleton_method(:write) { |*lines| told.concat(lines) }
+shown = 2.times.map { hidden_window.call }
+kept = hidden_window.call
+early, closed = 2.times.map { held_window.call.tap { |each| drawing.watch(each); drawing.unmade(each) } }
+closed.openness = 0
+other = Bitmap.new(1, 1)
+waiting = drawing.instance_variable_get(:@waiting)
+rest = waiting.dup
+waiting.replace(other.object_id => true).merge!(rest)
+(shown + [kept, early, closed]).each { |each| plain_draws.call(each.contents) }
+shown.each { |each| hidden_windows.delete(each) }
+drawing.paint_shown
+check("windows that show with a drawing still waiting are painted right before the picture shows, named in the log once by their class, one whose scene is " \
+      "still being made apart, while a hidden and a closed one go on waiting [the pixels as drawn at once, the calls that reached the hidden and the closed one, the lines in the log]",
+      [(shown + [early]).map { |each| pixels.call(each.contents) == expected }, [kept, closed].map { |each| HeldEngine::CALLS[each.contents.object_id] },
+       [/only as it came on the screen/, /before its scene was made/].map { |line| told.grep(line).size }],
+      [[true] * 3, [0, 0], [1, 1]])
+Mod_Framework::Log.define_singleton_method(:write) { |*_lines| nil }

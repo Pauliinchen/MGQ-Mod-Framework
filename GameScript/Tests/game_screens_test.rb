@@ -2,7 +2,9 @@
 #  game_screens_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a text a window erases is gone from its pane, and one erased in part is cut there
+#      Paulinchen  2026-12-24: Checked that the game's windows behind the screen draw nothing until the game gets one back
+#                            - Checked that a list the game hides itself under Old Look draws once it shows again
+#                            - Checked that a text a window erases is gone from its pane, and one erased in part is cut there
 #                            - Checked that a window that shows through four windows it keeps, as the gems of Equip Info, shows them in its pane
 #                            - Checked that a window with a frame that a list keeps inside it shows in a box of its own over the list
 #      Paulinchen  2026-12-12: Checked that a list holding a hidden window inside it keeps the width the frame gives it
@@ -39,7 +41,8 @@
 # ten rows decided for it, a HUD of the map leaving the screen at once before the snapshot of the
 # background, also one still fading out, and showing again once the screen closed; its item pane draws the game's item list as the game draws
 # it, scrolled with the game's cursor, also once the list draws on new contents as after a size change,
-# a click using the item under it; only the windows a contents part follows stay recorded; the key
+# a click using the item under it; only the windows a contents part follows stay recorded for it, and
+# the game's windows behind the screen draw nothing until the game gets one back; the key
 # help shows the game's line with each key apart from its text and hides while the game empties
 # the line, the window keeping its tallest height until other windows show; Options > Mods would lie over the
 # pane; a trimmed list that draws its rows as they scroll into sight is as wide as all its rows;
@@ -56,7 +59,7 @@
 # shows its count there, on a list and on a tab bar; Warp's bar of worlds takes at least the width
 # of the game's window, wider where its tabs need it; Warp's question lies framed over its places
 # also once a world of one place shrank them to one row; and under Old Look the game's windows
-# draw as before, unrecorded.
+# draw as before, unrecorded, one the game hides itself once it shows it again.
 
 require_relative "scene_views_support"
 
@@ -149,8 +152,17 @@ in_game_folder do
           [on_map, at_snapshot, banner.visible?], [true, [false, 0.0], false])
     check("a HUD still fading out as the map ends, such as a location banner, leaves the screen at once before the snapshot [fading as the map ends, gone at the snapshot]",
           [leaving, left], [true, true])
-    check("only the windows a contents part follows stay recorded once the screen shows [the item list, the categories]",
-          [items.contents.instance_variable_get(:@mf_ops).nil?, scene.instance_variable_get(:@category_window).contents.instance_variable_get(:@mf_ops).nil?], [false, true])
+    categories = scene.instance_variable_get(:@category_window)
+    check("only the windows a contents part follows stay recorded for a part once the screen shows [the item list, the categories]",
+          [items, categories].map { |each| ui::Engine::GameDrawing.ops(each).empty? }, [false, true])
+    # The game redraws both lists while the framework draws them, then gets the categories back.
+    [items, categories].each { |each| each.refresh }
+    held = [items, categories].map { |each| each.contents.texts.size }
+    ui::Engine::GameWindows::Hidden.follow(categories, :followed, false)
+    back = categories.contents.texts.map { |_x, _y, text| text }
+    ui::Engine::GameWindows::Hidden.follow(categories, :followed, true)
+    check("the game's windows behind the screen draw nothing on their own contents, also as the game redraws them, until the game gets one back " \
+          "[the texts on the item list's and on the categories', the categories' once given back]", [held, back], [[0, 0], ["Item", "Weapons", "Key Items"]])
     check("the item pane draws the rows of the game's list in sight as the game draws them, each count as \":99\"",
           [window_texts(window).include?("Herb 20"), window_texts(window).include?("Herb 21"), window_texts(window).count(":99")], [true, false, 20])
     keys = window.find(:mf_item_keys)
@@ -580,6 +592,16 @@ in_game_folder do
     check("under Old Look the game's item list draws itself and its drawing is not recorded",
           [old.instance_variable_get(:@item_window).instance_variable_get(:@visible), old.instance_variable_get(:@item_window).contents.is_a?(ui::Engine::GameDrawing::Recorder)],
           [true, false])
+    # The game hides its list, draws it anew with one item less and shows it again.
+    list = old.instance_variable_get(:@item_window)
+    list.visible = false
+    before = list.contents.texts.size
+    $bag.pop
+    list.refresh
+    hidden = list.contents.texts.size
+    list.visible = true
+    check("under Old Look a list the game redraws while it hides it draws once the game shows it again [its texts before, while hidden, shown again]",
+          [before, hidden, list.contents.texts.size], [60, 0, 58])
     old.terminate
   end
 end

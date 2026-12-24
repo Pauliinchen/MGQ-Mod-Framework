@@ -2,6 +2,7 @@
 #  config_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that the game's list draws on its own contents only once the game gets it back
 #      Paulinchen  2026-12-11: Checked that the rows of values show the value arrows, which a click steps, and that their help
 #                              leaves its line of Left and Right while the rows have the cursor
 #                            - Checked that the value arrows draw in the theme's primary color
@@ -187,8 +188,15 @@ in_game_folder do
     2.times { frame }
     cover = ui::Engine::Layer.tops.last.root.engine
     check("Options > Mods lies exactly over Config's twelve rows", [cover.id, cover.at, cover.size], [Mod_Framework::ModConfig::ID, [12, 80], [560, 288]])
+    drawn = rows.contents.texts.size
+    drawing = ui::Engine::GameDrawing
+    net = drawing.method(:paint_shown)
+    drawing.define_singleton_method(:paint_shown) { nil }
     scene.terminate
     frame
+    drawing.define_singleton_method(:paint_shown, net)
+    check("Config's list, which the framework hooked before it hooked the game's base window, is drawn on its own contents once the game gets it back, " \
+          "without the safety net [the texts behind the screen, none once given back]", [drawn, rows.contents.texts.empty?], [0, false])
   end
 end
 

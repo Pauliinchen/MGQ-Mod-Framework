@@ -2,7 +2,8 @@
 #  party_screens_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that the question of the Party Formation and of Load Ability Set shows its text, its Yes and its No
+#      Paulinchen  2026-12-24: Checked that a list the game gets back as the Party Formation opens is drawn on its own contents
+#                            - Checked that the question of the Party Formation and of Load Ability Set shows its text, its Yes and its No
 #                            - Checked that a component a mod redraws the Party Formation with draws it only while its gate holds, a menu
 #                              beside a row of its list opening where the list is drawn
 #                            - Checked that the detail pane a mod replaces under a gate lies in the screen frame while the gate does not hold
@@ -311,10 +312,11 @@ in_game_folder do
     3.times { frame }
     shown = ui::Engine::Layer.tops.reject { |top| top.closed }.select { |top| top.root.engine.visible? }.map { |top| top.id.to_s }
     check("a Party Formation whose detail pane a mod replaces under a gate that holds keeps the game's drawing, the mod's component in the pane's place " \
-          "[the framework's window, the component, the game's pane hidden, its party list hidden]",
+          "[the framework's window, the component, the game's pane hidden, its party list hidden, that list drawn on its own contents]",
           [shown.include?("mf_formation_screen"), shown.include?("own_pane"),
-           *[:@actor_status_window, :@party_member_window].map { |name| ui::Engine::GameWindows::Hidden.hidden?(scene.instance_variable_get(name)) }],
-          [false, true, true, false])
+           *[:@actor_status_window, :@party_member_window].map { |name| ui::Engine::GameWindows::Hidden.hidden?(scene.instance_variable_get(name)) },
+           scene.instance_variable_get(:@party_member_window).contents.texts.any? { |_x, _y, text| text == "Luka" }],
+          [false, true, true, false, true])
     $own_pane = false
     scene.terminate
     3.times { frame }

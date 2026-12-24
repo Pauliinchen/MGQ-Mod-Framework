@@ -2,7 +2,8 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Drew a kept window with a frame of its own in a box of its own, such as State Info's text and the Items Consumed box
+#      Paulinchen  2026-12-24: Had the windows of a scene whose component failed to open paint what waited on them
+#                            - Drew a kept window with a frame of its own in a box of its own, such as State Info's text and the Items Consumed box
 #                            - Kept recording the windows a drawn window keeps while they are hidden, such as a question's text and its Yes and No
 #                            - Drew a scene through the component of the last mod whose gate holds, a gate that does not leaving it to the call before
 #                            - Drew a window whose replacement's gate does not hold in the screen frame, as the scene's other windows
@@ -249,6 +250,7 @@ module Mod_Framework
           top.handle ||= OpenHandle.new(top)
           plain_background(scene)
         rescue => e
+          GameDrawing.settle(GamePanes.drawn_windows)
           log_once([:open, scene.class, e.class], "drawing #{scene.class} through a component FAILED, so the game draws it: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
         end
 
