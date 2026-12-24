@@ -2,6 +2,7 @@
 #  game_packing.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Left the common events of a read the entry replaces out of the packing
 #      Paulinchen  2026-12-15: Added UI::Game.common_event_due, which tells the common event that starts by itself now from a short list, and left the game's search for it out while none is due
 #      Paulinchen  2026-12-10: Named the code that unpacked the most common events in a frame in the log, not the first
 #                            - Packed the common events and the tables of the start as units of the start's loading on the title
@@ -26,6 +27,10 @@ module Mod_Framework
   # since packing everything at once would make the start of the game longer; what is left as play
   # begins packs at once behind the covered screen, so no packing and none of its collections come
   # while the player plays.
+  #
+  # The common events of a read the entry replaces, as the last entry with the same mods did, are
+  # left out, so they pack once, after the entry's read; an entry that keeps the read after all has
+  # them packed as play begins.
   #
   # A frame's part is a time rather than a number of bytes, since a byte of a table packs faster
   # than a byte of a common event.
@@ -122,6 +127,7 @@ module Mod_Framework
     # Packs at once what still waits and collects once what the packing left, as play begins behind
     # the screen the last scene left covered.
     def self.begin_play
+      CommonEvents.take_left_out
       waiting = waiting?
       return unless waiting || @garbage_at == GC.count
 
@@ -182,6 +188,9 @@ module Mod_Framework
 
       # The database's common events being packed, nil while none are.
       @events = nil
+
+      # Whether @events are left out of the packing, since the entry is expected to read them again.
+      @left_out = false
 
       # The index of the next common event to pack.
       @next = 0
@@ -271,6 +280,15 @@ module Mod_Framework
 
       # What starts this script's lines in the log.
       LOG_TAG = "packing"
+
+      # Why the common events of a read pack or are left out, by what the entry to come does with
+      # the read, see Mods::Loader.entry_database.
+      REASONS = {
+        :again => "since the last entry with these mods read the database again",
+        :kept => "since the last entry with these mods kept the database as read",
+        :unknown => "since no entry with these mods is remembered",
+        :entered => "since the player entered the game already"
+      }
 
       # Tells whether the game has common events and a database read to follow.
       #
@@ -396,11 +414,11 @@ module Mod_Framework
         @on
       end
 
-      # Tells whether common events of a database read wait to be packed.
+      # Tells whether common events of a database read wait to be packed; not those left out.
       #
       # @return [Boolean] Whether they do.
       def self.waiting?
-        @events ? true : false
+        @events && !@left_out ? true : false
       end
 
       # Starts noting the common events whose list is read, as the database's read begins.
@@ -409,7 +427,8 @@ module Mod_Framework
         @early_readers = {}
       end
 
-      # Starts packing the common events of a database read.
+      # Starts packing the common events of a database read, or leaves them out where the entry reads
+      # the database again.
       #
       # @param events [Array, nil] The database's common events, $data_common_events.
       def self.start(events)
@@ -425,8 +444,22 @@ module Mod_Framework
         @count = @bytes = @frames = 0
         @milliseconds = 0.0
         @collections = GC.count
+        entry = Mods::Loader.entry_database
+        @left_out = entry == :again
+        return log("leaves the #{events.compact.size} common events of the database read out of the packing until the entry, #{REASONS[entry]}") if @left_out
+
         loading = Loading.add(TAG, "common events", events.size) { Mod_Framework::Packing::CommonEvents.pack_unit }
-        log("packs the #{events.compact.size} common events of the database read, #{loading ? "each a unit of the start's loading" : 'a part each frame'}")
+        log("packs the #{events.compact.size} common events of the database read, #{loading ? "each a unit of the start's loading" : 'a part each frame'}, #{REASONS[entry]}")
+      end
+
+      # Takes the common events left out into the packing, as play begins on a read the entry was
+      # expected to replace.
+      def self.take_left_out
+        return unless @left_out
+
+        @left_out = false
+        @collections = GC.count
+        log("packs the common events left out now, since the entry kept the database as read")
       end
 
       # Answers a read of a common event's commands: packed ones unpack for good.
@@ -501,7 +534,7 @@ module Mod_Framework
       # @param ends [Float] The time, as Time#to_f, after which no other common event starts to pack.
       # @return [Integer] The bytes packed.
       def self.pack(ends)
-        return 0 unless @events
+        return 0 unless waiting?
 
         started = Time.now.to_f
         return 0 unless started < ends

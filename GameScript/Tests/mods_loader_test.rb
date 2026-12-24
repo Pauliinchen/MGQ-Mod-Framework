@@ -2,6 +2,7 @@
 #  mods_loader_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered the common events packed once where the entry reads the database again
 #      Paulinchen  2026-12-21: Covered the message naming an old script removed because its mod is part of the framework now
 #      Paulinchen  2026-12-15: Covered a title part told whether the player is in the game, in a session without its mod
 #      Paulinchen  2026-12-02: Covered the old read of the database let go once entering reads it again
@@ -300,4 +301,63 @@ in_game_folder do
   notice = Mod_Framework::UI::Engine::Placement.find("#message_box_text")
   check("an old script removed because its mod is part of the framework now is named in a message, a changed copy kept in none",
         notice && notice.text, "The Equipment Window is part of the Mod Framework now, so its old copy Patch\\Equipment_Window.rb was removed.")
+end
+
+# Marshal.dump as it is before a session hooks it, which every session of this process starts from.
+PLAIN_DUMP = Marshal.method(:dump)
+
+# Plays a game session of a game with common events: the title, whose frames pack, New Game and the
+# first map.
+#
+# @param stamp [String] What tells the mods and their scripts apart, as the DLL gives it.
+# @param wraps [Boolean] Whether the mod wraps the read of the database, so entering reads it again.
+# @return [Array] Whether the title packed the common event, whether it is packed as the player
+#   plays, how often the database was read, and why, as the log tells.
+def packing_session(stamp, wraps)
+  $logged = []
+  put_mods({ "Level_Cap.rb" => wraps ? MODS["Level_Cap.rb"] : "" }, "")
+  Object.send(:remove_const, :Scene_Map) if defined?(Scene_Map)
+  RPG.send(:remove_const, :CommonEvent) if defined?(RPG::CommonEvent)
+  Marshal.define_singleton_method(:dump, PLAIN_DUMP)
+  Object.class_eval <<-RUBY
+    module RPG; class CommonEvent; attr_accessor :list, :trigger; def initialize; @trigger = 0; @list = ["Hello"]; end; def autorun?; false; end; end; end
+    class Scene_Base; def main; end; end
+    class Scene_Map < Scene_Base; end
+    class << DataManager
+      alias load_other_data load_normal_database
+      def load_normal_database; load_other_data; $data_common_events = [nil, RPG::CommonEvent.new]; end
+    end
+  RUBY
+  $dll = tree_dll(FakeTree.new)
+  $dll.answer("mods.plan") { |_request| { "load" => [["Level_Cap", "Regular", "Patch", "1.0"]], "warnings" => [], "stamp" => stamp } }
+  install_stub
+  install_copy(STANDALONE, "0.1.0", :real => true)
+  run_patch_loader
+  packed = lambda { $data_common_events[1].instance_variable_get(:@list).is_a?(String) }
+  on_title = nil
+  $scenes = lambda do
+    DataManager.load_database
+    Scene_Title.new.main
+    Scene_Title.new.post_start
+    10.times { Graphics.update }
+    on_title = packed.call
+    Scene_Title.new.command_new_game
+    Scene_Map.new.main
+    Graphics.update
+  end
+  SceneManager.run
+  why = $logged.map { |line| line[/packing: (packs|leaves) the \d+ common events .*, since (.*)\z/, 2] }.compact.first
+  [on_title, packed.call, $database_reads, why]
+end
+
+# The common events pack once: the title leaves them out where the last entry with the same mods
+# read the database again, and packs them as before for other mods and after a wrong guess.
+in_game_folder do
+  $files = {}
+  sessions = [["one", true], ["one", true], ["one", false], ["one", false], ["two", false]].map { |stamp, wraps| packing_session(stamp, wraps) }
+  check("the title packs the common events while no entry is remembered, and leaves them out once the last entry read the database again",
+        sessions[0, 2], [[true, true, 2, "no entry with these mods is remembered"], [false, true, 2, "the last entry with these mods read the database again"]])
+  check("common events left out of a read the entry kept after all are packed as play begins, and the title packs them the next time",
+        sessions[2, 2], [[false, true, 1, "the last entry with these mods read the database again"], [true, true, 1, "the last entry with these mods kept the database as read"]])
+  check("what an entry with other mods did counts for nothing", sessions[4], [true, true, 1, "no entry with these mods is remembered"])
 end

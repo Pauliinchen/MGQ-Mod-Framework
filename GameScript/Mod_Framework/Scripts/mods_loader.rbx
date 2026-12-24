@@ -2,7 +2,8 @@
 #  mods_loader.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Followed the mods turned on and off from the state the closing screen asked for
+#      Paulinchen  2026-12-24: Remembered whether the first entry read the database again, and with which mods
+#                            - Followed the mods turned on and off from the state the closing screen asked for
 #      Paulinchen  2026-12-21: Told the player once that the old copy of a mod part of the framework now was removed
 #      Paulinchen  2026-12-15: Told mods whether the player is in the game as they enter it and as the title comes back
 #                            - Kept every hook's wrap in its method while mods load
@@ -458,6 +459,13 @@ module Mod_Framework
       # load_normal_database; a mod that wraps either changes what the read gives.
       DATABASE_READS = [:load_database, :load_normal_database]
 
+      # The setting that keeps what the first entry of a game session did with the database: the
+      # stamp of its mods, see Mods.plan, and one of ENTRY_READS.
+      ENTRY_DATABASE = "entry_database"
+
+      # The words of the setting for what an entry did with the database read before it.
+      ENTRY_READS = { :again => "again", :kept => "kept" }
+
       # What the names of the database's globals match, such as $data_actors.
       DATABASE_GLOBALS = /\A\$data_/
 
@@ -489,6 +497,9 @@ module Mod_Framework
 
       # Whether the player entered the game since the boot or the last title that came back.
       @entered = false
+
+      # Whether the player entered the game since the boot, which loads the mods an entry waits for.
+      @entered_before = false
 
       # The blocks told whether the player is in the game, each [tag, block, log].
       @entered_blocks = []
@@ -590,7 +601,8 @@ module Mod_Framework
       def self.enter(reason, only = nil)
         return false if @entered
 
-        @entered = true
+        first = !@entered_before
+        @entered = @entered_before = true
         @only = only && only.map(&:downcase)
         tell_entered
 
@@ -607,11 +619,38 @@ module Mod_Framework
         SettingsValues.remember_rows(@loaded.select { |name| running?(name) })
         data = loaded.any? { |_name, tag| tag == DATA }
         reread = data || wrapped ? read_database : nil
+        remember_entry(plan["stamp"], reread ? :again : :kept) if first
         log("#{reason} entered the game in #{((Time.now - started) * 1000).round} ms: loaded #{described(loaded)}#{reread ? ", #{reread}" : ''}")
         true
       rescue => e
         log("#{reason} entered the game, but loading the mods failed: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
         true
+      end
+
+      # Tells what the entry to come does with the database read now, as the last first entry of a
+      # game session with the same mods and scripts did it.
+      #
+      # @return [Symbol] :again where it reads the database again, :kept where it keeps this read,
+      #   :unknown where no such entry is remembered, :entered once the player entered, since the
+      #   mods then run already.
+      def self.entry_database
+        return :entered if @entered_before
+
+        stamp, did = Settings.setting(ENTRY_DATABASE).to_s.split(" ")
+        stamp && stamp == (Mods.last_plan || {})["stamp"] && ENTRY_READS.key(did) || :unknown
+      end
+
+      # Keeps what the first entry of a game session did with the database, see entry_database.
+      #
+      # @param stamp [String, nil] The stamp of the mods it entered with; nil without the DLL, which
+      #   keeps nothing.
+      # @param did [Symbol] One of ENTRY_READS.
+      def self.remember_entry(stamp, did)
+        text = "#{stamp} #{ENTRY_READS[did]}"
+        return if stamp.nil? || Settings.setting(ENTRY_DATABASE) == text
+
+        kept = Settings.store(ENTRY_DATABASE, text)
+        log("#{kept ? 'remembers' : 'could not remember'} that entering with these mods #{did == :again ? 'reads the database again' : 'keeps the database as read'}")
       end
 
       # Loads scripts late, see Mods.load_late.

@@ -2,6 +2,7 @@
 #  game_packing_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Stood in for what the mods' loader tells of the entry to come
 #      Paulinchen  2026-12-15: Covered the common event that starts by itself, found without a search and without unpacking any
 #      Paulinchen  2026-12-10: Covered the code that unpacked the most common events in a frame named in the log
 #                            - Loaded the start's loading, which the packing asks first
@@ -92,9 +93,10 @@ class << DataManager
   def load_normal_database; kept_load_normal_database; $kept_list = $data_common_events[2].list; $kept_at = "game_packing_test.rb:#{__LINE__}"; end
 end
 
-# Whether the player entered the game, as the mods' loader tells.
+# Whether the player entered the game, and what the entry to come does with the database, as the
+# mods' loader tells.
 $entered = false
-module Mod_Framework; module Mods; def self.entered?; $entered; end; end; end
+module Mod_Framework; module Mods; def self.entered?; $entered; end; module Loader; def self.entry_database; :unknown; end; end; end; end
 
 $log = []
 load_scripts "logging", "hooks", "frame_times", "run", "collector", "loading", "game_packing"
