@@ -2,7 +2,8 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Looked no further at a watched window that does not show than that it does not
+#      Paulinchen  2026-12-24: Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
+#                            - Looked no further at a watched window that does not show than that it does not
 #                            - Told the pictures apart by UI::Pictures.id_of
 #                            - Had the windows of a scene whose component failed to open paint what waited on them
 #                            - Drew a kept window with a frame of its own in a box of its own, such as State Info's text and the Items Consumed box
@@ -544,9 +545,20 @@ module Mod_Framework
         # The serial a followed window's change bumps, by the window.
         SERIAL = :windows
 
+        # The serial a drawing into a followed window's contents bumps, by the window.
+        DRAWINGS = :drawings
+
         # What is kept of a window while it does not show, or lies out of sight in a list a scene
         # arranges itself.
         AWAY = :away
+
+        # The params of a contents part that take what its window drew into account, so its component
+        # renders again once the window draws; any other part is only drawn again.
+        DRAWN_PARAMS = [:trim, :trim_left, :trim_bottom, :whole_rows, :steps, :pages, :game_windows]
+
+        # What was read last of a watched window: its state (state), how often it drew into its contents
+        # and the step of what of its drawing moves by itself.
+        Watched = Struct.new(:state, :drawn, :step)
 
         # The lines a help pane holds at least where its game window holds more, as the step specs
         # give every description help, and all a help that full_help: names holds.
@@ -591,7 +603,7 @@ module Mod_Framework
           window = window.select { |each| live?(each) } if window.is_a?(Array)
           window = nil unless live?(window) || (window.is_a?(Array) && !window.empty?)
           log_once([:missing, scene.class, name], "#{scene.class} has no window #{name.inspect}, so the game draws it") unless window
-          Array(window).each { |each| Serials.read(SERIAL, each.object_id) unless reads(each).empty? }
+          Array(window).each { |each| read(each) }
           window
         end
 
@@ -703,12 +715,31 @@ module Mod_Framework
         # Watches a window, so a render that read it renders again once it changes.
         #
         # @param window [Window_Base, nil] The window.
-        # @return [Array<Array>] The serial the render reads, empty for no window.
-        def self.reads(window)
+        # @param drawing [Boolean] Whether the render also reads what the window drew.
+        # @return [Array<Array>] The serials the render reads, empty for no window.
+        def self.reads(window, drawing = true)
           return [] unless window.is_a?(::Window_Base) && !window.disposed?
 
-          @watched[window.object_id] ||= signature(window)
-          [[SERIAL, window.object_id]]
+          id = window.object_id
+          @watched[id] ||= Watched.new(state(window, []), GameDrawing.drawn_count(window), GameDrawing.moving_step(window))
+          drawing ? [[SERIAL, id], [DRAWINGS, id]] : [[SERIAL, id]]
+        end
+
+        # Watches a window and notes it as read by the render that runs.
+        #
+        # @param window [Window_Base] The window.
+        # @param drawing [Boolean] Whether the render also reads what the window drew.
+        def self.read(window, drawing = true)
+          reads(window, drawing).each { |name, id| Serials.read(name, id) }
+        end
+
+        # Tells the serials the render of a contents part reads.
+        #
+        # @param params [Hash] The part's params.
+        # @return [Array<Array>] The serials, of each window it follows.
+        def self.contents_reads(params)
+          drawing = DRAWN_PARAMS.any? { |name| params[name] }
+          followed(params).map { |window| reads(window, drawing) }.flatten(1).uniq
         end
 
         # Stops watching a window the game left undisposed, which no render reads any more.
@@ -725,21 +756,42 @@ module Mod_Framework
           @watched.empty? && @panes.empty?
         end
 
-        # Bumps the serial of each watched window that changed since the frame before, and lets go of
-        # the windows freed or collected and of those whose part is gone. Called every frame of the
-        # UI layer; it makes no object while nothing changes.
+        # Bumps the serials of each watched window that changed or drew since the frame before, and
+        # lets go of the windows freed or collected and of those whose part is gone. Called every frame
+        # of the UI layer; it makes no object while nothing changes.
         def self.follow
           return if @watched.empty? && @panes.empty?
 
           @watched.each_key do |id|
             window = UI.living(id, ::Window_Base)
             next @watched.delete(id) if window.nil? || window.disposed?
-            next unless changed?(window, @watched[id])
 
-            Serials.bump_id(SERIAL, id)
+            kept = @watched[id]
+            Serials.bump_id(SERIAL, id) if changed?(window, kept.state)
+            follow_drawing(window, kept) unless kept.state[0] == AWAY
           end
           @panes.each_key { |window| release(window) if window.disposed? || @panes[window].gone }
         end
+
+        # Has the contents part that follows a window draw it again once the window drew or what moves
+        # by itself in it took a step, and bumps the serial of its drawings once it drew.
+        #
+        # @remarks A step bumps no serial, which would render the whole component on every frame of a
+        #   message being typed.
+        # @param window [Window_Base] The window.
+        # @param kept [Watched] What was read of it last.
+        def self.follow_drawing(window, kept)
+          drawn = GameDrawing.drawn_count(window)
+          step = GameDrawing.moving_step(window)
+          return if drawn == kept.drawn && step == kept.step
+
+          Serials.bump_id(DRAWINGS, window.object_id) unless drawn == kept.drawn
+          kept.drawn = drawn
+          kept.step = step
+          pane = pane_of(window)
+          pane.redraw if pane.is_a?(GameContents)
+        end
+        private_class_method :follow_drawing
 
         # Has a part follow its game windows: they draw nothing while the part is there.
         #
@@ -1246,7 +1298,7 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Array] The values.
         def self.signature(window)
-          note(window, [])
+          state(window, []) << GameDrawing.drawn_count(window)
         end
 
         # Tells whether what a part follows of a watched window changed since the frame before, and
@@ -1256,7 +1308,7 @@ module Mod_Framework
         # @param kept [Array] What was kept of it, overwritten where it changed.
         # @return [Boolean] Whether it changed.
         def self.changed?(window, kept)
-          now = note(window, @scratch)
+          now = state(window, @scratch)
           return false if same?(now, kept)
 
           kept.replace(now)
@@ -1279,23 +1331,22 @@ module Mod_Framework
         private_class_method :same?
 
         # Writes what a part follows of a window into a list, in place of what it held: AWAY alone
-        # while it does not show, or lies out of sight in a list a scene arranges itself; else its text,
-        # rows and drawing, its size and place, whether it is active, the frame of its pause sign and of
-        # its letters fading in, whether it draws its frame, its scroll and whether it shows its arrows,
-        # the size of its viewport, its cursor's box and, for a list, its cursor, scroll and rows.
+        # while it does not show, or lies out of sight in a list a scene arranges itself; else its text
+        # and rows, its size and place, whether it is active, whether it draws its frame, its scroll
+        # and whether it shows its arrows, the size of its viewport, its cursor's box and, for a list,
+        # its cursor, scroll and rows.
         #
         # @param window [Window_Base] The window.
         # @param values [Array] The list.
         # @return [Array] The list.
-        def self.note(window, values)
+        def self.state(window, values)
           values.clear
           return values << AWAY unless @listed[window] ? in_sight?(window) : shown?(window)
 
           contents = window.contents
           values << window.instance_variable_get(:@text) << window.instance_variable_get(:@list).object_id <<
-            window.instance_variable_get(:@data).object_id << (contents ? Pictures.id_of(contents) : nil) <<
-            (contents ? contents.instance_variable_get(:@mf_drawn) : nil) << window.width << window.height << screen_left(window) <<
-            screen_top(window) << window.active << GameDrawing.pause_step(window) << GameDrawing.fade_step(window) << window.opacity << window.ox << window.oy << window.arrows_visible
+            window.instance_variable_get(:@data).object_id << (contents ? Pictures.id_of(contents) : nil) << window.width << window.height <<
+            screen_left(window) << screen_top(window) << window.active << window.opacity << window.ox << window.oy << window.arrows_visible
           viewport = window.viewport
           values << viewport.rect.width << viewport.rect.height if viewport && !UI.freed?(viewport)
           if window.respond_to?(:cursor_rect)
@@ -1306,7 +1357,7 @@ module Mod_Framework
 
           values << window.index << window.top_row << window.cursor_all << window.item_max
         end
-        private_class_method :note
+        private_class_method :state
 
         # Finds a window of a scene by its class name: one the scene keeps, else one that a window of
         # the scene keeps, such as the Items Consumed box of the skill list.
@@ -1502,7 +1553,7 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Boolean] True.
         def self.watch(window)
-          Serials.read(GamePanes::SERIAL, window.object_id) unless GamePanes.reads(window).empty?
+          GamePanes.read(window)
           true
         end
 

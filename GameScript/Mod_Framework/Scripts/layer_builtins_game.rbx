@@ -2,7 +2,8 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Gave contents shown_height:, a part of another height than the inside its window keeps
+#      Paulinchen  2026-12-24: Rendered the component of a contents part again as its window draws only where a param takes the drawing into account
+#                            - Gave contents shown_height:, a part of another height than the inside its window keeps
 #      Paulinchen  2026-12-23: Gave contents shown_width:, a part narrower than the width its window keeps
 #                            - Gave contents pause_at: :text_end, the pause sign right after the last letter, in place of :right
 #      Paulinchen  2026-12-22: Added pause_at: to contents, the pause sign in the corner
@@ -149,7 +150,7 @@ module Mod_Framework
                                                                     "the pointer on one the game's cursor can reach presses Up or Down until the cursor is there, a click confirms, a right click cancels and a notch of the wheel presses Up or Down once, short of the first and the last window" } }.merge(GAME_PANE),
                             :keys => "the window's own keys",
                             :mouse => "the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls; with steps: a click on a value's arrows steps it",
-                            :reads => lambda { |params| GamePanes.followed(params).map { |window| GamePanes.reads(window) }.flatten(1).uniq },
+                            :reads => lambda { |params| GamePanes.contents_reads(params) },
                             :follow => lambda do |part|
                               GamePanes.place(part)
                               params = part.node.params

@@ -50,7 +50,9 @@ end
 A component that declares `param :game_window` gets a handle of the game's window: `shown?` (the
 game would show it: visible, open and its contents not faded out), `open?`, `refreshes` (how
 often the game drew its contents anew; a render that reads it renders again after each) and
-`window`, see [the game's message](#the-games-message-and-the-boxes-it-keeps).
+`window`, see [the game's message](#the-games-message-and-the-boxes-it-keeps): a render that reads
+it renders again once the window changes, not as it draws, since a `contents` part shows each letter
+of a message by itself.
 `hide_while:` hides the banner while the game would not show its window, keeping the HUD and its
 place, and `enter: :slide` slides it in from the left edge and out again, as the game's own name
 window fades. `order: 50` puts it after the HUD parts of order 0 and before the notices (100) in

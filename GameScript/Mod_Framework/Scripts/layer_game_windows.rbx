@@ -2,7 +2,8 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Had what a window draws before its view opens wait until then
+#      Paulinchen  2026-12-24: Left a render that reads a game window out as the window only draws into its contents, which refreshes counts
+#                            - Had what a window draws before its view opens wait until then
 #                            - Drew the rows of a new list window once, after the patches that give them looks
 #                            - Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
 #                            - Dressed a patched window in the player's pick for theme: :player
@@ -2046,13 +2047,17 @@ module Mod_Framework
           # @return [Integer] The count.
           def refreshes
             id = @window.object_id
-            ::Mod_Framework::UI::Engine::Serials.read(SERIAL, id)
-            ::Mod_Framework::UI::Engine::Serials.serial(SERIAL, id)
+            serials = ::Mod_Framework::UI::Engine::Serials
+            [SERIAL, ::Mod_Framework::UI::Engine::GamePanes::DRAWINGS].map do |name|
+              serials.read(name, id)
+              serials.serial(name, id)
+            end.inject(:+)
           end
 
           # Finds the game's window itself, or a window it keeps by the variable it keeps it in, such
           # as the message's :name_window, for a part that follows it (game_window:); a render that
-          # reads it renders again once the window changes.
+          # reads it renders again once the window changes, not as it draws into its contents, which
+          # the part shows by itself and refreshes counts.
           #
           # @param name [Symbol, nil] The variable's name, nil for the game's window itself.
           # @return [Window_Base, nil] The window, nil where the game's window keeps none.
@@ -2063,7 +2068,7 @@ module Mod_Framework
               ReplacedWindows.log_once([:kept, @window.class, name], "#{@window.class} keeps no window #{name.inspect}, so none draws") unless name.nil?
               return nil
             end
-            ::Mod_Framework::UI::Engine::Serials.read(SERIAL, found.object_id) unless panes.reads(found).empty?
+            panes.read(found, false)
             found
           end
 

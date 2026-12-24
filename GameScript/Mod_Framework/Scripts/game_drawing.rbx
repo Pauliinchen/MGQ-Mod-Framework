@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told the pictures apart by UI::Pictures.id_of
+#      Paulinchen  2026-12-24: Told how often a window drew and the step of what moves by itself in it
+#                            - Told the pictures apart by UI::Pictures.id_of
 #                            - Drew the engine's down arrow by the height a contents part shows where shown_height: gives it one
 #                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
 #                            - Kept what a window nobody sees draws in its recording alone, and painted it once a script or the screen needs it
@@ -701,7 +702,16 @@ module Mod_Framework
         # @return [Array] Its contents and their count of changes.
         def self.version(window)
           bitmap = window.contents
-          bitmap ? [Pictures.id_of(bitmap), bitmap.instance_variable_get(:@mf_drawn)] : nil
+          bitmap ? [Pictures.id_of(bitmap), drawn_count(window)] : nil
+        end
+
+        # Tells how often a window drew into its contents.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer, nil] The count, nil for a window without contents or before its first drawing.
+        def self.drawn_count(window)
+          bitmap = window.contents
+          bitmap ? bitmap.instance_variable_get(:@mf_drawn) : nil
         end
 
         # Records a text, joined to the text before it when the game draws a text letter by letter.
@@ -1680,6 +1690,15 @@ module Mod_Framework
           end
         end
         private_class_method :far_corner
+
+        # Tells the step of what of a window's drawing moves by itself: the frame while a letter fades
+        # in, else the frame of its pause sign.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer, nil] The step, nil while nothing moves.
+        def self.moving_step(window)
+          fade_step(window) || pause_step(window)
+        end
 
         # Tells the frame of a window's pause sign that shows now, which steps on every PAUSE_STEP
         # frames while the window waits once the last letter it typed is whole (fade_step).

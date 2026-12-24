@@ -2,7 +2,8 @@
 #  game_panes_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a window shown again shows what changed while it was hidden
+#      Paulinchen  2026-12-24: Checked that a message being typed draws again without rendering its view
+#                            - Checked that a window shown again shows what changed while it was hidden
 #      Paulinchen  2026-12-09: Created
 #
 #----------------------------------------------------------------
@@ -11,9 +12,9 @@
 # game help windows, each through a text part in a window of its own. The game drops one of them
 # without freeing it once its window closed, as a game script that never frees a window does: the
 # watch lets go of it and the collector takes it, while the other help window stays watched and its
-# part still shows each new text. And a message window the framework draws is looked at
-# no further while it is hidden, and shown again its view shows in that same step what changed
-# meanwhile.
+# part still shows each new text. And a message window the framework draws types its text and waits
+# with its pause sign, which draws its part again without rendering the view; hidden it is looked at
+# no further, and shown again its view shows in that same step what changed meanwhile.
 
 require_relative "scene_views_support"
 
@@ -104,8 +105,9 @@ end
 
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree), :game => lambda { define_game_lists; Object.class_eval("class Window_Said < Window_Base; end") }) do
+  boot_tree(tree_dll(tree), :game => lambda { define_game_lists; Object.class_eval("class Window_Said < Window_Base; attr_accessor :pause; end") }) do
     engine = Mod_Framework::UI::Engine
+    drawing = engine::GameDrawing
     $said_renders = 0
     load_mod("Patch/Said_View.rb", SAID_VIEW)
     said = Window_Said.new(0, 0, 320, 96)
@@ -121,6 +123,22 @@ in_game_folder do
       block.call
       [$said_renders - renders, redraws]
     end
+
+    typed = counted.call do
+      "Hello".each_char.with_index do |letter, place|
+        said.draw_text(place * 12, 0, 24, 24, letter)
+        drawing.typed(said, engine::Key.frame)
+        frame
+      end
+    end
+    faded = counted.call { drawing::FADE_FRAMES.times { frame } }
+    said.pause = true
+    frame
+    waited = counted.call { (2 * drawing::PAUSE_STEP).times { frame } }
+    said.pause = false
+    answered = counted.call { 2.times { frame } }
+    check("letters typed, their fade and the pause sign draw the part again and render nothing [renders, drawn again]",
+          [typed, faded.first, faded.last > 0, waited, answered], [[0, 5], 0, true, [0, 2], [0, 1]])
 
     said.visible = false
     frame

@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Renewed the kept max HP and MP at every change the game works them out from: buffs cleared, the raises of the values, the game's feature cache, a battle's start and end and its members
 #                            - Renewed everyone's kept max values with one character's in a battle, where the members raise each other's
+#                            - Added the drawings' serial, which a game window a part follows bumps as it draws into its contents
 #      Paulinchen  2026-12-21: Told how far a character is from one of their levels to the next
 #                            - Wrote a level, HP or MP numbers and the names of HP and MP as the framework's boxes write them
 #      Paulinchen  2026-12-02: Followed the change points through wraps that make no object per call
@@ -56,10 +57,11 @@ module Mod_Framework
         #   :theme   the framework itself: the player picks another look, or a mod adds a preset or a
         #            color name
         #   :windows a game window whose drawing UI.replace_window replaced draws its contents anew,
-        #            counted per window
+        #            or a game window a part follows changes, counted per window
+        #   :drawings a game window a part follows drew into its contents, counted per window
         #   :notices the framework itself: the notice stack starts or stops showing (UI.notices_shown?)
         # A new game and a loaded save bump :variable, :switch, :map and :favorites for every id.
-        NAMES = [:party, :gear, :vitals, :states, :level, :gold, :items, :favorites, :variable, :switch, :map, :keys, :theme, :windows, :notices]
+        NAMES = [:party, :gear, :vitals, :states, :level, :gold, :items, :favorites, :variable, :switch, :map, :keys, :theme, :windows, :drawings, :notices]
 
         # The methods that bump a serial on the object they run on, by serial and class name.
         AFTER = { :party => { "Game_Party" => [:add_actor, :remove_actor, :swap_order] },
