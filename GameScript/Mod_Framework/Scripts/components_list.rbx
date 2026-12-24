@@ -4,6 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-10: Hid the cursor in an inert root without :lit and took a fresh UP on the first line as cancel with
 #                              :up_cancels
+#      Paulinchen  2026-12-08: Told where a row's value lies on the screen, for the list of values a select row opens under it
+#                            - Told the font and the room of the rows in a look, for a menu measured before its list is made
 #      Paulinchen  2026-12-03: Drew the rows as a game list window draws its rows with :game_rows
 #      Paulinchen  2026-12-02: Kept the width of each row by how it shows and sent toggles and box ends only for rows that have them
 #      Paulinchen  2026-11-18: Showed the cursor lit or unlit, or every row lit, as :lit says, and scrolled to :top_row
@@ -248,8 +250,9 @@ module Mod_Framework
         # Where a cell draws: its own picture and where that picture's top left lies on the screen.
         CellSurface = Struct.new(:bitmap, :x, :y)
 
-        # A cell drawn once: its picture, its tooltip, and where its value's arrows and its toggles lie.
-        Cell = Struct.new(:bitmap, :tip, :value_spot, :toggle_spots)
+        # A cell drawn once: its picture, its tooltip, where its value's arrows and its toggles lie, and
+        # where its value starts.
+        Cell = Struct.new(:bitmap, :tip, :value_spot, :toggle_spots, :value_left)
 
         # Tells the defaults of the options: no rows, the cursor on the first.
         #
@@ -273,6 +276,23 @@ module Mod_Framework
                       :game_rows => ["row_height", "measured"], :index => ["index"], :grow => ["grow", "measured"], :follow_pointer => ["follow_pointer"], :shoulder_pages => ["shoulder_pages"],
                       :reorder => ["reorder", "row_groups"], :move_hotkeys => ["move_hotkeys"], :leave_ends => ["leave_ends"], :leave_sides => ["leave_sides"], :sides => ["sides"], :quiet => ["quiet"],
                       :up_cancels => ["up_cancels"], :round => ["round"], :click_picks => ["click_picks"], :pages_beside => ["pages_beside"], :top_row => ["scroll_top"])
+        end
+
+        # Tells the pixels of the font the rows' texts draw in: the game's own size in the look of its
+        # own windows.
+        #
+        # @param game_look [Boolean] Whether the rows draw in the look of the game's windows.
+        # @return [Integer] The pixels.
+        def self.row_px(game_look)
+          game_look ? UI.game_font_px : UI.font_px(:normal)
+        end
+
+        # Tells the room at the left and the right of a row: the game's in the look of its own windows.
+        #
+        # @param game_look [Boolean] Whether the rows draw in the look of the game's windows.
+        # @return [Integer] The pixels.
+        def self.row_inset(game_look)
+          game_look ? GAME_INSET : INSET
         end
 
         options :rows, :rows_shown, :label_width, :index, :follow_pointer, :shoulder_pages, :empty_text, :note_at, :submit_to,
@@ -533,14 +553,25 @@ module Mod_Framework
           return nil unless @rect && x >= @rect.x && y >= @rect.y && x < @rect.x + @rect.width && y < @rect.y + @rect.height
 
           rows = drawn_rows
-          pad_top, pad_right, _pad_bottom, pad_left = padding_sides
-          top, shown, total = @scrolling || [0, @rect.height / line_height, lines_of(rows.size)]
-          width = @rect.width - pad_left - pad_right - (total > shown ? Style::SCROLLBAR_WIDTH + BAR_GAP : 0)
-          gap = UI.whole(@options[:cell_gap])
-          cell = [(width - (across - 1) * gap) / across, 1].max
-          column = (x - @rect.x - pad_left) / (cell + gap)
-          place = (top + (y - @rect.y - pad_top) / line_height) * across + column
-          column >= 0 && column < across && y >= @rect.y + pad_top && place < rows.size ? place : nil
+          left, top, cell, gap, first = row_grid(rows, @rect.width, @rect.height)
+          column = (x - @rect.x - left) / (cell + gap)
+          place = (first + (y - @rect.y - top) / line_height) * across + column
+          column >= 0 && column < across && y >= @rect.y + top && place < rows.size ? place : nil
+        end
+
+        # Tells where a row's value lies on the screen as it was drawn last, from its left to the
+        # row's right edge: its value with the arrows, else its right text, or the value column of a
+        # game list's row.
+        #
+        # @param place [Integer] The row's place.
+        # @return [Rect, nil] The place, nil for a row drawn without a value or not in sight.
+        def value_box(place)
+          start = @value_lefts && @value_lefts[place]
+          return nil unless @rect && start
+
+          left, top, cell, gap, first = row_grid(drawn_rows, @rect.width, @rect.height)
+          right = left + place % across * (cell + gap) + cell
+          Rect.new(@rect.x + start, @rect.y + top + (place / across - first) * line_height, right - start, line_height)
         end
 
         # Tells its tooltip for the pointer at a spot: its own, else that of the row there, the row's
@@ -722,17 +753,14 @@ module Mod_Framework
         def draw_part(canvas)
           rows = drawn_rows
           tall = line_height
-          top, shown, total = @scrolling || [0, canvas.height / tall, lines_of(rows.size)]
-          pad_top, pad_right, _pad_bottom, pad_left = padding_sides
+          pad_left, pad_top, cell, gap, top, shown, total = row_grid(rows, canvas.width, canvas.height)
           bar = total > shown
-          width = canvas.width - pad_left - pad_right - (bar ? Style::SCROLLBAR_WIDTH + BAR_GAP : 0)
-          gap = UI.whole(@options[:cell_gap])
-          cell = [(width - (across - 1) * gap) / across, 1].max
           icons = rows.any? { |row| row.is_a?(Hash) && (row[:icon] || row[:item]) }
           checks = rows.any? { |row| row.is_a?(Hash) && !row[:checked].nil? }
           tips = []
           @value_spots = {}
           @toggle_spots = {}
+          @value_lefts = {}
           @toggle_widths = toggle_widths(canvas, rows)
           @cursor_shown = cursor_shown?
           look = [cell, tall, icons, checks, label_room, @options[:note_at], @toggle_widths, canvas.enabled?, canvas.palette.object_id, Theme.serial, Theme.window_tone,
@@ -751,6 +779,7 @@ module Mod_Framework
               canvas.copy(left, y, kept.bitmap)
               @value_spots[place] = kept.value_spot if kept.value_spot
               @toggle_spots[place] = kept.toggle_spots if kept.toggle_spots
+              @value_lefts[place] = kept.value_left if kept.value_left
               tips << [left, y, cell, kept.tip] if kept.tip
             end
           end
@@ -785,6 +814,7 @@ module Mod_Framework
           canvas = Canvas.new(self, CellSurface.new(bitmap, @rect.x + x, @rect.y + y), draws_enabled? && !(row.is_a?(Hash) && row[:disabled] == true))
           @value_spots.delete(place)
           @toggle_spots.delete(place)
+          @value_lefts.delete(place)
           if heading?(row)
             draw_heading(canvas, row, x, y, width, height)
             return @cells[key] = Cell.new(bitmap, nil, nil, nil)
@@ -792,7 +822,7 @@ module Mod_Framework
 
           cut = card?(row) ? draw_card(canvas, row, place, x, y, width, height) : draw_row(canvas, row, place, x, y, width, marks[0], marks[1])
           note_moving_row(shown) if canvas.animated? && !moving
-          @cells[key] = Cell.new(bitmap, row_tip(row, cut), @value_spots[place], @toggle_spots[place])
+          @cells[key] = Cell.new(bitmap, row_tip(row, cut), @value_spots[place], @toggle_spots[place], @value_lefts[place])
         end
 
         # Notes a row drawn in an animated color, whose cell is drawn anew whenever the list draws.
@@ -1248,7 +1278,7 @@ module Mod_Framework
         # @param size [Symbol, Integer, nil] Its size, nil for the normal one.
         # @return [Integer] The pixels.
         def text_width(text, size = nil)
-          px = (size.nil? || size == :normal) && game_look? ? UI.game_font_px : UI.font_px(size || :normal)
+          px = size.nil? || size == :normal ? row_px : UI.font_px(size)
           text.to_s.empty? ? 0 : LabelCache.width(text.to_s, px)
         end
 
@@ -1336,7 +1366,22 @@ module Mod_Framework
         #
         # @return [Integer] The pixels.
         def row_px
-          game_look? ? UI.game_font_px : UI.font_px(:normal)
+          List.row_px(game_look?)
+        end
+
+        # Tells where its rows lie in its own place: the left and the top of the first line shown, a
+        # cell's width, the gap between cells, the first line shown, the lines that show and all lines.
+        #
+        # @param rows [Array<Hash, String>] The rows drawn.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @return [Array<Integer>] The left, the top, the cell's width, the gap and the three lines.
+        def row_grid(rows, width, height)
+          pad_top, pad_right, _pad_bottom, pad_left = padding_sides
+          first, shown, total = @scrolling || [0, height / line_height, lines_of(rows.size)]
+          room = width - pad_left - pad_right - (total > shown ? Style::SCROLLBAR_WIDTH + BAR_GAP : 0)
+          gap = UI.whole(@options[:cell_gap])
+          [pad_left, pad_top, [(room - (across - 1) * gap) / across, 1].max, gap, first, shown, total]
         end
 
         # Keeps a cursor place on the rows shown, so it never marks a row that is gone, and off the
@@ -1497,7 +1542,7 @@ module Mod_Framework
           canvas.fill(plate_x, y, plate_width, line_height, :picked) if hover_lit?(place)
           canvas.outline(plate_x, y, plate_width, line_height, :edge) if hover_framed?(place) || (@moving && place == @options[:index])
           canvas.fill(x, y, width, LINE_ABOVE, entry[:line_above]) if entry[:line_above]
-          return draw_game_row(canvas, entry, x, y, width, color) if @options[:game_rows] && !entry[:cells] && !entry[:toggles]
+          return draw_game_row(canvas, entry, place, x, y, width, color) if game_row?(entry)
 
           left = x + row_inset + entry[:indent].to_i
           if checks
@@ -1523,7 +1568,7 @@ module Mod_Framework
 
           edge = draw_value(canvas, entry, place, edge, y) if entry[:value]
           edge = draw_badge(canvas, entry, edge, y) if entry.key?(:badge)
-          right = draw_right(canvas, entry, edge, y, entry[:right_color] || color)
+          right = draw_right(canvas, entry, place, edge, y, entry[:right_color] || color)
           right = draw_row_gauge(canvas, entry, right, y) if entry[:gauge]
           @note_cut = nil
           unless parts_of(entry[:note]) ? entry[:note].empty? : entry[:note].to_s.empty?
@@ -1555,22 +1600,25 @@ module Mod_Framework
 
         # Draws a plain row as the game list of :game_rows draws its rows: its text from the text
         # column and its :value or :right from the value column, plain, both in the game list's font;
-        # in a list narrower than the game's the value column keeps its share of the row.
+        # in a list narrower than the game's the value column keeps its share of the row, where the
+        # row's value starts.
         #
         # @param canvas [Canvas] Where it draws.
         # @param entry [Hash] The row as it draws.
+        # @param place [Integer] Its place.
         # @param x [Integer] The row's left.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
         # @param color [Symbol, Color, nil] Its text's color.
         # @return [Boolean] Whether its text was cut.
-        def draw_game_row(canvas, entry, x, y, width, color)
+        def draw_game_row(canvas, entry, place, x, y, width, color)
           game = @options[:game_rows]
           left = x + game[:text] + entry[:indent].to_i
           value = entry[:value] || entry[:right]
           right = x + width - row_inset
           unless value.nil?
-            column = [x + game[:value] * [width, game[:width]].min / game[:width], right].min
+            column = value_column(x, width, right)
+            @value_lefts[place] = column
             canvas.text(column, y, [right - column, 1].max, line_height, value.to_s, :color => entry[:right_color] || color, :size => game[:font], :cut => true)
             right = column - Style::GAP
           end
@@ -1582,7 +1630,28 @@ module Mod_Framework
         #
         # @return [Integer] The pixels.
         def row_inset
-          game_look? ? GAME_INSET : INSET
+          List.row_inset(game_look?)
+        end
+
+        # Tells whether a row draws as the game list of :game_rows draws its rows: a plain row of such a
+        # list, without table cells or toggles.
+        #
+        # @param entry [Hash] The row as it draws.
+        # @return [Boolean] Whether it does.
+        def game_row?(entry)
+          @options[:game_rows] && !entry[:cells] && !entry[:toggles] ? true : false
+        end
+
+        # Tells where the value column of a game list's row starts: the game list's, in a list
+        # narrower than the game's at its share of the row.
+        #
+        # @param x [Integer] The row's left.
+        # @param width [Integer] Its width.
+        # @param right [Integer] Where the room for its texts ends.
+        # @return [Integer] The column's left.
+        def value_column(x, width, right)
+          game = @options[:game_rows]
+          [x + game[:value] * [width, game[:width]].min / game[:width], right].min
         end
 
         # Draws a row's :badge at the end of the room left, see Badge, in its :badge_color (:gold
@@ -1614,7 +1683,8 @@ module Mod_Framework
         end
 
         # Draws a row's value at its right edge between a left and a right arrow, the arrows only
-        # while the row takes input, and keeps where they lie for a click on them.
+        # while the row takes input, and keeps where they lie for a click on them and where the row's
+        # value starts.
         #
         # @param canvas [Canvas] Where it draws.
         # @param entry [Hash] The row as it draws.
@@ -1633,6 +1703,7 @@ module Mod_Framework
           canvas.text(left + arrow + VALUE_GAP, y, width + Canvas::OUTLINE_ROOM, LINE_HEIGHT, text, :color => entry[:right_color] || entry[:color])
           canvas.text(right - arrow, y, arrow + Canvas::OUTLINE_ROOM, LINE_HEIGHT, VALUE_RIGHT, :color => more) if canvas.enabled?
           @value_spots[place] = [left, right]
+          @value_lefts[place] = left
           left - Style::GAP
         end
 
@@ -1986,19 +2057,22 @@ module Mod_Framework
         end
 
         # Draws a row's right text at its right edge, with room for its outline so it is never drawn
-        # narrower, and its small icons before it.
+        # narrower, and its small icons before it; where it starts counts as where the row's value
+        # starts unless the row has a value.
         #
         # @param canvas [Canvas] Where it draws.
         # @param entry [Hash] The row.
+        # @param place [Integer] Its place.
         # @param right [Integer] The row's right edge.
         # @param y [Integer] Its top.
         # @param color [Symbol, Integer, Color, nil] The text's color.
         # @return [Integer] Where the room left for the text ends.
-        def draw_right(canvas, entry, right, y, color)
+        def draw_right(canvas, entry, place, right, y, color)
           parts = parts_of(entry[:right])
           if parts && !parts.empty?
             width = parts_width(parts, nil)
             draw_parts(canvas, parts, right - width, y, width + Canvas::OUTLINE_ROOM, LINE_HEIGHT, nil, color)
+            @value_lefts[place] ||= right - width
             right -= width + Style::GAP
           end
           text = parts ? "" : entry[:right].to_s
@@ -2006,6 +2080,7 @@ module Mod_Framework
             width = canvas.text_width(@options[:escapes] ? Escapes.convert(text).gsub(Escapes::CODE, "") : text)
             @options[:escapes] ? draw_escaped(canvas, text, right - width, y, width + Canvas::OUTLINE_ROOM, color) :
                                  canvas.text(right - width, y, width + Canvas::OUTLINE_ROOM, LINE_HEIGHT, text, :color => color)
+            @value_lefts[place] ||= right - width
             right -= width + Style::GAP
           end
           icons = Array(entry[:icons])

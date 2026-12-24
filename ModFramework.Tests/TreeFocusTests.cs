@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-08: Checked that a button that closes its root is a key stop the focus starts on only when alone
+//                            - Checked that the focus asked for a window shown without the keys and then given them lands on its first stop
 //      Paulinchen  2026-11-17: Checked that LEFT and RIGHT stay inside a box the keys entered
 //      Paulinchen  2026-11-15: Pressed cancel on the gamepad in a text field
 //      Paulinchen  2026-11-09: Checked that a grid of cards that leaves its ends hands the focus to the parts above and below
@@ -664,5 +665,21 @@ public sealed class TreeFocusTests
         Assert.Equal(4, Focus(_tree.Frame(new RubyHash { { "focus", 4 } })));
         _tree.Frame(new RubyHash { { "focus", 2 } });
         Assert.Equal(5, Focus(_tree.Frame(new RubyHash { { "focus_in", 3 } })));
+    }
+
+    /// <summary>
+    /// Asserts that a window shown without the keys and then given them, as a tab's page the player
+    /// enters, gives the focus asked for it to its first stop, whose rows the arrows then move.
+    /// </summary>
+    [Fact]
+    public void FocusOnAnEnteredWindow_LandsOnItsFirstStop()
+    {
+        _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("at", Pair(0, 0)), ("size", Pair(300, 200)), ("inert", true), ("captures", false)),
+            Node(2, 1, "list", ("rows", 3), ("index", 0), Measured(100, 72))));
+        RubyHash entered = Set(1, ("inert", false), ("captures", true));
+        entered["focus"] = 1;
+        Assert.Equal(2, Focus(_tree.Frame(entered)));
+        Assert.Equal(["2 change 1"], Events(_tree.Repeat(UiButton.Down)));
     }
 }

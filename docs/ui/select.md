@@ -4,7 +4,8 @@
 
 # Select
 
-`select` is a button that opens a menu of values below it. Without `multi:` a pick turns one value
+`select` is a button that opens a menu of values below it, or above it where the room below shows
+fewer of them, at least as wide as the button. Without `multi:` a pick turns one value
 on, closes the menu and shows on the button; with `multi: true` any number of them turn on and off,
 such as the filters of a list, and the button names how many are on. Each value is a `select_item`.
 Bind it to a state: without `multi:` the state holds the one value picked, as MudSelect does, and

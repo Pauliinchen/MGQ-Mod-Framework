@@ -2,6 +2,8 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-08: Gave the focus asked for a window on to where its focus goes as it opens, so a page entered by keys
+//                              takes them
 //      Paulinchen  2026-12-02: Took changes sent ahead of an insert without laying the tree out
 //      Paulinchen  2026-11-20: Fitted the angle the scripts give a dial to its steps round the ring, and watched Home, which turns it
 //                              to 0
@@ -950,7 +952,7 @@ internal sealed partial class ComponentTree : IUiModel
 
         if (focus is int wanted && _nodes.TryGetValue(wanted, out Node? asked))
         {
-            TryFocus(asked);
+            FocusAsked(asked);
         }
 
         if (blur is int left && _focus?.Id == left)
@@ -1101,8 +1103,7 @@ internal sealed partial class ComponentTree : IUiModel
     private void Opened(Node root)
     {
         EndCarryUnder();
-        Node? last = root.LastFocus is { } kept && _nodes.ContainsKey(kept.Id) && Focus.CanHold(kept) ? kept : null;
-        if (!_nodes.ContainsKey(root.Id) || !root.FocusesOnOpen || !root.Visible || (last ?? Focus.Start(root)) is not { } first)
+        if (!_nodes.ContainsKey(root.Id) || !root.FocusesOnOpen || !root.Visible || OpeningFocus(root) is not { } first)
         {
             return;
         }
@@ -1119,6 +1120,37 @@ internal sealed partial class ComponentTree : IUiModel
         else
         {
             TryFocus(first);
+        }
+    }
+
+    /// <summary>
+    /// Tells where a root's focus goes as it opens: the component that had it, else where its focus
+    /// starts.
+    /// </summary>
+    /// <param name="root">The root.</param>
+    /// <returns>The component, null for none.</returns>
+    private Node? OpeningFocus(Node root) =>
+        root.LastFocus is { } kept && _nodes.ContainsKey(kept.Id) && Focus.CanHold(kept) ? kept : Focus.Start(root);
+
+    /// <summary>
+    /// Gives the focus to a component the scripts asked it for; a root that gives the focus on as it
+    /// opens, which holds none itself, gives it to where its focus goes as it opens, unless the focus
+    /// lies inside it already.
+    /// </summary>
+    /// <remarks>
+    /// A window shown without the keys, such as a tab's page, is asked for the focus as the player
+    /// enters it, long after it opened.
+    /// </remarks>
+    /// <param name="asked">The component.</param>
+    private void FocusAsked(Node asked)
+    {
+        if (!asked.IsRoot || !asked.FocusesOnOpen || Focus.CanHold(asked))
+        {
+            TryFocus(asked);
+        }
+        else if (!(_focus is { } held && Inside(held, asked)) && OpeningFocus(asked) is { } inside)
+        {
+            TryFocus(inside);
         }
     }
 

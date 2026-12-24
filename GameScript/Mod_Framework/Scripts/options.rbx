@@ -110,8 +110,8 @@ module Mod_Framework
     # @param default [Object] Its value until the player picks another.
     # @param options [Hash] :disabled (a block: while true the row is greyed out and a change buzzes),
     #   :if (a block: the row shows only while true), :list (true: in Options > Mods the row
-    #   changes only through the list of its values confirm opens beside it, the one in use greyed
-    #   out; Left and Right do not step it), :tab (DISPLAY_TAB: the row shows on the Display tab
+    #   changes only through the list of its values confirm opens under its value, the one in use
+    #   greyed out; Left and Right do not step it), :tab (DISPLAY_TAB: the row shows on the Display tab
     #   of Settings instead of under its mod; GENERAL_TAB: the row goes among the game's own rows) and :rule (true: a rule of one playthrough, kept in
     #   each save alone and greyed out at the title).
     # @yield [value] Runs with the new value after the save took it.

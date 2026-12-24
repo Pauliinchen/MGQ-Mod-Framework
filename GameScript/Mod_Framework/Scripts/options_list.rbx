@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Called the hotkeys of a group keybinds in its heading and in the refusal of a key
 #      Paulinchen  2026-12-10: Passed :up_cancels on to the list
+#      Paulinchen  2026-12-08: Opened the list of a row's values under the row's value, as a select's list
 #      Paulinchen  2026-12-03: Drew the rows as a game list window draws its rows with :game_rows
 #      Paulinchen  2026-12-02: Grew the help line for a longer help instead of cutting it
 #                            - Showed the rows of a list without headings in the order given
@@ -810,8 +811,8 @@ module Mod_Framework
           emit(:change, row, Options.current(row))
         end
 
-        # Opens the list of a row's values beside the row, the one in use greyed out; the value picked
-        # goes to the row as a step would.
+        # Opens the list of a row's values under the row's value, the one in use greyed out; the value
+        # picked goes to the row as a step would.
         #
         # @param row [Hash] The row of Options > Mods.
         def open_values(row)
@@ -819,7 +820,7 @@ module Mod_Framework
           now = Options.current(row)
           choices = values.map { |value| value == now ? { :text => value.to_s, :disabled => true, :tooltip => IN_USE_TIP } : value.to_s }
           params = { :row => list.index.to_i }
-          params[:beside] = "##{id}" if id
+          params[:under] = "##{id}" if id
           opened = UI.menu(choices, params) do |choice, index, why|
             next Options.log("closed the list of #{row[:key]} without a pick: #{why}") unless choice
 

@@ -2,6 +2,7 @@
 #  game_mouse_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-08: Checked that pointing at a tab of a row of tabs keeps the tab and a click picks it
 #      Paulinchen  2026-11-18: Dropped the click with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
 #      Paulinchen  2026-11-04: Kept a few flows of the mouse on the game's windows with a check per step that matters
@@ -11,8 +12,9 @@
 #----------------------------------------------------------------
 
 # Covers game_mouse.rbx and the message window's adoption in defaults.rbx in a booted game: the
-# player points at and clicks the title commands, clicks the equip slots, scrolls a long list and
-# clicks windows that are left alone; no click passes a root or Alt; and
+# player points at and clicks the title commands, points at a row of tabs, which keeps its tab until
+# a click, clicks the equip slots, scrolls a long list and clicks windows that are left alone; no
+# click passes a root or Alt; and
 # the message window takes a click without its choices taking it too.
 
 require_relative "game_lists_support"
@@ -45,9 +47,20 @@ def title_row(row)
   [300, 312 + 12 + row * 24 + 10]
 end
 
+# Defines the game's row of tabs, a command window of one line with a column per command.
+def define_tab_row
+  Object.class_eval <<-RUBY
+    class Window_HorzCommand < Window_Command
+      def col_max; [item_max, 1].max; end
+      def item_width; (width - padding * 2) / col_max; end
+      def window_height; 48; end
+    end
+  RUBY
+end
+
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree), :game => lambda { define_game_lists }) do
+  boot_tree(tree_dll(tree), :game => lambda { define_game_lists; define_tab_row }) do
     ui = Mod_Framework::UI
     frame
 
@@ -69,6 +82,17 @@ in_game_folder do
     mouse_frame(title, [20, 20], RIGHT_CLICK)
     mouse_frame(title, [243, 316], LEFT_CLICK)
     check("a right click cancels and a click on the edge presses nothing", picked, [:continue, :cancel])
+
+    # A row of tabs, as Settings shows over its rows: pointing at a tab keeps the tab picked, since
+    # picking one shows its page; a click picks the tab under the pointer and confirms it.
+    tabbed = []
+    tabs = Class.new(Window_HorzCommand) { def make_command_list; add_command("General", :general); add_command("Display", :display); end }.new(0, 0)
+    tabs.set_handler(:display, lambda { tabbed << :display; tabs.activate })
+    mouse_frame(tabs, [12 + 68 + 10, 17])
+    pointed = tabs.index
+    mouse_frame(tabs, [12 + 68 + 10, 17], LEFT_CLICK)
+    check("pointing at a tab keeps the tab picked and a click picks the tab under it [pointed, clicked, handled]", [pointed, tabs.index, *tabbed], [0, 1, :display])
+    tabs.dispose
 
     # The equip slots, a long list under the wheel, and the windows left alone.
     slots = Window_EquipSlot.new(0, 0, 200, 144)

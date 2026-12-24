@@ -3,7 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Checked that the question of the Party Formation and of Load Ability Set shows its text, its Yes and its No
-#                            - Checked that a component a mod redraws the Party Formation with draws it only while its gate holds
+#                            - Checked that a component a mod redraws the Party Formation with draws it only while its gate holds, a menu
+#                              beside a row of its list opening where the list is drawn
 #                            - Checked that the detail pane a mod replaces under a gate lies in the screen frame while the gate does not hold
 #      Paulinchen  2026-12-02: Checked that Job Change going to its jobs is laid out only once each window has its place
 #                            - Checked that the key help of Job Change lies over the corner of its panes
@@ -111,8 +112,12 @@ def define_party_scenes
         @actor_status_window = Foo::PTEdit::Window_ActorStatus.new
       end
     end
+    class Window_PlainCommand < Window_Command
+      def initialize; super(0, 0); end
+      def make_command_list; %w[Rest Trade Leave].each { |name| add_command(name, :ok) }; end
+    end
     class Scene_PlainMenu < Scene_MenuBase
-      def start; super; @sort_window = Foo::PTEdit::Window_SortEval.new; end
+      def start; super; @command_window = Window_PlainCommand.new; end
     end
     class Window_Base
       def show; self.visible = true; self; end
@@ -322,6 +327,14 @@ in_game_folder do
     check("a Party Formation a mod redraws under a gate that holds opens through the mod's component in place of the framework's window, the game's list drawn in it",
           [shown.include?("mf_formation_screen"), shown.include?("own_view"), !ui::Engine::GamePanes.pane_of(scene.instance_variable_get(:@party_member_window)).nil?],
           [false, true, true])
+    list = scene.instance_variable_get(:@party_member_window)
+    pane = ui::Engine::GamePanes.pane_of(list)
+    tree.rects[pane.node] = [300, 200, 104, 176]
+    3.times { frame }
+    menu = ui.menu(["Status", "Effects"], beside: "Foo::PTEdit::Window_PartyMember", row: 1)
+    check("a menu beside the second row of the list opens at the right edge of the part that draws the list, level with the row there, not where the game keeps the window",
+          [ui::Engine::Tree.roots.last.at, [list.x, list.y]], [[404, 200 + list.item_rect(1).y], [0, 0]])
+    menu.close
     $own_view = false
     scene.terminate
     3.times { frame }
@@ -332,6 +345,17 @@ in_game_folder do
     scene = start_scene(Scene_PlainMenu)
     check("a menu screen without a row of the framework's, which a mod redraws under a gate that does not hold, stays in the framework's window",
           ui::Engine::Layer.tops.last.id.to_s, "mf_scene_plain_menu")
+
+    # The frame draws its commands as a list, here with rows 40 high where the game's are 24.
+    3.times { frame }
+    pane = ui::Engine::GamePanes.pane_of(scene.instance_variable_get(:@command_window))
+    tree.rects[pane.node] = [260, 180, 120, 120]
+    3.times { frame }
+    menu = ui.menu(["Sell", "Buy"], beside: "Window_PlainCommand", row: 1)
+    check("a menu beside a command opens level with the command as the frame's list shows it [a list, its place]",
+          [pane.is_a?(ui::Engine::List), ui::Engine::Tree.roots.last.at], [true, [380, 180 + pane.line_height]])
+    check("the frame's rows are higher than the game's", pane.line_height, 40)
+    menu.close
     scene.terminate
     3.times { frame }
 

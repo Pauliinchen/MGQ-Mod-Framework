@@ -2,6 +2,7 @@
 #  game_mouse.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-08: Left the tab of a row of tabs to a click and the keys, so pointing at a tab no longer switches to it
 #      Paulinchen  2026-12-02: Read the pointer on a game list only once it moved, turned the wheel or clicked
 #                            - Made no list of buttons for an update without a click
 #                            - Made no list of buttons for an amount without a click
@@ -172,7 +173,7 @@ module Mod_Framework
 
         # Follows the pointer on a game list before it moves its cursor, once a frame: the wheel
         # scrolls it with the cursor kept in sight, and a pointer that moved onto a row picks it
-        # without a sound.
+        # without a sound, except on a row of tabs, where only a click or the keys pick a tab.
         #
         # @param window [Window_Selectable] The game window.
         def self.cursor_move(window)
@@ -186,12 +187,22 @@ module Mod_Framework
           return unless position && inside?(window, position)
 
           scroll(window, Mouse.wheel) if Mouse.wheel != 0 && take(:wheel)
-          return unless Mouse.moved?
+          return unless Mouse.moved? && !tabs?(window)
 
           index = index_at(window, position[0], position[1])
           window.select(index) if index && index != window.index
         rescue => e
           log_once([:cursor, window.class, e.class], "the pointer on a #{window.class} FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+        end
+
+        # Tells whether a game window is a row of tabs, as the screen frame draws it.
+        #
+        # @remarks A tab shows its page as it is picked, so a pointer passing over the row would
+        #   switch pages under it.
+        # @param window [Window_Selectable] The game window.
+        # @return [Boolean] Whether it is.
+        def self.tabs?(window)
+          ScreenFrame.part(window) == :tabs
         end
 
         # Finds the row of a game list under a point of the screen, among the rows inside its
@@ -633,7 +644,7 @@ module Mod_Framework
           window.select(first) if window.index < first
           window.select(last) if window.index > last
         end
-        private_class_method :press_for, :without_foreign_presses, :selectable?, :shown?, :inside?, :take, :scroll, :aim_at, :wheel_step, :reachable?,
+        private_class_method :press_for, :tabs?, :without_foreign_presses, :selectable?, :shown?, :inside?, :take, :scroll, :aim_at, :wheel_step, :reachable?,
                              :amount_buttons, :amount?, :presses, :hold_on, :let_go?, :pressed_window, :active?
 
         Run.on_start("game mouse", :dll => true) { Mod_Framework::UI::Engine::GameMouse.start }

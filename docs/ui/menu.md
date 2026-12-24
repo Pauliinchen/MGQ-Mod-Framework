@@ -54,7 +54,8 @@ when the menu closed without one. Where it opens:
 | none | in the middle of the screen |
 | `at: [x, y]`, `at: :pointer` | its bottom at that spot, or at the pointer |
 | `beside: "#members", row: 2` | beside that row of a list, or of a game window such as `"Window_MenuCommand"` or a plugin's `"Foo::PTEdit::Window_PartyMember"` |
-| `under: "#ana_name"` | under that part or game window |
+| `under: "#ana_name"` | under that part or game window, over it where the room below is short |
+| `under: "#options", row: 2` | under the value of that row of a list, at least as wide as the value, as a select's list |
 
 It also takes `title:` (a line over the choices), `most_rows:` (the rows it shows before it
 scrolls, 10), `width:` (pixels; as wide as its choices otherwise), `opens: :down` (its top left at

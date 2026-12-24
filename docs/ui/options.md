@@ -38,7 +38,7 @@ end
   ask `read` again every few frames while they show, so a value your mod changes elsewhere shows.
 - Both take `disabled: -> { ... }` (greyed out while true), `if: -> { ... }` (shown only while
   true) and `list: true` (the row changes only through the list of its values that confirm opens
-  beside it, the one in use greyed out; Left and Right leave it, and its value shows with a
+  under its value, the one in use greyed out; Left and Right leave it, and its value shows with a
   small down arrow in place of the arrows, as on the framework's *Resolution*).
 - `tab: Mod_Framework::Options::DISPLAY_TAB` shows the row on the Display tab of Settings instead of
   under your mod, for a setting of the screen or the look; `tab: Mod_Framework::Options::GENERAL_TAB`

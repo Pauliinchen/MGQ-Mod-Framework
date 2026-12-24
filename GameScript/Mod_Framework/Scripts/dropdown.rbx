@@ -2,6 +2,8 @@
 #  dropdown.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-08: Measured its menu's entries in the font they draw in, the game's in the look of its windows
+#                            - Made its menu at least as wide as the dropdown and opened it above the dropdown where the room below is short
 #      Paulinchen  2026-11-15: Drew the menu in the look of the dropdown it opens from, also as that look changes
 #                            - Cast the shadow of a popover under the menu
 #                            - Closed the open menu by the key of the game hotkey its :button names while that hotkey is bound
@@ -38,9 +40,9 @@ module Mod_Framework
       # color; :auto takes as many columns as keep it to :most_rows lines, as far as the screen's width
       # holds them. While the dropdown steers a list, the menu lies at the list's left edge and is as
       # wide as the list, and :auto takes as many columns as that width holds. It shows as many lines
-      # as the screen holds below the dropdown, so a long set of entries shows at once and scrolls only
-      # past that. In it the arrows move between the entries, confirm or a click turns the one under
-      # the cursor on or off, and cancel, the game's :button (such as :Z, or a game hotkey that
+      # as the screen holds below the dropdown, or above it where more of them show there, so a long
+      # set of entries shows at once and scrolls only past that. In it the arrows move between the
+      # entries, confirm or a click turns the one under the cursor on or off, and cancel, the game's :button (such as :Z, or a game hotkey that
       # mirrors one, by its key while it is bound) or a press anywhere else close it, the focus
       # going back where it was. A click on the dropdown opens and closes it, and
       # open_menu opens it from a key with the focus in it.
@@ -294,9 +296,10 @@ module Mod_Framework
         end
       end
 
-      # The menu a Dropdown opens below itself: a floating box above every window and dialog holding
-      # its entries in a List of columns, each with a box that is filled while it is on; at the left
-      # edge of the list the Dropdown steers and as wide as it, if it steers one.
+      # The menu a Dropdown opens below itself, or above it where the room below holds fewer lines: a
+      # floating box above every window and dialog holding its entries in a List of columns, each with
+      # a box that is filled while it is on, at least as wide as the Dropdown; at the left edge of the
+      # list the Dropdown steers and as wide as it, if it steers one.
       class DropdownMenu < Box
         # Tells the defaults of the options: closable, holding the game's buttons.
         #
@@ -308,8 +311,8 @@ module Mod_Framework
         # @return [List] The entries.
         attr_reader :list
 
-        # Makes the menu below a Dropdown, in its look, as wide as its columns and on the screen, the
-        # key focus on its first entry.
+        # Makes the menu below a Dropdown, or above it where more of its lines show there, in its look,
+        # as wide as its columns and the Dropdown and on the screen, the key focus on its first entry.
         #
         # @param dropdown [Dropdown] The Dropdown, laid out.
         def initialize(dropdown)
@@ -320,10 +323,14 @@ module Mod_Framework
           across = columns_for(rows.size, cell, steered && steered.width)
           lines = (rows.size + across - 1) / across
           rect = dropdown.rect
-          shown = UI.within(lines, 1, [(Graphics.height - rect.y - rect.height - 2 * ROOM) / LINE_HEIGHT, 1].max)
-          width = steered ? steered.width : across * cell - List::CELL_GAP + 2 * ROOM + (shown < lines ? Style::SCROLLBAR_WIDTH + List::BAR_GAP : 0)
+          below = (Graphics.height - rect.y - rect.height - 2 * ROOM) / LINE_HEIGHT
+          above = (rect.y - 2 * ROOM) / LINE_HEIGHT
+          up = below < lines && above > below
+          shown = UI.within(lines, 1, [up ? above : below, 1].max)
+          width = steered ? steered.width : [across * cell - List::CELL_GAP + 2 * ROOM + (shown < lines ? Style::SCROLLBAR_WIDTH + List::BAR_GAP : 0), rect.width].max
           left = steered ? steered.x : rect.x
-          super(:at => [UI.within(left, 0, [Graphics.width - width, 0].max), rect.y + rect.height], :width => width,
+          top = up ? rect.y - shown * LINE_HEIGHT - 2 * ROOM : rect.y + rect.height
+          super(:at => [UI.within(left, 0, [Graphics.width - width, 0].max), top], :width => width,
                 :log => dropdown.log_target, :z => Popup.depth(dropdown), :opened_from => dropdown)
           @fresh = true
           @held = dropdown.button && GameHotkeys.part_says?(dropdown.button, :press?)
@@ -407,15 +414,17 @@ module Mod_Framework
           @dropdown.values.empty? ? nil : @dropdown.shown_count
         end
 
-        # Tells the width of a cell that holds the widest entry with its box and its icon.
+        # Tells the width of a cell that holds the widest entry with its box and its icon, measured in
+        # the font of the look it takes from its Dropdown.
         #
         # @param rows [Array<Hash>] The rows.
         # @return [Integer] The pixels, the room to the next cell included.
         def cell_width(rows)
-          bitmap = UI.font_bitmap(Style::TEXT_SIZE)
-          widest = rows.map { |row| UI.text_width(bitmap, row[:text]) }.max.to_i
+          game_look = @dropdown.game_look?
+          px = List.row_px(game_look)
+          widest = rows.map { |row| LabelCache.width(row[:text].to_s, px) }.max.to_i
           icons = rows.any? { |row| row[:icon] } ? ICON_STEP : 0
-          widest + Canvas::OUTLINE_ROOM + List::CHECK + Style::GAP + icons + 2 * List::INSET + List::CELL_GAP
+          widest + Canvas::OUTLINE_ROOM + List::CHECK + Style::GAP + icons + 2 * List.row_inset(game_look) + List::CELL_GAP
         end
 
         # Tells how many columns the entries take: :columns, or with :auto as many as keep them to

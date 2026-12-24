@@ -320,8 +320,9 @@ module Mod_Framework
     #   data:, items: }.
     # @param params [Hash] at: ([x, y] or :pointer, where its bottom lies), beside: (a selector of a
     #   list, such as "#members", or a game window's class name) with row: (the row's place),
-    #   under: (a selector of a part or a game window), title: (a line over the choices), most_rows:
-    #   (the rows it shows before it scrolls, 10), width: (pixels; as wide as its choices unless
+    #   under: (a selector of a part or a game window, or of a list with row: for under that row's
+    #   value and at least as wide, as a select's list; over it where the room below is short),
+    #   title: (a line over the choices), most_rows: (the rows it shows before it scrolls, 10), width: (pixels; as wide as its choices unless
     #   told), from: (a selector of the part it opens from, whose root it closes and moves with;
     #   unless told, a part under: or beside: names, else the part whose click or confirm the
     #   caller handles), on_refuse: (a lambda told each choice with disabled: true the player tried

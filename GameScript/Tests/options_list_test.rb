@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Named a mod's group Hotkeys, which its heading and the refusal of a key show as Keybinds
+#      Paulinchen  2026-12-08: Checked that the list of a row with list: true opens under its value with every value whole in the game's font
 #      Paulinchen  2026-12-02: Checked that a row with list: true shows its value with a small down arrow
 #                            - Checked that a row with list: true changes only through its list
 #      Paulinchen  2026-11-15: Expected a mod's rows in their order without the Hotkeys caption
@@ -30,7 +31,8 @@
 # heading per mod with the help line, asking for the room of every row; a value stepped, a button
 # row, a key row that refuses taken keys, binds a free one and keeps its key on Esc, and a value a mod
 # changed elsewhere; a row with list: true, its value marked with a small down arrow, which Left and
-# Right leave and only its list changes.
+# Right leave and only its list changes, the list opening under the value with every value whole in
+# the game's font.
 
 require_relative "tree_support"
 
@@ -164,16 +166,32 @@ in_game_folder do
     $size = "640x480"
     Mod_Framework::Options.keep(:mod_size, "[Online] Size", "The window's size.", lambda { ["640x480", "1024x768"] }, lambda { $size },
                                 lambda { |value| $size = value }, :list => true)
-    sizes = ui::Engine::Window.new(:size => [400, 100])
-    size_row = sizes.add(ui::Engine::OptionsList.new(:headings => false, :only => lambda { |each| each[:key] == :mod_size })).list
-    sizes.open
+    def Font.default_size; 24; end
+    sizes_page = Class.new(ui::Component) do
+      def render
+        window nil, id: :mod_sizes_window, theme: :game, width: 400 do
+          options_list rows: -> { Mod_Framework::Options.rows.select { |each| each[:key] == :mod_size } }, headings: false, id: :mod_sizes
+        end
+      end
+    end
+    sizes = ui.open(sizes_page)
+    frame
+    size_row = ui::Engine::Placement.find("#mod_sizes").list
+    size_row.game_rows = { :height => 24, :box => [0, 360], :text => 4, :value => 200, :font => 24, :width => 360 }
+    tree.rects[size_row.node] = [20, 40, 360, 24]
     frame
     tree.post("events", [[size_row.node, "side", 0, 1]])
     frame
     stepped = [$size, size_row.row_at(0).values_at(:value, :right), tree.nodes[size_row.node][:props]["value_rows"]]
     tree.post("events", [[size_row.node, "submit", 0]])
     frame
-    picks = ui::Engine::Tree.roots.last.children.find { |child| child.is_a?(ui::Engine::List) }
+    menu = ui::Engine::Tree.roots.last
+    picks = menu.children.find { |child| child.is_a?(ui::Engine::List) }
+    value = size_row.value_box(0)
+    room = menu.width - 2 * ui::Engine::Window::PADDING - ui::Engine::Canvas::OUTLINE_ROOM - 2 * ui::Engine::List::GAME_INSET
+    check("the list of a row with list: true, drawn as the game's rows, opens under the value column, at least as wide as it, its widest value whole " \
+          "in the game's font [its top left, the value's left, as wide as the value, room for 1024x768 at 12 px a letter]",
+          [menu.at, value.x, menu.width >= value.width, room >= 8 * 12], [[220, 64], 220, true, true])
     tree.post("events", [[picks.node, "change", 1], [picks.node, "submit", 1]])
     frame
     Graphics.update

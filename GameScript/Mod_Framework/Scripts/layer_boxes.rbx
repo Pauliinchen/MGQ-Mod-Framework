@@ -2,6 +2,10 @@
 #  layer_boxes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Opened a menu beside a row of a game window where the part that draws the window shows the row
+#      Paulinchen  2026-12-08: Measured a menu's choices in the font its rows draw in, the game's in the look of its windows
+#                            - Opened a menu under a list's row under the row's value, at least as wide as it, as a select's list
+#                            - Opened a menu under a part above it where the room below does not hold it
 #      Paulinchen  2026-12-02: Made a menu at least a window's least width, so one beside a row ends at the row's edge
 #      Paulinchen  2026-11-18: Let the number box's field wait for confirm or a digit as every field does, its key line naming what
 #                              the keys do while it waits and while it types
@@ -174,8 +178,8 @@ module Mod_Framework
       param(:choices) { [] }
 
       # Where and how it shows: :title, :at, :beside (an engine part) with :row, :under (an engine
-      # part) with :side, :most_rows, :width, :from (the engine part it opens from, which it closes
-      # and moves with), :before (the rect of the menu it opened after), :opens (:down puts its top
+      # part) with :side, or a list with :row for under that row's value, :most_rows, :width, :from
+      # (the engine part it opens from, which it closes and moves with), :before (the rect of the menu it opened after), :opens (:down puts its top
       # left at :at), :mouse_only (true for a menu the keys never reach), :close_on_leave (the frames
       # the pointer may stay off it) and :if (a gate that closes it).
       param(:place) { {} }
@@ -711,8 +715,9 @@ module Mod_Framework
           (place[:most_rows] || MOST_ROWS).to_i
         end
 
-        # Tells a menu's width: :width, else WIDTH centered, else as wide as its rows and its title, at
-        # least a window's least width and at most WIDTH.
+        # Tells a menu's width: :width, else WIDTH centered, else as wide as its rows, measured in the
+        # font they draw in, and its title, at least a window's least width and at most WIDTH; under a
+        # list's row at least as wide as the row's value.
         #
         # @remarks A menu laid out wider than told would reach over the row it opens beside.
         #
@@ -723,13 +728,37 @@ module Mod_Framework
           return place[:width].to_i if place[:width]
           return WIDTH unless placed?(place)
 
-          bitmap = UI.font_bitmap(Style::TEXT_SIZE)
-          widest = choices.map { |choice| UI.text_width(bitmap, choice.is_a?(Hash) ? choice[:text].to_s : choice.to_s) }.max.to_i
-          widest += UI.text_width(bitmap, " #{SUB_MARK}") if choices.any? { |choice| choice.is_a?(Hash) && !Array(choice[:items]).empty? }
+          game_look = game_look?(place)
+          px = List.row_px(game_look)
+          widest = choices.map { |choice| LabelCache.width(choice.is_a?(Hash) ? choice[:text].to_s : choice.to_s, px) }.max.to_i
+          widest += LabelCache.width(" #{SUB_MARK}", px) if choices.any? { |choice| choice.is_a?(Hash) && !Array(choice[:items]).empty? }
           widest += Style::SCROLLBAR_WIDTH + List::BAR_GAP if choices.size > most_rows(place)
-          room = [widest + 2 * List::INSET, UI.text_width(bitmap, place[:title].to_s)].max
-          [[room + 2 * Window::PADDING + Canvas::OUTLINE_ROOM, Window::MIN_SIZE[0]].max, WIDTH].min
+          room = [widest + 2 * List.row_inset(game_look), UI.text_width(UI.font_bitmap(Style::TEXT_SIZE), place[:title].to_s)].max
+          value = value_box(place)
+          [[[room + 2 * Window::PADDING + Canvas::OUTLINE_ROOM, Window::MIN_SIZE[0]].max, WIDTH].min, value ? value.width : 0].max
         end
+
+        # Tells whether a menu draws in the look of the game's windows, as it takes the look of the
+        # part it opens from.
+        #
+        # @param place [Hash] See MenuBox's place.
+        # @return [Boolean] Whether it does.
+        def self.game_look?(place)
+          from = opener(place)
+          from ? from.game_look? : false
+        end
+        private_class_method :game_look?
+
+        # Tells where the value of the list's row a menu opens under lies, as a select's list opens
+        # under its value.
+        #
+        # @param place [Hash] See MenuBox's place.
+        # @return [Rect, nil] The value's place, nil for a menu under no list's row.
+        def self.value_box(place)
+          list = list_of(place[:under])
+          place[:row] && list.is_a?(List) ? list.value_box(place[:row].to_i) : nil
+        end
+        private_class_method :value_box
 
         # Tells a menu's top left: its bottom at :at or the pointer, its top left there with :opens
         # :down, beside :beside's :row, or on :side of :under, kept on the screen; nil centered.
@@ -750,7 +779,7 @@ module Mod_Framework
           elsif place[:beside]
             x, y = beside_spot(place, width, height)
           else
-            x, y = side_spot(box_of(place[:under]), place[:side], width, height)
+            x, y = side_spot(value_box(place) || box_of(place[:under]), place[:side], width, height)
           end
           [UI.within(x, MARGIN, [Graphics.width - width - MARGIN, MARGIN].max), UI.within(y, MARGIN, [Graphics.height - height - MARGIN, MARGIN].max)]
         end
@@ -792,8 +821,8 @@ module Mod_Framework
         end
         private_class_method :height
 
-        # Tells where a menu lies on a side of a part: under it, over it or beside it, lined up with
-        # its left or its top.
+        # Tells where a menu lies on a side of a part: under it, else over it where the room below
+        # does not hold it, over it or beside it, lined up with its left or its top.
         #
         # @param part [Rect, nil] The part's place.
         # @param side [Symbol, nil] :bottom unless told, :top, :right or :left.
@@ -807,7 +836,9 @@ module Mod_Framework
           when :top then [part.x, part.y - height]
           when :right then [part.x + part.width, part.y]
           when :left then [part.x - width, part.y]
-          else [part.x, part.y + part.height]
+          else
+            below = part.y + part.height
+            below + height <= Graphics.height - MARGIN || part.y - height < MARGIN ? [part.x, below] : [part.x, part.y - height]
           end
         end
         private_class_method :side_spot
@@ -822,8 +853,7 @@ module Mod_Framework
         # @param height [Integer] The menu's height.
         # @return [Array<Integer>] The left and the top.
         def self.beside_spot(place, width, height)
-          list = place[:beside]
-          list = list.list if list.is_a?(Component) && !list.is_a?(List) && list.respond_to?(:list) && list.list.is_a?(List)
+          list = list_of(place[:beside])
           rect = box_of(list)
           return [MARGIN, MARGIN] unless rect
 
@@ -838,6 +868,19 @@ module Mod_Framework
         end
         private_class_method :beside_spot
 
+        # Tells the list a part stands for: a part that holds a list, such as a table, its list, a
+        # game window the list that draws it, else the part itself.
+        #
+        # @param part [Component, Window, nil] The part.
+        # @return [Component, Window, nil] The list or the part.
+        def self.list_of(part)
+          pane = GamePanes.pane_of(part)
+          return pane if pane.is_a?(List)
+
+          part.is_a?(Component) && !part.is_a?(List) && part.respond_to?(:list) && part.list.is_a?(List) ? part.list : part
+        end
+        private_class_method :list_of
+
         # Tells the top of a row of a list on the screen and the row's height.
         #
         # @param list [List, Window_Selectable] The list.
@@ -847,7 +890,9 @@ module Mod_Framework
         def self.row_place(list, rect, row)
           unless list.respond_to?(:scrolling)
             item = list.item_rect(row)
-            return [rect.y + list.standard_padding + item.y - list.oy, item.height]
+            return [rect.y + item.y - list.oy, item.height] if GamePanes.pane_of(list)
+
+            return [rect.y + in_ui(list, list.standard_padding + item.y - list.oy), in_ui(list, item.height)]
           end
 
           first = list.scrolling ? list.scrolling[0].to_i : 0
@@ -855,17 +900,29 @@ module Mod_Framework
         end
         private_class_method :row_place
 
-        # Tells the place on the screen of a part of the framework or of a game window.
+        # Tells the place on the screen of a part of the framework or of a game window: that of the
+        # part that draws the window where one does.
         #
         # @param part [Component, Window, nil] The part.
-        # @return [Rect, nil] Its place, nil while it has none.
+        # @return [Rect, nil] Its place in the framework's pixels, nil while it has none.
         def self.box_of(part)
           return nil if part.nil?
           return part.rect if part.is_a?(Component)
 
-          Rect.new(part.x, part.y, part.width, part.height)
+          pane = GamePanes.pane_of(part)
+          pane ? pane.rect : Rect.new(*UI.window_origin(part), in_ui(part, part.width), in_ui(part, part.height))
         end
         private_class_method :box_of
+
+        # Turns a length in a game window's pixels into the framework's.
+        #
+        # @param window [Window] The window.
+        # @param length [Integer] The length.
+        # @return [Integer] The length.
+        def self.in_ui(window, length)
+          Screen::Layer.between(length, Screen::Layer.share_of(window), Screen::Layer.share)
+        end
+        private_class_method :in_ui
 
         # Forgets the menus, as F12 starts the game anew; no block runs.
         def self.reset
