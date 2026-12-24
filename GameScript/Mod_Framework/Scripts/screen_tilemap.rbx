@@ -2,6 +2,9 @@
 #  screen_tilemap.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Drew the chunks ahead of the view in small pieces over several frames
+#                            - Spent as much of a frame on the chunks ahead as has them whole when the view needs them
+#                            - Freed the chunks over the cache's size a few a frame, and the sprites that showed them
 #      Paulinchen  2026-12-02: Drew the map's tiles in chunks kept by zoom, planned in C#, the missing ones a few a frame
 #                            - Kept the map spritesets as they make their tilemap instead of walking the heap
 #      Paulinchen  2026-11-18: Created
@@ -16,14 +19,15 @@ module Mod_Framework
     # The tiles are drawn in chunks, squares of tiles each with pictures of its own: the water's three
     # frames, which take turns showing, the ground, the tiles above the characters and the flash. C#
     # plans each chunk's copies (TileChunks), one call a chunk, and the chunk carries them out with the
-    # engine's blt. The chunks of a map stay kept by the zoom they are drawn at, across the tilemaps of
-    # its spritesets, up to CACHE_SCREENS canvases of pixels, so stepping back to a zoom or coming back
-    # from a menu shows them at once.
+    # engine's blt, a piece of them at a time ahead of the view. The chunks of a map stay kept by the
+    # zoom they are drawn at, across the tilemaps of its spritesets, up to CACHE_SCREENS canvases of
+    # pixels, so stepping back to a zoom or coming back from a menu shows them at once.
     #
     # A tilemap of the world's space draws at the factor times the zoom it is drawn at, see
     # MapZoom.drawn. While chunks the view needs are missing it shows the chunks of the zoom it showed
-    # before, stretched to the zoom now, as long as they cover the view, and draws the missing ones a
-    # few a frame; ahead of the view, and of the view of the next step out, it draws them the same way.
+    # before, stretched to the zoom now, as long as they cover the view, and draws the missing ones in
+    # pieces, a few a frame; ahead of the view, and of the view of the next step out, it draws them the
+    # same way. A chunk partly drawn shows nowhere; the view completes at once the ones it needs.
     # Zoomed, a map that does not loop shows nothing beyond its edges.
     class Tilemap
       # The pixels of a tile's side in the game's: the map's grid, which C# lays the tile shapes out
@@ -33,8 +37,9 @@ module Mod_Framework
       # The tiles drawn beyond each edge of the view, for the screen's shake.
       MARGIN = 1
 
-      # The tiles kept drawn beyond the view each way, so a scroll finds them drawn.
-      AHEAD = 2
+      # The least tiles kept drawn beyond the view each way, so a scroll finds them drawn where the view
+      # of the next step out reaches no further.
+      AHEAD = 3
 
       # The layers of map_data sent to C#: three of tiles and the one of the shadows and the regions.
       MAP_LAYERS = 4
@@ -73,11 +78,31 @@ module Mod_Framework
       # What a chunk's row is multiplied by in its key, more than any chunk column.
       KEY_SPAN = 65536
 
-      # The seconds a frame spends drawing chunks ahead of the view.
-      BUDGET = 0.005
+      # The least and the most seconds a frame spends drawing chunks ahead of the view, looked at after
+      # each piece, see Tilemap#budget.
+      BUDGET, MOST_BUDGET = 0.005, 0.020
+
+      # More frames than any, until a view reaches what it does not move to.
+      NEVER = 1 << 29
+
+      # The work of a piece of a chunk drawn ahead, counted in copies, and what planning a chunk and
+      # making a picture count for.
+      #
+      # @remarks On the world map at 1280x960 a copy takes about 13 microseconds at full speed and a
+      #   picture a quarter of a millisecond, so a piece takes about 1.2 milliseconds.
+      PIECE_WORK, PLAN_WORK, PICTURE_WORK = 90, 40, 20
+
+      # More work than any chunk takes, which draws it whole.
+      WHOLE = 1 << 29
+
+      # The whole numbers of a copy, TileChunks.CopySize in C#.
+      COPY_SIZE = 10
 
       # The pixels the kept chunks may hold, in canvases.
       CACHE_SCREENS = 12
+
+      # The most chunks a frame frees, as many as it draws at the fastest pace.
+      FREED = 4
 
       # Who registers the hook that keeps the map's spritesets with Hooks.
       TAG = "Mod Framework tilemap"
@@ -113,7 +138,8 @@ module Mod_Framework
       end
 
       # A chunk of the map's tiles drawn at a zoom: its pictures, made at first need, the squares that
-      # draw anew at each frame of the animation and those written since it was drawn.
+      # draw anew at each frame of the animation, those written since it was planned and, while it is
+      # partly drawn, the rest of its plan.
       class Chunk
         # @return [Integer] Its column and row among the chunks, which the view's columns run on across a
         #   looping map's seam.
@@ -128,17 +154,31 @@ module Mod_Framework
         # @return [Array<Integer>] The squares that move, row by row in the chunk.
         attr_accessor :moving
 
-        # @return [Array<Integer>, nil] The squares written since they were drawn.
+        # @return [Array<Integer>, nil] The squares written since they were planned.
         attr_accessor :dirty
 
-        # @return [Boolean] Whether it was drawn.
+        # @return [Boolean] Whether it was drawn whole.
         attr_accessor :drawn
 
-        # @return [Integer] The animation frames its moving squares are drawn at, see Tilemap#frames.
+        # @return [Array<Integer>, nil] The copies planned, COPY_SIZE whole numbers each, until all are
+        #   carried out, see Chunks#copy.
+        attr_accessor :copies
+
+        # @return [Integer] Where in the copies the next one to carry out starts.
+        attr_accessor :next_copy
+
+        # @return [Array<Integer>] The flashes planned with the copies, see Chunks#flash.
+        attr_accessor :flashes
+
+        # @return [Integer] The animation frames its moving squares are planned at, see
+        #   Tilemap.frames_key.
         attr_accessor :frames
 
         # @return [Integer] The cache's count when the chunk was last needed.
         attr_accessor :used
+
+        # @return [Float] The seconds its drawing took so far.
+        attr_accessor :seconds
 
         # Makes an empty chunk.
         #
@@ -155,6 +195,7 @@ module Mod_Framework
           @drawn = false
           @frames = 0
           @used = 0
+          @seconds = 0.0
         end
 
         # Tells a picture, made at first need.
@@ -187,8 +228,17 @@ module Mod_Framework
         def dispose
           @pictures.each { |picture| picture.dispose if picture && !picture.disposed? }
           @pictures.fill(nil)
+          @copies = nil
+          @seconds = 0.0
           @drawn = false
           @version += 1
+        end
+
+        # Tells how much of the chunk is left to draw.
+        #
+        # @return [Float] The share, 1 before its plan.
+        def left
+          @copies && !@copies.empty? ? 1 - @next_copy / @copies.size.to_f : 1.0
         end
 
         # Tells whether it was freed.
@@ -220,6 +270,9 @@ module Mod_Framework
         # @return [Hash{Integer => Chunk}] The chunks by key, see Tilemap.key.
         attr_reader :chunks
 
+        # @return [Float] The seconds a chunk takes to draw, see took.
+        attr_reader :seconds
+
         # @return [Boolean] Whether the world beyond a map that does not loop stays empty, as it does
         #   zoomed, since the engine's tilemap repeats the map there.
         attr_reader :blank_outside
@@ -235,7 +288,25 @@ module Mod_Framework
           @edges = (0..TILE).map { |pixel| Layer.real(pixel, @factor) }
           @side = [[CHUNK_PIXELS / @tile, MOST_CHUNK_TILES].min, LEAST_CHUNK_TILES].max
           @chunks = {}
+          @seconds = BUDGET
           @blank_outside = zoom != 1
+        end
+
+        # Notes the seconds a chunk took to draw: a slower one counts at once, a faster one by a quarter.
+        #
+        # @remarks The chunks slow to draw, as those of a coast, lie together, so the next ones are slow too.
+        # @param seconds [Float] The seconds.
+        def took(seconds)
+          @seconds = [seconds, @seconds + (seconds - @seconds) / 4].max
+        end
+
+        # Tells the seconds the rest of a chunk takes to draw, by what the last ones took.
+        #
+        # @param key [Integer] The chunk's key.
+        # @return [Float] The seconds.
+        def seconds_left(key)
+          chunk = @chunks[key]
+          chunk ? @seconds * chunk.left : @seconds
         end
 
         # Tells the shadow, a tile black at half opacity, made at first need; C# copies a quarter of it.
@@ -327,7 +398,7 @@ module Mod_Framework
           made
         end
 
-        # Tells a chunk that was drawn and still holds its pictures.
+        # Tells a chunk that was drawn whole and still holds its pictures.
         #
         # @param drawn [Drawn] The zoom's chunks.
         # @param key [Integer] The chunk's key.
@@ -348,25 +419,37 @@ module Mod_Framework
           @count += 1
         end
 
-        # Draws a chunk, whole or the squares it is given.
+        # Draws a chunk, or goes on with one partly drawn, by a piece of work or to its end.
         #
+        # @remarks A chunk is planned once, as its first piece starts; what is written and the frames that
+        #   move on until it is whole are drawn as the view shows it, see refresh.
         # @param drawn [Drawn] The zoom's chunks.
         # @param column [Integer] The chunk's column.
         # @param row [Integer] Its row.
         # @param frames [Array<Integer>] The water's frame and the waterfalls'.
-        # @return [Chunk] The chunk.
-        def draw(drawn, column, row, frames)
+        # @param work [Integer] The work to do at the most, see PIECE_WORK.
+        # @return [Boolean] Whether the chunk is whole.
+        def draw(drawn, column, row, frames, work = WHOLE)
+          started = Time.now
           key = Tilemap.key(column, row)
           chunk = drawn.chunks[key] ||= Chunk.new(column, row, drawn.side * drawn.tile)
           chunk.dispose if chunk.freed?
-          plan(drawn, chunk, frames, nil) unless outside?(drawn, chunk)
-          chunk.drawn = true
-          chunk.dirty = nil
-          chunk.frames = Tilemap.frames_key(frames)
           chunk.used = @count
+          unless chunk.copies
+            plan(drawn, chunk, frames, nil)
+            chunk.dirty = nil
+            chunk.frames = Tilemap.frames_key(frames)
+            work -= PLAN_WORK
+          end
+          whole = copy(drawn, chunk, work)
+          chunk.seconds += Time.now - started
+          return false unless whole
+
+          chunk.drawn = true
+          drawn.took(chunk.seconds)
           @drawn_chunks += 1
           @version += 1
-          chunk
+          true
         end
 
         # Draws a chunk's squares written since, and its moving ones at the frames now where they
@@ -385,7 +468,10 @@ module Mod_Framework
           squares |= chunk.moving if stale
           chunk.dirty = nil
           chunk.frames = key if stale
-          plan(drawn, chunk, frames, squares) unless squares.empty? || outside?(drawn, chunk)
+          unless squares.empty?
+            plan(drawn, chunk, frames, squares)
+            copy(drawn, chunk)
+          end
           @parts += 1
           @version += 1
           true
@@ -411,24 +497,32 @@ module Mod_Framework
           @zooms.each_value { |drawn| drawn.chunks.each_value { |chunk| mark(drawn, chunk, x, y, below) } }
         end
 
-        # Frees the chunks no tilemap needed lately while they hold more than the cache's pixels,
-        # those needed longest ago first.
+        # Frees the chunks no tilemap needs now while they hold more than the cache's pixels, those needed
+        # longest ago first, FREED a call at the most, since freeing their pictures takes time too.
+        #
+        # @return [Boolean] Whether it freed one, so more may be left to free.
         def trim
+          pixels = 0
+          spare = []
+          @zooms.each_value do |drawn|
+            drawn.chunks.each_value do |chunk|
+              pixels += chunk.pixels
+              spare << [chunk.used, drawn, chunk] if chunk.used < @count
+            end
+          end
           most = CACHE_SCREENS * Layer.canvas[0] * Layer.canvas[1]
-          kept = []
-          @zooms.each_value { |drawn| drawn.chunks.each { |key, chunk| kept << [chunk.used, key, drawn, chunk] } }
-          pixels = kept.inject(0) { |sum, entry| sum + entry[3].pixels }
-          return if pixels <= most
+          return false if pixels <= most || spare.empty?
 
-          kept.sort_by { |entry| entry[0] }.each do |used, key, drawn, chunk|
-            break if pixels <= most || used >= @count
+          spare.sort_by { |entry| entry[0] }.first(FREED).each do |_used, drawn, chunk|
+            break if pixels <= most
 
             pixels -= chunk.pixels
-            drawn.chunks.delete(key)
+            drawn.chunks.delete(Tilemap.key(chunk.column, chunk.row))
             chunk.dispose
             @dropped += 1
           end
           @version += 1
+          true
         end
 
         # Frees every chunk, stops watching the tables and logs what was drawn, summed.
@@ -480,13 +574,18 @@ module Mod_Framework
             (!@loops[1] && (chunk.row * side + side <= 0 || chunk.row * side >= @map_data.ysize))
         end
 
-        # Has C# plan a chunk's squares and carries the copies out.
+        # Has C# plan a chunk's squares, for copy to carry out, and clears the ones drawn anew.
         #
         # @param drawn [Drawn] The zoom's chunks.
         # @param chunk [Chunk] The chunk.
         # @param frames [Array<Integer>] The water's frame and the waterfalls'.
         # @param squares [Array<Integer>, nil] The squares to draw, nil for all.
         def plan(drawn, chunk, frames, squares)
+          chunk.copies = []
+          chunk.next_copy = 0
+          chunk.flashes = []
+          return if outside?(drawn, chunk)
+
           SHEETS.times do |index|
             sheet = @sheets[index]
             @present[index] = sheet && !sheet.disposed? ? true : false
@@ -500,8 +599,8 @@ module Mod_Framework
           end
 
           clear(drawn, chunk, squares) if squares
-          copy(drawn, chunk, reply[0].unpack("s*"))
-          flash(drawn, chunk, reply[1].unpack("s*"))
+          chunk.copies = reply[0].unpack("s*")
+          chunk.flashes = reply[1].unpack("s*")
           chunk.moving = squares ? (chunk.moving - squares) | reply[2] : reply[2]
           reply[3].each { |id| @blank[id] = true }
           reply[4].each_with_index { |tiles, sheet| @missing[sheet] += tiles if tiles > 0 }
@@ -522,23 +621,32 @@ module Mod_Framework
           end
         end
 
-        # Carries a chunk's copies out, ten whole numbers each: the picture, the source, the source's
-        # box and the chunk's box.
+        # Carries out the copies a chunk's plan has left, up to a piece of work, and fills its flashes
+        # after the last: each copy is the picture, the source, the source's box and the chunk's box. A
+        # sheet freed since the plan leaves its tiles out.
         #
         # @param drawn [Drawn] The zoom's chunks.
         # @param chunk [Chunk] The chunk.
-        # @param copies [Array<Integer>] The copies.
-        def copy(drawn, chunk, copies)
+        # @param work [Integer] The work to do at the most, see PIECE_WORK.
+        # @return [Boolean] Whether none are left.
+        def copy(drawn, chunk, work = WHOLE)
           sources = @sources
-          SHEETS.times { |index| sources[index] = @sheets[index] }
+          @sheets.each_with_index { |sheet, index| sources[index] = sheet && !sheet.disposed? ? sheet : nil }
           sources[SHEETS] = drawn.shadow
           source = @source
           target = @target
-          index = 0
+          copies = chunk.copies
+          index = chunk.next_copy
           size = copies.size
-          while index < size
-            picture = chunk.picture!(copies[index])
+          while index < size && work > 0
             sheet = sources[copies[index + 1]]
+            unless sheet
+              index += COPY_SIZE
+              next
+            end
+
+            work -= PICTURE_WORK unless chunk.pictures[copies[index]]
+            picture = chunk.picture!(copies[index])
             scale = sheet.mf_scale_value
             width = copies[index + 4]
             height = copies[index + 5]
@@ -553,8 +661,15 @@ module Mod_Framework
               target.set(copies[index + 6], copies[index + 7], copies[index + 8], copies[index + 9])
               picture.mf_native_stretch_blt(target, sheet, source)
             end
-            index += 10
+            index += COPY_SIZE
+            work -= 1
           end
+          chunk.next_copy = index
+          return false if index < size
+
+          flash(drawn, chunk, chunk.flashes)
+          chunk.copies = nil
+          true
         end
 
         # Fills the flashing squares of a chunk, four whole numbers each: the square and its red,
@@ -897,6 +1012,9 @@ module Mod_Framework
         @placed = []
         @view_tiles = {}
         @missing = []
+        @trimming = false
+        @last_view = nil
+        @pace = [0, 0]
         @stamp = 0
         @flash_value = nil
         redraw
@@ -994,8 +1112,8 @@ module Mod_Framework
       private
 
       # Shows the chunks the view needs: those of the zoom drawn at where they cover the view, else
-      # the ones shown so far while they still do, drawing the missing ones a few a frame, else those
-      # of the zoom drawn at, drawn now; then draws chunks ahead within the frame's budget.
+      # the ones shown so far while they still do, drawing the missing ones in pieces, else those of the
+      # zoom drawn at, drawn now; then draws chunks ahead within the frame's budget.
       #
       # @param moved [Boolean] Whether the animation moved on a frame.
       def sync(moved)
@@ -1022,6 +1140,7 @@ module Mod_Framework
 
         prune_views if chunks.version != @version
         @changed = false
+        note_pace(now)
         @now = now
         @first_column = first_column
         @first_row = first_row
@@ -1040,6 +1159,17 @@ module Mod_Framework
         place(shown, first_column, first_row, view, now)
         draw_ahead(want, first_column, first_row, view)
         @version = chunks.version
+      end
+
+      # Notes the pace of the view since the last frame, none where the zoom changed, which moves the
+      # view's left and top without a walk.
+      #
+      # @param now [Numeric] The zoom now.
+      def note_pace(now)
+        x = unwrapped_origin(0)
+        y = unwrapped_origin(1)
+        @pace = @last_view && now == @now ? [x - @last_view[0], y - @last_view[1]] : [0, 0]
+        @last_view = [x, y]
       end
 
       # Tells the first tile column or row the view holds, with the margin, for an origin.
@@ -1118,7 +1248,7 @@ module Mod_Framework
         true
       end
 
-      # Draws now the chunks a view lacks.
+      # Draws now the chunks a view lacks, those partly drawn to their end.
       #
       # @param drawn [Drawn] The zoom's chunks.
       # @param first_column [Integer] The view's first column.
@@ -1223,9 +1353,10 @@ module Mod_Framework
         view
       end
 
-      # Draws, within the frame's budget, the chunks missing of the zoom drawn at around the view and
-      # around the view of the next step out, then of the zoom a step goes to where this tilemap
-      # draws it, nearest first.
+      # Draws, a piece at a time within the frame's budget, the chunks missing of the zoom drawn at
+      # around the view, as far as the view of the next step out and AHEAD tiles at the least, then of the
+      # zoom a step goes to where this tilemap draws it, those the view reaches first before the others
+      # and the nearest first; then frees chunks over the cache's size.
       #
       # @param want [Drawn] The zoom drawn at's chunks.
       # @param first_column [Integer] The view's first column.
@@ -1237,35 +1368,86 @@ module Mod_Framework
         missing = @missing.clear
         target = @world && Layer.own_tilemap_at?(MapZoom.target) ? @chunks.drawn(MapZoom.target) : want
         [want, target].uniq.each do |drawn|
+          inner = view_tiles(@world ? drawn.zoom : 1)
           outer = view_tiles(@world ? MapZoom.outward(drawn.zoom) : 1)
+          across = [inner[0] / 2 + AHEAD, outer[0] / 2].max
+          down = [inner[1] / 2 + AHEAD, outer[1] / 2].max
           side = drawn.side
-          first = [(middle_column - outer[0] / 2 - AHEAD) / side, (middle_row - outer[1] / 2 - AHEAD) / side]
-          last = [(middle_column + outer[0] / 2 + AHEAD) / side, (middle_row + outer[1] / 2 + AHEAD) / side]
-          (first[1]..last[1]).each do |row|
-            (first[0]..last[0]).each do |column|
-              chunk = @chunks.ready(drawn, Tilemap.key(column, row))
-              if chunk
-                chunk.used = @chunks.count
-              else
-                missing << [drawn.equal?(want) ? 0 : 1, (column * side + side / 2 - middle_column).abs + (row * side + side / 2 - middle_row).abs, drawn, column, row]
-              end
+          (((middle_row - down) / side)..((middle_row + down) / side)).each do |row|
+            (((middle_column - across) / side)..((middle_column + across) / side)).each do |column|
+              key = Tilemap.key(column, row)
+              whole = @chunks.ready(drawn, key)
+              chunk = drawn.chunks[key]
+              chunk.used = @chunks.count if chunk
+              next if whole
+
+              due = [reached(0, column * side, side, middle_column - inner[0] / 2, inner[0]), reached(1, row * side, side, middle_row - inner[1] / 2, inner[1])].max
+              distance = (column * side + side / 2 - middle_column).abs + (row * side + side / 2 - middle_row).abs
+              missing << [drawn.equal?(want) ? 0 : 1, due, distance, drawn, column, row]
             end
           end
         end
-        @settled = missing.empty?
+        @settled = missing.empty? && !@trimming
         return if @settled
 
-        started = Time.now
-        missing.sort_by! { |entry| [entry[0], entry[1]] }
-        drew = 0
-        missing.each do |_order, _distance, drawn, column, row|
-          break if drew > 0 && Time.now - started > BUDGET
+        missing.sort_by! { |entry| [entry[0], entry[1], entry[2]] }
+        draw_pieces(missing, Time.now + budget(missing))
+        @trimming = @chunks.trim
+        prune_views if @trimming
+        @settled = missing.empty? && !@trimming
+      end
 
-          @chunks.draw(drawn, column, row, @frames)
-          drew += 1
+      # Tells the whole frames left before the one in which the view reaches a chunk along an axis, at the
+      # pace it moves.
+      #
+      # @param axis [Integer] 0 for across, 1 for down.
+      # @param start [Integer] The chunk's first column or row of tiles.
+      # @param side [Integer] Its side in tiles.
+      # @param first [Integer] The view's first column or row.
+      # @param tiles [Integer] The view's columns or rows.
+      # @return [Integer] The frames after this one, 0 where the view holds the chunk already, NEVER where
+      #   it does not move there.
+      def reached(axis, start, side, first, tiles)
+        after = start - (first + tiles - 1)
+        before = first - (start + side - 1)
+        return 0 if after <= 0 && before <= 0
+
+        pace = @pace[axis]
+        part = (-unwrapped_origin(axis)) % TILE
+        return pace > 0 ? ((after - 1) * TILE + part) / pace : NEVER if after > 0
+
+        pace < 0 ? (before * TILE - part - 1) / -pace : NEVER
+      end
+
+      # Tells the seconds this frame draws ahead: as many as have every chunk whole a frame before the
+      # view reaches it, by the seconds the last chunks took, within BUDGET and MOST_BUDGET. The view
+      # holds chunks missing while it shows another zoom's, so those are due now.
+      #
+      # @param missing [Array<Array>] The chunks in their order, as draw_ahead lists them.
+      # @return [Float] The seconds.
+      def budget(missing)
+        needed = 0
+        seconds = BUDGET
+        missing.each do |_order, due, _distance, drawn, column, row|
+          next if due == NEVER
+
+          needed += drawn.seconds_left(Tilemap.key(column, row))
+          seconds = [seconds, needed / [due, 1].max].max
         end
-        @settled = drew == missing.size
-        @chunks.trim
+        [seconds, MOST_BUDGET].min
+      end
+
+      # Draws chunks a piece at a time until a time, one piece at the least, and takes the whole ones off
+      # the list.
+      #
+      # @param missing [Array<Array>] The chunks in their order, as draw_ahead lists them.
+      # @param ends [Time] The time.
+      def draw_pieces(missing, ends)
+        until missing.empty?
+          _order, _due, _distance, drawn, column, row = missing.first
+          missing.shift if @chunks.draw(drawn, column, row, @frames, PIECE_WORK)
+          break if Time.now >= ends
+        end
       end
 
       # Frees the views of the chunks freed since.
