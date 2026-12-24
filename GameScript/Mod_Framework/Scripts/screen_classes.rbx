@@ -2360,6 +2360,7 @@ class Window
   def initialize(*args)
     @mf_ui = Mod_Framework::Screen::Layer.ui?
     @mf_share = Mod_Framework::Screen::Layer.scene_share
+    @mf_unfinished = true
     mf_native_initialize(*args)
     begin
       mf_scaled if mf_factor != 1
@@ -2367,6 +2368,66 @@ class Window
       Mod_Framework::Screen.log("left a #{self.class.name} to the engine: #{Mod_Framework::Screen.failure(error)}")
     end
     Mod_Framework::Screen::Layouts.made(self)
+  end
+
+  # Puts contents the game makes for the window off until something asks for them, while the window is
+  # still being made, see mf_made.
+  #
+  # @remarks Most of the game's windows make their contents again as they first draw, and Paradox
+  #   makes large ones through a file: a battle's log list starts with 616x23976 pixels nobody sees.
+  # @return [Boolean] Whether it put them off.
+  def mf_put_off_contents
+    return false unless @mf_unfinished
+
+    @mf_contents_off = [contents_width, contents_height]
+    @mf_contents_mark = Object.new
+    true
+  end
+
+  # @return [Object, nil] What stands for the contents put off last while the window is still being
+  #   made, made since or not; nil once a script set others, and after its making.
+  attr_reader :mf_contents_mark
+
+  # Tells whether the window's contents are put off, see mf_put_off_contents.
+  #
+  # @return [Boolean] Whether they are.
+  def mf_contents_off?
+    @mf_contents_off ? true : false
+  end
+
+  # Makes the contents that were put off, as large as they were asked for.
+  #
+  # @remarks The window is not asked for its size again: its class may have gone on to a state its
+  #   contents_height fails in, as the skill screen's status window does.
+  def mf_make_contents
+    width, height = @mf_contents_off
+    @mf_contents_off = nil
+    return if width.nil? || disposed?
+
+    mark = @mf_contents_mark
+    layer = Mod_Framework::Screen::Layer
+    layer.in_space_of(self) do
+      layer.in_contents do
+        contents.dispose
+        self.contents = width > 0 && height > 0 ? Bitmap.new(width, height) : Bitmap.new(1, 1)
+      end
+    end
+    @mf_contents_mark = mark
+  end
+
+  # Ends the window's making: contents still put off are made.
+  def mf_made
+    @mf_unfinished = false
+    mf_make_contents
+    @mf_contents_mark = nil
+  end
+
+  # Tells the contents, made now where they were put off.
+  #
+  # @return [Bitmap, nil] The contents.
+  def contents
+    mf_make_contents if @mf_contents_off
+    @mf_drawn ? @mf_drawn.contents : mf_native_contents
   end
 
   # Sets the contents; a bitmap a script made by size at a higher scale than the window's contents
@@ -2378,6 +2439,8 @@ class Window
   #   a script draws through contents.
   # @param value [Bitmap, nil] The contents.
   def contents=(value)
+    @mf_contents_off = nil
+    @mf_contents_mark = nil
     value = mf_at_contents_scale(value)
     @mf_drawn ? @mf_drawn.contents = value : self.mf_native_contents = value
   end
@@ -2481,6 +2544,20 @@ class Window
   # @return [Boolean] Whether it is.
   def close?
     @mf_drawn ? @mf_drawn.openness == 0 : mf_native_close?
+  end
+end
+
+class << Window
+  alias_method :mf_native_new, :new unless method_defined?(:mf_native_new)
+
+  # Makes a window and ends its making, see Window#mf_made.
+  #
+  # @param args [Array] What its class takes.
+  # @return [Window] The window.
+  def new(*args, &block)
+    window = mf_native_new(*args, &block)
+    window.mf_made
+    window
   end
 end
 

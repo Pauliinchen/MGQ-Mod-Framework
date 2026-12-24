@@ -1454,3 +1454,134 @@ check("windows that show with a drawing still waiting are painted right before t
        [/only as it came on the screen/, /before its scene was made/].map { |line| told.grep(line).size }],
       [[true] * 3, [0, 0], [1, 1]])
 Mod_Framework::Log.define_singleton_method(:write) { |*_lines| nil }
+
+# Windows of the game that make their contents while they are made: a battle's log list, large as its
+# base class makes it and made again for its few rows as it first draws; a bar whose class widens it
+# before it draws on the contents of its base class; the skill screen's status window, which cannot tell
+# the height of its contents once it is made; and a box that draws nothing.
+Mod_Framework::Screen.const_set(:Layouts, Module.new) unless Mod_Framework::Screen.const_defined?(:Layouts)
+%w[install made].each { |name| Mod_Framework::Screen::Layouts.define_singleton_method(name) { |*_args| nil } }
+# The game's window, whose contents fill its inside, in the game's script of its name.
+GAME_WINDOW = <<-RUBY
+class Window_Base < Window
+  attr_accessor :width, :height, :mf_native_contents
+
+  def initialize(width, height)
+    self.mf_native_contents = Bitmap.new(1, 1)
+    super()
+    @width = width
+    @height = height
+    create_contents
+  end
+
+  def mf_factor
+    1
+  end
+
+  def disposed?
+    false
+  end
+
+  def contents_width
+    width - 24
+  end
+
+  def contents_height
+    height - 24
+  end
+
+  def create_contents
+    contents.dispose
+    self.contents = Bitmap.new(contents_width, contents_height)
+  end
+end
+module ErrorLogWriter
+  ERROR_SECTION_NUM = /^(?:Section)?{?(\\d+)}?:/
+end
+RUBY
+$RGSS_SCRIPTS = [nil, [1, "Window_Base", "", GAME_WINDOW]]
+eval(GAME_WINDOW, TOPLEVEL_BINDING, "{0001}", 1)
+load_scripts "crash_guard"
+Mod_Framework::Screen.instance_variable_set(:@ui_installed, false)
+Mod_Framework::Screen.install_ui
+log_list = Class.new(Window_Base) do
+  def initialize
+    super(640, 360)
+    @rows = 2
+    create_contents
+    contents.fill_rect(0, 0, 9, 9, Color.new(1, 0, 0, 255))
+  end
+
+  def contents_height
+    (@rows || 999) * 24
+  end
+end
+bar = Class.new(Window_Base) do
+  def initialize
+    super(200, 48)
+    self.width = 400
+    contents.fill_rect(0, 0, 9, 9, Color.new(1, 0, 0, 255))
+  end
+end
+status = Class.new(Window_Base) do
+  def initialize
+    super(300, 96)
+    @hero = 0
+  end
+
+  def contents_height
+    @hero ? @hero.states.size * 24 : 24
+  end
+end
+made = [[log_list], [bar], [status], [Window_Base, 100, 72]].map do |klass, *size|
+  Bitmap::MADE.clear
+  window = klass.new(*size)
+  Bitmap::MADE.map { |each| [each.width, each.height, each.disposed?] } << window.contents.equal?(Bitmap::MADE.last)
+end
+box = Window_Base.new(100, 72)
+box.width = 124
+box.create_contents
+check("a window still being made makes only the contents something asks for, as large as they were asked for, one that draws nothing its last at its end, and a window made " \
+      "makes new ones at once [the pictures made of the log list, the bar, the status window and the box, whether freed, and whether the last is the window's; the box's once it is wider]",
+      [made, box.contents.width], [[[616, 48], [176, 24], [276, 24], [76, 48]].map { |size| [[1, 1, true], size + [false], true] }, 100])
+
+# The same log list in a battle, whose windows the framework follows as they are made.
+Mod_Framework::Hooks.around(Window_Base, :contents=, "Test follow") { |window, _args, original| window.is_a?(log_list) ? drawing.replaced(window, original) : original.call }
+Mod_Framework::Hooks.after(Window_Base, :initialize, "Test follow") { |*_args| drawing.followed(self) if is_a?(log_list) }
+Bitmap::MADE.clear
+followed = log_list.new
+check("a window the framework follows from its making on makes no contents nobody draws on either, and those it draws on are recorded [the pictures made, the drawings recorded]",
+      [Bitmap::MADE.map { |each| [each.width, each.height] }, drawing.ops(followed).map { |op| op[0] }], [[[1, 1], [616, 48]], [:fill]])
+
+# A mod that sets the font of every window's contents as they are made, and one that also has a padding
+# of its own, whose file so holds the code of the contents' size too.
+font_mod = <<-MOD
+  alias a_mod_create_contents create_contents
+  def create_contents
+    a_mod_create_contents
+    contents.font.size = 11
+  end
+MOD
+padding_mod = <<-MOD
+  def contents_width
+    width - 16
+  end
+
+  def contents_height
+    height - 16
+  end
+
+  def create_contents
+    contents.dispose
+    self.contents = Bitmap.new(contents_width, contents_height)
+    contents.font.size = 12
+  end
+MOD
+sizes = [font_mod, padding_mod].map do |mod|
+  Window_Base.class_eval(mod, "Patch/A_Mod.rb", 1)
+  Mod_Framework::Hooks.instance_variable_get(:@bodies).delete([Window_Base, :create_contents, Mod_Framework::Screen::TAG])
+  Mod_Framework::Screen.instance_variable_set(:@ui_installed, false)
+  Mod_Framework::Screen.install_ui
+  Window_Base.new(100, 72).contents.font.size
+end
+check("a mod's own way to make a window's contents runs for a window still being made too [their font size with a mod's code around the game's, and with a mod's contents and padding]", sizes, [11, 12])

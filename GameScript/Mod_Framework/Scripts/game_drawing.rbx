@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Had the clearing of a box wait with the drawings around it, so a list that clears each row before it draws it goes on waiting
+#      Paulinchen  2026-12-24: Left the contents a window still being made has put off unmade
+#                            - Had the clearing of a box wait with the drawings around it, so a list that clears each row before it draws it goes on waiting
 #                            - Told how often a window drew and the step of what moves by itself in it
 #                            - Told the pictures apart by UI::Pictures.id_of
 #                            - Drew the engine's down arrow by the height a contents part shows where shown_height: gives it one
@@ -346,7 +347,7 @@ module Mod_Framework
           fitted = @fitted[[window.class] + size]
           return unless fitted && fitted != size && SceneViews.redrawing? && !@settled.equal?(Game.current_scene)
 
-          window.instance_variable_set(:@mf_presized, size + [Pictures.id_of(window.contents)])
+          window.instance_variable_set(:@mf_presized, size + [contents_id(window)])
           window.width, window.height = fitted
           @presized << window
         end
@@ -365,8 +366,27 @@ module Mod_Framework
           fitted = [window.width, window.height]
           window.width, window.height = presized[0, 2]
           window.instance_variable_set(:@mf_presized, nil)
-          window.instance_variable_set(:@mf_drawn_fitted, fitted + [version(window)]) unless Pictures.id_of(window.contents) == presized[2]
+          window.instance_variable_set(:@mf_drawn_fitted, fitted + [version(window)]) unless contents_id(window) == presized[2]
         end
+
+        # Tells what stands for the contents a window has now, without making those it has put off.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Object] Their mark while the window is still being made (Window#mf_contents_mark),
+        #   else their picture's id.
+        def self.contents_id(window)
+          (window.respond_to?(:mf_contents_mark) && window.mf_contents_mark) || Pictures.id_of(window.contents)
+        end
+        private_class_method :contents_id
+
+        # Tells whether a window has its contents put off.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it has; never without the changed screen classes, as on JoiPlay.
+        def self.contents_off?(window)
+          window.respond_to?(:mf_contents_off?) && window.mf_contents_off?
+        end
+        private_class_method :contents_off?
 
         # Draws a window presize sized anew at its own size, since its part did not take what it drew
         # at the size of the part.
@@ -462,10 +482,11 @@ module Mod_Framework
         end
 
         # Has what a window draws wait once it is hidden, and paints what waits once it is not, as it
-        # hides or shows or gets other contents.
+        # hides or shows or gets other contents; for contents put off as they are made.
         #
         # @param window [Window_Base] The window.
         def self.follow_sight(window)
+          return if contents_off?(window)
           return watch(window, true) if hidden?(window)
 
           bitmap = window.contents
@@ -511,7 +532,8 @@ module Mod_Framework
         end
 
         # Records a window from now on, once a contents part follows it, such as the message's after
-        # Game Screens turned to New Look while the map ran.
+        # Game Screens turned to New Look while the map ran; contents put off are recorded as they are
+        # made (replaced).
         #
         # @param window [Window_Base] The window.
         def self.followed(window)
@@ -519,7 +541,7 @@ module Mod_Framework
 
           window.instance_variable_set(:@mf_recorded, true)
           window.instance_variable_set(:@mf_unrecorded, nil)
-          watch(window)
+          watch(window) unless contents_off?(window)
         end
 
         # Stops recording the windows made with a window UI.replace_window draws that no contents

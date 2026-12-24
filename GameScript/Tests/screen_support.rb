@@ -2,7 +2,8 @@
 #  screen_support.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Stood in for the engine's clearing of a picture and its freeing of a plane, which the framework now wraps
+#      Paulinchen  2026-12-24: Stood in for the game's script list, which no window here comes from
+#                            - Stood in for the engine's clearing of a picture and its freeing of a plane, which the framework now wraps
 #                            - Stood in for the engine's showing and hiding of a plane, which the framework now wraps
 #      Paulinchen  2026-12-22: Stood in for the engine's sprite freeing and updating, which the framework now wraps
 #      Paulinchen  2026-12-21: Answered the topic that keeps the window's place through the engine's resize
@@ -235,6 +236,8 @@ def boot_screen(game_ini)
   define_game_windows
   Window_Base.send(:define_method, :create_contents) { nil }
   load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer", "screen_window", "screen_tilemap", "screen_layouts"
+  # The windows here stand in no script of the game.
+  Mod_Framework.const_set(:CrashGuard, Module.new).define_singleton_method(:game_script) { |_frame| nil }
   Mod_Framework.available = true
   Mod_Framework.define_singleton_method(:load_script) { |name| load File.join(SCRIPTS_DIR, "#{name}.rbx") }
   $logged = []

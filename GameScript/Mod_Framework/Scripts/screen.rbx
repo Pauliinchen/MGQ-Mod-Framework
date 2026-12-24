@@ -2,7 +2,8 @@
 #  screen.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Left the marking of the picture for an empty name to the bitmap itself
+#      Paulinchen  2026-12-24: Put the contents of a window still being made off until something asks for them
+#                            - Left the marking of the picture for an empty name to the bitmap itself
 #                            - Set the canvas at a start at 640x480 too, for the strips the engine paints in
 #                            - Marked the picture the game makes for an empty name as clear
 #                            - Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
@@ -616,18 +617,31 @@ module Mod_Framework
       install_ui
     end
 
-    # Hooks the game for the UI's space, once: contents made in their window's space and the game's
-    # screens at the UI Size.
+    # Hooks the game for the UI's space, once: contents made in their window's space, those of a window
+    # still being made once something asks for them, and the game's screens at the UI Size.
     def self.install_ui
       return if @ui_installed
 
       @ui_installed = true
       Hooks.around(::Window_Base, :create_contents, TAG) do |window, _args, original|
         layer = Mod_Framework::Screen::Layer
-        layer.in_space_of(window) { layer.in_contents { original.call } }
+        layer.in_space_of(window) { layer.in_contents { original.call unless @contents_of_game && window.mf_put_off_contents } }
       end
+      @contents_of_game = contents_of_game?
       Layouts.install
     end
+
+    # Tells whether the code that makes a window's contents is the game's own; a mod's or a
+    # translation's in its place runs at every call.
+    #
+    # @return [Boolean] Whether it stands in the game's script Window_Base.
+    def self.contents_of_game?
+      window = ::Window_Base
+      makes = window.instance_method(Hooks.inside(window, :create_contents, TAG)).source_location
+      script = makes && CrashGuard.game_script(makes.join(":"))
+      script ? CrashGuard.section_name(script) == window.name : false
+    end
+    private_class_method :contents_of_game?
 
     # Runs the scale layer at 640x480 too where the framework's share is below 1, so the largest
     # window of a screen the framework draws fits whole; the game's own screens keep 640x480's.
