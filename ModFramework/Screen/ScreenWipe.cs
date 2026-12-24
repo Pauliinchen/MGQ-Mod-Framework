@@ -2,6 +2,7 @@
 //  ScreenWipe.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Stretched the picture with each column's place worked out once, its rows on several cores
 //      Paulinchen  2026-12-21: Created
 //
 //----------------------------------------------------------------
@@ -155,20 +156,29 @@ internal static unsafe class ScreenWipe
     /// <param name="result">The greys, one for each pixel of that size, its rows from the bottom up too.</param>
     private static void Stretch(uint* pixels, ScreenSize size, ScreenSize target, byte[] result)
     {
-        for (int y = 0; y < target.Height; y++)
+        var columns = new (int First, int Second, int Toward)[target.Width];
+        for (int x = 0; x < columns.Length; x++)
         {
-            (int top, int bottom, int down) = Between(y, size.Height, target.Height);
-            uint* upper = GamePictures.Row(pixels, size.Width, size.Height, top);
-            uint* lower = GamePictures.Row(pixels, size.Width, size.Height, bottom);
-            int row = (target.Height - 1 - y) * target.Width;
-            for (int x = 0; x < target.Width; x++)
-            {
-                (int left, int right, int across) = Between(x, size.Width, target.Width);
-                int above = Blend(Grey(upper[left]), Grey(upper[right]), across);
-                int below = Blend(Grey(lower[left]), Grey(lower[right]), across);
-                result[row + x] = (byte)Blend(above, below, down);
-            }
+            columns[x] = Between(x, size.Width, target.Width);
         }
+
+        PictureRows.Each(target.Height, (first, end) =>
+        {
+            for (int y = first; y < end; y++)
+            {
+                (int top, int bottom, int down) = Between(y, size.Height, target.Height);
+                uint* upper = GamePictures.Row(pixels, size.Width, size.Height, top);
+                uint* lower = GamePictures.Row(pixels, size.Width, size.Height, bottom);
+                int row = (target.Height - 1 - y) * target.Width;
+                for (int x = 0; x < columns.Length; x++)
+                {
+                    (int left, int right, int across) = columns[x];
+                    int above = Blend(Grey(upper[left]), Grey(upper[right]), across);
+                    int below = Blend(Grey(lower[left]), Grey(lower[right]), across);
+                    result[row + x] = (byte)Blend(above, below, down);
+                }
+            }
+        });
     }
 
     /// <summary>
