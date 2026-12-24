@@ -25,7 +25,7 @@ WINDOW_RATIO = 2
 
 # The engine's drawing classes as far as the screen's classes change them, each doing nothing.
 {
-  Bitmap => %w[rect blt stretch_blt fill_rect gradient_fill_rect clear_rect get_pixel set_pixel draw_text font font=],
+  Bitmap => %w[rect blt stretch_blt fill_rect gradient_fill_rect clear_rect get_pixel set_pixel radial_blur draw_text font font=],
   Sprite => %w[src_rect src_rect= bitmap bitmap= dispose update width height x x= y y= bush_depth bush_depth= wave_amp wave_amp= wave_length
                wave_length= ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=],
   Viewport => %w[rect rect= ox ox= oy oy=],

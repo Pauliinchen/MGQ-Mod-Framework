@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Checked that what a hidden window draws waits, and is painted as drawn at once for whoever reads it
 #                            - Checked that a line in two colors stands at 1280x960 and at 640x480 as in one color
+#                            - Checked that a picture at a scale blurs at the game's size
 #                            - Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
 #                            - Checked that a plane with the game's empty picture is not painted until it gets another one or its picture is drawn on
 #                            - Checked the letters of a text and of a typed one at the UI factor of 1280x960, a typed one's at 640x480 too
@@ -159,6 +160,21 @@ class Bitmap
         put(box.x + column, box.y + row, source.read(from_x, from_y))
       end
     end
+  end
+
+  # Blurs the picture around its middle, noted by the pixels it takes.
+  #
+  # @param _angle [Integer] How far it spins.
+  # @param _division [Integer] How many copies it blends.
+  def radial_blur(_angle, _division)
+    (@@blurred ||= []) << [@width, @height]
+  end
+
+  # Tells the pixels each blur took since the last look.
+  #
+  # @return [Array<Array<Integer>>] The widths and heights.
+  def self.blurred
+    (@@blurred ||= []).slice!(0..-1)
   end
 
   # Fills a box with a value.
@@ -837,6 +853,17 @@ clipped_rows = (100..108).map do |spot|
 end
 check("a clipped part with a text flush with a root's right side, drawn anew at nine places [pixels that differ from it drawn whole]",
       clipped_rows.uniq, [0])
+
+# The background of a battle at 1280x960, a picture the engine would blur in four times the pixels.
+background = layer.in_space(true) { Bitmap.new(64, 48) }
+background.fill_rect(0, 0, 64, 48, :map)
+before = Bitmap::MADE.size
+background.radial_blur(120, 16)
+scale = background.mf_scale_value
+check("a picture at a scale blurs in the game's pixels and fills its own again [the scale above 1, the pixels blurred, its corners, the bitmaps left]",
+      [scale > 1, Bitmap.blurred, [[0, 0], [background.mf_native_width - 1, background.mf_native_height - 1]].map { |x, y| background.read(x, y) },
+       Bitmap::MADE.drop(before).reject { |each| each.disposed? }.size],
+      [true, [[64, 48]], [:map, :map], 0])
 
 # A map's background plane through a map without a background, a hidden one with a background and
 # back, then a script that draws on the empty picture.
