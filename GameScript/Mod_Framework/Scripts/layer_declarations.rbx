@@ -2,6 +2,10 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Added steady: to the params every built-in takes
+#      Paulinchen  2026-11-19: Added the place type of a hud, a spot or :game_window
+#                            - Let a background fade toward both sides across or both ends down
+#      Paulinchen  2026-11-18: Let cover: take a part's #id
 #      Paulinchen  2026-11-16: Took a game window's class name nested in modules for cover:
 #                            - Added inert: to the params every built-in takes
 #                            - Checked what a root lies beside, a selector, a game window's class name or a place [x, y, width, height],
@@ -92,8 +96,9 @@ module Mod_Framework
         # The most choices a wheel takes, one in each of its eight directions.
         MOST_WHEEL_CHOICES = 8
 
-        # The sides a background fades toward.
-        FADE_SIDES = [:left, :right, :top, :bottom]
+        # The sides a background fades toward: one side, or both sides across (:horizontal) or both
+        # ends down (:vertical).
+        FADE_SIDES = [:left, :right, :top, :bottom, :horizontal, :vertical]
 
         # What a background's Hash takes.
         BACKGROUND_KEYS = [:color, :fade]
@@ -232,6 +237,7 @@ module Mod_Framework
             when :scenes then "scene classes or patterns of their names"
             when :pair then "[width, height]"
             when :point then "[x, y]"
+            when :place then "[x, y], or :game_window in a component of UI.replace_window"
             when :sizes then "an Array of sizes, each [width, height] or [width, height, :name], plain widths or heights, or a lambda answering them, taking the edge with dock:"
             when :beside then "a selector, such as \"#gear_compare_score\", a game window's class name, such as \"Window_Gold\", or a place [x, y, width, height] on the screen"
             when :target then "a selector, such as \"#slots\", or :pointer"
@@ -242,7 +248,7 @@ module Mod_Framework
             when :character then ":player, a map character such as an event, a sprite, or an event's id on this map"
             when :map_spot then ":player, a map character such as an event, a sprite, an event's id on this map, or a tile [x, y]"
             when :hotkey then "the name of a keybind of Mod_Framework::Hotkeys"
-            when :cover then "true, false, a game window, or its class name such as \"Window_Config\""
+            when :cover then "true, false, a game window, its class name such as \"Window_Config\", or a part's #id such as \"#mf_config_rows\""
             when :text_window then "a game window that shows a text with set_text, such as the scene's help window"
             when :choices then "an Array of choices, each a text or { text:, on_click:, disabled:, tooltip: }, or a lambda without arguments answering them"
             when :wheel_choices then "an Array of up to eight choices, each a text or { text:, icon:, bitmap:, disabled:, tooltip:, data: }, or a lambda without arguments answering them"
@@ -316,6 +322,9 @@ module Mod_Framework
               fail_with("#{@name}: takes scene classes or patterns of their names") unless Array(value).all? { |each| each.is_a?(Module) || each.is_a?(Regexp) }
             when :pair
               fail_with("#{@name}: takes [width, height], not #{Declarations.show(value)}") unless value.is_a?(Array) && value.size == 2
+            when :place
+              fits = value == :game_window || (value.is_a?(Array) && value.size == 2 && value.all? { |each| each.is_a?(Integer) })
+              fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
             when :point
               fail_with("#{@name}: takes [x, y], not #{Declarations.show(value)}") unless value.is_a?(Array) && value.size == 2 && value.all? { |each| each.is_a?(Integer) }
             when :sizes
@@ -348,7 +357,8 @@ module Mod_Framework
             when :hotkey
               check_hotkey(value)
             when :cover
-              fits = value == true || value == false || (value.is_a?(String) && value =~ Placement::GAME_WINDOW) || (value.respond_to?(:width) && value.respond_to?(:visible=))
+              fits = value == true || value == false || (value.is_a?(String) && (value =~ Placement::GAME_WINDOW || value.start_with?("#"))) ||
+                     (value.respond_to?(:width) && value.respond_to?(:visible=))
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless fits
             when :text_window
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless value.respond_to?(:set_text)
@@ -676,6 +686,8 @@ module Mod_Framework
           :height => { :type => :size, :values => [:fill, :content], :default => :content, :doc => "pixels; :fill takes the free room" },
           :min_size => { :type => :pair, :doc => "the least size" },
           :max_size => { :type => :pair, :doc => "the largest size" },
+          :steady => { :type => :bool, :default => false,
+                       :doc => "true keeps it as high as the most it held since its window opened or its handle's reset_steady, in a column, a game arrangement or as the window itself, so the parts under it stay put as it holds less again, such as a help whose text gets shorter" },
           :grow => { :type => :int, :default => 0, :doc => "share of the free room in a stack" },
           :align_self => { :values => [:start, :center, :end, :stretch], :doc => "where it sits across its stack" },
           :autofocus => { :type => :bool, :default => false, :doc => "the focus starts on it as its window opens, not on the first part that takes the keys, and lands on it as the keys go into a part around it, such as confirm into a page view's pane" },
@@ -706,7 +718,8 @@ module Mod_Framework
           :border_width => { :type => :count,
                              :doc => "how thick its border is, in pixels, inside its size; with :theme the theme's rim takes the outer pixel and its edge the rest; by default the part's own, 1 where it draws none" },
           :background => { :kind => :live, :type => :background,
-                           :doc => "fills its size under everything it draws, inside its border: a color, :theme for the look's own back, false for none, or { color:, fade: [:right, 48] }, which thins it from its alpha to nothing over its last pixels toward that side; " \
+                           :doc => "fills its size under everything it draws, inside its border: a color, :theme for the look's own back, false for none, or { color:, fade: [:right, 48] }, which thins it from its alpha to nothing over its last pixels toward that side, " \
+                                   "or toward both sides with :horizontal and both ends with :vertical; " \
                                    "by default the theme's back on a paper, card, hud and popover, the field color on a text field, the well on a progress bar and an avatar, none elsewhere; on a window or a dialog with the game's frame it paints the frame's back, which takes no fade" }
         }
 

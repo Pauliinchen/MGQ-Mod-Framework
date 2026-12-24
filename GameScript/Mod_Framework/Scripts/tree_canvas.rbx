@@ -2,6 +2,9 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-19: Thinned a background toward both sides across or both ends down
+#      Paulinchen  2026-11-18: Cut a text to the rows of the component it draws in, by :rows
+#                            - Filled a box with a gradient between two colors
 #      Paulinchen  2026-11-15: Drew the letters of a narrowed text drawn whole on the line of their outlines
 #      Paulinchen  2026-11-10: Drew a color given as [r, g, b] or "#RRGGBB" wherever a color name is taken
 #      Paulinchen  2026-11-09: Drew a gauge's outer edge in a color of its own, or in a shade of its fill, with :border
@@ -390,7 +393,9 @@ module Mod_Framework
         #   color, the letters in the text's own color and outline, or under contrast in the text
         #   that contrasts with the primary color),
         #   :span ([from, to], the columns of the component it draws in, the rest of it left out; not
-        #   for an animated color).
+        #   for an animated color), :rows ([from, to], the rows of the component it draws in, the rest
+        #   of it left out, such as a text a game window's contents cut at their bottom; not for an
+        #   animated color).
         # @return [Boolean] Whether the text was cut.
         def text(x, y, width, height, text, options = {})
           full = text.to_s
@@ -419,7 +424,16 @@ module Mod_Framework
             part = Rect.new(part.x + from, part.y, to - from, part.height)
             left += from
           end
-          @bitmap.blt(left, @top + y - label.top, label.bitmap, part)
+          top = @top + y - label.top
+          if options[:rows]
+            from = [@top + options[:rows][0] - top, 0].max
+            to = [@top + options[:rows][1] - top, part.height].min
+            return label.cut if to <= from
+
+            part = Rect.new(part.x, part.y + from, part.width, to - from)
+            top += from
+          end
+          @bitmap.blt(left, top, label.bitmap, part)
           label.cut
         end
 
@@ -657,6 +671,19 @@ module Mod_Framework
           return paint(x, y, width, height, moving) if moving
 
           @bitmap.fill_rect(@left + x, @top + y, width, height, color(fill))
+        end
+
+        # Fills a box with a gradient from one color to another, as Bitmap#gradient_fill_rect does.
+        #
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param from [Color, Symbol, Integer] The first color, see color.
+        # @param to [Color, Symbol, Integer] The last color.
+        # @param vertical [Boolean] Whether it runs down instead of right.
+        def gradient_box(x, y, width, height, from, to, vertical = false)
+          fill_gauge(x, y, width, height, [color(from), color(to)], vertical)
         end
 
         # Fills a round spot, such as the knob of a slider.
@@ -1111,16 +1138,18 @@ module Mod_Framework
         end
 
         # Fills a rectangle in a color that thins from its alpha to nothing over its last pixels toward
-        # a side, the rest of it solid.
+        # a side, or toward both sides across or both ends down, the rest of it solid.
         #
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param drawn [Color] The color.
-        # @param side [Symbol] :left, :right, :top or :bottom.
-        # @param pixels [Integer] How many pixels it thins over.
+        # @param side [Symbol] :left, :right, :top, :bottom, :horizontal or :vertical.
+        # @param pixels [Integer] How many pixels it thins over at each side.
         def faded_fill(x, y, width, height, drawn, side, pixels)
+          return faded_both(x, y, width, height, drawn, side, pixels) if side == :horizontal || side == :vertical
+
           clear = Color.new(drawn.red, drawn.green, drawn.blue, 0)
           across = side == :left || side == :right
           pixels = UI.within(pixels, 0, across ? width : height)
@@ -1138,6 +1167,48 @@ module Mod_Framework
           else
             @bitmap.fill_rect(@left + x, @top + y, width, solid, drawn) if solid > 0
             gradient(x, y + solid, width, pixels, drawn, clear, true)
+          end
+        end
+
+        # Fills a rectangle in a color that thins from its alpha to nothing over its last pixels toward
+        # both sides across or both ends down, the middle solid; each side takes at most half of it.
+        #
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param drawn [Color] The color.
+        # @param side [Symbol] :horizontal or :vertical.
+        # @param pixels [Integer] How many pixels it thins over at each side.
+        def faded_both(x, y, width, height, drawn, side, pixels)
+          across = side == :horizontal
+          length = across ? width : height
+          half = UI.within(pixels, 0, length / 2)
+          if across
+            faded_across(x, y, width, height, drawn, half)
+          else
+            faded_fill(x, y, width, length - half, drawn, :top, half)
+            faded_fill(x, y + length - half, width, half, drawn, :bottom, half)
+          end
+        end
+
+        # Fills a rectangle in a color that thins from its alpha to nothing over its last pixels toward
+        # both sides, a column at a time, the middle solid.
+        #
+        # @remarks Bitmap#gradient_fill_rect drew a gradient across as one down in the game at a
+        #   share below 1 (run of 2026-11-19), so the columns are filled one by one.
+        # @param x [Integer] Its left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param drawn [Color] The color.
+        # @param half [Integer] How many pixels it thins over at each side.
+        def faded_across(x, y, width, height, drawn, half)
+          @bitmap.fill_rect(@left + x + half, @top + y, width - 2 * half, height, drawn) if width > 2 * half
+          half.times do |column|
+            shade = Color.new(drawn.red, drawn.green, drawn.blue, drawn.alpha * (column + 1) / (half + 1))
+            @bitmap.fill_rect(@left + x + column, @top + y, 1, height, shade)
+            @bitmap.fill_rect(@left + x + width - 1 - column, @top + y, 1, height, shade)
           end
         end
 

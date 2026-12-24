@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Placed its picture over a scrolled viewport in the UI's pixels
+#                            - Worked out its middle in the UI's pixels for code of any space
 #      Paulinchen  2026-11-18: Drew and opened wheels in the UI's space and let their pictures go at a size change
 #      Paulinchen  2026-11-15: Faded a wheel over its look's fade frames
 #      Paulinchen  2026-11-09: Took whether it leaves at once as the second argument of close, as every root does
@@ -352,7 +353,8 @@ module Mod_Framework
           true
         end
 
-        # Tells where its picture lies on the screen while it is open, as a part tells its place.
+        # Tells where its picture lies on the screen while it is open, in the UI's pixels, as a part
+        # tells its place.
         #
         # @return [Rect, nil] The place, nil while it is closed.
         def rect
@@ -723,12 +725,15 @@ module Mod_Framework
           index && choices[index]
         end
 
-        # Tells where its middle lies on the screen: on the middle of its :follow while that shows, at
-        # its :at, else in the screen's middle, moved by its :offset; kept so that its picture stays
-        # on the screen.
+        # Tells where its middle lies on the screen in the UI's pixels, where it draws, whatever the
+        # space of the code that asks: on the middle of its :follow while that shows, at its :at,
+        # else in the screen's middle, moved by its :offset; kept so that its picture stays on the
+        # screen.
         #
         # @return [Array<Integer>] The middle's x and y.
         def middle
+          return Screen::Layer.in_ui { middle } unless Screen::Layer.framework?
+
           anchor = @options[:follow] && Game.anchor_of(@options[:follow])
           @followed = [anchor[:x], anchor[:y] - anchor[:height].to_i / 2] if anchor
           x, y = (@options[:follow] && @followed) || UI.point(@options[:at]) || [Graphics.width / 2, Graphics.height / 2]

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-18: Painted window skins per scale of the screen's spaces
+#                            - Offered the Game Screens row right after Look on Game Windows
 #      Paulinchen  2026-11-16: Gave the look without the DLL the roles Monarch leaves to C#, such as ally
 #      Paulinchen  2026-11-15: Told the depth of a part's shadow by the look it draws in
 #                            - Moved the built-in looks into theme_presets.rbx
@@ -1086,8 +1087,8 @@ module Mod_Framework
           Hooks.outermost(Graphics.singleton_class, :update, :after, "Mod Framework theme") { Mod_Framework::UI::Engine::Theme.follow_game }
         end
 
-        # Offers the look as rows of Options > Mods and keeps the game's window color for every
-        # save, which both need the DLL, since it keeps the settings.
+        # Offers the look as rows of Options > Mods, the Game Screens row right after them, and keeps
+        # the game's window color for every save, which all need the DLL, since it keeps the settings.
         def self.start_settings
           follow_window_color
           hand_toast_motion
@@ -1095,6 +1096,7 @@ module Mod_Framework
           added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, lambda { option_help }, lambda { names }, lambda { current.name }, lambda { |name| choose(name) })
           Options.keep(GAME_WINDOWS_OPTION, Options::GROUP + GAME_WINDOWS_OPTION_NAME, GAME_WINDOWS_OPTION_HELP, lambda { [ON, OFF] },
                        lambda { game_windows? ? ON : OFF }, lambda { |value| dress_game_windows(value == ON) })
+          SceneViews.add_option if defined?(SceneViews)
           log(added ? "added the interface look to Options > Mods" : "no interface look in Options > Mods, see the options lines")
         end
 

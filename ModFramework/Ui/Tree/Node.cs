@@ -2,6 +2,8 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-20: Added the game arrangement, its children laid out by the places of the game's windows they draw
+//      Paulinchen  2026-11-18: Added the layout whose children lie over one another
 //      Paulinchen  2026-11-17: Kept a text field that rested resting once its typing ends
 //                            - Added the part and the arrow the focus came into a list or a grid of boxes by
 //      Paulinchen  2026-11-16: Added the edges a root docked at its own length may be moved to
@@ -216,6 +218,12 @@ internal enum FlowLayout
 
     /// <summary>Each at its own place.</summary>
     Absolute,
+
+    /// <summary>Over one another, each as wide as the container, at its start, its middle or its end.</summary>
+    Layered,
+
+    /// <summary>As the game lays out the windows they draw on its screen, see GameCut.</summary>
+    Game,
 }
 
 /// <summary>
@@ -428,6 +436,9 @@ internal sealed class Node
     /// <summary>Gets how it places its children.</summary>
     public FlowLayout Layout { get; private set; }
 
+    /// <summary>Gets the places on the game's screen of the windows its children draw, one per child in order, for a game arrangement.</summary>
+    public GamePlace[] GamePlaces { get; private set; } = [];
+
     /// <summary>Gets the pixels between its children.</summary>
     public int Gap { get; private set; }
 
@@ -637,8 +648,9 @@ internal sealed class Node
     public bool TellsLeave { get; private set; }
 
     /// <summary>
-    /// Gets whether it keeps, in a column, the height of the tallest content it held since the
-    /// scripts last set it steady, so what lies beside it never moves as its content changes.
+    /// Gets whether it keeps, in a column or a game arrangement, the height of the tallest content
+    /// it held since the scripts last set it steady, so what lies beside it never moves as its
+    /// content changes.
     /// </summary>
     public bool Steady { get; private set; }
 
@@ -1291,6 +1303,7 @@ internal sealed class Node
         switch (name)
         {
             case "layout": Layout = LayoutOf(value.AsText()); break;
+            case "game_places": GamePlaces = value.IsNil ? [] : [.. value.AsArray().Select(GamePlaceFrom)]; break;
             case "gap": Gap = Whole(name, value); break;
             case "padding": TakePadding(value); break;
             case "margin": Margin = InsetsOf(name, value); break;
@@ -1777,7 +1790,7 @@ internal sealed class Node
     /// <summary>
     /// Reads how a container places its children.
     /// </summary>
-    /// <param name="name">"column", "row", "grid" or "absolute".</param>
+    /// <param name="name">"column", "row", "grid", "absolute", "layered" or "game".</param>
     /// <returns>The layout.</returns>
     private static FlowLayout LayoutOf(string name) => name switch
     {
@@ -1785,8 +1798,32 @@ internal sealed class Node
         "row" => FlowLayout.Row,
         "grid" => FlowLayout.Grid,
         "absolute" => FlowLayout.Absolute,
+        "layered" => FlowLayout.Layered,
+        "game" => FlowLayout.Game,
         _ => throw new BridgeRequestException($"No layout is named {name}."),
     };
+
+    /// <summary>
+    /// Reads the place of a window a child of a game arrangement draws.
+    /// </summary>
+    /// <param name="value">[x, y, width, height] or [x, y, width, height, true] for a window over the others.</param>
+    /// <returns>The place.</returns>
+    private static GamePlace GamePlaceFrom(RubyValue value)
+    {
+        RubyArray place = value.AsArray();
+        return new GamePlace(place[0].AsInt(), place[1].AsInt(), place[2].AsInt(), place[3].AsInt(), place.Count > 4 && place[4].AsBool());
+    }
+
+    /// <summary>
+    /// Tells the place of the window a child of a game arrangement draws.
+    /// </summary>
+    /// <param name="child">The child.</param>
+    /// <returns>Its place; an empty one at the corner for a child without one.</returns>
+    public GamePlace GamePlaceOf(Node child)
+    {
+        int index = Children.IndexOf(child);
+        return index >= 0 && index < GamePlaces.Length ? GamePlaces[index] : default;
+    }
 
     /// <summary>
     /// Reads where a stack puts its children.

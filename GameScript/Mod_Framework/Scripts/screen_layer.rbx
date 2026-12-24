@@ -3,7 +3,13 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-12: Told the factor an object draws at
+#      Paulinchen  2026-11-20: Ran the game's menu screens the framework draws as on the game's 640x480 screen, its stand-ins at the framework's share
+#      Paulinchen  2026-11-19: Told where the framework's views of the windows of a screen laid out as on the game's 640x480 screen lie
+#                            - Ran a game screen the framework names, such as the battle under New Look, as on the game's 640x480 screen
 #      Paulinchen  2026-11-18: Told whether the running game screen opened at the canvas and share it would open at now
+#                            - Gave the framework's windows contents at the new share as the UI Size changes
+#                            - Drew the framework's UI and the screens it draws at the largest share that holds every rebuilt
+#                              window whole, also at 640x480
 #                            - Drew only the windows that show anew at a size change
 #                            - Created
 #
@@ -23,7 +29,12 @@ module Mod_Framework
     # by one over the zoom at the factor times the zoom. Every Sprite, Viewport, Plane and Window
     # belongs to the space it was made in, a sprite or plane made into a world's viewport to the
     # world, a picture never. The game's screens run in the UI's space at the share they opened at,
-    # which their objects keep; the framework's objects follow the share picked.
+    # which their objects keep; the framework's objects follow the framework's share.
+    #
+    # The framework's share is the one picked, made smaller where a window of a screen the framework
+    # draws (UI.redraw_scene, UI.replace_scene) would not fit the UI's screen whole: one share for all
+    # of the framework's UI at a size and UI Size, its texts drawn at their real pixels. A game screen
+    # the framework draws runs at that share too, so its windows lie in the framework's pixels.
     module Layer
       # The most pixels a bitmap made by size holds; a bigger one takes a smaller scale.
       #
@@ -55,8 +66,16 @@ module Mod_Framework
       # The share of the factor the UI draws at, as picked.
       @picked_share ||= 1
 
-      # The share in use: the one picked, 1 while the factor is 1.
+      # The share the game's screens open at: the one picked, 1 while the factor is 1.
+      @game_share ||= 1
+
+      # The framework's share: the game's screens', or less where the UI's screen would not hold
+      # the largest window declared whole.
       @share ||= 1
+
+      # The largest window the screens the framework draws declare, [width, height] in the UI's
+      # pixels; nil for none.
+      @held ||= nil
 
       # The space of the code that runs now, see enter: the UI's depth, above zero in the UI's code;
       # the share of the game's screen whose code runs, nil outside one; whether the code is the
@@ -68,6 +87,11 @@ module Mod_Framework
       @band ||= nil
       @game_screen ||= nil
       @told ||= nil
+
+      # The gates of the game's screens that run as on the game's 640x480 screen while they hold and
+      # the box: of the views of their windows, each [gate, box], by the screen's class, see
+      # game_layout.
+      @game_layouts ||= {}
 
       # The share and the canvas the game's screen open now opened at, nil before the first opened.
       @screen_share ||= nil
@@ -95,8 +119,14 @@ module Mod_Framework
         # The size Graphics reports, [width, height].
         attr_reader :logical
 
-        # The share of the factor the UI draws at, 1 while the factor is 1.
+        # The framework's share of the factor, see @share.
         attr_reader :share
+
+        # The share of the factor the game's screens open at, 1 while the factor is 1.
+        attr_reader :game_share
+
+        # The largest window declared, [width, height], nil for none.
+        attr_reader :held
 
         # The zoom of the world's space, as it shows now.
         attr_reader :zoom
@@ -109,8 +139,8 @@ module Mod_Framework
         @ui_depth > 0
       end
 
-      # Runs a block in a space: the UI's at the share picked, as the framework's code, or the game's
-      # even inside the UI's or the world's.
+      # Runs a block in a space: the UI's at the framework's share, as the framework's code, or the
+      # game's even inside the UI's or the world's.
       #
       # @param ui [Boolean] Whether the block runs in the UI's space.
       # @return [Object] What the block answers.
@@ -135,7 +165,7 @@ module Mod_Framework
         enter(0, true, nil) { yield }
       end
 
-      # Runs a block in the framework's own space, the UI's at the share picked.
+      # Runs a block in the framework's own space, the UI's at the framework's share.
       #
       # @return [Object] What the block answers.
       def self.in_ui
@@ -171,19 +201,64 @@ module Mod_Framework
         @told = kept_told
       end
 
-      # Runs a game screen's whole life in the UI's space at the share picked now.
+      # Has a game screen run as on the game's 640x480 screen while a gate holds, at the share 1, so
+      # its windows keep the game's sizes and places, which the framework's views of them lay in the
+      # framework's screen, and its art keeps the resolution's size; the gate is asked as the screen
+      # opens.
+      #
+      # @param scene_class [Class] The screen, such as Scene_Battle.
+      # @param gate [Proc] Answers whether it runs so.
+      # @param box [Symbol, nil] Where the framework's views of its windows lie, see hud box:; nil for
+      #   the band in the middle of the framework's screen.
+      def self.game_layout(scene_class, gate, box = nil)
+        @game_layouts[scene_class] = [gate, box]
+      end
+
+      # Tells whether a game screen runs as on the game's 640x480 screen now.
       #
       # @param scene [Object] The screen.
+      # @return [Array, nil] [the box: of the views of its windows], nil while it does not.
+      def self.laid_out(scene)
+        entry = @game_layouts[scene.class]
+        entry && entry[0].call == true ? [entry[1]] : nil
+      end
+
+      # Tells the share a game screen opens at now: the framework's for a stand-in of UI.replace_scene,
+      # 1 for one the framework draws, whose windows its window lays out as on the game's screen, and
+      # for one that runs as on the game's screen, the game's screens' for any other.
+      #
+      # @param scene [Object] The screen.
+      # @param drawn [Boolean] Whether the framework draws it.
+      # @return [Numeric] The share.
+      def self.share_for(scene, drawn)
+        return @share if drawn && scene.is_a?(UI::Engine::Scenes::StandIn)
+
+        drawn || laid_out(scene) ? 1 : @game_share
+      rescue StandardError => error
+        Screen.log("the gate of #{scene.class.name}'s game layout FAILED, so it runs at the UI Size: #{Screen.failure(error)}")
+        @game_share
+      end
+
+      # Runs a game screen's whole life in the UI's space at the share it opens at, see share_for.
+      #
+      # @param scene [Object] The screen.
+      # @param drawn [Boolean] Whether the framework draws it.
       # @return [Object] What the block answers.
-      def self.run_scene(scene)
+      def self.run_scene(scene, drawn)
         kept = @screen_share
-        @screen_share = @share
-        unless @share == @logged_share
-          @logged_share = @share
-          Screen.log("#{scene.class.name} opened at UI Size #{Screen.ui_size}: the game's screens draw at " \
-                     "#{factor_of(true).round(4)} in #{screen(true, @share).join('x')}")
+        kept_canvas = @screen_canvas
+        share = share_for(scene, drawn)
+        @screen_share = share
+        @screen_canvas = @canvas
+        unless [share, drawn] == @logged_share
+          @logged_share = [share, drawn]
+          how = if drawn then 'the screens the framework draws'
+                elsif share == 1 && @game_share != 1 then "#{scene.class.name}, laid out as on the game's 640x480,"
+                else "the game's screens"
+                end
+          Screen.log("#{scene.class.name} opened at UI Size #{Screen.ui_size}: #{how} draw at #{factor_of(true, false, share).round(4)} in #{screen(true, share).join('x')}")
         end
-        in_scene(@share) { yield }
+        in_scene(share) { yield }
       ensure
         @screen_share = kept
         @screen_canvas = kept_canvas
@@ -191,9 +266,22 @@ module Mod_Framework
 
       # Tells the share the game's screen open now opened at.
       #
-      # @return [Numeric] The share; the one picked before a screen opened.
+      # @return [Numeric] The share; the framework's before a screen opened.
       def self.screen_share
         @screen_share || @share
+      end
+
+      # Tells whether the game's screen whose code runs opened at the canvas and the share it would
+      # open at now, see share_for.
+      #
+      # @remarks A Plane, such as a map's parallax, draws nothing beyond the engine's drawing area of
+      #   the canvas it was made at, so a screen made at a smaller canvas leaves a black edge.
+      # @param scene [Object] The screen.
+      # @return [Boolean, nil] Whether it did, nil while no screen runs.
+      def self.screen_current?(scene)
+        return nil unless @screen_share
+
+        @screen_share == share_for(scene, UI::Engine::SceneViews.drawn?(scene)) && @screen_canvas == @canvas
       end
 
       # Runs a block in the space an object belongs to, at its share.
@@ -224,7 +312,7 @@ module Mod_Framework
       # Tells the share of the code that runs now.
       #
       # @return [Numeric] 1 for the game's or the world's code, the screen's share for a game
-      #   screen's, the share picked for the framework's.
+      #   screen's, the framework's share for the framework's.
       def self.space_share
         @ui_depth > 0 ? (@scene_share || @share) : 1
       end
@@ -240,7 +328,7 @@ module Mod_Framework
       #
       # @param object [Object] A Sprite, Viewport, Plane or Window, or anything else, whose places
       #   are the game's.
-      # @return [Numeric] 1 for the game's, its screen's for a game screen's, the share picked for
+      # @return [Numeric] 1 for the game's, its screen's for a game screen's, the framework's share for
       #   the framework's.
       def self.share_of(object)
         return 1 unless object.respond_to?(:mf_ui?) && object.mf_ui?
@@ -387,7 +475,7 @@ module Mod_Framework
       #
       # @param ui [Boolean] Whether it is the UI's space.
       # @param world [Boolean] Whether it is the world's, which wins.
-      # @param share [Numeric, nil] The UI's share, nil for the one picked.
+      # @param share [Numeric, nil] The UI's share, nil for the framework's.
       # @return [Numeric] The factor, the UI's times the share, the world's times the zoom.
       def self.factor_of(ui, world = false, share = nil)
         return @factor * @zoom if world && @zoom != 1
@@ -479,7 +567,7 @@ module Mod_Framework
           end
         end
         failed.each { |name, error| Screen.log("could not set a #{name} to the zoom #{zoom.round(4)}: #{Screen.failure(error)}") }
-        turn_off if zoom == 1 && @factor == 1
+        turn_off if idle?
         @world.size - failed.size
       end
 
@@ -498,7 +586,7 @@ module Mod_Framework
       # Tells the screen of a space, in its own pixels.
       #
       # @param ui [Boolean] Whether it is the UI's space.
-      # @param share [Numeric, nil] The UI's share, nil for the share picked.
+      # @param share [Numeric, nil] The UI's share, nil for the framework's.
       # @return [Array<Integer>] Its width and height.
       def self.screen(ui = ui?, share = nil)
         return @logical unless ui
@@ -533,25 +621,43 @@ module Mod_Framework
         screen_side(axis)
       end
 
+      # Has the UI's screen hold a window of a size whole, see fit_share; a size declared after the
+      # start counts from the next change of the size or the UI Size.
+      #
+      # @param size [Array<Integer>] The window's width and height in the UI's pixels.
+      def self.hold(size)
+        @held = @held ? [[@held[0], size[0]].max, [@held[1], size[1]].max] : [size[0], size[1]]
+      end
+
+      # Tells the largest share at which the UI's screen holds the largest window declared whole.
+      #
+      # @return [Numeric] The share, 1 at most.
+      def self.fit_share
+        return 1 unless @held
+
+        [1, LOGICAL_WIDTH.to_f / @held[0], LOGICAL_HEIGHT.to_f / @held[1]].min
+      end
+
       # Takes the share picked without drawing anything anew, for the start, whose size change draws.
       #
       # @param picked [Numeric] A value of UI_SIZES.
       def self.pick_share(picked)
         @picked_share = picked
-        @share = @factor == 1 ? 1 : picked
+        @game_share = @factor == 1 ? 1 : picked
+        @share = [@game_share, fit_share].min
       end
 
       # Changes the share the UI draws at and draws the UI anew at it; a game screen open keeps its
       # share.
       #
       # @param picked [Numeric] A value of UI_SIZES.
-      # @return [Boolean] Whether the share in use changed.
+      # @return [Boolean] Whether the framework's share changed.
       def self.reshare(picked)
         before = [@share, ui_factor, screen(true)]
         pick_share(picked)
         if @share == before[0]
-          Screen.log("UI Size #{UI_SIZES.key(picked)} picked; the UI keeps drawing at #{before[1].round(4)} in " \
-                     "#{before[2].join('x')}#{@factor == 1 ? ', since 640x480 draws it at Large' : ''}")
+          why = @factor == 1 ? ', since 640x480 draws it at Large' : (@share < @game_share ? ', which holds the largest window whole' : '')
+          Screen.log("UI Size #{UI_SIZES.key(picked)} picked; the UI keeps drawing at #{before[1].round(4)} in #{before[2].join('x')}#{why}")
           return false
         end
 
@@ -560,6 +666,11 @@ module Mod_Framework
         Screen.log("UI Size #{Screen.ui_size}: the UI went from #{before[1].round(4)} in #{before[2].join('x')} to " \
                    "#{ui_factor.round(4)} (#{@factor} times #{@share}) in #{screen(true).join('x')}; set " \
                    "#{counts}#{@failures == 0 ? '' : ", #{@failures} objects failed"}")
+        if @on
+          drawn, kept, hidden = in_space(false) { redraw_windows }
+          Screen.log("drew the contents of #{drawn} of the UI's windows anew; #{kept} keep their picture stretched; " \
+                     "#{hidden} hidden ones keep it until they draw again")
+        end
         Screen.changed
         true
       end
@@ -597,7 +708,7 @@ module Mod_Framework
       # @param width [Numeric] Its width.
       # @param height [Numeric] Its height.
       # @param ui [Boolean] Whether it is made in the UI's space.
-      # @param share [Numeric, nil] The UI's share, nil for the share picked.
+      # @param share [Numeric, nil] The UI's share, nil for the framework's.
       # @return [Numeric] The space's factor, less for a huge bitmap but never less than 1 or the
       #   factor below 1; 1 while the layer is off.
       def self.bitmap_scale(width, height, ui = ui?, share = scene_share)
@@ -688,7 +799,7 @@ module Mod_Framework
         Brightness.follow_factor
         @failures += Screen.changed
         @complete = @failures == 0
-        turn_off if factor == 1 && @zoom == 1
+        turn_off if idle?
       end
 
       # Tells whether the last change of the factor reached every object.
@@ -820,8 +931,8 @@ module Mod_Framework
         count
       end
 
-      # Tells whether the code that runs now is the framework's own, in the UI's space at the share
-      # picked, with Graphics telling the UI's whole screen.
+      # Tells whether the code that runs now is the framework's own, in the UI's space at the
+      # framework's share, with Graphics telling the UI's whole screen.
       #
       # @return [Boolean] Whether it is.
       def self.framework?
@@ -855,7 +966,7 @@ module Mod_Framework
         place.merge(:x => between(place[:x], from, to), :y => between(place[:y], from, to), :height => between(place[:height].to_i, from, to))
       end
 
-      # Turns the pointer's place in the UI's pixels at the share picked, as the framework's input
+      # Turns the pointer's place in the UI's pixels at the framework's share, as the framework's input
       # takes it, into the pixels of the code that asks.
       #
       # @param position [Array<Integer>, nil] The place.
@@ -874,11 +985,19 @@ module Mod_Framework
         Screen.log("the scale layer runs")
       end
 
-      # Turns the layer off at 640x480 and 100%, where the canvas is the game's screen: the objects
-      # made from here on stay the engine's own, those taken over keep the game's sizes at factor 1.
+      # Tells whether the layer has nothing to scale: the screen at 640x480, the map at 100% and the
+      # UI at its full size.
+      #
+      # @return [Boolean] Whether it has.
+      def self.idle?
+        @factor == 1 && @zoom == 1 && @share == 1
+      end
+
+      # Turns the layer off where it is idle, the canvas the game's screen: the objects made from here
+      # on stay the engine's own, those taken over keep the game's sizes at factor 1.
       def self.turn_off
         @on = false
-        Screen.log("the scale layer stops: the screen is at 640x480 and the map at 100%")
+        Screen.log("the scale layer stops: the screen is at 640x480, the map at 100% and the UI at its full size")
       end
     end
   end

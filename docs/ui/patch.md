@@ -38,7 +38,16 @@ UI.patch("Window_Gold") { |gold| gold.set opacity: 160 }
 ![The menu's gold window, the map showing through it](images/patch-gold.png)
 
 `set` on a game window itself takes `opacity:`, `anchor:`, `at:`, `width:`, `height:`, `theme:`,
-`movable: true` and `key_help: true`, and keeps them when the game's scene moves the window again.
+`movable: true`, `key_help: true`, `cover:`, `cancel: :ok` and `amount: true`, and keeps them when the
+game's scene moves the window again; `draw:`, `id:`, `box:`, `zone:`, `press:` and `z:` change the framework's
+view of it, see [Game windows](game_windows.md). `cover: "#id"` lays the window exactly over a part of the framework, such as a
+pane of a screen [Redraw scene](redraw_scene.md) draws, in its place and size while the part shows.
+`cancel: :ok` has cancel and Numpad 0 do what confirm does on a window that reads only confirm, such
+as the game's result line of a job change, so every box has the cancel way out.
+`amount: true` has the pointer work a window whose arrows change an amount, such as the Shop's number
+or the Storehouse's Held and Stored box: a notch of the wheel over it presses Right, away from the
+player, or Left, toward, once; a click on it confirms and a right click cancels. The framework sets it
+on those two windows itself.
 `hide` with no selector hides the whole window, which the game's scripts still see as they set it.
 
 ### The Party Formation's list and pane alone, in the middle
@@ -82,6 +91,10 @@ leaves the line out while that window is there, for a mod that shows a key help 
 screen, such as a window drawn in the place of the pane by [Replace window](replace_window.md). A hidden window
 that works keys of its own, such as the sort line, which sorts the waiting members, stops them while
 it is hidden, and the key help leaves out its entry; the log names both once per screen.
+
+A screen the framework draws as a window over the map, such as the Party Formation, keeps the
+game's drawing while a patch places one of its windows with `at:` or [Replace window](replace_window.md)
+draws one, so a layout like this one holds; the log names the window once.
 
 ### A pick let through only sometimes
 
@@ -203,5 +216,5 @@ Each operation takes a selector of parts inside the named part, or none for the 
 <!-- nav -->
 ---
 
-← [Replace scene](replace_scene.md) · [All components](README.md) · [Toast](toast.md) →
+← [Redraw scene](redraw_scene.md) · [All components](README.md) · [Toast](toast.md) →
 <!-- /nav -->

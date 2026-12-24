@@ -3,16 +3,25 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Left the originals the wraps of Hooks keep unwrapped
-#      Paulinchen  2026-11-18: Created
+#      Paulinchen  2026-11-20: Removed the fixes of the screens the framework draws, which run as on the game's 640x480 screen now
+#      Paulinchen  2026-11-19: Ran the battle's Status rows' height, which reads the screen's height, in its window's space
+#                            - Kept a box of the game over the middle of a screen the framework draws inside its window
+#                            - Kept the game's width of a window beside another in a screen a component of the framework draws
+#      Paulinchen  2026-11-18: Kept the game's rows and columns in a window a part of the framework sized
+#                            - Ran a screen the framework draws at the framework's share, and folded the parties of its Party Formation of
+#                              several parties as on the game's screen
+#                            - Kept the game's rows of a screen a component of the framework draws, such as Gem's sockets and the Ability Set slots
+#                            - Kept the game's columns and rows in a list a part of the framework draws
+#                            - Created
 #
 #----------------------------------------------------------------
 
 module Mod_Framework
   module Screen
     # The game's own screens at the UI Size: each screen, from its start to its end, runs in the
-    # UI's space at the share picked as it opens, so its windows lay out in the UI's larger screen
-    # by Graphics.width and height and draw sharp at the UI's factor; the share stays the screen's
-    # until it closes. What the game draws as art keeps the resolution's factor and today's view:
+    # UI's space at the share picked as it opens, one the framework draws at the framework's, so its
+    # windows lay out in the UI's larger screen by Graphics.width and height and draw sharp at the
+    # UI's factor; the share stays the screen's until it closes. What the game draws as art keeps the resolution's factor and today's view:
     # the parts PINS names run in the game's space, or in the space of the sprite they belong to.
     # The message box and the battle log keep the 640 wide band in the middle of the UI's screen at
     # its bottom, see BANDS. Windows the game lays out by fixed numbers for 640x480 are fixed by hand
@@ -22,7 +31,7 @@ module Mod_Framework
       # class' initialize and every public method it defines itself, whether it is the module's own,
       # how]: :game leaves the UI's space for the game's, :game_screen has Graphics tell the game's
       # screen and keeps the space, for code that waits for frames, :own runs in the space of the
-      # sprite it belongs to, :sprite makes the sprites of the class in the game's space and runs each
+      # sprite or the window it belongs to, also when the framework asks it, :sprite makes the sprites of the class in the game's space and runs each
       # of their methods in their own.
       PINS = [["Spriteset_Map", nil, false, :game], ["Spriteset_Battle", nil, false, :game],
               ["Spriteset_Novel", nil, false, :game], ["CutIn", :execute_slide, false, :game_screen],
@@ -36,7 +45,7 @@ module Mod_Framework
               ["Sprite_Base", :start_animation, false, :own], ["Sprite_Base", :set_animation_origin, false, :own],
               ["Sprite_Base", :animation_set_sprites, false, :own], ["Sprite", :vxa_640x480_zoom, false, :own],
               ["Sprite_Timer", :update_position, false, :own], ["Sprite_Character", :is_visibility?, false, :own],
-              ["Sprite_Battler", :setup_bar, false, :own],
+              ["Sprite_Battler", :setup_bar, false, :own], ["Window_BattlerStates", :item_height, false, :own],
               ["Scene_MenuBase", :create_background, false, :game], ["Scene_Title", :create_background, false, :game],
               ["Scene_Gameover", :create_background, false, :game], ["Scene_End", :create_background, false, :game],
               ["Scene_Warp", :create_background, false, :game], ["Scene_CasinoBase", :create_background, false, :game],
@@ -56,8 +65,8 @@ module Mod_Framework
       # The layout fixes of the game's screens below Large, by screen, each [class or module, the
       # method, how]: :narrow runs the method with Graphics telling the game's width, :rows with the
       # window telling the height it has on the game's screen, :columns, :more_rows and :wider grow
-      # what the method answers with the room, and :middle, :right and :column place what the method
-      # makes, see PLACES. At Large each runs as it is.
+      # what the method answers with the room, :middle, :right and :column place what the method
+      # makes, see PLACES. Where the screen has no room beyond the game's each runs as it is.
       LAYOUTS = [
         # Menu and the party's lists: the rows keep their height, in more columns where they fit.
         ["Window_MenuStatus", :item_height, :rows], ["Window_MenuStatus", :col_max, :columns],
@@ -190,7 +199,7 @@ module Mod_Framework
       def self.run(kind, native, args, block)
         object = native.receiver
         case kind
-        when :screen then Layer.run_scene(object) { native.call(*args, &block) }
+        when :screen then Layer.run_scene(object, UI::Engine::SceneViews.drawn?(object)) { native.call(*args, &block) }
         when :game then Layer.ui? ? Layer.in_space(false) { native.call(*args, &block) } : native.call(*args, &block)
         when :game_screen then Layer.in_game_screen { native.call(*args, &block) }
         when :own then Layer.in_own_space(object) { native.call(*args, &block) }

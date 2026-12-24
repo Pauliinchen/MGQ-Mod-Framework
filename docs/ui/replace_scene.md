@@ -4,11 +4,16 @@
 
 # Replace scene
 
-`UI.replace_scene(SceneClass, Component, if:, params:)` opens a component of your own in the place
+`UI.replace_scene(SceneClass, Component, if:, params:, size:)` opens a component of your own in the place
 of one of the game's scenes. Each time the game calls the scene while `if:` answers true, it runs a
-stand-in instead that opens the component over the game's blurred background, and closing the
-component returns where the scene would have returned. The component's render describes a
-`window`. While `if:` answers false, the game's own scene runs as before.
+stand-in instead that opens the component, and closing the component returns where the scene would
+have returned. The component's render describes a `window`. While `if:` answers false, the game's
+own scene runs as before.
+
+Behind the window lies what lies behind the game's other screens: while the Game Screens row of
+Options > Mods says New Look, the map as it stood, neither blurred nor darkened, with the HUDs and
+the windows on `layer: :hud` or `:over` hidden, as behind a [redrawn scene](redraw_scene.md); under
+Old Look the game's blurred background.
 
 ## Examples
 
@@ -46,6 +51,25 @@ component's params. Keep `if:` on a row of Options > Mods, so the player can hav
 back; it is asked each time the game calls the scene, so a change of the row counts at the next
 call. The Equipment Window replaces the equip screen this way.
 
+### A scene an event calls with values
+
+```ruby
+UI.replace_scene Scene_Name, NameWindow, if: -> { UI.new_look? },
+                                         params: ->(_scene, actor_id, most) { { actor: $game_actors[actor_id], most: most } }
+```
+
+A caller that hands the scene values through its `prepare`, as the event command Name Input hands
+`Scene_Name` the character and the most letters, hands them to the stand-in, and `params:` gets
+them after the stand-in scene, in the order `prepare` takes them. The framework's own Name Entry is
+replaced this way: the character's face and a [text field](text_field.md) with the game's letters,
+in place of the game's letter grid.
+
+`size:` declares the window's largest `[width, height]`, so the UI's screen holds it whole, as for a
+[redrawn scene](redraw_scene.md#a-window-that-fits-every-screen); the stand-in scene runs at the
+framework's size. Where the framework cannot scale, on JoiPlay, with an engine file it cannot change
+or without its DLL, a `size:` larger than 640x480 runs the game's own scene instead, and the log
+names it once.
+
 ## Order and failures
 
 - One component replaces a scene. The last mod loaded that replaces it wins, and the log names
@@ -57,5 +81,5 @@ call. The Equipment Window replaces the equip screen this way.
 <!-- nav -->
 ---
 
-← [Replace window](replace_window.md) · [All components](README.md) · [Patch](patch.md) →
+← [Game windows](game_windows.md) · [All components](README.md) · [Redraw scene](redraw_scene.md) →
 <!-- /nav -->

@@ -2,7 +2,8 @@
 #  adopt.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Followed adopted game windows of another UI Size in the UI's pixels
+#      Paulinchen  2026-11-18: Handed a game window beside a joined window the keys back as the pointer moves onto the part that draws it
+#                            - Followed adopted game windows of another UI Size in the UI's pixels
 #      Paulinchen  2026-11-16: Drew the rows of an adopted command window as the game does, which only a patch that changes
 #                              its commands greys
 #      Paulinchen  2026-11-09: Sent the game window's padding as C#'s tree takes it, whatever of it gave way
@@ -422,13 +423,17 @@ module Mod_Framework
           Mouse.moved? && Tree.over.equal?(root) ? true : false
         end
 
-        # Tells whether the pointer moved onto a game window or clicked it in this frame.
+        # Tells whether the pointer moved onto a game window or clicked it in this frame: onto the
+        # part that follows the window where one does, since the window then draws nothing.
         #
         # @param window [Window_Base] The game window.
         # @return [Boolean] Whether it did.
         def self.pointer_onto?(window)
           position = Mouse.position
           return false unless position && (Mouse.moved? || Mouse.clicked?)
+
+          pane = GamePanes.inside?(window, position)
+          return pane unless pane.nil?
 
           left, top = UI.window_origin(window)
           position[0] >= left && position[1] >= top && position[0] < left + window.width && position[1] < top + window.height

@@ -2,7 +2,11 @@
 #  tree.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Drew the frame in the UI's space of the screen's size
+#      Paulinchen  2026-12-02: Sent the changes ahead of an insert without a layout of a render half done
+#      Paulinchen  2026-11-19: Ranked the roots of each band of depths together, so one of a higher z: lies above every root of a lower one
+#      Paulinchen  2026-11-18: Kept the hotkeys list built anew as sent once it equals the one sent
+#                            - Told the closed roots that still fade out
+#                            - Drew the frame in the UI's space of the screen's size
 #      Paulinchen  2026-11-16: Told whether a click on nothing of the framework closes a root, which takes the click
 #                            - Kept the room the roots docked along the edges leave free, as C# laid it out last
 #      Paulinchen  2026-11-14: Asked C# for one step of cancel after a right click on a context menu without choices
@@ -137,6 +141,10 @@ module Mod_Framework
 
         # Lays out the changes queued after the tick, ComponentTree.LayoutTopic.
         LAYOUT = "ui.tree.layout"
+
+        # The key of changes sent for the layout that C# takes without laying the tree out,
+        # ComponentTree.LayOutKey.
+        LAY_OUT = "lay_out"
 
         # Forgets every component, ComponentTree.ResetTopic.
         RESET = "ui.tree.reset"
@@ -396,7 +404,8 @@ module Mod_Framework
         # Puts a component and everything it holds into C#'s tree.
         #
         # C# adds before it removes, so a component inserted between others while a removal waits would
-        # land at another place there; the waiting changes go over first then.
+        # land at another place there; the waiting changes go over first then, without a layout, see
+        # ComponentTree.LayOutKey.
         #
         # @param component [Component] The component.
         # @param parent [Component, nil] Its parent, nil for a root.
@@ -406,7 +415,7 @@ module Mod_Framework
             index = Patches.attaching(component, parent, index)
             return unless component.parent.equal?(parent)
           end
-          flush if index && !@removes.empty?
+          flush(false) if index && !@removes.empty?
           queue_add(component, parent, index)
         end
 
@@ -530,7 +539,11 @@ module Mod_Framework
           @focus_sent, @focus_in_sent = nil, @focus_in if @focus_in
           @asked_sent = true if @asked && @focus && @asked.node == @focus
           hotkeys = Hotkeys.for_tree
-          changes["hotkeys"] = @hotkeys_sent = hotkeys unless hotkeys.equal?(@hotkeys_sent) || hotkeys == @hotkeys_sent
+          unless hotkeys.equal?(@hotkeys_sent)
+            # Keeping the equal list as sent spares comparing the two every frame.
+            changes["hotkeys"] = hotkeys unless hotkeys == @hotkeys_sent
+            @hotkeys_sent = hotkeys
+          end
           @focus = @blur = @focus_in = nil
           @right_cancel = false
           changes
@@ -550,10 +563,14 @@ module Mod_Framework
         # Sends the changes queued since the tick at once and takes what the tree answers, so they
         # have their places before the components draw. Changes that never reached C# send every
         # root again.
-        def self.flush
+        #
+        # @param lay_out [Boolean] Whether C# lays the tree out with them; false only sends them ahead.
+        def self.flush(lay_out = true)
           return unless queued? && Mod_Framework.available?
 
-          report = Mod_Framework.bridge.call(LAYOUT, changes)
+          sent = changes
+          sent[LAY_OUT] = false unless lay_out
+          report = Mod_Framework.bridge.call(LAYOUT, sent)
           report.is_a?(Hash) ? take(report) : resync("the changes did not reach it")
         end
 
@@ -836,6 +853,13 @@ module Mod_Framework
           taken
         end
 
+        # Tells the closed roots that still fade out where they lay.
+        #
+        # @return [Array<Component>] The roots.
+        def self.fading_roots
+          @fading.dup
+        end
+
         # Lets a root that closed with :fade fade out where it lay, frame by frame.
         #
         # @param root [Component] The root.
@@ -1021,9 +1045,12 @@ module Mod_Framework
         end
         private_class_method :press_buttons
 
-        # Ranks the roots of each depth from the bottom up as C# ordered them, so a root raised by a
-        # press draws above the others of its depth.
+        # Ranks the roots of each band of depths from the bottom up as C# ordered them, by their
+        # depth and then their raising, so a root raised by a press draws above the others of its
+        # depth and one of a higher z: above every root of a lower one, however many there are.
         #
+        # @remarks Ranked by their depth alone, the many roots of one z: rose above a single root of
+        #   the next z:, such as the battle's band above its message.
         # @param order [Array<Integer>] The roots' node ids from the bottom to the top.
         def self.rank(order)
           @holders = nil
@@ -1032,11 +1059,22 @@ module Mod_Framework
             root = @nodes[node]
             next unless root
 
-            root.rank = counts[root.z.to_i]
-            counts[root.z.to_i] += 1
+            band = band_of(root.z.to_i)
+            root.rank = counts[band]
+            counts[band] += 1
           end
         end
         private_class_method :rank
+
+        # Tells the band of depths a depth lies in, see BANDS.
+        #
+        # @param depth [Integer] The depth.
+        # @return [Symbol, Integer] The band's name, the depth itself outside every band.
+        def self.band_of(depth)
+          found = BANDS.find { |_name, range| range.include?(depth) }
+          found ? found[0] : depth
+        end
+        private_class_method :band_of
 
         # Shows the tooltip C# asked for, or hides it.
         #

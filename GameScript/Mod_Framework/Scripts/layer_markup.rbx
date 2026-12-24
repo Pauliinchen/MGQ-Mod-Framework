@@ -2,6 +2,7 @@
 #  layer_markup.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Filled a built-in given no block with the parts its declaration makes, such as the tabs of a game command window
 #      Paulinchen  2026-11-09: Described the markup tooltips of a part's slots or lines, each in a slot of its own
 #      Paulinchen  2026-11-07: Showed a UI error also as a toast once per cause while the row Show UI Errors is on
 #                            - Added a part per item of a built-in that shows each of its items, such as a drop zone
@@ -227,10 +228,13 @@ module Mod_Framework
           declaration = node.declaration
           place(labelled?(node) ? labelled(node) : node)
           read_serials(declaration, node.params)
+          filled = declaration.spec[:filled] && !block ? declaration.spec[:filled].call(node.params) : nil
           if declaration.spec[:each]
             fill(node, lambda { build_each(node, block, owner) })
           elsif block
             fill(node, block)
+          elsif filled
+            fill(node, lambda { filled.each { |name, values| build(name, values, nil, owner) } })
           end
           declaration.params.each_value do |param|
             content = node.params[param.name]

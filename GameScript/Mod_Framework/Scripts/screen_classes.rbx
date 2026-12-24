@@ -3,7 +3,9 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Sent Fullscreen++'s fullscreen to the framework's at 640x480 too
-#      Paulinchen  2026-11-18: Created
+#      Paulinchen  2026-11-19: Copied a box of a bitmap over the pixels a box covers by its edges
+#      Paulinchen  2026-11-18: Kept the descenders of a text whose font rounded up to its box's height
+#                            - Created
 #
 #----------------------------------------------------------------
 
@@ -350,6 +352,22 @@ class Bitmap
     end
   end
 
+  # Copies another bitmap from its top left over the canvas' pixels a box covers by its edges, the
+  # pixels clear_rect and fill_rect take for the box; at another scale it is stretched into them.
+  #
+  # @param x [Integer] The box's left.
+  # @param y [Integer] Its top.
+  # @param width [Integer] Its width.
+  # @param height [Integer] Its height.
+  # @param source [Bitmap] The bitmap copied from, holding a pixel more each way than the box at
+  #   the same scale.
+  def mf_cover(x, y, width, height, source)
+    return blt(x, y, source, Rect.new(0, 0, width, height)) unless @scale && source.mf_scale_value == @scale
+
+    box = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
+    mf_native_blt(box[0], box[1], source, Rect.new(0, 0, box[2], box[3]))
+  end
+
   # Copies part of another bitmap into a box, stretched to fit.
   #
   # @param dest_rect [Rect] The box it goes into.
@@ -431,7 +449,10 @@ class Bitmap
         mf_draw_large_text(left, top, real_width, real_height, text, align, shrink)
       else
         mf_fit_text(text.to_s, real_width, least)
-        mf_native_draw_text(left, top, real_width, real_height, text, align)
+        # A font that rounded up to its box's height would lose its descenders to the box; a box
+        # taller on both sides keeps the text where it was.
+        grow = font.size >= real_height ? MF_TEXT_ROOM : 0
+        mf_native_draw_text(left, top - grow, real_width, real_height + 2 * grow, text, align)
       end
     end
   end
@@ -916,8 +937,8 @@ class Window
     define_method(set) { |value| @mf_drawn ? @mf_drawn.send(set, value) : send(native_set, value) }
   end
 
-  # Makes a window, in the space it is made in; while the factor is not 1 it is drawn with sprites,
-  # else, should they fail, by the engine.
+  # Makes a window, in the space it is made in; while its space's factor is not 1 it is drawn with
+  # sprites, else, should they fail, by the engine.
   #
   # @param args [Array] x, y, width and height, or nothing.
   def initialize(*args)
@@ -925,7 +946,7 @@ class Window
     @mf_share = Mod_Framework::Screen::Layer.scene_share
     mf_native_initialize(*args)
     begin
-      mf_scaled if Mod_Framework::Screen::Layer.factor != 1
+      mf_scaled if mf_factor != 1
     rescue StandardError => error
       Mod_Framework::Screen.log("left a #{self.class.name} to the engine: #{Mod_Framework::Screen.failure(error)}")
     end
@@ -946,9 +967,17 @@ class Window
   def mf_scaled
     if @mf_drawn
       @mf_drawn.redraw
-    elsif Mod_Framework::Screen::Layer.factor != 1
+    elsif mf_factor != 1
       @mf_drawn = Mod_Framework::Screen::DrawnWindow.new(self)
     end
+  end
+
+  # Tells the factor of the window's space, which draws it with sprites wherever it is not 1, such
+  # as a window of a screen the framework draws at 640x480 below the UI's full size.
+  #
+  # @return [Numeric] The factor.
+  def mf_factor
+    Mod_Framework::Screen::Layer.factor_of(@mf_ui, false, @mf_share)
   end
 
   # Frees the window.

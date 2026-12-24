@@ -2,6 +2,7 @@
 #  layer_component_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Checked that an empty Hash after a param is refused as a shared default
 #      Paulinchen  2026-11-09: Covered memo keeping each tooltip made in a loop between renders
 #      Paulinchen  2026-11-07: Covered a box and a HUD written as a block of markup without a class
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
@@ -82,6 +83,8 @@ in_game_folder do
     end
     check("a mutable default is refused", refused.call("class SharedNotes < Mod_Framework::UI::Component; state :notes, []; end"),
           "state :notes would share one Array among every component; use state(:notes) { [] }")
+    check("an empty Hash after a param is refused as a shared default, not taken as its options", refused.call("class SharedTune < Mod_Framework::UI::Component; param :tune, {}; end"),
+          "param :tune would share one Hash among every component; use param(:tune) { {} }")
     check("a state that hides close is refused", refused.call("class Closer < Mod_Framework::UI::Component; state :close; end"),
           "state :close would hide the component's own close; pick another name")
     check("a class named like a built-in is refused", refused.call("module Equipment_Window; class Window < Mod_Framework::UI::Component; end; end"),

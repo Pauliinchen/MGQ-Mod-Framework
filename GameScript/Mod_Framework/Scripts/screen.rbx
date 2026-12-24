@@ -8,6 +8,7 @@
 #                            - Showed fullscreen at 640x480 in the framework's fullscreen, switched by the engine's fullscreen keybind too
 #      Paulinchen  2026-11-18: Opened the title or the map anew at a new size or UI Size once the window it was picked in closed
 #                            - Shortened the UI Size row's help so it fits the game's help window
+#                            - Ran the scale layer at 640x480 too where the UI draws below its full size
 #                            - Created
 #
 #----------------------------------------------------------------
@@ -18,7 +19,8 @@ module Mod_Framework
   # with bigger fonts, pictures, faces and window frames scaled up. The game, the framework and
   # every mod keep thinking in 640x480: the engine's screen is the canvas, 640x480 times the factor,
   # and the drawing classes translate between the two, see Layer. UI Size draws every window, the
-  # game's and the framework's, at a share of the factor, in a screen as much larger, see Layouts.
+  # game's and the framework's, at a share of the factor, in a screen as much larger, see Layouts;
+  # the framework's share is smaller where a rebuilt screen's largest window would not fit, see Layer.
   #
   # Above 640x480 and in fullscreen, at every size, the DLL sizes the game's window itself, its
   # inside the canvas in the monitor's real pixels, after lifting the engine's 640x480 limit in
@@ -80,8 +82,8 @@ module Mod_Framework
     # The UI Size row's key, name and help.
     UI_OPTION = :mf_ui_size
     UI_OPTION_NAME = "UI Size"
-    UI_OPTION_HELP = "The size of all windows and texts, a share of the resolution's: Small 50%, Medium 75%, " \
-                     "Large 100%, the only one at 640x480. A screen already open keeps its size until it closes."
+    UI_OPTION_HELP = "The size of all windows and texts: Small 50%, Medium 75%, Large 100% of the resolution's " \
+                     "(Large only at 640x480). Menus shrink where the largest would not fit. An open menu keeps its size."
 
     # The topics of C#'s ScreenTopics.
     ENGINE_TOPIC = "screen.engine"
@@ -140,7 +142,7 @@ module Mod_Framework
     #
     # @return [String] A key of UI_SIZES.
     def self.ui_size
-      UI_SIZES.key(Layer.share) || DEFAULT_UI_SIZE
+      UI_SIZES.key(Layer.game_share) || DEFAULT_UI_SIZE
     end
 
     # Tells how much bigger than 640x480 the game draws, such as 1.5 at 960x720.
@@ -170,7 +172,8 @@ module Mod_Framework
     #
     # @return [Integer] How many failed.
     def self.changed
-      ([["Mod Framework", lambda { Screen.redraw_framework }, nil]] + @changes).count do |tag, block, logger|
+      own = [["Mod Framework", lambda { Screen.redraw_framework }, nil], ["Mod Framework screens", lambda { Screen.follow_screen }, nil]]
+      (own + @changes).count do |tag, block, logger|
         begin
           block.call
           false
@@ -201,6 +204,42 @@ module Mod_Framework
         end
       end
       log("the framework draws its parts anew: #{engine::Tree.roots.size} roots, #{wheels} wheels; #{covering} roots took their game window's place anew")
+    end
+
+    # Has the game's screen nothing lies under on the scene stack, such as the title or the map, open
+    # anew at the canvas and the share it would open at now, as every screen opened later does, once
+    # a change of the size or the UI Size left it at others; it waits for the framework's window
+    # that held the keys at the change, such as the title's Mod Configuration, to close.
+    #
+    # @remarks A screen called from another, such as the game's Options under the menu, keeps its
+    #   share, since opening it anew would lose where the player is in it; it closes back to screens
+    #   that open anew.
+    def self.follow_screen
+      scene = ::SceneManager.scene
+      return unless scene && ::SceneManager.instance_variable_get(:@stack).empty? && Layer.screen_current?(scene) == false
+
+      focused = UI::Engine::Tree.focused
+      @reopening = [scene, focused && focused.root]
+      return if @reopen_hooked
+
+      @reopen_hooked = true
+      Hooks.after(::Scene_Base, :update, TAG) { Mod_Framework::Screen.reopen(self) }
+    end
+
+    # Opens the screen follow_screen marked anew once the window that held the keys closed; one that
+    # ended meanwhile is forgotten. Called after every Scene_Base#update.
+    #
+    # @param scene [Scene_Base] The screen whose frame ran.
+    def self.reopen(scene)
+      return unless @reopening
+
+      waiting, root = @reopening
+      return @reopening = nil unless waiting.equal?(scene) && ::SceneManager.scene.equal?(scene)
+      return if root && root.open?
+
+      @reopening = nil
+      log("#{scene.class.name} opens anew at #{Layer.canvas.join('x')} and UI Size #{ui_size}, which it did not open at")
+      ::SceneManager.goto(scene.class)
     end
 
     # Tells whether the engine has every drawing class the scale layer changes, as RGSS3 has them.
@@ -403,6 +442,7 @@ module Mod_Framework
 
       take_fullscreen
       Layer.pick_share(UI_SIZES[kept_size(UI_SETTING, UI_SIZES.keys, DEFAULT_UI_SIZE)])
+      fit_ui
       failed = Settings.setting(STARTING)
       if failed
         Settings.forget(STARTING)
@@ -452,17 +492,35 @@ module Mod_Framework
     end
 
     # Hooks the game for sizes above 640x480 the first time one shows, so a game that stays at
-    # 640x480 runs without them: the frame's count and the window's look, contents made in their
-    # window's space, and the game's screens at the UI Size.
+    # 640x480 runs without them: the frame's count and the window's look, and the UI's space.
     def self.install
       return if @installed
 
       @installed = true
       watch
+      install_ui
+    end
+
+    # Hooks the game for the UI's space, once: contents made in their window's space and the game's
+    # screens at the UI Size.
+    def self.install_ui
+      return if @ui_installed
+
+      @ui_installed = true
       Hooks.around(::Window_Base, :create_contents, TAG) do |window, _args, original|
         Mod_Framework::Screen::Layer.in_space_of(window) { original.call }
       end
       Layouts.install
+    end
+
+    # Runs the scale layer at 640x480 too where the framework's share is below 1, so the largest
+    # window of a screen the framework draws fits whole; the game's own screens keep 640x480's.
+    def self.fit_ui
+      return if Layer.share == 1 || Layer.on?
+
+      install_ui
+      Layer.turn_on
+      log("the UI draws at #{Layer.share.round(4)} in #{Layer.screen(true).join('x')}, which holds a window of #{Layer.held.join('x')} whole")
     end
 
     # Counts the frames from now on, see frame, once the DLL has the game's window to look after:

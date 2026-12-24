@@ -122,7 +122,8 @@ end
 ![The framework's options lying over the list of the game's Options](images/window-cover.png)
 
 `cover:` names a game window by its class name, here the list of the game's Options, or gives the
-window itself. The window lies exactly over it, at its place and in its size, and the game window
+window itself; a part's `#id`, such as `cover: "#mf_config_rows"`, lays the window over that part of
+another window, which hides, keeping its room, until the window closes. The window lies exactly over it, at its place and in its size, and the game window
 hides while the window is open and shows again as it closes; the game's own scripts still read it
 as shown. Options > Mods lies over the game's options list this way. `cover: true` on a
 [dialog](dialog.md) lies over the window that opened it instead.
@@ -145,6 +146,25 @@ title, where it does nothing, the window stays open. L, R, Page Up and Page Down
 as on the title's commands. A window or a dialog its handler opens, such as
 a screen the title's Mods box opens, hides both until it closes; then the window takes the keys
 back on the row that opened it.
+
+Where the framework draws the game window in a window of its own, as it draws the title's commands
+under New Look (`#mf_title_screen`, see [Redraw scene](redraw_scene.md)), name that window by its
+`#id` instead: `beside: "#mf_title_screen", side: :left, join: true` sits beside the framework's
+window and shares one cursor with the game window its part follows (`game_window:`). The pointer
+moving onto that part hands the keys back, the part shows no cursor while your window has the keys,
+and both hide while the game hides its window. The title's Mods box joins the title's commands this
+way.
+
+### Over the middle of what it sits beside
+
+```ruby
+window nil, beside: "Window_TitleCommand", side: :over do
+  list game_window: scene_window(:command_window)
+end
+```
+
+`side: :over` centers the window on what `beside:` names instead of putting it next to it, such as a
+window that draws a game window's rows where the game puts that window, also as the game moves it.
 
 ### Asking before it closes
 
@@ -235,7 +255,7 @@ Opened by `UI.open`.
 | `anchor:` | `:top_left`, `:top`, `:top_right`, `:left`, `:center`, `:right`, `:bottom_left`, `:bottom`, `:bottom_right` | `:center` |  | the zone of the screen it sits in; a dialog without one sits over the window that opened it |
 | `dock:` | `:left`, `:right`, `:top`, `:bottom` |  |  | the edge of the screen it takes the whole length of, such as a full-height side window |
 | `beside:` | a selector, such as "#gear_compare_score", a game window's class name, such as "Window_Gold", or a place [x, y, width, height] on the screen |  |  | what it sits next to: a game window's class name, another window's #id, or a place on the screen, such as a bar of your mod's by UI.place(:camp_bar)[0, 4]; a place given anew as it renders moves it there |
-| `side:` | `:top`, `:bottom`, `:left`, `:right` | `:right` |  | the side of beside: it sits on; the other side where that has no room |
+| `side:` | `:top`, `:bottom`, `:left`, `:right`, `:over` | `:right` |  | the side of beside: it sits on, the other side where that has no room; :over centers it on what it sits next to, such as a window drawn in the place of a game window |
 | `start:` | true, false | `false` |  | with beside:, lines it up with the left or the top of what it sits next to instead of its middle |
 | `hotkey:` | the name of a keybind of Mod_Framework::Hotkeys |  |  | a keybind of Mod_Framework::Hotkeys that closes it again, with the reason :hotkey; by default the keybind its component class declares with hotkey :name, which opens it too |
 | `shoulders:` | `:tabs_or_page`, `:tabs` | `:tabs_or_page` |  | what a gamepad's shoulders do: :tabs_or_page steps the tabs in view, else on_page, else the focused list's page; :tabs only steps the tabs |
@@ -250,8 +270,8 @@ Opened by `UI.open`.
 | `frame:` | true, false | `true` |  | false draws neither its frame nor its background and keeps no room for them, so only the papers it holds show, such as the mod browser over the whole screen; it may change while the window shows, such as a chat framed only while it types |
 | `layer:` | `:windows`, `:over`, `:hud` | `:windows` |  | :windows lies with the framework's windows above the game's; :over above the game's windows but under the framework's windows and dialogs; :hud with the HUD parts under the game's windows, such as the message box, and without its frame; it may change while the window shows, such as a chat that rests under the message box while closed and rises above everything while it types |
 | `mouse:` | `:all`, `:parts`, `:none` | `:all` |  | :all takes the pointer on all of it, :parts only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel and lets it through elsewhere, :none nowhere, such as a chat's log of recent lines while it is closed; it may change while the window shows |
-| `join:` | true, false | `false` |  | with beside: a game window such as "Window_TitleCommand", the two share one cursor: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, the arrow back or the pointer moving onto the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it |
-| `cover:` | true, false, a game window, or its class name such as "Window_Config" | `false` |  | true: it lies over the window that opened it at that window's place, such as a dialog as large as the window it stands in for; a game window or its class name, such as "Window_Config": it lies exactly over that game window, its place and size, such as Options > Mods over the game's options list; either window hides until it closes |
+| `join:` | true, false | `false` |  | with beside: a game window such as "Window_TitleCommand", or a window by #id one of whose parts follows a game window with game_window:, such as the title commands the framework draws, the two share one cursor with that game window: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, the arrow back or the pointer moving onto the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it |
+| `cover:` | true, false, a game window, its class name such as "Window_Config", or a part's #id such as "#mf_config_rows" | `false` |  | true: it lies over the window that opened it at that window's place, such as a dialog as large as the window it stands in for; a game window or its class name, such as "Window_Config": it lies exactly over that game window, its place and size, such as Options > Mods over the game's options list; either window hides until it closes |
 | `on_button:` | { z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes |  |  | what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting |
 | `button_help:` | { z: "Filter" }: what each button of on_button: does, for the key help |  |  | what each button of on_button: does, which the key help names, such as { z: "Filter" }; nil leaves a button out, such as on a row it does nothing on |
 | `page_hotkeys:` | [:game_previous_page, :game_next_page]: the Game Hotkeys that step on_page |  |  | the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_previous_page, :game_next_page]; Q, W and the shoulders step it while the keybinds follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting |

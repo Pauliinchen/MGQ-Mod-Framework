@@ -2,6 +2,14 @@
 //  TreeLayoutTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-02: Checked that a steady window takes the height of the next level of a screen sent ahead without a layout
+//                            - Checked that a steady window keeps its height as its key help hides, a box lying in the middle of it
+//                            - Checked that a box in the corner of a game arrangement lines up what it holds with the parts under it
+//                            - Checked that a steady help of a game arrangement keeps its tallest height
+//      Paulinchen  2026-11-20: Checked that a game arrangement lays a game menu out as the game does, closing the gap of a hidden window
+//                            - Checked that a row of commands the game lays over the top of a list comes before the list
+//      Paulinchen  2026-11-18: Checked that a layered stack centered lays a box over the middle of the part before it
+//                            - Checked that a layered stack lays a line over the bottom of the part before it
 //      Paulinchen  2026-11-15: Checked that the Mods screen keeps its list at its own width beside a mod whose side wants less room
 //      Paulinchen  2026-11-09: Checked that a window's padding gives way before it shows a compact form
 //                            - Checked that a hud's padding gives way to a long text at its most width
@@ -26,6 +34,7 @@ using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Ui;
 using MGQParadox.ModFramework.Ui.Layout;
 using MGQParadox.ModFramework.Ui.Text;
+using MGQParadox.ModFramework.Ui.Tree;
 using static MGQParadox.ModFramework.Tests.TreeHarness;
 
 namespace MGQParadox.ModFramework.Tests;
@@ -280,6 +289,222 @@ public sealed class TreeLayoutTests
         Assert.Equal([0, 0, 68, 32], Rect(report, 11));
         Assert.Equal([0, 8, 60, 24], Rect(report, 12));
         Assert.Equal([52, 0, 16, 16], Rect(report, 13));
+    }
+
+    /// <summary>
+    /// Asserts that a layered stack is as large as its largest part and lays a later, lower part
+    /// over the bottom of the part before it at the stack's whole width, such as a key help over the
+    /// corner of a game screen's page.
+    /// </summary>
+    [Fact]
+    public void LayeredStack_LaysALineOverTheBottomOfThePartBeforeIt()
+    {
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "layered"), ("justify", "end")),
+            Node(12, 11, "custom", Measured(200, 100)),
+            Node(13, 11, "custom", Measured(80, 20))));
+
+        Assert.Equal([0, 0, 200, 100], Rect(report, 11));
+        Assert.Equal([0, 0, 200, 100], Rect(report, 12));
+        Assert.Equal([0, 80, 200, 20], Rect(report, 13));
+    }
+
+    /// <summary>
+    /// Asserts that a layered stack centered lays a box in a centered row over the middle of the
+    /// part before it, such as a game question over the middle of a game screen.
+    /// </summary>
+    [Fact]
+    public void LayeredStack_LaysABoxOverTheMiddleOfThePartBeforeIt()
+    {
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "layered"), ("justify", "center")),
+            Node(12, 11, "custom", Measured(200, 100)),
+            Node(13, 11, "stack", ("layout", "row"), ("justify", "center")),
+            Node(14, 13, "custom", Measured(80, 20))));
+
+        Assert.Equal([0, 0, 200, 100], Rect(report, 12));
+        Assert.Equal([60, 40, 80, 20], Rect(report, 14));
+    }
+
+    /// <summary>
+    /// Asserts that a game arrangement lays the parts of the game's menu out as the game places its
+    /// windows: the commands and the gold one under another beside the party, each at its own size,
+    /// the gap of the hidden Heal box closed, and a question that lies in the middle of the game's
+    /// screen over the middle of them all.
+    /// </summary>
+    [Fact]
+    public void GameArrangement_LaysAGameMenuOutAsTheGamePlacesItsWindows()
+    {
+        var places = new RubyArray
+        {
+            new RubyArray { 0, 0, 160, 312 }, new RubyArray { 0, 312, 160, 120 }, new RubyArray { 0, 432, 160, 48 },
+            new RubyArray { 160, 0, 480, 480 }, new RubyArray { 220, 200, 200, 80, true },
+        };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "game"), ("gap", 4), ("game_places", places)),
+            Node(12, 11, "custom", Measured(150, 300)),
+            Node(13, 11, "custom", Measured(150, 100), ("visible", false)),
+            Node(14, 11, "custom", Measured(150, 24)),
+            Node(15, 11, "custom", Measured(456, 456)),
+            Node(16, 11, "custom", Measured(180, 60))));
+
+        Assert.Equal([0, 0, 610, 456], Rect(report, 11));
+        Assert.Equal([0, 0, 150, 300], Rect(report, 12));
+        Assert.Equal([0, 304, 150, 24], Rect(report, 14));
+        Assert.Equal([154, 0, 456, 456], Rect(report, 15));
+        Assert.Equal([215, 198, 180, 60], Rect(report, 16));
+    }
+
+    /// <summary>
+    /// Asserts that the sort box the game lays over the bottom right corner of the character
+    /// picker's detail pane lines up what it holds with the pane's contents, the arrangement growing
+    /// under it by its padding, so it stays clear of the pane's lowest stats as in the game.
+    /// </summary>
+    [Fact]
+    public void GameArrangement_LinesUpABoxInTheCornerByWhatItHolds()
+    {
+        var places = new RubyArray { new RubyArray { 0, 36, 640, 324 }, new RubyArray { 0, 360, 640, 120 }, new RubyArray { 520, 440, 120, 40, true } };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "game"), ("gap", 4), ("game_places", places)),
+            Node(12, 11, "custom", Measured(616, 300)),
+            Node(13, 11, "custom", Measured(616, 96)),
+            Node(14, 11, "custom", Measured(96, 16), ("padding", 12))));
+
+        Assert.Equal([0, 0, 616, 412], Rect(report, 11));
+        Assert.Equal([0, 304, 616, 96], Rect(report, 13));
+        Assert.Equal([496, 372, 120, 40], Rect(report, 14));
+    }
+
+    /// <summary>
+    /// Asserts that a row of commands and the money the game lays over the top of a list and its
+    /// pane, as Synthesis does, come before them in a game arrangement.
+    /// </summary>
+    [Fact]
+    public void GameArrangement_PutsCommandsTheGameLaysOverAListBeforeIt()
+    {
+        var places = new RubyArray
+        {
+            new RubyArray { 0, 120, 480, 48 }, new RubyArray { 480, 120, 160, 48 }, new RubyArray { 0, 120, 304, 360 }, new RubyArray { 304, 120, 336, 360 },
+        };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "game"), ("gap", 4), ("game_places", places)),
+            Node(12, 11, "custom", Measured(456, 24)),
+            Node(13, 11, "custom", Measured(136, 24)),
+            Node(14, 11, "custom", Measured(280, 336)),
+            Node(15, 11, "custom", Measured(312, 336))));
+
+        Assert.Equal([0, 0, 456, 24], Rect(report, 12));
+        Assert.Equal([460, 0, 136, 24], Rect(report, 13));
+        Assert.Equal([0, 28, 280, 336], Rect(report, 14));
+        Assert.Equal([284, 28, 312, 336], Rect(report, 15));
+    }
+
+    /// <summary>
+    /// Asserts that a steady help pane of a game menu grows for a longer text, the list under it
+    /// moving down with it, and keeps that height once the text gets shorter again, so the list
+    /// stays put.
+    /// </summary>
+    [Fact]
+    public void GameArrangement_KeepsASteadyHelpAtItsTallestHeight()
+    {
+        var places = new RubyArray { new RubyArray { 0, 0, 640, 120 }, new RubyArray { 0, 120, 640, 360 } };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "game"), ("gap", 4), ("game_places", places)),
+            Node(12, 11, "custom", Measured(616, 48), ("steady", true)),
+            Node(13, 11, "custom", Measured(616, 336))));
+        Assert.Equal([0, 0, 616, 48], Rect(report, 12));
+        Assert.Equal([0, 52, 616, 336], Rect(report, 13));
+
+        report = _tree.Frame(Set(12, "measured", Pair(616, 72)));
+        Assert.Equal([0, 0, 616, 72], Rect(report, 12));
+        Assert.Equal([0, 76, 616, 336], Rect(report, 13));
+
+        Assert.False(_tree.Frame(Set(12, "measured", Pair(616, 48))).ContainsKey("rects"));
+        Assert.Equal([0, 76, 616, 312], Rect(_tree.Frame(Set(13, "measured", Pair(616, 312))), 13));
+    }
+
+    /// <summary>
+    /// Asserts that a steady window of a game menu keeps its height as the game hides its key help
+    /// while a box shows in the middle of the screen, the arrangement taking the key help's room and
+    /// the box lying in the middle of all of it, as the game puts it; and that the window takes the
+    /// height of what it holds once the scripts set it steady again, as for other windows.
+    /// </summary>
+    [Fact]
+    public void SteadyWindow_KeepsItsHeightAsItsKeyHelpHides()
+    {
+        var places = new RubyArray { new RubyArray { 0, 0, 640, 400 }, new RubyArray { 220, 216, 200, 48, true } };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0)), ("gap", 4), ("steady", true)),
+            Node(11, 10, "stack", ("layout", "game"), ("game_places", places), ("grow", 1)),
+            Node(12, 11, "custom", Measured(616, 300)),
+            Node(13, 11, "custom", Measured(200, 48)),
+            Node(14, 10, "custom", Measured(100, 20))));
+        Assert.Equal([0, 0, 616, 324], Rect(report, 10));
+        Assert.Equal([208, 126, 200, 48], Rect(report, 13));
+
+        report = _tree.Frame(Set(14, "visible", false));
+        Assert.False(report["rects"].AsHash().ContainsKey(10));
+        Assert.Equal([0, 0, 616, 324], Rect(report, 11));
+        Assert.Equal([208, 138, 200, 48], Rect(report, 13));
+
+        report = _tree.Frame(Set(10, "steady", true));
+        Assert.Equal([0, 0, 616, 300], Rect(report, 10));
+        Assert.Equal([208, 126, 200, 48], Rect(report, 13));
+    }
+
+    /// <summary>
+    /// Asserts that a steady window of a game screen takes the height of the windows of its next
+    /// level alone, as Job Change from its characters to its jobs: the scripts send the changes
+    /// ahead of a box they insert again first among the parts, its places already naming the windows
+    /// in their new order, and the tree lays out nothing until the box is in its place, the job list
+    /// and the job sheet then side by side.
+    /// </summary>
+    [Fact]
+    public void SteadyWindow_TakesTheHeightOfTheNextLevelSentAhead()
+    {
+        var characters = new RubyArray
+        {
+            new RubyArray { 0, 48, 640, 312 }, new RubyArray { 160, 96, 480, 384 }, new RubyArray { 0, 96, 160, 384 }, new RubyArray { 520, 440, 120, 40, true },
+        };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0)), ("steady", true)),
+            Node(11, 10, "stack", ("layout", "game"), ("game_places", characters), ("grow", 1)),
+            Node(12, 11, "custom", Measured(616, 288)),
+            Node(13, 11, "custom", Measured(456, 360), ("visible", false)),
+            Node(14, 11, "custom", Measured(136, 360), ("visible", false)),
+            Node(15, 11, "custom", Measured(96, 16))));
+        Assert.Equal([0, 0, 616, 288], Rect(report, 10));
+
+        var jobs = new RubyArray
+        {
+            new RubyArray { 520, 440, 120, 40 }, new RubyArray { 0, 48, 640, 312 }, new RubyArray { 160, 96, 480, 384 }, new RubyArray { 0, 96, 160, 384 },
+        };
+        var ahead = new RubyHash
+        {
+            { ComponentTree.LayOutKey, false },
+            {
+                "set", new RubyArray
+                {
+                    new RubyArray { 10, new RubyHash { { "steady", true } } }, new RubyArray { 11, new RubyHash { { "game_places", jobs } } },
+                    new RubyArray { 12, new RubyHash { { "visible", false } } }, new RubyArray { 13, new RubyHash { { "visible", true } } },
+                    new RubyArray { 14, new RubyHash { { "visible", true } } },
+                }
+            },
+            { "remove", new RubyArray { 15 } },
+        };
+        Assert.False(_tree.Ui.Value(ComponentTree.LayoutTopic, ahead).AsHash().ContainsKey("rects"));
+
+        var box = new RubyArray { 16, 11, "custom", 0, new RubyHash { { "measured", Pair(96, 16) }, { "visible", false } } };
+        report = _tree.Frame(new RubyHash { { "add", new RubyArray { box } } });
+        Assert.Equal([0, 0, 592, 360], Rect(report, 10));
+        Assert.Equal([0, 0, 136, 360], Rect(report, 14));
+        Assert.Equal([136, 0, 456, 360], Rect(report, 13));
     }
 
     /// <summary>

@@ -97,5 +97,5 @@ Written `lines lines, ...`.
 <!-- nav -->
 ---
 
-← [Stat grid](stat_grid.md) · [All components](README.md) · [Marker](marker.md) →
+← [Stat grid](stat_grid.md) · [All components](README.md) · [Contents](contents.md) →
 <!-- /nav -->

@@ -2,7 +2,26 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
+#      Paulinchen  2026-12-02: Named the padding by which a part over a game arrangement reaches past it at an edge
+#                            - Passed steady: on to every built-in
+#      Paulinchen  2026-11-20: Gave stack game:, its parts laid out as the game lays out the windows they draw
+#      Paulinchen  2026-11-19: Gave a game window draw:, id:, box:, zone:, press: and z: for the framework's view of it
+#                            - Showed a hud with at: :game_window over a CG, as the game's windows it draws in place of
+#                            - Gave hud box: :art, the game's whole screen over the framework's as the game's art lies
+#                            - Gave press: right_click:, the button a right click on the part presses, and active: true
+#                            - Gave hud box: :bottom, the game's whole screen at the bottom middle for at: :game_window
+#                            - Gave hud at: :game_window, its parts where the game places the windows they draw
+#                            - Gave a game window amount:, which the wheel steps and a click confirms
+#                            - Gave key_help game_window:, a game window whose text is the screen's key help
+#                            - Gave the parts that follow a game window press:, the game's buttons a click or the wheel on them presses
+#      Paulinchen  2026-11-18: Joined a window beside a window whose part follows a game window, and put a window over the middle of
+#                              what it sits beside with side: :over
+#                            - Gave a game window cancel: :ok, which has cancel do what confirm does
+#                            - Hid a text that follows a game window while the window's text is empty
+#                            - Gave stack layered:, its parts over one another, such as a key help over the corner of a list
+#                            - Named a box the wheel scrolls among the parts that take the pointer under mouse: :parts
+#                            - Gave key_help game:, the running scene's own key help line, and a game window cover:, a part it lies over
+#                            - Gave list, tabs and text game_window:, a game window of the running scene they follow and pass the pointer to
 #                            - Left a screen's key help line out with key_help: false on a game window
 #                            - Gave an image trim:, which cuts its see-through margin before it scales
 #      Paulinchen  2026-11-16: Gave a game window key_help:, which puts the screen's key help line at its corner
@@ -203,6 +222,9 @@ module Mod_Framework
         # The sides of a part a root lies on.
         SIDES = [:top, :bottom, :left, :right]
 
+        # The sides of a part a window or a dialog lies on: SIDES, and over its middle.
+        BESIDE_SIDES = SIDES + [:over]
+
 
         # The params every root takes.
         ROOT = {
@@ -224,7 +246,7 @@ module Mod_Framework
           :beside => { :type => :beside,
                        :doc => "what it sits next to: a game window's class name, another window's #id, or a place on the screen, such as a bar of your mod's by UI.place(:camp_bar)[0, 4]; " \
                                "a place given anew as it renders moves it there" },
-          :side => { :values => SIDES, :default => :right, :doc => "the side of beside: it sits on; the other side where that has no room" },
+          :side => { :values => BESIDE_SIDES, :default => :right, :doc => "the side of beside: it sits on, the other side where that has no room; :over centers it on what it sits next to, such as a window drawn in the place of a game window" },
           :start => { :type => :bool, :default => false, :doc => "with beside:, lines it up with the left or the top of what it sits next to instead of its middle" }
         }
 
@@ -294,7 +316,8 @@ module Mod_Framework
         # The param of a window beside a game window that gives the two one cursor.
         JOIN = {
           :join => { :type => :bool, :default => false,
-                     :doc => "with beside: a game window such as \"Window_TitleCommand\", the two share one cursor: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, " \
+                     :doc => "with beside: a game window such as \"Window_TitleCommand\", or a window by #id one of whose parts follows a game window with game_window:, such as the title commands the framework draws, " \
+                             "the two share one cursor with that game window: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, " \
                              "the arrow back or the pointer moving onto the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; " \
                              "a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it" }
         }
@@ -392,6 +415,7 @@ module Mod_Framework
           options[:grow] = params[:grow] if params[:grow]
           options[:min_size] = params[:min_size] if params[:min_size]
           options[:max_size] = params[:max_size] if params[:max_size]
+          options[:steady] = true if params[:steady]
           options[:align] = params[:align_self] if params[:align_self]
           options[:autofocus] = true if params[:autofocus]
           options[:inert] = true if params[:inert]
@@ -885,6 +909,9 @@ module Mod_Framework
         # What a hud's mouse: names, as the engine's root takes it.
         HUD_MOUSE = { :parts => :parts, :all => true, :none => false }
 
+        # What a hud's at: names to lay its parts where the game places the windows they draw.
+        GAME_WINDOW_PLACE = :game_window
+
         # The side of a character a root that follows it lies on, by the names a mod gives.
         FOLLOW_SIDES = { :top => :above, :bottom => :below, :middle => :middle }
 
@@ -928,6 +955,7 @@ module Mod_Framework
                                        :frame => params[:frame] != false, :enter_motion => params[:enter] || :fade, :leave_motion => params[:leave],
                                        :motion_frames => params[:motion_frames], :elevation => 1)
           options.merge!(:hidden_in => hud_scenes, :aside => true, :keep => true)
+          options.merge!(:layout => :absolute, :frame => false, :movable => false, :resizable => false, :over_cg => true) if params[:at] == GAME_WINDOW_PLACE
           options[:sizes] = size_lists(params) if params[:sizes]
           return options if params[:follow].nil?
 
@@ -939,7 +967,17 @@ module Mod_Framework
                             :summary => "A box over the map or the battle that never takes the keys, or one that follows a map character. " \
                                         "UI.show shows a component whose top part is one.",
                             :root => :show, :content => true,
-                            :params => ROOT.merge(:anchor => { :values => ZONES, :default => :top_left,
+                            :params => ROOT.merge(:at => { :kind => :live, :type => :place,
+                                                           :doc => "an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes; " \
+                                                                   ":game_window in a component of UI.replace_window lays each part directly in it where the game places the window that part draws, " \
+                                                                   "its own game_window: or the first inside it, moved into the band of the framework's screen, without a frame, not moved with Alt and shown over a CG as the game's windows; " \
+                                                                   "a replaced window in a viewport, such as the battle's band, cuts the parts to the viewport's rectangle and hides them while the viewport hides" },
+                                                  :box => { :values => [:bottom, :art],
+                                                            :doc => "with at: :game_window, :bottom lays the game's whole screen at the bottom middle of the framework's, so the windows keep their places to one another " \
+                                                                    "at every UI Size, such as a list right above the battle's band; :art lays it over the whole screen as the game's art lies, each window " \
+                                                                    "keeping its place on the art: flush with an edge it stays flush, in the middle it stays in the middle, else its start keeps its place, " \
+                                                                    "and a window right under another stays joined to it; by default each window moves into the band in the screen's middle" },
+                                                  :anchor => { :values => ZONES, :default => :top_left,
                                                                :doc => "the zone of the screen it stacks in with the other parts there, by order: and then the load order of their mods" },
                                                   :dock => { :values => EDGES, :doc => "the edge of the screen it takes the whole length of, such as a boss strip; the zones keep clear of it" },
                                                   :edges => { :type => :symbols,
@@ -1003,9 +1041,16 @@ module Mod_Framework
         STACK_SPACINGS = (0..12).map { |halves| halves.even? ? halves / 2 : halves / 2.0 }
 
         Declarations.define(:stack,
-                            :summary => "Parts in a column, or in a row with row: true.", :content => true,
+                            :summary => "Parts in a column, in a row with row: true, over one another with layered: true, or as the game lays out its windows with game:.", :content => true,
                             :events => PAGE_EVENT.merge(SUBMIT_EVENT),
                             :params => { :row => { :type => :bool, :default => false, :doc => "true lays its parts out in a row" },
+                                         :layered => { :type => :bool, :default => false,
+                                                       :doc => "true lays its parts over one another, each as wide as the stack, the later over the earlier, at its top, with justify: :end at its bottom or with justify: :center in its middle, " \
+                                                               "such as a key help over the corner of a list or a question over the middle of a screen" },
+                                         :game => { :type => :array,
+                                                    :doc => "the places on the game's 640x480 screen of the game windows its parts draw, one per part in order, each [x, y, width, height], or [x, y, width, height, true] for one that lies over the others: " \
+                                                            "the places are cut into bands and columns along lines no window crosses and each part takes its own size there, so a part that hides closes its gap; " \
+                                                            "one over the others keeps its place as the game lines it up, flush with an edge or in the middle, the stack growing by its padding under one flush with the bottom edge, so what it holds lines up with theirs" },
                                          :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its parts, 4 px a unit, also half a unit such as 2.5" },
                                          :justify => { :values => [:start, :center, :end, :space_between], :default => :start, :doc => "where its parts sit along it when room is left" },
                                          :wrap => { :type => :bool, :default => false, :doc => "a row goes on in a new line when full" },
@@ -1014,7 +1059,8 @@ module Mod_Framework
                             :make => lambda { |options| Stack.new(options) },
                             :options => lambda do |params|
                               justify = params[:justify] == :space_between ? :between : (params[:justify] || :start)
-                              common(params).merge(pages(params)).merge(buttons(params)).merge(:layout => params[:row] ? :row : :column, :gap => spacing(params[:spacing] || 2),
+                              common(params).merge(pages(params)).merge(buttons(params)).merge(:layout => params[:game] ? :game : (params[:layered] ? :layered : (params[:row] ? :row : :column)), :gap => spacing(params[:spacing] || 2),
+                                                                        :game_places => params[:game],
                                                                         :justify => justify, :wrap => params[:wrap] == true, :tail => params[:tail] == true && !params[:row])
                             end,
                             :wire => lambda { |part| wire_page(part); wire_submit(part) })
@@ -1207,6 +1253,21 @@ module Mod_Framework
                               options
                             end)
 
+        # The param of a list, tabs and a text that follow a game window of the running scene.
+        GAME_PANE = { :game_window => { :doc => "a window of the running game scene, such as scene_window(:item_window), which it follows: what it shows, its cursor and scroll, " \
+                                                 "and whether it shows; the window draws nothing while the part is there, and the pointer on the part works the window by the game's rules; " \
+                                                 "nil, for a window the scene lacks, hides the part and leaves the game's drawing" },
+                      :press => { :doc => "{ click:, right_click:, wheel:, wheel_frames:, active: } with game_window:, for a window the game turns or pages by keys alone: a click on the part presses the game's button click: once, " \
+                                          "a right click the button right_click: once, a notch of the wheel over it the buttons of wheel: [away from the player, toward], each a button or an Array pressed together, " \
+                                          "held for wheel_frames: frames, 1 by default; only while the game window active: names has the cursor, the one it follows by default, or always with active: true" } }
+
+        # Tells the serials a part that follows a game window reads, so its component renders again
+        # once the window changes.
+        GAME_PANE_READS = lambda { |params| GamePanes.reads(params[:game_window]) }
+
+        # Has a part that follows a game window keep that window from drawing.
+        GAME_PANE_FOLLOW = lambda { |part| GamePanes.place(part) }
+
         Declarations.define(:tabs,
                             :summary => "Tabs over one page each; only the picked tab's page shows. Each page is a tab, tabs_header holds parts " \
                                         "before the tabs in their row, such as a Back button, and tabs_subheader parts under that row that stay " \
@@ -1217,19 +1278,22 @@ module Mod_Framework
                                          :wrap => { :type => :bool, :default => false, :doc => "the tabs go on in a new row when their row is full, such as many tabs in a narrow window" },
                                          :enter => { :type => :bool, :default => false, :doc => "a tab picked moves the focus into its page; on a bar alone, into the part under the bar, such as the list the tab fills" },
                                          :arrows => { :type => :bool, :default => false, :doc => "Left and Right step the tabs too, wherever the focus has no use for them" },
-                                         :spacing => { :values => (0..6).to_a, :default => 1, :doc => "room between the row of tabs and the page, 4 px a unit" } },
+                                         :spacing => { :values => (0..6).to_a, :default => 1, :doc => "room between the row of tabs and the page, 4 px a unit" } }.merge(GAME_PANE),
                             :events => { :change => "the tab the player picked: its id:, else its place from 0" },
                             :keys => "Tab and Shift+Tab step the tabs nearest the focus, round at either end; the arrows stay in the page",
                             :pad => "the shoulders step the tabs nearest the focus; tabs that show a single tab pass them on, such as to the window's on_page", :mouse => "a click on a tab picks it",
                             :places => "`tabs_header` (parts before the tabs), `tabs_subheader` (parts under the tabs, over every page), each `tab` by its id",
                             :make => lambda { |options| LayerTabs.new(options) },
                             :options => lambda do |params|
-                              common(params).merge(:pages => params[:pages] != false, :enter => params[:enter] == true, :arrows => params[:arrows] == true,
-                                                   :wrap => params[:wrap] == true, :gap => spacing(params[:spacing] || 1))
+                              options = common(params).merge(:pages => params[:pages] != false, :enter => params[:enter] == true, :arrows => params[:arrows] == true,
+                                                             :wrap => params[:wrap] == true, :gap => spacing(params[:spacing] || 1))
+                              params.key?(:game_window) ? GamePanes.pane_options(options, params) : options
                             end,
+                            :filled => lambda { |params| GamePanes.tabs_of(params) },
+                            :reads => GAME_PANE_READS, :follow => GAME_PANE_FOLLOW,
                             :wire => lambda { |part| Layer.wire_tabs(part) },
                             :sync => lambda { |part, wanted| part.engine.layer_sync(wanted) },
-                            :synced => lambda { |part| Layer.bind_tabs(part) })
+                            :synced => lambda { |part| part.node.params[:game_window] ? GamePanes.follow_tabs(part) : Layer.bind_tabs(part) })
 
         Declarations.define(:tab,
                             :summary => "One tab of tabs and its page, a column of parts.", :args => [:title], :content => true, :inside => [:tabs],
@@ -1280,11 +1344,13 @@ module Mod_Framework
                                                            ":narrow gives up its room in a row first, then draws narrower, down to 85% of its width, and past that ends in ... with the whole text as its tooltip" },
                                          :line_height => { :type => :int, :doc => "the height of each of its lines in pixels, its text in their middle, never below an icon it draws; its typo:'s own by default" },
                                          :plate => { :type => :bool, :default => false, :doc => "draws it on a dark plate as wide as its text, so it reads over a busy map" },
-                                         :escapes => { :type => :bool, :default => false, :doc => "draws the game's text codes, such as \\C[2] for a color and \\I[64] for an icon" } }.merge(HIGHLIGHT),
+                                         :escapes => { :type => :bool, :default => false, :doc => "draws the game's text codes, such as \\C[2] for a color and \\I[64] for an icon" } }.merge(HIGHLIGHT).merge(GAME_PANE),
                             :events => { :click => "nothing; it was clicked" },
                             :keys => "none", :mouse => "a click tells on_click",
                             :make => lambda { |options| Label.new(options) },
+                            :reads => GAME_PANE_READS, :follow => GAME_PANE_FOLLOW,
                             :options => lambda do |params|
+                              params = params.merge(:text => GamePanes.text_of(params[:game_window]), :escapes => true, :wrap => true) if params.key?(:game_window)
                               texts = params[:text].is_a?(Array) ? params[:text] : [params[:text]]
                               options = common(params).merge(:text => texts.first.to_s, :shorter => texts.size > 1 ? texts.drop(1).map { |each| each.to_s } : nil,
                                                              :font_size => text_px(params), :body => params[:typo].nil? && params[:font_size].nil?,
@@ -1297,6 +1363,10 @@ module Mod_Framework
                               options[:whole] = true if params[:fit] == :squeeze
                               options[:squeeze] = options[:shrink] = true if params[:fit] == :narrow
                               options[:highlight] = params[:highlight].to_s if params[:highlight]
+                              next options unless params.key?(:game_window)
+
+                              options = GamePanes.pane_options(options, params)
+                              options[:visible] = false if params[:text].to_s.strip.empty?
                               options
                             end,
                             :wire => lambda { |part| wire_click(part) })
@@ -1737,7 +1807,7 @@ module Mod_Framework
                                          :picture => { :kind => :item, :doc => "an item's picture: { file:, blur:, label:, badge: { text:, color: } }, blur: for a picture that spoils the story, marked Spoiler unless label: says otherwise, " \
                                                                                      "badge: a small text on a dark plate at its top left, such as Installed; a card shows it across its top, a row at its left; a row Hash takes picture: too" },
                                          :picture_width => { :type => :int, :default => 96, :doc => "the width of a picture at a row's left, its height 16:9 of it; a row Hash takes picture_width: too" },
-                                         :lines => { :kind => :item, :doc => "an item's lines under its text on a card or a row, such as [\"by Ana\", summary], on a card the last wrapped to two lines; a line is a text or { text:, color:, right: }, its right a text or parts [{ text:, icon:, color: }] at the line's end; a row Hash takes lines: too" } }.merge(BUTTONS).merge(HIGHLIGHT),
+                                         :lines => { :kind => :item, :doc => "an item's lines under its text on a card or a row, such as [\"by Ana\", summary], on a card the last wrapped to two lines; a line is a text or { text:, color:, right: }, its right a text or parts [{ text:, icon:, color: }] at the line's end; a row Hash takes lines: too" } }.merge(BUTTONS).merge(HIGHLIGHT).merge(GAME_PANE),
                             :events => { :change => "the item the cursor moved to", :submit => "the item picked; without on_submit: the pick goes to the nearest on_submit: around the list",
                                          :toggle => "the item and the place of its toggle the player pressed, from 0; the toggle shows its new state once the items say so",
                                          :reorder => "the item the player moved and its new place among the items; the rows show the new order once the items have it",
@@ -1752,9 +1822,12 @@ module Mod_Framework
                                       "a click on the left or right half of a row's value steps it; " \
                                       "with reorder:, a drag moves a row within its group; the wheel scrolls",
                             :make => lambda { |options| List.new(options) },
+                            :reads => GAME_PANE_READS, :follow => GAME_PANE_FOLLOW,
                             :options => lambda do |params|
+                              params = GamePanes.list_params(params) if params[:game_window]
                               items = list_items(params)
                               rows = list_rows(params, items)
+                              rows = GamePanes.with_looks(params[:game_window], rows) if params[:game_window]
                               cards = params[:look] == :cards
                               rows = cards ? card_rows(params, items, rows) : pictured_rows(params, items, rows)
                               reorder = params[:reorder] == :within_group
@@ -1784,7 +1857,7 @@ module Mod_Framework
                               options[:follow_pointer] = true if params[:follow_pointer]
                               options.update(:hover_lit => true, :pointer_only => true, :click_picks => true, :index => -1) if params[:hover_lit]
                               options[:sides] = true if rows.any? { |row| row.is_a?(Hash) && !row[:value].nil? }
-                              options
+                              params.key?(:game_window) ? GamePanes.pane_options(options, params) : options
                             end,
                             :wire => lambda do |part|
                               part.engine.on(:change) { |_row, index| Layer.list_moved(part, index) }
@@ -1806,7 +1879,17 @@ module Mod_Framework
           :theme => { :type => :theme, :doc => ":game leaves it undressed; a preset's name dresses it in that preset" },
           :movable => { :type => :bool, :doc => "true lets the player move it with Alt, where it then stays" },
           :key_help => { :type => :bool,
-                         :doc => "true draws the screen's key help line at its bottom right corner instead of the screen's; false leaves the line out while the window is there, for a mod that shows a key help of its own" }
+                         :doc => "true draws the screen's key help line at its bottom right corner instead of the screen's; false leaves the line out while the window is there, for a mod that shows a key help of its own" },
+          :cover => { :type => :text, :doc => "a part of the framework by its #id, such as a pane of a redrawn screen: the window lies exactly over it, in its place and size, while it shows" },
+          :cancel => { :values => [:ok], :doc => ":ok has cancel and Numpad 0 do what confirm does, for a window that reads only confirm, such as the game's result line of a job change, so it has the cancel way out" },
+          :amount => { :type => :bool,
+                       :doc => "true has the pointer work the window as an amount the arrows change, such as the shop's number: a notch of the wheel over it presses Right, away from the player, or Left once, a click on it confirms and a right click cancels" },
+          :draw => { :values => [:game], :doc => ":game leaves the window to the game's drawing where the framework draws the game's windows" },
+          :id => { :type => :id, :doc => "the id of the framework's view of the window, which UI.patch selects; its frame's id ends in _window" },
+          :box => { :values => [:bottom, :art], :doc => "where the view lies: :bottom in the game's screen at the bottom middle, :art where the game places it on the art" },
+          :zone => { :doc => "{ at:, order:, name: }: the view lies in that zone of the screen at that place in it, and the player moves it with Alt under that name" },
+          :press => { :doc => "{ click:, right_click:, wheel:, active: }: the game's buttons a click or the wheel on the view presses, see contents" },
+          :z => { :type => :int, :doc => "the view's z:, above the views of the windows it opens over" }
         }
 
         # The looks a row of a game list window takes from the rows of a UI.patch of the window.
@@ -1837,11 +1920,22 @@ module Mod_Framework
                             :params => { :entries => { :type => :array, :default => [],
                                                        :doc => "each { button:, key:, hotkey:, text: }: one of the game's buttons such as :B, a key's name or a keybind, and what it does; the pair [:L, :R], or the two Game Hotkeys that step a page, is named with a slash, such as \"Q/W\"" },
                                          :auto => { :type => :bool, :default => true,
-                                                    :doc => "adds the keybinds and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them" } },
+                                                    :doc => "adds the keybinds and the game's buttons of the part in focus and of the parts it lies in, and the jump keys while a list with other parts around it is in focus, after its entries, or before its entry of cancel when that one ends them" },
+                                         :game => { :type => :bool, :default => false,
+                                                    :doc => "shows the running game scene's own key help line, such as \"D:Display only favorites\", in the game's words, after its entries and in place of auto:; the game's line then draws nothing" },
+                                         :game_window => { :doc => "a window of the running game scene that shows the screen's key help as its text, such as the Library's line at its foot: its entries, split at the game's wide spaces, " \
+                                                                   "after its entries and in place of auto:; the window draws nothing while the part is there, and nil, for a window the scene lacks, hides the part" } },
                             :keys => "none", :mouse => "none",
                             :make => lambda { |options| KeyHelp.new(options) },
-                            :options => lambda { |params| common(params).merge(:entries => Array(params[:entries])) },
-                            :follow => lambda { |part| Layer.follow_key_help(part) })
+                            :reads => GAME_PANE_READS,
+                            :options => lambda do |params|
+                              options = common(params).merge(:entries => Array(params[:entries]))
+                              params.key?(:game_window) ? GamePanes.pane_options(options, params) : options
+                            end,
+                            :follow => lambda do |part|
+                              GamePanes.place(part) if part.node.params.key?(:game_window)
+                              Layer.follow_key_help(part)
+                            end)
 
         # The call of a help line's handle that says a text until the focus moves.
         SAY = { :args => "text",

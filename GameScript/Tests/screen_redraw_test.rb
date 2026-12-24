@@ -2,13 +2,15 @@
 #  screen_redraw_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Created
+#      Paulinchen  2026-11-18: Checked that a hidden window of the framework takes the new scale as the UI Size changes
+#                            - Created
 #
 #----------------------------------------------------------------
 
 # Covers how the scale layer draws the game's windows anew at a new size: a window that shows draws
 # itself sharp by its refresh, and an idle hidden window, whose refresh needs data it lacks, is not
-# refreshed but gets contents at the new scale that its own next drawing fills sharp.
+# refreshed but gets contents at the new scale that its own next drawing fills sharp; as the UI Size
+# changes, the framework's hidden window gets contents at the UI's new scale.
 
 require_relative "support"
 require_relative "game_support"
@@ -69,10 +71,29 @@ class Window
   def mf_share
     nil
   end
+
+  # Takes the factor now, which leaves its contents as they are.
+  def mf_scaled
+    nil
+  end
+end
+
+# Stands in for the engine's plane, of which none is made.
+class Plane
 end
 
 # Stands in for the game's Window_Base.
 class Window_Base < Window
+end
+
+# A window of the framework's own, as the hidden window that converts the game's text codes.
+class UiWindow < Window_Base
+  # Tells whether the window is the UI's.
+  #
+  # @return [Boolean] Always true.
+  def mf_ui?
+    true
+  end
 end
 
 # Stands in for the game's Window_Selectable.
@@ -130,3 +151,15 @@ idle.refresh
 check("its own next refresh draws onto the sharp contents",
       [idle.contents.mf_scale_value, idle.contents.texts.map { |text| text[2] }], [2, ["Medal"]])
 check("the counts tell windows drawn, kept and hidden", counts, [1, 0, 2])
+
+# UI Size goes from Large to Small at 1280x960: the framework's hidden window gets contents at the
+# UI's new scale, the game's windows keep theirs.
+Mod_Framework::Screen.define_singleton_method(:redraw_framework) { nil }
+converter = UiWindow.new
+converter.visible = false
+layer.pick_share(1)
+converter.contents = layer.in_space(true) { Bitmap.new(100, 24) }
+before = converter.contents.mf_scale_value
+check("UI Size Small changes the framework's share", layer.reshare(0.5), true)
+check("the framework's hidden window takes the UI's new scale, the game's window keeps its own [before, after, the game's]",
+      [before, converter.contents.mf_scale_value, shown.contents.mf_scale_value], [2, 1, 2])

@@ -2,6 +2,8 @@
 #  layer_parts.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Let the handle of every part forget the tallest height a steady part held
+#      Paulinchen  2026-11-18: Joined a window beside another window to the game window that window's part follows
 #      Paulinchen  2026-11-16: Joined a window to a game window named by a class name nested in modules
 #      Paulinchen  2026-11-15: Gave a joined window the keys back only once it shows again with its game window
 #      Paulinchen  2026-11-11: Told a match an autocomplete takes to on_complete with its place, as a text field tells a completion
@@ -854,14 +856,15 @@ module Mod_Framework
           end
         end
 
-        # Joins a window with join: to the game window its beside: names, once for each class and
-        # side: the game window's adoption hands the keys over by the arrows (Adopted#add_side), to the
-        # newest open window joined there.
+        # Joins a window with join: to the game window its beside: names, or to the one the part of
+        # the window its beside: names by #id follows, once for each class and side: the game
+        # window's adoption hands the keys over by the arrows (Adopted#add_side), to the newest open
+        # window joined there. A window whose game window is not there yet joins at a later render.
         #
         # @param part [Part] The window's part.
         def self.follow_join(part)
           params = part.node.params
-          return unless params[:join] && params[:beside].to_s =~ Placement::GAME_WINDOW && (klass = GameWindows.class_named(params[:beside].to_s))
+          return unless params[:join] && (klass = joined_class(params))
 
           key = [params[:beside].to_s, params[:side] == :right ? :right : :left]
           (@joins ||= {})[key] = part
@@ -869,6 +872,33 @@ module Mod_Framework
 
           @joined[key] = true
           Adopt.adopt(klass).add_side(key[1]) { |_window| Layer.joined_focus(key) }
+        end
+
+        # Tells the class of the game window a window with join: shares one cursor with.
+        #
+        # @param params [Hash] The window's params.
+        # @return [Class, nil] The class, nil while there is none.
+        def self.joined_class(params)
+          beside = params[:beside].to_s
+          return GameWindows.class_named(beside) if beside =~ Placement::GAME_WINDOW
+
+          window = joined_window(params)
+          window ? window.class : nil
+        end
+        private_class_method :joined_class
+
+        # Finds the game window a window with join: shares one cursor with: the one its beside:
+        # names, or the one a part of the window its beside: names by #id follows by game_window:.
+        #
+        # @param params [Hash] The window's params.
+        # @return [Window_Base, nil] The window, nil while there is none.
+        def self.joined_window(params)
+          beside = params[:beside].to_s
+          return Placement.game_window(beside) if beside =~ Placement::GAME_WINDOW
+          return nil unless beside.start_with?("#")
+
+          root = Placement.find(beside)
+          root.is_a?(Component) ? GamePanes.window_in(root) : nil
         end
 
         # Tells what a game window hands the keys to: the newest open window joined to it.
@@ -887,7 +917,7 @@ module Mod_Framework
         # @param part [Part] The window's part.
         # @return [Boolean] false, so the window stays.
         def self.join_cancel(part)
-          window = Placement.game_window(part.node.params[:beside].to_s)
+          window = joined_window(part.node.params)
           return false unless window && window.respond_to?(:handle?) && window.handle?(:cancel)
 
           Sound.play_cancel
@@ -906,7 +936,7 @@ module Mod_Framework
         # @param before [Array<Component>] The roots open before the handler ran.
         def self.hide_join_while_opened(part, before)
           opened = Tree.roots.select { |root| root.open? && root.holds_buttons? && before.none? { |each| each.equal?(root) } }
-          window = Placement.game_window(part.node.params[:beside].to_s)
+          window = joined_window(part.node.params)
           return if opened.empty? || window.nil?
 
           hid = window.visible
@@ -1410,7 +1440,9 @@ module Mod_Framework
         # The calls every part's handle takes, besides those its built-in declares.
         COMMON_ACTIONS = {
           :focus => { :args => "", :doc => "moves the focus onto the part, such as back onto a bar after Enter in a search",
-                      :call => lambda { |part| part.engine.focus } }
+                      :call => lambda { |part| part.engine.focus } },
+          :reset_steady => { :args => "", :doc => "forgets the tallest height a part with steady: true held, so it takes the height of what it holds now, such as a screen whose windows change",
+                             :call => lambda { |part| part.engine.reset_steady } }
         }
 
         # The calls every component's handle takes, besides those its class declares, which win.

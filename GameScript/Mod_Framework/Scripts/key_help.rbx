@@ -2,6 +2,10 @@
 #  key_help.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Told whether a key help shows anything without naming its entries
+#                            - Told that a key help without an entry to show shows nothing
+#                            - Showed the text alone of an entry that names no key
+#                            - Joined an entry's keys and its text with the entry's own :join, such as the game's colon
 #      Paulinchen  2026-11-15: Named a pair that steps back and on, L and R or their game hotkeys, with a slash, such as "Q/W"
 #                            - Named a game hotkey entry that follows its buttons as the game's own key help names them
 #      Paulinchen  2026-11-07: Removed add_key_help of the old API
@@ -27,10 +31,12 @@ module Mod_Framework
       # its own, such as "Tab") or :hotkey (a hotkey of Hotkeys, named by its key), each an Array too
       # and several in one entry, joined with ", " and a last " or "; a pair that steps back and on,
       # [:L, :R] or the two game hotkeys of them, is joined with a slash, such as "Q/W"; and :text (a
-      # text, or a block asked each time it draws; nil or an empty text leaves the entry out). The
+      # text, or a block asked each time it draws; nil or an empty text leaves the entry out) and
+      # :join (what stands between the keys and the text, ": " by default). The
       # names draw in the system color and the texts in the plain one, in the small font, each line placed by :align
       # (:end by default); the entries that do not fit its width go on to the next line, so none is
-      # left out. refresh reads the names and the blocks anew, such as after the state they tell
+      # left out. An entry that names no key shows its text alone, such as an entry of the game's own
+      # key help line, which names its keys in its text. refresh reads the names and the blocks anew, such as after the state they tell
       # changed; the framework refreshes an entry of :B itself once a text field starts or stops
       # typing.
       class KeyHelp < Component
@@ -66,17 +72,29 @@ module Mod_Framework
 
         options :entries, :font_size, :text_align
 
-        # Tells the entries it shows now: each key's name and its text, those without a text left out.
+        # Tells the entries it shows now: what stands before each text, its keys' names and the join,
+        # and its text, those without a text left out.
         #
-        # @return [Array<Array<String>>] The names and the texts.
+        # @return [Array<Array<String>>] The names with their joins and the texts.
         def shown_entries
           Array(@options[:entries]).map do |entry|
             text = entry[:text].respond_to?(:call) ? entry[:text].call : entry[:text]
             next nil if text.nil? || text.to_s.empty?
 
             names = entry_names(entry)
-            [step_pair?(entry) ? names.join(PAIR_JOIN) : listed(names), text.to_s]
+            name = step_pair?(entry) ? names.join(PAIR_JOIN) : listed(names)
+            [name.empty? ? "" : name + (entry[:join] || NAME_JOIN).to_s, text.to_s]
           end.compact
+        end
+
+        # Tells whether it shows anything: visible with an entry to show.
+        #
+        # @return [Boolean] Whether it does.
+        def shows_anything?
+          visible? && Array(@options[:entries]).any? do |entry|
+            text = entry[:text].respond_to?(:call) ? entry[:text].call : entry[:text]
+            !text.nil? && !text.to_s.empty?
+          end
         end
 
         # Tells whether an entry names the cancel keys, which change while a text field types.
@@ -90,7 +108,7 @@ module Mod_Framework
         #
         # @return [String] The line.
         def line
-          shown_entries.map { |name, text| name + NAME_JOIN + text }.join("  ")
+          shown_entries.map { |named, text| named + text }.join("  ")
         end
 
         # Reads the names and the texts anew, measures and draws the line again.
@@ -125,9 +143,8 @@ module Mod_Framework
         # @param canvas [Canvas] Where it draws.
         def draw(canvas)
           size = UI.font_px(@options[:font_size])
-          pieces = shown_entries.map do |name, text|
-            named = name + NAME_JOIN
-            [named, text, canvas.text_width(named, size) + Canvas::OUTLINE_ROOM, canvas.text_width(text, size) + Canvas::OUTLINE_ROOM]
+          pieces = shown_entries.map do |named, text|
+            [named, text, named.empty? ? 0 : canvas.text_width(named, size) + Canvas::OUTLINE_ROOM, canvas.text_width(text, size) + Canvas::OUTLINE_ROOM]
           end
           lines = broken(entry_widths, canvas.width)
           top = [(canvas.height - lines.size * line_height) / 2, 0].max
@@ -151,7 +168,7 @@ module Mod_Framework
         # @return [Array<Integer>] The widths.
         def entry_widths
           bitmap = UI.font_bitmap(UI.font_px(@options[:font_size]))
-          shown_entries.map { |name, text| UI.text_width(bitmap, name + NAME_JOIN) + UI.text_width(bitmap, text) + 2 * Canvas::OUTLINE_ROOM }
+          shown_entries.map { |named, text| UI.text_width(bitmap, named) + UI.text_width(bitmap, text) + 2 * Canvas::OUTLINE_ROOM }
         end
 
         # Tells how many lines the entries take in the width C# gave it last, one before it has a width.

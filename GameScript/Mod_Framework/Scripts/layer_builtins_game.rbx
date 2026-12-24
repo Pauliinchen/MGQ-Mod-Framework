@@ -2,6 +2,16 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Left the windows of game_windows: out that draw nothing and show no cursor
+#      Paulinchen  2026-11-19: Added roll: to contents, a rolling window's contents rolled over a height of the part's own
+#                            - Added pages: and scroll: to contents, the pages kept of a window drawn one under another
+#                            - Added fills: to contents, which leaves the fills of the game window out for a background of the part's own
+#                            - Added trim_left: to contents, the part starting at the window's leftmost drawing
+#      Paulinchen  2026-11-18: Drew as many windows of a list as rows_shown: says, and sized only those in sight
+#                            - Added trim_bottom: to contents, and kept room for a list's scrollbar beside its rows
+#                            - Sized a contents part by what it measures, its height: sizing the game window alone
+#                            - Added inner: and game_windows: to contents, the windows a game window holds and a list of windows a scene arranges itself
+#                            - Added contents, what a game window draws, drawn in a part's place
 #      Paulinchen  2026-11-11: Told a slot of slot_row and a line of lines picked to on_submit in place of on_pick
 #      Paulinchen  2026-11-09: Added title_after: to header, parts right after its title
 #                            - Let a slot of slot_row and a line of lines take a tooltip of markup
@@ -86,6 +96,70 @@ module Mod_Framework
           end
           [marked, tips]
         end
+
+        Declarations.define(:contents,
+                            :summary => "What a window of the running game scene, or a window UI.replace_window draws and the windows it keeps, draws, drawn in its place " \
+                                        "as the game draws it: its texts, icons, faces and bars, scrolled as the window is, with the cursor's plate, a scrollbar beside its rows " \
+                                        "and its pause sign.",
+                            :params => { :rows_shown => { :type => :int,
+                                                         :doc => "how many rows of the window show; the window is sized to them, so its pages and its scroll match; with game_windows:, how many of the windows the scene shows draw, the first of them, such as the autosave alone" },
+                                         :trim => { :type => :bool, :default => false,
+                                                    :doc => "the window narrows to what all its rows draw, also those out of sight, its texts by their own width, for a window that draws at fixed places, such as the game's Config rows" },
+                                         :trim_left => { :type => :bool, :default => false,
+                                                         :doc => "the part starts at the window's leftmost drawing, for a window that draws a short text at a place it reckons from the screen's width, " \
+                                                                 "such as the page line under the game's lists of pages side by side; with trim: the part is as wide as what the window draws" },
+                                         :trim_bottom => { :type => :bool, :default => false,
+                                                           :doc => "the part ends under the window's lowest drawing, for a window whose pages draw more or less, such as an ability's details, the windows it holds counted with inner:; height: sizes the window for its longest page" },
+                                         :inner => { :type => :bool, :default => false,
+                                                     :doc => "the windows without a frame the game window holds that lie inside it draw too while they show, where they lie, such as the question and the Yes and No of the game's question box; " \
+                                                             "the pointer works the one with the cursor" },
+                                         :fills => { :type => :bool, :default => true,
+                                                     :doc => "false leaves out the fills and gradients the window draws, such as the dark strip behind the map's name, where the part's own background takes their place" },
+                                         :pages => { :type => :bool, :default => false,
+                                                     :doc => "true draws the pages the framework kept of another window for the game window, one under another as that window drew them, " \
+                                                             "in place of what the game window draws, such as the pages of the novel's message in its backlog" },
+                                         :scroll => { :type => :int, :default => 0, :doc => "with pages:, how many pixels the pages are scrolled up, such as as far as the game scrolls its backlog" },
+                                         :roll => { :type => :int,
+                                                    :doc => "the part's height for a window that rolls its contents up through itself, such as the game's rolling text: they roll from under " \
+                                                            "the part's foot until they leave its top, in the time the game rolls them through its window, such as over the framework's whole screen" },
+                                         :game_windows => { :doc => "in place of game_window:, windows the scene arranges itself one under another and scrolls, such as scene_window(:savefile_windows): " \
+                                                                    "those it shows that draw something or show the cursor draw one under another with a line between, the cursor where the game sets it; width: and height: size each window; " \
+                                                                    "the pointer on one the game's cursor can reach presses Up or Down until the cursor is there, a click confirms, a right click cancels and a notch of the wheel presses Up or Down once, short of the first and the last window" } }.merge(GAME_PANE),
+                            :keys => "the window's own keys",
+                            :mouse => "the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls",
+                            :reads => lambda { |params| GamePanes.followed(params).map { |window| GamePanes.reads(window) }.flatten(1).uniq },
+                            :follow => lambda do |part|
+                              GamePanes.place(part)
+                              params = part.node.params
+                              # A list of windows sizes only those in sight, since sizing draws a window anew, such as
+                              # 99 save files reading their saves.
+                              sized = params[:game_windows] ? GamePanes.followed(params).select { |window| GamePanes.in_sight?(window) } : [params[:game_window]]
+                              rows = params[:game_windows] ? nil : params[:rows_shown]
+                              sized.each do |window|
+                                GameDrawing.fit(window, params[:width].is_a?(Integer) ? params[:width] : nil, params[:height].is_a?(Integer) ? params[:height] : nil,
+                                                rows, params[:trim] == true, GameDrawing.bar_room(window, params))
+                              end
+                            end,
+                            :make => lambda { |options| GameContents.new(options) },
+                            :options => lambda do |params|
+                              windows = GamePanes.followed(params)
+                              window = params[:game_windows] ? nil : windows.first
+                              options = common(params).merge(:window => window, :windows => params[:game_windows] ? windows : nil, :inner => params[:inner] == true, :fills => params[:fills] != false,
+                                                             :pages => params[:pages] == true, :scroll => params[:scroll].to_i, :roll => params[:roll],
+                                                             :area => windows.map { |each| [each.width, each.height] },
+                                                             :bar => window ? GameDrawing.bar_room(window, params) : 0,
+                                                             :left => window && params[:trim_left] == true ? GameDrawing.drawn_left(window) : 0,
+                                                             :bottom => window && params[:trim_bottom] == true ? GameDrawing.drawn_bottom(window, params[:inner] == true) : nil,
+                                                             :drawn => windows.map { |each| GamePanes.signature(each) + [each.ox, each.oy] })
+                              # height: sizes the game window; the part is as high as it measures, or to its lowest drawing.
+                              options.delete(:height)
+                              next GamePanes.pane_options(options, params) unless params[:game_windows]
+
+                              sight = windows.select { |each| GamePanes.in_sight?(each) && GamePanes.draws?(each) }.map { |each| each.object_id }
+                              sight = sight.first(params[:rows_shown]) if params[:rows_shown]
+                              options[:visible] = false if sight.empty?
+                              options.merge(:inert => true, :sight => sight, :most => params[:rows_shown])
+                            end)
 
         Declarations.define(:slot_row,
                             :summary => "A row of icon slots to pick, such as the gems in an item's sockets or a party member's skills: each slot its " \

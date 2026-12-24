@@ -129,6 +129,18 @@ Left and Right walk the tabs and the buttons as one row. With `enter: true`, con
 a tab picks it and hands the focus to the part under the bar, here the list the tab fills; Down goes
 there too. Cancel in the list comes back to the tab.
 
+### A game window's commands
+
+<!-- example: tabs-game-window -->
+```ruby
+tabs game_window: scene_window(:category_window), pages: false
+```
+
+In a component of [Redraw scene](redraw_scene.md), `game_window:` makes a tab of each command of a
+game command window, such as the Item screen's categories, greyed where the game disables it, and
+picks the tab of the game's cursor. The keys stay the game's; the pointer on a tab moves the game's
+cursor there and a click picks it, as on the game's own windows.
+
 ## Params, events and keys
 
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
@@ -146,6 +158,8 @@ Written `tabs ...` with a `do ... end` block of markup.
 | `enter:` | true, false | `false` |  | a tab picked moves the focus into its page; on a bar alone, into the part under the bar, such as the list the tab fills |
 | `arrows:` | true, false | `false` |  | Left and Right step the tabs too, wherever the focus has no use for them |
 | `spacing:` | `0`, `1`, `2`, `3`, `4`, `5`, `6` | `1` |  | room between the row of tabs and the page, 4 px a unit |
+| `game_window:` | any value |  |  | a window of the running game scene, such as scene_window(:item_window), which it follows: what it shows, its cursor and scroll, and whether it shows; the window draws nothing while the part is there, and the pointer on the part works the window by the game's rules; nil, for a window the scene lacks, hides the part and leaves the game's drawing |
+| `press:` | any value |  |  | { click:, right_click:, wheel:, wheel_frames:, active: } with game_window:, for a window the game turns or pages by keys alone: a click on the part presses the game's button click: once, a right click the button right_click: once, a notch of the wheel over it the buttons of wheel: [away from the player, toward], each a button or an Array pressed together, held for wheel_frames: frames, 1 by default; only while the game window active: names has the cursor, the one it follows by default, or always with active: true |
 
 | Event | Tells |
 |---|---|

@@ -153,6 +153,7 @@ Under *Mod Framework*:
 
 - **Interface Look:** Monarch, Legacy or Game's Default, see [Interface](#interface).
 - **Look on Game Windows:** whether the game's own windows wear the look too.
+- **Game Screens:** *New Look* (the default) shows the game's menus as windows over the map, the title's commands in the same look as its Mods box, and lets you type a name the game asks for into a field beside the character's face; *Old Look* keeps the game's own full-screen menus, title and letter grid. A change counts from the next menu opened.
 - **Interface Positions:** *Default* puts every window and box you moved back where it starts.
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
 - **Notice Corner:** the corner the notices of every mod show in.

@@ -2,6 +2,12 @@
 //  Flow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-02: Kept a steady root as high as its tallest content
+//                            - Grew a game arrangement under a part over it flush with the bottom, see GameCut.GrowthUnder
+//                            - Kept a steady child of a game arrangement as high as its tallest content
+//      Paulinchen  2026-11-20: Laid the children of a game arrangement out as the game lays out the windows they draw
+//      Paulinchen  2026-11-18: Laid the children of a layered container in its middle too
+//                            - Laid the children of a layered container over one another, each at its start or its end
 //      Paulinchen  2026-11-15: Kept a part whose width is given in pixels at that width in a row, also when its height fills
 //      Paulinchen  2026-11-09: Kept the proportions of a part that keeps them
 //                            - Let a root's padding give way before it shows a compact form
@@ -87,8 +93,8 @@ internal sealed class Flow
 
     /// <summary>
     /// Places a root on the screen: in the middle, at its place, alone at its zone, or where the
-    /// player put it, sized to what it holds or as the player sized it, within its least and most
-    /// size and the screen.
+    /// player put it, sized to what it holds or as the player sized it, a steady one as high as its
+    /// tallest content so far, within its least and most size and the screen.
     /// </summary>
     /// <param name="root">The root.</param>
     /// <param name="screenWidth">The screen's width.</param>
@@ -108,6 +114,11 @@ internal sealed class Flow
         int width = resizesWidth ? ClampWidth(root, arranged!.Value.Width) + margin.Horizontal : Natural(root).Width;
         width = Math.Min(width, screenWidth);
         int height = resizesHeight ? ClampHeight(root, arranged!.Value.Height) + margin.Vertical : HeightFor(root, width);
+        if (root.Steady && !resizesHeight)
+        {
+            root.SteadyHeight = Math.Max(root.SteadyHeight, height - margin.Vertical);
+        }
+
         height = Math.Min(height, screenHeight);
         (int x, int y) = root.Center ? ((screenWidth - width) / 2, (screenHeight - height) / 2)
                        : root.At ?? (root.Anchor is { } zone ? Docks.Align(zone, width, height, screenWidth, screenHeight) : (0, 0));
@@ -379,6 +390,23 @@ internal sealed class Flow
                 }
 
                 break;
+            case FlowLayout.Layered:
+                foreach (Node child in shown)
+                {
+                    int height = HeightFor(child, area.Width);
+                    int top = node.Justify switch
+                    {
+                        FlowJustify.End => area.Y + area.Height - height,
+                        FlowJustify.Center => area.Y + (area.Height - height) / 2,
+                        _ => area.Y,
+                    };
+                    Arrange(child, new LayoutRect(area.X, top, area.Width, height));
+                }
+
+                break;
+            case FlowLayout.Game:
+                ArrangeGame(node, shown, area);
+                break;
             case FlowLayout.Column when node.Tail:
                 ArrangeTail(node, shown, area);
                 break;
@@ -386,6 +414,94 @@ internal sealed class Flow
                 ArrangeColumn(node, shown, area);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Lays out the children of a game arrangement, see GameCut: those among the others by the cut
+    /// of their places, each at its own size, a steady one as high as its tallest content so far,
+    /// and those over them by how the game lines them up.
+    /// </summary>
+    /// <param name="node">The arrangement.</param>
+    /// <param name="shown">Its children shown.</param>
+    /// <param name="area">Its content's place.</param>
+    private void ArrangeGame(Node node, List<Node> shown, LayoutRect area)
+    {
+        foreach (Node child in shown)
+        {
+            if (child.Steady)
+            {
+                child.SteadyHeight = Math.Max(child.SteadyHeight, GameSize(child).Height - child.Margin.Vertical);
+            }
+        }
+
+        var spots = new (int X, int Y)[shown.Count];
+        GameLay(node, shown, spots);
+        var over = shown.FindAll(child => node.GamePlaceOf(child).Over);
+        var overSpots = new (int X, int Y)[over.Count];
+        GameCut.LayOver(over.ConvertAll(node.GamePlaceOf), over.ConvertAll(GameSize), (area.Width, area.Height), overSpots);
+        for (int index = 0; index < shown.Count; index++)
+        {
+            Node child = shown[index];
+            int at = over.IndexOf(child);
+            (int x, int y) = at >= 0 ? overSpots[at] : spots[index];
+            (int width, int height) = GameSize(child);
+            Arrange(child, new LayoutRect(area.X + x, area.Y + y, width, height));
+        }
+    }
+
+    /// <summary>
+    /// Lays out the children of a game arrangement that lie among the others and tells the size of
+    /// all of them, those over them counted, which make it no smaller than themselves, and one flush
+    /// with the bottom taller by GameCut.GrowthUnder.
+    /// </summary>
+    /// <param name="node">The arrangement.</param>
+    /// <param name="shown">Its children shown.</param>
+    /// <param name="spots">Each shown child's offset, written for those among the others; null for none.</param>
+    /// <returns>The size.</returns>
+    private (int Width, int Height) GameLay(Node node, List<Node> shown, (int X, int Y)[]? spots)
+    {
+        var places = new List<GamePlace>();
+        var sizes = new List<(int Width, int Height)>();
+        var among = new List<int>();
+        int width = 0;
+        int height = 0;
+        int under = 0;
+        for (int index = 0; index < shown.Count; index++)
+        {
+            GamePlace place = node.GamePlaceOf(shown[index]);
+            (int childWidth, int childHeight) = GameSize(shown[index]);
+            if (place.Over)
+            {
+                width = Math.Max(width, childWidth);
+                height = Math.Max(height, childHeight);
+                under = Math.Max(under, GameCut.GrowthUnder(place, shown[index].Padding.Bottom));
+                continue;
+            }
+
+            places.Add(place);
+            sizes.Add((childWidth, childHeight));
+            among.Add(index);
+        }
+
+        var laid = new (int X, int Y)[places.Count];
+        (int allWidth, int allHeight) = GameCut.Lay(places, sizes, node.Gap, laid);
+        for (int index = 0; spots is not null && index < among.Count; index++)
+        {
+            spots[among[index]] = laid[index];
+        }
+
+        return (Math.Max(width, allWidth), Math.Max(height, allHeight + under));
+    }
+
+    /// <summary>
+    /// Tells the size a child of a game arrangement takes: its own width and its height in it.
+    /// </summary>
+    /// <param name="child">The child.</param>
+    /// <returns>Its width and height, its margin included.</returns>
+    private (int Width, int Height) GameSize(Node child)
+    {
+        int width = Natural(child).Width;
+        return (width, HeightFor(child, width));
     }
 
     /// <summary>
@@ -927,6 +1043,16 @@ internal sealed class Flow
                 }
 
                 return (width, height);
+            case FlowLayout.Game:
+                return GameLay(node, shown, null);
+            case FlowLayout.Layered:
+                foreach (Node child in shown)
+                {
+                    width = Math.Max(width, Natural(child).Width);
+                    height = Math.Max(height, Natural(child).Height);
+                }
+
+                return (width, height);
             default:
                 foreach (Node child in shown)
                 {
@@ -990,6 +1116,15 @@ internal sealed class Flow
                 {
                     int y = child.At?.Y ?? 0;
                     height = Math.Max(height, y + HeightFor(child, Natural(child).Width));
+                }
+
+                return height;
+            case FlowLayout.Game:
+                return GameLay(node, shown, null).Height;
+            case FlowLayout.Layered:
+                foreach (Node child in shown)
+                {
+                    height = Math.Max(height, HeightFor(child, inner));
                 }
 
                 return height;
@@ -1190,7 +1325,7 @@ internal sealed class Flow
     /// Tells how high a component is at least once it gave back all the room it can: a leaf, a
     /// scrolling box, a slides or parts at places of their own down to its least height; a column or
     /// a row of parts no lower than its parts that cannot give room back, each of the others at its
-    /// own least.
+    /// own least; layered parts no lower than the least of the highest.
     /// </summary>
     /// <remarks>
     /// Shrinking a container below that would draw what it holds over the parts after it.
@@ -1206,7 +1341,7 @@ internal sealed class Flow
         }
 
         List<Node> shown = Shown(node);
-        bool stacks = node.Layout == FlowLayout.Column || (node.Layout == FlowLayout.Row && !node.Wrap);
+        bool stacks = node.Layout is FlowLayout.Column or FlowLayout.Layered || (node.Layout == FlowLayout.Row && !node.Wrap);
         if (shown.Count == 0 || node.Scroll || node.Kind == NodeKind.Slides || node.MeasuredHeight is not null || !stacks)
         {
             return ClampHeight(node, 0) + node.Margin.Vertical;
@@ -1214,7 +1349,14 @@ internal sealed class Flow
 
         int inner = InnerWidth(node, width);
         int content = 0;
-        if (node.Layout == FlowLayout.Row)
+        if (node.Layout == FlowLayout.Layered)
+        {
+            foreach (Node child in shown)
+            {
+                content = Math.Max(content, PartLeast(child, inner));
+            }
+        }
+        else if (node.Layout == FlowLayout.Row)
         {
             int[] widths = RowWidths(node, shown, inner);
             for (int index = 0; index < shown.Count; index++)

@@ -2,6 +2,8 @@
 #  game_lists_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-19: Stood in for a list's help window, which it updates as it gets it
+#      Paulinchen  2026-11-18: Set a window's new contents through contents=, as the game does
 #      Paulinchen  2026-11-05: Stood in for drawing one row anew
 #      Paulinchen  2026-11-04: Dropped the horizontal list check, which no script asks
 #      Paulinchen  2026-11-01: Stood in for the line sizes, the system color, Up and drawing all rows
@@ -11,7 +13,7 @@
 #----------------------------------------------------------------
 
 # The game's lists for the tests of adopt.rbx and game_mouse.rbx, as far as the framework reaches
-# into them: Window_Selectable with its cursor, rows, handlers and gates, Window_Command and the
+# into them: Window_Selectable with its cursor, rows, help, handlers and gates, Window_Command and the
 # title's command window with the five commands of the translated and the untranslated game, the
 # equip screen's slot list, which defines process_handling again without super, the number input
 # the mouse leaves alone, and a message window that reads Input itself.
@@ -82,7 +84,7 @@ def define_game_lists
       def activate; @active = true; self; end
       def deactivate; @active = false; self; end
       def close; @closing = true; @openness = 0; self; end
-      def create_contents; @contents = Bitmap.new([width - 2 * padding, 1].max, [height - 2 * padding, 1].max); end
+      def create_contents; self.contents = Bitmap.new([width - 2 * padding, 1].max, [height - 2 * padding, 1].max); end
       def standard_padding; 12; end
       def line_height; 24; end
       def fitting_height(lines); lines * line_height + standard_padding * 2; end
@@ -132,6 +134,9 @@ def define_game_lists
       end
       def cursor_rect; @cursor_rect ||= CursorRect.new; end
       def update_cursor; @index < 0 ? cursor_rect.empty : cursor_rect.set(item_rect(@index)); end
+      def help_window=(help_window); @help_window = help_window; call_update_help; end
+      def call_update_help; update_help if active && @help_window; end
+      def update_help; @help_window.clear; end
       def set_handler(symbol, method); @handler[symbol] = method; end
       def handle?(symbol); @handler.include?(symbol); end
       def call_handler(symbol); @handler[symbol].call if handle?(symbol); end

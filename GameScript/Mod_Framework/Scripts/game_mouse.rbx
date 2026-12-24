@@ -2,8 +2,26 @@
 #  game_mouse.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-19: Pressed the button a part's press: names for a right click on it, and pressed always with active: true
+#                            - Let the pointer work a window of the off list that a part with press: draws, such as the message's number
+#                            - Let go of the buttons a notch of the wheel holds once its part is gone, the scene changes or ends or
+#                              its window loses the cursor
+#                            - Worked a window a patch sets amount: on as an amount: the wheel presses Right or Left once, a click
+#                              confirms, a right click cancels
+#                            - Pressed the game's buttons a part's press: names for a click or a notch of the wheel on it, a notch's for the
+#                              frames it names
+#                            - Scrolled one list by a notch of the wheel, which a part's press: takes first
+#                            - Told the row of a window that waits without the cursor under a click, for a screen that picks it itself
 #      Paulinchen  2026-11-18: Removed the Mouse on Game Windows row, so the mouse always works the game's windows
+#                            - Pressed Up or Down once for a notch of the wheel over a list of windows a scene arranges itself,
+#                              stopping at its first and last window
+#                            - Aimed the pointer on a list of windows only at those its cursor reaches, letting go once the pointer
+#                              leaves the list or a press left the cursor where it was
+#                            - Moved the cursor of a list of windows a scene arranges itself to the window under the pointer, a click confirming there
 #                            - Shortened the help of the Options row to fit the two lines of the title's help line
+#                            - Confirmed a list lit for all its rows on a click anywhere on it
+#                            - Passed the pointer on the window of a redrawn game scene to the game windows, each on the part that follows it
+#                            - Told the rows of a game list in sight to the parts that draw it
 #      Paulinchen  2026-11-16: Said in the help of the Options row that a click confirms only in a window or message
 #      Paulinchen  2026-11-14: Named the clicks on the map and on messages in the help of the Options row
 #      Paulinchen  2026-11-07: Named Options > Mods in the log texts
@@ -24,8 +42,10 @@ module Mod_Framework
       #
       # The hooks go onto every class that defines process_handling or process_cursor_move itself,
       # since many game windows define them again without calling the one of Window_Selectable. They
-      # act only while the pointer is on none of the framework's roots, no root holds the buttons, the
-      # player does not arrange the boxes with Alt and Mouse on Game Windows is On.
+      # act only while the pointer is on none of the framework's roots but the window of a redrawn
+      # game scene, no root holds the buttons and the player does not arrange the boxes with Alt. A
+      # window a part of the framework follows (GamePanes) takes the pointer on that part, its rows
+      # where the part draws them.
       #
       # It must never interrupt the game, so every entry point rescues.
       module GameMouse
@@ -55,35 +75,31 @@ module Mod_Framework
         # The window whose update presses buttons for a click on it, with those buttons.
         @pressing = nil
 
+        # The classes of windows drawn as a list the scene arranges itself, hooked once each.
+        @lists = {}
+
+        # The parts with press:, whose pointer presses the game's buttons.
+        @pressers = []
+
+        # The frame of Key.frame whose presses were followed, nil before the first.
+        @pressed_frame = nil
+
+        # The buttons a notch of the wheel holds for more frames, each [buttons, frames left, the part,
+        # the scene].
+        @holding = []
+
         extend Logging
 
         # What starts this script's lines in the log.
         LOG_TAG = "game mouse"
 
-        # Tells whether the mouse works the game's windows, as Mouse on Game Windows says.
-        #
-        # @return [Boolean] Whether it does; on until the player turns it off.
-        def self.on?
-          @on = Settings.setting(SETTING).to_s != "0" if @on.nil?
-          @on
-        end
-
-        # Turns the mouse on the game's windows on or off and keeps it in the settings.
-        #
-        # @param on [Boolean] Whether the mouse works them.
-        def self.turn(on)
-          @on = on
-          kept = Settings.store(SETTING, on ? 1 : 0)
-          log("the mouse on the game's windows is #{on ? 'on' : 'off'}#{kept ? '' : ', not kept'}")
-        end
-
-        # Tells whether the mouse may work a game window now: it is on, the game is in front, the
-        # pointer is on no root of the framework, no root holds the buttons and the player does not
-        # arrange the boxes.
+        # Tells whether the mouse may work a game window now: the game is in front, the pointer is on
+        # no root of the framework but the window of a redrawn game scene, which lies under the
+        # game's windows, no root holds the buttons and the player does not arrange the boxes.
         #
         # @return [Boolean] Whether it may.
         def self.free?
-          on? && Tick.in_front? && Tree.over.nil? && !Capture.on? && !Mouse.arranging?
+          Tick.in_front? && (Tree.over.nil? || SceneViews.view?(Tree.over)) && !Capture.on? && !Mouse.arranging?
         end
 
         # Tells the buttons a click on an adopted window that reads Input itself presses for its
@@ -163,7 +179,7 @@ module Mod_Framework
           position = Mouse.position
           return unless position && inside?(window, position)
 
-          scroll(window, Mouse.wheel) if Mouse.wheel != 0
+          scroll(window, Mouse.wheel) if Mouse.wheel != 0 && take(:wheel)
           return unless Mouse.moved?
 
           index = index_at(window, position[0], position[1])
@@ -180,6 +196,8 @@ module Mod_Framework
         # @param y [Integer] Its top.
         # @return [Integer, nil] The row, nil for none.
         def self.index_at(window, x, y)
+          return GamePanes.index_at(window, x, y) if GamePanes.pane_of(window)
+
           left, top = UI.window_origin(window)
           left += window.padding
           top += window.padding
@@ -194,8 +212,281 @@ module Mod_Framework
           nil
         end
 
-        # Hooks every class that defines process_handling or process_cursor_move itself, offers the
-        # row in Options > Mods, once the game runs with the DLL.
+        # Has the pointer work the windows of a class that a part of the framework draws as a list
+        # the scene arranges itself (contents game_windows:), once per class.
+        #
+        # @param klass [Class] The windows' class.
+        def self.follow_list(klass)
+          return if @lists[klass]
+
+          @lists[klass] = true
+          Hooks.after(klass, :update, TAG) { Mod_Framework::UI::Engine::GameMouse.list_update(self) }
+        end
+
+        # Presses the game's buttons for the pointer on a list of windows the scene arranges itself,
+        # once a frame, as one of them updates and before the scene reads Input: Up or Down until the
+        # scene's cursor reaches the window the pointer moved onto or clicked, confirm for a click
+        # once it is there, cancel for a right click, Up or Down once for the wheel turned away from
+        # the player or toward, short of the first and last window. It acts only while the window with
+        # the cursor is active, so the keys of a box the scene opened over the list stay its own; it aims only
+        # at a window the cursor can reach and gives up once the pointer leaves the list or a press
+        # left the cursor where it was.
+        #
+        # @param window [Window_Base] The window updating.
+        def self.list_update(window)
+          pane = GamePanes.pane_of(window)
+          return unless pane.respond_to?(:window_at_point) && pane.followed_frame != Key.frame && free?
+
+          pane.followed_frame = Key.frame
+          windows = pane.windows
+          picked = windows.find { |each| GamePanes.cursor_on?(each) }
+          return pane.aim = nil unless picked && picked.active
+
+          pane.aim = nil if pane.aim && pane.aim[2].equal?(picked)
+          position = Mouse.position
+          if position && GamePanes.inside?(window, position)
+            return Buttons.press(:B) if Mouse.right_clicked? && take(:right)
+            return wheel_step(pane, windows, picked) if Mouse.wheel != 0
+
+            target = GamePanes.window_at(pane, position)
+            target = nil unless target && reachable?(windows.index(target))
+            pane.aim = [target, Mouse.clicked? && take(:left), nil] if target && (Mouse.moved? || Mouse.clicked?)
+          else
+            pane.aim = nil
+          end
+          return unless pane.aim
+
+          aim_at(pane, windows, picked)
+        rescue => e
+          log_once([:list, window.class, e.class], "the pointer on a list of #{window.class} FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+        end
+
+        # Presses Up or Down once for the wheel turned over a list of windows, Up for a turn away
+        # from the player, and lets go of the window the pointer aimed at.
+        #
+        # @remarks Nothing is pressed at the first or last window the cursor reaches, since the
+        #   scene's own keys wrap around and the wheel would jump to the other end.
+        # @param pane [GameContents] The part that draws the list.
+        # @param windows [Array<Window_Base>] The list's windows.
+        # @param picked [Window_Base] The window with the cursor.
+        def self.wheel_step(pane, windows, picked)
+          pane.aim = nil
+          step = Mouse.wheel > 0 ? -1 : 1
+          place = windows.index(picked) + step
+          return if place < 0 || place >= windows.size || !reachable?(place)
+
+          Buttons.press(step < 0 ? :UP : :DOWN)
+        end
+
+        # Presses Up or Down toward the window a list aims at, noting the window the cursor left
+        # from, or confirm once the cursor is there for a click.
+        #
+        # @param pane [GameContents] The part that draws the list.
+        # @param windows [Array<Window_Base>] The list's windows.
+        # @param picked [Window_Base] The window with the cursor.
+        def self.aim_at(pane, windows, picked)
+          target, confirm = pane.aim
+          step = windows.index(target).to_i <=> windows.index(picked).to_i
+          if step == 0
+            pane.aim = nil
+            Buttons.press(:C) if confirm
+          else
+            pane.aim[2] = picked
+            Buttons.press(step > 0 ? :DOWN : :UP)
+          end
+        end
+
+        # Tells whether the scene's cursor can reach a window of a list: one of the rows the scene
+        # counts (item_max), not one of the blank windows that fill the rest of its page, such as
+        # the empty places under a piece of gear's sockets on the Gem screen.
+        #
+        # @param place [Integer, nil] The window's place in the list.
+        # @return [Boolean] Whether it can.
+        def self.reachable?(place)
+          scene = Game.current_scene
+          return false unless place
+          return true unless scene && scene.respond_to?(:item_max, true)
+
+          place < scene.send(:item_max).to_i
+        end
+
+        # Runs the update of a window a patch sets amount: on, such as the shop's number, with the
+        # buttons the pointer on it presses: a click confirms, a right click cancels, and a notch of
+        # the wheel away from the player presses Right, toward the player Left, once a frame.
+        #
+        # @param window [Window_Base] The game window.
+        # @param original [Hooks::Original] Runs the update.
+        # @return [Object] What the update returns.
+        def self.amount_update(window, original)
+          buttons = amount_buttons(window)
+          return original.call if buttons.empty?
+
+          log_once([:amount, window.class], "the pointer works a #{window.class} as an amount: the wheel steps it, a click confirms, a right click cancels")
+          pressing(window, buttons) { original.call }
+        rescue => e
+          log_once([:amount_failed, window.class, e.class], "the pointer on the amount of a #{window.class} FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+          original.call
+        end
+
+        # Takes a left click of this frame on a game window that waits without the cursor, such as a
+        # bar of tabs beside the list that has it, and tells the row under the pointer, for a screen
+        # that picks that row itself; the game's own mouse rule leaves such a click alone.
+        #
+        # @param window [Window_Selectable] The game window.
+        # @return [Integer, nil] The row, nil for no click on a row of it.
+        def self.waiting_click(window)
+          return nil if window.active || !free? || !shown?(window) || !Mouse.clicked?
+
+          position = Mouse.position
+          return nil unless position && inside?(window, position)
+
+          index = index_at(window, position[0], position[1])
+          index && take(:left) ? index : nil
+        rescue => e
+          log_once([:waiting, window.class, e.class], "a click on a waiting #{window.class} FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+          nil
+        end
+
+        # Has the pointer on a part press the game's buttons its press: names, or lets go of a part
+        # without press:.
+        #
+        # @param part [Layer::Part] A part that follows a game window.
+        def self.follow_press(part)
+          @pressers.reject! { |each| each.equal?(part) || each.gone }
+          @pressers << part if part.node.params[:press].is_a?(Hash)
+        end
+
+        # Presses the game's buttons for the pointer on the parts with press:, once a frame after the
+        # game read Input and before its windows read it: a left click on such a part presses its
+        # click: button, a notch of the wheel over it the buttons of its wheel:, those of the first
+        # entry for a turn away from the player, for as many frames as its wheel_frames: says. Called
+        # after every Input.update.
+        def self.follow_presses
+          return if @pressers.empty? && @holding.empty?
+          return Screen::Layer.in_space(false) { follow_presses } if Screen::Layer.ui?
+          return if @pressed_frame == Key.frame
+
+          @pressed_frame = Key.frame
+          hold_on
+          @pressers.reject! { |part| part.gone }
+          return unless (Mouse.clicked? || Mouse.right_clicked? || Mouse.wheel != 0) && free?
+
+          position = Mouse.position
+          return unless position
+
+          @pressers.each do |part|
+            buttons, frames = presses(part, position)
+            next if buttons.empty?
+
+            buttons.each { |button| Buttons.press(button) }
+            @holding << [buttons, frames - 1, part, ::SceneManager.scene] if frames > 1
+            log_once([:pressed, part.node.params[:id], buttons], "the pointer on #{part.node.params[:id] || part.node.type} of #{::SceneManager.scene.class} presses #{buttons.join(' and ')}")
+            return
+          end
+        rescue => e
+          log_once([:presses, e.class], "a press of a part's press: FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+        end
+
+        # Presses again the buttons a notch of the wheel holds for more frames, as a key held down
+        # reads pressed in each frame, while its part shows in the same scene and its window keeps
+        # the cursor.
+        #
+        # @remarks Else the rest of a notch would reach the window or scene that takes over, such as
+        #   the box the Combat Replayer opens or the map after a screen closes.
+        def self.hold_on
+          @holding.reject! { |held| let_go?(held) }
+          @holding.each do |held|
+            held[0].each { |button| Buttons.press(button) }
+            held[1] -= 1
+          end
+          @holding.reject! { |held| held[1] <= 0 }
+        end
+
+        # Tells the game's buttons the pointer presses on a part with press: in this frame and for
+        # how many frames: none unless the part shows under the pointer and the window its active:
+        # names, the one it follows by default, has the cursor, or active: is true.
+        #
+        # @param part [Layer::Part] The part.
+        # @param position [Array<Integer>] The pointer.
+        # @return [Array] The buttons, empty for none, and the frames they are pressed.
+        def self.presses(part, position)
+          press = part.node.params[:press]
+          return [[], 0] unless active?(pressed_window(part))
+          return [[], 0] unless part.engine.shown? && part.engine.rect && GamePanes.on_part?(part.engine, position)
+          return [Array(press[:click]), 1] if press[:click] && Mouse.clicked? && take(:left)
+          return [Array(press[:right_click]), 1] if press[:right_click] && Mouse.right_clicked? && take(:right)
+          return [[], 0] if Mouse.wheel == 0 || press[:wheel].nil? || !take(:wheel)
+
+          [Array(Array(press[:wheel])[Mouse.wheel > 0 ? 0 : 1]), [press[:wheel_frames].to_i, 1].max]
+        end
+
+        # Tells whether a notch of the wheel stops holding its buttons, as its part is gone, the scene
+        # changed or its window lost the cursor, and logs it then.
+        #
+        # @param held [Array] The hold: its buttons, frames left, part and scene.
+        # @return [Boolean] Whether it stops.
+        def self.let_go?(held)
+          buttons, _frames, part, scene = held
+          return false unless part.gone || !::SceneManager.scene.equal?(scene) || !active?(pressed_window(part))
+
+          log("the wheel on #{part.node.params[:id] || part.node.type} stopped holding #{buttons.join(' and ')}, as the part, the scene or the cursor changed")
+          true
+        end
+
+        # Tells the window that must have the cursor for the pointer on a part with press: to press:
+        # the one its active: names, the one it follows by default.
+        #
+        # @param part [Layer::Part] The part.
+        # @return [Object] The window.
+        def self.pressed_window(part)
+          press = part.node.params[:press]
+          press.key?(:active) ? press[:active] : part.node.params[:game_window]
+        end
+
+        # Tells whether a game window shows the cursor; true stands for any window.
+        #
+        # @param window [Object] The window, or true.
+        # @return [Boolean] Whether it is true, or a window that is not disposed and has the cursor.
+        def self.active?(window)
+          return true if window == true
+
+          window.is_a?(::Window_Base) && !window.disposed? && window.active ? true : false
+        end
+
+        # Lets go of the buttons the wheel holds as a scene ends.
+        def self.scene_ends
+          @holding.each { |buttons, _frames, part| log("the wheel on #{part.node.params[:id] || part.node.type} stopped holding #{buttons.join(' and ')}, as the scene ends") }
+          @holding.clear
+        end
+
+        # Tells the buttons the pointer on an amount presses in this frame: confirm for a click on
+        # it, cancel for a right click, Right or Left for the wheel.
+        #
+        # @param window [Window_Base] The game window.
+        # @return [Array<Symbol>] The buttons, empty for none.
+        def self.amount_buttons(window)
+          return [] unless window.active && amount?(window) && free? && shown?(window)
+
+          position = Mouse.position
+          return [] unless position && inside?(window, position)
+          return [:C] if Mouse.clicked? && take(:left)
+          return [:B] if Mouse.right_clicked? && take(:right)
+          return [] if Mouse.wheel == 0 || !take(:wheel)
+
+          [Mouse.wheel > 0 ? :RIGHT : :LEFT]
+        end
+
+        # Tells whether a patch sets amount: on a window.
+        #
+        # @param window [Window_Base] The game window.
+        # @return [Boolean] Whether it does.
+        def self.amount?(window)
+          state = window.instance_variable_get(:@mf_patch_state)
+          state && state[:sets][:amount] ? true : false
+        end
+
+        # Hooks every class that defines process_handling or process_cursor_move itself, once the
+        # game runs with the DLL.
         def self.start
           @off = OFF_LIST.select { |name| Object.const_defined?(name) }.map { |name| Object.const_get(name) }
           handlers = owners(:process_handling)
@@ -203,7 +494,8 @@ module Mod_Framework
           handlers.each do |owner|
             Hooks.around(owner, :process_handling, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.handling(window, original) }
           end
-          movers.each { |owner| Hooks.before(owner, :process_cursor_move, TAG) { Mod_Framework::UI::Engine::GameMouse.cursor_move(self) } }
+          Hooks.outermost(::Input.singleton_class, :update, :after, TAG) { Mod_Framework::UI::Engine::GameMouse.follow_presses }
+          Hooks.before(::Scene_Base, :terminate, TAG) { Mod_Framework::UI::Engine::GameMouse.scene_ends } if defined?(::Scene_Base)
           log("the mouse works the game's windows: #{handlers.size} classes handle input, #{movers.size} move cursors, #{@off.size} are left alone")
         end
 
@@ -221,15 +513,18 @@ module Mod_Framework
         end
 
         # Tells the button a click presses in a game list's process_handling: confirm for a left
-        # click on a row, which it picks first, cancel for a right click anywhere.
+        # click on a row, which it picks first, or anywhere on a list lit for all its rows, such as
+        # the targets of an item used on the whole party; cancel for a right click anywhere.
         #
         # @param window [Window_Selectable] The game window.
         # @return [Symbol, nil] :C, :B or nil.
         def self.press_for(window)
-          return nil unless free? && selectable?(window)
+          return nil unless free? && selectable?(window, true)
 
           position = Mouse.position
           if Mouse.clicked? && position && inside?(window, position)
+            return :C if window.cursor_all && take(:left)
+
             index = index_at(window, position[0], position[1])
             if index && take(:left)
               window.select(index) if index != window.index
@@ -257,16 +552,18 @@ module Mod_Framework
         end
 
         # Tells whether a game list takes the mouse: shown whole, active, not left alone by the off
-        # list or its adoption, its cursor neither fixed nor on every row.
+        # list unless a part with press: draws it, nor by its adoption, no amount, its cursor neither fixed nor, unless asked for a click, on
+        # every row.
         #
         # @param window [Window_Selectable] The game window.
+        # @param all [Boolean] Whether a list lit for all its rows takes it, as it takes a click.
         # @return [Boolean] Whether it does.
-        def self.selectable?(window)
+        def self.selectable?(window, all = false)
           return false unless shown?(window) && window.active
-          return false if window.instance_variable_get(:@mf_mouse_off)
-          return false if window.cursor_fix || window.cursor_all
+          return false if window.instance_variable_get(:@mf_mouse_off) || amount?(window)
+          return false if window.cursor_fix || (window.cursor_all && !all)
 
-          !@off.any? { |klass| window.is_a?(klass) }
+          GamePanes.pressed?(window) || !@off.any? { |klass| window.is_a?(klass) }
         end
 
         # Tells whether a game window shows whole.
@@ -283,6 +580,9 @@ module Mod_Framework
         # @param position [Array<Integer>] The point.
         # @return [Boolean] Whether it does.
         def self.inside?(window, position)
+          pane = GamePanes.inside?(window, position)
+          return pane unless pane.nil?
+
           left, top = UI.window_origin(window)
           position[0] >= left && position[1] >= top && position[0] < left + window.width && position[1] < top + window.height
         end
@@ -298,7 +598,7 @@ module Mod_Framework
           true
         end
 
-        # Tells the rows of a long game list that show, as the first and the one after the last.
+        # Tells the rows of a game list that show, as the first and the one after the last.
         #
         # @param window [Window_Selectable] The game window.
         # @return [Array<Integer>] The rows.
@@ -321,7 +621,8 @@ module Mod_Framework
           window.select(first) if window.index < first
           window.select(last) if window.index > last
         end
-        private_class_method :press_for, :without_foreign_presses, :selectable?, :shown?, :inside?, :take, :shown_rows, :scroll
+        private_class_method :press_for, :without_foreign_presses, :selectable?, :shown?, :inside?, :take, :scroll, :aim_at, :wheel_step, :reachable?,
+                             :amount_buttons, :amount?, :presses, :hold_on, :let_go?, :pressed_window, :active?
 
         Run.on_start("game mouse", :dll => true) { Mod_Framework::UI::Engine::GameMouse.start }
       end

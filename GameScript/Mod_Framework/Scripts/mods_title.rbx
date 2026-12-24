@@ -2,6 +2,7 @@
 #  mods_title.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Joined the Mods box to the title's commands the framework draws, beside their window
 #      Paulinchen  2026-11-15: Added Keybinds to the Mods box, which opens the Keybinds window
 #      Paulinchen  2026-11-07: Marked a greyed row of the Mods box with :disabled
 #                            - Opened the Mod List from List without a tab, and the Mod Configuration from Configuration
@@ -47,6 +48,12 @@ module Mod_Framework
       # the game's windows on each side.
       ROW_ROOM = 8
       PADDING = 12
+
+      # The id of the window of the title's commands the framework draws under New Look.
+      COMMANDS_ID = "#mf_title_screen"
+
+      # The game's window of the title's commands, which the box sits beside where the game draws it.
+      GAME_COMMANDS = "Window_TitleCommand"
 
       # The step the box's width is rounded up to.
       WIDTH_STEP = 4
@@ -173,6 +180,15 @@ module Mod_Framework
         nil
       end
 
+      # Tells what the box sits beside and shares one cursor with: the window of the title's
+      # commands the framework draws, else the game's own window of them, as under Old Look.
+      #
+      # @return [String] The selector of beside:.
+      def self.commands_window
+        drawn = UI::Engine::Tree.roots.any? { |root| "##{root.id}" == COMMANDS_ID && root.open? }
+        drawn ? COMMANDS_ID : GAME_COMMANDS
+      end
+
       # Tells the box's commands: Browser with the count of the updates, greyed while the browser
       # cannot open, List with its dot while a mod has trouble, Configuration and Keybinds.
       #
@@ -270,9 +286,9 @@ module Mod_Framework
       end
     end
 
-    # The title's Mods box on the UI layer, left of the title's commands and joined to them: the
-    # heading Mods in the system color, then the box's commands and the rows mods put into its
-    # list, in the game's own window look.
+    # The title's Mods box on the UI layer, left of the title's commands and joined to them, those
+    # the framework draws or the game's own: the heading Mods in the system color, then the box's
+    # commands and the rows mods put into its list, in the game's own window look.
     class TitleModsBox < UI::Component
       # What the box shows changes with the fetch and as the screens it opened close.
       watch { Mod_Framework::Mods::Title.serial }
@@ -281,7 +297,7 @@ module Mod_Framework
       def render
         commands = Title.commands
         width = Title.width_of(Loader.box_rows(commands))
-        window nil, id: Title::ID, beside: "Window_TitleCommand", side: :left, join: true, theme: :game, width: width do
+        window nil, id: Title::ID, beside: Title.commands_window, side: :left, join: true, theme: :game, width: width do
           stack spacing: 0 do
             text Title::TEXTS[:heading], color: :system, align: :center, width: width - Title::PADDING * 2
             list commands, id: Title::LIST_ID, row: ->(command) { Title.row_of(command) }, most_rows: Title.most_rows,

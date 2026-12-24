@@ -2,7 +2,16 @@
 #  roots.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Opened roots in the UI's space and placed them by game windows in its pixels
+#      Paulinchen  2026-11-19: Copied a part drawn anew over all the pixels its place was cleared on, also at a scale
+#                            - Showed a root :over_cg over a CG too, such as a view of the game's message in place of its window
+#      Paulinchen  2026-11-18: Took a covered part's place anew only once it changed
+#                            - Hid the window of a redrawn game scene while its parts all hide
+#                            - Kept a root with cover: "#id" over its part once the part moved or changed its size
+#                            - Hid a root behind a redrawn game scene where the scene hides it, at once before the snapshot of its background
+#                            - Opened roots in the UI's space and placed them by game windows in its pixels
+#                            - Laid a root with cover: "#id" over that part of another root, hiding the part and keeping its room
+#                            - Cast the shadow of a redrawn game scene's window, and of a window joined beside it, while the game's windows wear the look
+#                            - Drew the title of a redrawn game scene's window as a heading in the game's own skin
 #      Paulinchen  2026-11-16: Noted a root a click outside closed, so the click goes no further
 #                            - Handed the layout the sizes a root snaps to while the player resizes it, again once they change
 #                            - Told resize with a root's width and height as it takes its first place and each time its size changes
@@ -173,7 +182,8 @@ module Mod_Framework
       # in that part's look, its colors, its shadow and its pace. :place_key names the
       # setting its place is kept under, and :stores_place => false keeps a place only while the game
       # runs. :under_windows draws a floating one under the game's windows, above the scene's pictures
-      # and the screen's tone and flash, hidden while the game shows a CG (Game.cutscene?),
+      # and the screen's tone and flash, hidden while the game shows a CG (Game.cutscene?) unless it
+      # is :over_cg, as a view in the place of a game window, such as the message, which shows over a CG,
       # :mouse => :parts lets the pointer through it but for its parts that take clicks or a right
       # click or show a tooltip, :place_name names it while the player arranges, and :menu opens a Window or Dialog in
       # a menu scene of its own outside one. :follow keeps it above, below or on a map character, the
@@ -190,18 +200,20 @@ module Mod_Framework
       # :elevation, which markup never takes, is the level of its shadow: 0 none, 1 a window, 2 a
       # popover, 3 a dialog, each as deep as the look it draws in holds. :sizes lists the sizes a
       # resizable one snaps to while the player resizes it, by the edge they apply on, see
-      # Layout.sizes.
+      # Layout.sizes. :scene_view marks the window of a game scene UI.redraw_scene draws: it casts
+      # the look's shadow while the game's windows wear the look, and in the game's own skin its
+      # title is a heading in the system color. A window joined beside it casts that shadow too.
       #
       # Events: open, close (why), gone, resize (width, height).
       module Root
         # The options every root takes, with their defaults.
         DEFAULTS = { :center => false, :closable => false, :keep => false, :movable => false, :resizable => false, :captures => false, :z => 1000,
                      :over => nil, :if => nil, :close_outside => false, :hotkey => nil, :fade => nil, :hidden_in => nil,
-                     :shown_in => nil, :hide_while => nil, :dock => nil, :dock_order => 0, :under_windows => false, :place_name => nil, :menu => false, :follow => nil,
+                     :shown_in => nil, :hide_while => nil, :dock => nil, :dock_order => 0, :under_windows => false, :over_cg => false, :place_name => nil, :menu => false, :follow => nil,
                      :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :anchor => nil, :edge => nil,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
                      :stores_place => true, :joined => false, :opened_from => nil, :enter_motion => :fade, :leave_motion => nil, :motion_frames => nil,
-                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :edges => nil }
+                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :edges => nil, :scene_view => false }
 
         # The depths a root's pictures take, lowest first: its shadow, its picture and its parts.
         DEPTHS = 3
@@ -425,6 +437,14 @@ module Mod_Framework
           @open == true
         end
 
+        # Hides it at once, without fading, such as before the game takes a snapshot of the screen.
+        def hide_at_once
+          hide(true)
+          @fade = 0.0
+          @motion = nil
+          hide_surfaces
+        end
+
         # Tells its place among the open roots of its depth, from the bottom.
         #
         # @return [Integer] The place.
@@ -609,6 +629,7 @@ module Mod_Framework
         #
         # @param look_changed [Boolean] Whether the colors or the game's window color changed.
         def update_frame(look_changed)
+          follow_covered_part
           follow_target
           follow_viewport
           @fade = fade_step(@fade || Component::OPAQUE.to_f, @hidden ? 0 : Component::OPAQUE)
@@ -741,6 +762,41 @@ module Mod_Framework
 
           self.at, self.size = Screen::Layer.placed(over) { [UI.window_origin(over), [over.width, over.height]] }
           true
+        end
+
+        # Takes the place and the size of the part it lies over anew once that part moved or changed
+        # its size, such as a redrawn screen's window laid out again after a change of the UI's size.
+        #
+        # @remarks C# lays the part's root out after the frame that changed the size, so the part's
+        #   place is read on every frame, not once as the size changes.
+        def follow_covered_part
+          return unless @covered_part && open?
+
+          rect = @covered_part[0].rect
+          return unless rect
+
+          at = @options[:at]
+          self.at = [rect.x, rect.y] unless at.is_a?(Array) && at[0] == rect.x && at[1] == rect.y
+          size = @options[:size]
+          self.size = [rect.width, rect.height] unless size.is_a?(Array) && size[0] == rect.width && size[1] == rect.height
+        end
+
+        # Tells whether it casts the look's shadow as the window of a redrawn game scene does while
+        # the game's windows wear the look: that window itself, or a window joined beside it, such
+        # as the title's Mods box beside the title's commands.
+        #
+        # @return [Boolean] Whether it does.
+        def scene_shadow?
+          return false unless Theme.game_windows?
+          return true if @options[:scene_view]
+          return false unless @options[:joined]
+
+          spec = @options[:beside]
+          target = spec.respond_to?(:current) ? spec.current : spec
+          return false unless target.is_a?(Component)
+
+          root = target.root
+          !root.equal?(self) && root.respond_to?(:scene_shadow?) && root.scene_shadow?
         end
 
         private
@@ -1036,14 +1092,16 @@ module Mod_Framework
 
         # Tells how deep its shadow lies: the depth its elevation takes in the look it draws in, 0
         # without a frame, with a background or a border of its own, joined to a game window or in
-        # the look of the game's own windows, which draw none. Asked every frame, so it asks the
-        # look only once the look or its theme changed.
+        # the look of the game's own windows, which draw none, unless it casts the shadow of a
+        # redrawn game scene's window. Asked every frame, so it asks the look only once the look or
+        # its theme changed.
         #
         # @return [Integer] The pixels.
         def shadow_depth
           level = @options[:elevation].to_i
           theme = theme_value
-          return 0 if level <= 0 || !@options[:frame] || !@options[:background].nil? || !@options[:border].nil? || @options[:joined] || theme == Theme::GAME_WINDOWS
+          return 0 if level <= 0 || !@options[:frame] || !@options[:background].nil? || !@options[:border].nil?
+          return 0 if (@options[:joined] || theme == Theme::GAME_WINDOWS) && !scene_shadow?
 
           unless @shadow_serial == Theme.serial && @shadow_theme.equal?(theme) && @shadow_level == level
             @shadow_serial = Theme.serial
@@ -1207,13 +1265,19 @@ module Mod_Framework
         end
 
         # Tells whether it hides now: what it lies beside does not show, it lies above the scene's
-        # pictures while the game shows a CG, its scene is one of :hidden_in or none of :shown_in
-        # (classes, or patterns of the scene class's name) or its :hide_while answers true.
+        # pictures while the game shows a CG, a redrawn game scene shows (SceneViews.hides?), it is
+        # the window of a redrawn game scene whose parts all hide, its scene is one of :hidden_in or
+        # none of :shown_in (classes, or patterns of the scene class's name) or its :hide_while
+        # answers true.
         #
+        # @remarks C# would lay out the window of a redrawn game scene whose parts all hide as an
+        #   empty frame, such as while the game hides the scene's windows behind its Equip Info.
         # @return [Boolean] Whether it does.
         def hidden_now?
           return true if @follow_lost || @beside_hidden
-          return true if @options[:under_windows] && !@options[:follow] && Game.cutscene?
+          return true if @options[:under_windows] && !@options[:follow] && !@options[:over_cg] && Game.cutscene?
+          return true if SceneViews.hides?(self)
+          return true if @options[:scene_view] && @children.none? { |child| child.shows_anything? }
 
           scene = Game.current_scene
           return true if scene && Root.scene_in?(scene, @options[:hidden_in])
@@ -1400,8 +1464,12 @@ module Mod_Framework
         end
 
         # Draws one part of a picture anew: the components that reach into it draw on the spare
-        # picture, which then takes the part's place.
+        # picture, which then takes the part's place, every pixel of it cleared on a picture at a
+        # scale.
         #
+        # @remarks At a scale the part's edges can lie a pixel further apart on the picture than its
+        #   size there, so the spare picture holds a pixel more each way; copied by its own size, the
+        #   part left a cleared column or row see-through.
         # @param surface [#bitmap] The picture.
         # @param spot [Rect] The part on the picture.
         def paint_spot(surface, spot)
@@ -1409,11 +1477,15 @@ module Mod_Framework
           spot = UI.overlap(spot, picture.rect)
           return if spot.width <= 0 || spot.height <= 0
 
-          scratch = Scratch.bitmap(spot.width, spot.height)
+          scale = picture.respond_to?(:mf_scale_value) ? picture.mf_scale_value : 1
+          room = scale == 1 ? 0 : (1.0 / scale).ceil
+          scratch = Scratch.bitmap(spot.width + room, spot.height + room)
           area = ClipSurface.new(scratch, surface.x + spot.x, surface.y + spot.y)
-          paint_area(surface, area, Rect.new(area.x, area.y, spot.width, spot.height))
+          paint_area(surface, area, Rect.new(area.x, area.y, spot.width + room, spot.height + room))
           picture.clear_rect(spot)
-          picture.blt(spot.x, spot.y, scratch, Rect.new(0, 0, spot.width, spot.height))
+          return picture.blt(spot.x, spot.y, scratch, Rect.new(0, 0, spot.width, spot.height)) if room == 0
+
+          picture.mf_cover(spot.x, spot.y, spot.width, spot.height, scratch)
         end
 
         # Draws the components of a picture that reach into an area, and the scrollbar of the part it
@@ -1639,6 +1711,7 @@ module Mod_Framework
           over = @options[:over]
           @covered = nil
           return cover_game_window(over) if defined?(::Window_Base) && over.is_a?(::Window_Base)
+          return cover_part(over) if over.is_a?(Component) && !over.is_a?(Root) && over.shown?
           return unless over.is_a?(Component) && over.open? && !over.equal?(self)
 
           @own_size = !(@options[:size].nil? && @options[:width].nil? && @options[:height].nil?) if @own_size.nil?
@@ -1665,6 +1738,22 @@ module Mod_Framework
           @covered = window
         end
 
+        # Takes the place and the size of a part of another root and hides the part, keeping its room,
+        # until it closes.
+        #
+        # @param part [Component] The part.
+        def cover_part(part)
+          return unless part.rect
+
+          @options[:center] = false
+          @options[:at] = [part.rect.x, part.rect.y]
+          @options[:size] = [part.rect.width, part.rect.height]
+          @covered_part = [part, part.opacity, part.inert?]
+          part.opacity = 0
+          part.inert = true
+          @covered = part
+        end
+
         # Shows the root or the game window it hid as it opened again, while that one is still there.
         def uncover
           over = @covered
@@ -1672,6 +1761,13 @@ module Mod_Framework
           if defined?(::Window_Base) && over.is_a?(::Window_Base)
             # A game window its scene disposed as it ended raises on every call but disposed?.
             GameWindows::Hidden.follow(over, :covered, false) unless over.disposed?
+            return
+          end
+          if @covered_part
+            part, opacity, inert = @covered_part
+            @covered_part = nil
+            part.opacity = opacity
+            part.inert = inert
             return
           end
 
@@ -1806,7 +1902,10 @@ module Mod_Framework
             left += ICON_STEP
           end
           title = @options[:title].to_s
-          canvas.text(left, y, x + width - left, ICON_SIZE, title, :color => :title, :size => :large, :cut => true) unless title.empty?
+          return if title.empty?
+
+          heading = @options[:scene_view] && Theme.preset_of(theme_value).game
+          canvas.text(left, y, x + width - left, ICON_SIZE, title, :color => heading ? :heading : :title, :size => heading ? :normal : :large, :cut => true)
         end
 
         # Tells whether it has a title row.

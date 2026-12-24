@@ -2,6 +2,10 @@
 #  scenes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Kept what a caller gives the replaced scene's prepare and passed it to params:
+#                            - Ran the game's scene where the stand-in's declared window is larger than 640x480 and the
+#                              scale layer cannot run
+#                            - Told whether a mod replaces a scene
 #      Paulinchen  2026-11-07: Removed the old replace_scene with a block; UI.replace_scene opens a component
 #      Paulinchen  2026-11-06: Forgot a root waiting for its menu scene once it closes
 #                            - Called the engine's classes by their names under UI::Engine
@@ -24,8 +28,9 @@ module Mod_Framework
     module Engine
       # The game's scenes a mod replaces with a component of its own, such as its own equip window in
       # place of Scene_Equip: while a replacement's condition holds, SceneManager.call and goto of the
-      # replaced scene go to a stand-in menu scene instead, which opens the mod's component over the
-      # menu's background for the character the menu picked, and goes back where the replaced scene
+      # replaced scene go to a stand-in menu scene instead, which opens the mod's component for the
+      # character the menu picked, over the plain map while Game Screens says New Look and over the
+      # menu's background under Old Look, and goes back where the replaced scene
       # would have gone once the component closes. Every caller of the scene is covered, the game's menu, its
       # events and other mods alike. One replacement per scene; a later one takes its place.
       module Scenes
@@ -46,6 +51,21 @@ module Mod_Framework
         module StandIn
           # @return [Game_Actor, nil] The character the menu picked.
           attr_reader :actor
+
+          # Keeps what a caller gives the replaced scene's prepare, such as the character and the most
+          # letters an event gives the name entry, for the replacement's params.
+          #
+          # @param values [Array] The values.
+          def prepare(*values)
+            @prepared = values
+          end
+
+          # Tells what a caller gave the replaced scene's prepare.
+          #
+          # @return [Array] The values, empty for none.
+          def prepared
+            @prepared || []
+          end
 
           # Starts the scene: the menu's background and character, then the replacement's component.
           # The scene keeps no handle of a component in a variable of its own, since the game walks
@@ -191,8 +211,10 @@ module Mod_Framework
         #
         # @param scene_class [Class] The scene, such as Scene_Equip.
         # @param options [Hash] :if (a lambda that tells whether the replacement holds now, such as
-        #   by an option row; always without one), :component (the component UI.open opens) and
-        #   :params (a lambda of the stand-in scene answering the component's params).
+        #   by an option row; always without one), :component (the component UI.open opens),
+        #   :params (a lambda of the stand-in scene and what a caller gave the scene's prepare,
+        #   answering the component's params) and :size (the window's largest [width, height], nil
+        #   for none declared).
         # @return [Class, nil] The stand-in scene's class, nil without SceneManager.
         def self.replace(scene_class, options)
           return nil unless install
@@ -202,19 +224,26 @@ module Mod_Framework
           log("#{mod} replaces #{scene_class}, which #{old[:mod]} replaced before") if old
           stand_in = Class.new(::Scene_MenuBase) { include StandIn }
           @replaced[scene_class] = { :if => options[:if], :stand_in => stand_in, :mod => mod,
-                                     :component => options[:component], :params => options[:params] }
+                                     :component => options[:component], :params => options[:params], :size => options[:size] }
           log("#{mod} replaces #{scene_class} with #{options[:component].name}")
           stand_in
         end
 
-        # Tells the scene a call of a scene goes to: its replacement's stand-in while that holds, else
-        # the scene itself.
+        # Tells whether a mod replaces a scene.
+        #
+        # @return [Boolean] Whether one does.
+        def self.replacing?
+          !@replaced.empty?
+        end
+
+        # Tells the scene a call of a scene goes to: its replacement's stand-in while that holds and its
+        # window shows whole, else the scene itself.
         #
         # @param scene_class [Class] The scene called.
         # @return [Class] The scene that runs.
         def self.scene_for(scene_class)
           entry = @replaced[scene_class]
-          entry && holds?(entry) ? entry[:stand_in] : scene_class
+          entry && holds?(entry) && ReplacedWindows.fits?(entry[:size], scene_class) ? entry[:stand_in] : scene_class
         end
 
         # Opens the component of the replacement a stand-in scene stands for, which returns from the
@@ -228,8 +257,9 @@ module Mod_Framework
           entry = @replaced.values.find { |each| each[:stand_in].equal?(stand_in) }
           return nil unless entry
 
-          params = entry[:params] ? UI.call_with(entry[:params], scene) : {}
-          log("#{entry[:mod]} opens #{entry[:component].name} in place of #{@replaced.key(entry)} for #{actor ? Game.actor_ref(actor) : 'no character'}")
+          params = entry[:params] ? UI.call_with(entry[:params], scene, *scene.prepared) : {}
+          given = scene.prepared.empty? ? "" : ", its caller gave #{scene.prepared.inspect}"
+          log("#{entry[:mod]} opens #{entry[:component].name} in place of #{@replaced.key(entry)} for #{actor ? Game.actor_ref(actor) : 'no character'}#{given}")
           UI.open(entry[:component], params) { |_value, _why| scene.return_scene if ::SceneManager.scene.equal?(scene) }
         rescue => e
           log("the window #{entry[:mod]} opens in place of a scene FAILED, so the scene returns: #{Logging.failure(e)} at #{Array(e.backtrace).first}")

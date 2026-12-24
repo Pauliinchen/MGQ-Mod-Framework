@@ -2,6 +2,7 @@
 #  mod_config.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Laid Options > Mods and the Keybinds page over the part that draws the options list of a redrawn screen
 #      Paulinchen  2026-11-15: Named the tab of the page Keybinds
 #                            - Opened the Hotkeys page from the game's options row or tab Hotkeys after Mods, and listed only the
 #                              mods' options in Options > Mods
@@ -161,7 +162,7 @@ module Mod_Framework
     def self.open(scene, covered)
       help = scene.instance_variable_get(:@help_window)
       log("#{ID} opens over the #{covered.class} at #{[covered.x, covered.y, covered.width, covered.height].join(', ')}")
-      handle = UI.open(ModOptions, :scene => scene, :over => covered, :help_window => help)
+      handle = UI.open(ModOptions, :scene => scene, :over => over(covered), :help_window => help)
       show_mod_help(help, ModOptions.mods.first) if handle
       handle
     end
@@ -174,7 +175,17 @@ module Mod_Framework
     # @return [Object, nil] The window's handle, nil when it did not open.
     def self.open_hotkeys(scene, covered, place)
       log("#{HotkeysWindow::ID} opens over the #{covered.class} at #{[covered.x, covered.y, covered.width, covered.height].join(', ')}")
-      UI.open(HotkeysWindow, :scene => scene, :over => covered, :help_window => scene.instance_variable_get(:@help_window), :place => place)
+      UI.open(HotkeysWindow, :scene => scene, :over => over(covered), :help_window => scene.instance_variable_get(:@help_window), :place => place)
+    end
+
+    # Tells what a window of the options lies over: the part that draws the covered game window, by
+    # its #id, while UI.redraw_scene draws the options screen, else the game window.
+    #
+    # @param covered [Window_Base] The game window.
+    # @return [String, Window_Base] The part's "#id" or the game window.
+    def self.over(covered)
+      pane = UI::Engine::GamePanes.pane_of(covered)
+      pane && pane.id ? "##{pane.id}" : covered
     end
 
     # Finds the window of the options screen that lies at a place, which Options > Mods covers.

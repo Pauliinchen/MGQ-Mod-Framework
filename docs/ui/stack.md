@@ -4,8 +4,8 @@
 
 # Stack
 
-`stack` lays its parts out in a column, or in a row with `row: true`. The gaps come from the theme's
-spacing, so you write no pixel offsets.
+`stack` lays its parts out in a column, in a row with `row: true`, or over one another with
+`layered: true`. The gaps come from the theme's spacing, so you write no pixel offsets.
 
 ## Examples
 
@@ -59,18 +59,34 @@ end
 ```
 ![The last three of four lines at the bottom of a column](images/stack-tail.png)
 
+### One over another
+
+With `layered: true` its parts lie over one another, each as wide as the stack, the later over the
+earlier, at its top, or with `justify: :end` at its bottom; the stack is as high as its highest part.
+It suits a short line over the empty corner of a list, as the game's Status screen keeps its key help
+over the corner of its page.
+
+```ruby
+stack layered: true, justify: :end do
+  contents game_window: scene_window(:main_status_window)
+  key_help game: true
+end
+```
+
 ## Params, events and keys
 
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
 
 <!-- generated: stack -->
-Parts in a column, or in a row with row: true.
+Parts in a column, in a row with row: true, over one another with layered: true, or as the game lays out its windows with game:.
 
 Written `stack ...` with a `do ... end` block of markup.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
 | `row:` | true, false | `false` |  | true lays its parts out in a row |
+| `layered:` | true, false | `false` |  | true lays its parts over one another, each as wide as the stack, the later over the earlier, at its top, with justify: :end at its bottom or with justify: :center in its middle, such as a key help over the corner of a list or a question over the middle of a screen |
+| `game:` | an Array |  |  | the places on the game's 640x480 screen of the game windows its parts draw, one per part in order, each [x, y, width, height], or [x, y, width, height, true] for one that lies over the others: the places are cut into bands and columns along lines no window crosses and each part takes its own size there, so a part that hides closes its gap; one over the others keeps its place as the game lines it up, flush with an edge or in the middle, the stack growing by its padding under one flush with the bottom edge, so what it holds lines up with theirs |
 | `spacing:` | `0`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`, `4`, `4.5`, `5`, `5.5`, `6` | `2` |  | room between its parts, 4 px a unit, also half a unit such as 2.5 |
 | `justify:` | `:start`, `:center`, `:end`, `:space_between` | `:start` |  | where its parts sit along it when room is left |
 | `wrap:` | true, false | `false` |  | a row goes on in a new line when full |

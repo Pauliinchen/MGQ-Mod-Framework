@@ -51,8 +51,39 @@ end
   three quarters at *Medium*.
 - Windows of the framework's parts lie in the UI's screen, larger at *Small* and *Medium*: place
   them with the parts' own placement, never by `Graphics.width` read outside a component.
+- `Screen::Layer.share` tells the share the framework's UI draws at, `Screen::Layer.game_share` the
+  share the game's own screens draw at, see [Scale to fit](#scale-to-fit).
 - A mod that reads the screen's pixels directly, or draws with a library of its own into the
   game's pictures, may not work above 640x480.
+
+### Scale to fit
+
+The screens the framework draws in place of the game's, such as the menu, Item and the Equipment
+Window, keep the game's full layout at every size. Where the UI's screen at the *UI Size* picked
+would not hold the largest of them whole, as at *Large*, whose screen is the game's 640x480, all of
+the framework's UI draws at the largest share that holds it: one share for every window at a
+*Resolution* and *UI Size*, so text has the same size in each. Mods declare their window's largest
+size with `size:` of [Redraw scene](redraw_scene.md#a-window-that-fits-every-screen) and
+[Replace scene](replace_scene.md).
+
+- Texts draw at their real pixels in a font of the size they show at, so they stay sharp. Below the
+  game's font sizes, such as at 640x480, each letter stays whole: a font takes the size times the
+  share, rounded, or the size below whose letters are no wider than the game's times the share.
+- At 640x480 the framework draws its UI this way too; the game's own screens, its messages and its
+  battles keep their size.
+- Under *New Look* the menu screens, the battle, Poker, Slot and the novel run as on the game's
+  640x480 screen, so their windows keep the game's sizes and places to one another; the framework
+  draws them at the shared scale (see [Game windows](game_windows.md)), the menu screens in one
+  window each, the battle's windows in that screen laid at the bottom middle of its own, while the
+  art keeps the resolution's size. Under *Old Look* their windows spread over the *UI Size*'s
+  screen as before. The pointer, moving a window with Alt, the places it keeps, `cover:` and the
+  dialogs over it work as everywhere.
+- A menu screen already open keeps its share until it closes; the title and the map open anew at
+  the new size and share once the window the change was picked in closed. The share changes with the
+  *Resolution* and *UI Size*, never while playing.
+- Where the framework cannot scale, on JoiPlay, with an engine file it cannot change or without its
+  DLL, a screen whose declared size is larger than 640x480 stays the game's own; the others are
+  drawn by the framework.
 
 ### Map zoom
 

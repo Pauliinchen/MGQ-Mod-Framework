@@ -212,6 +212,7 @@ The calls beyond the parts, each on a page of its own:
 - [Slot row](slot_row.md): `slot_row`, a row of icon slots to pick, such as skills or gems
 - [Stat grid](stat_grid.md): `stat_grid`, name and value rows that color what rose or fell
 - [Lines](lines.md): `lines`, lines that show as many as their room holds, alone or in groups
+- [Contents](contents.md): `contents`, what a game window draws, as the game lays it out
 -->
 <!-- grid -->
 <table>
@@ -244,6 +245,9 @@ The calls beyond the parts, each on a page of its own:
 <td align="center" valign="top" width="33%"><a href="slot_row.md"><img src="images/slot_row-skills.png" width="174" height="34" alt="Slot row"></a><br><a href="slot_row.md"><b>Slot row</b></a><br><code>slot_row</code>, a row of icon slots to pick, such as skills or gems</td>
 <td align="center" valign="top" width="33%"><a href="stat_grid.md"><img src="images/stat_grid-member.png" width="200" height="87" alt="Stat grid"></a><br><a href="stat_grid.md"><b>Stat grid</b></a><br><code>stat_grid</code>, name and value rows that color what rose or fell</td>
 <td align="center" valign="top" width="33%"><a href="lines.md"><img src="images/lines-party.png" width="135" height="120" alt="Lines"></a><br><a href="lines.md"><b>Lines</b></a><br><code>lines</code>, lines that show as many as their room holds, alone or in groups</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%"><a href="contents.md"><b>Contents</b></a><br><code>contents</code>, what a game window draws, as the game lays it out</td>
 </tr>
 </table>
 <!-- /grid -->
@@ -281,7 +285,9 @@ The calls beyond the parts, each on a page of its own:
 - [Menu](menu.md#a-menu-of-your-own-uimenu): `UI.menu`, a menu at a spot, the pointer or a part
 - [Needed mods](needed_mods.md): `Mods.ask_needed`, the dialog that makes ready the mods a place needs
 - [Replace window](replace_window.md): `UI.replace_window`, a component of your own in the place of a game window
+- [Game windows](game_windows.md): the framework's views of the game's windows, placed by `UI.patch`
 - [Replace scene](replace_scene.md): `UI.replace_scene`, a component of your own in the place of a game scene
+- [Redraw scene](redraw_scene.md): `UI.redraw_scene`, a game scene drawn by a component of your own while it runs on
 - [Patch](patch.md): `UI.patch`, changes to another mod's window, a framework screen or a game window
 -->
 <!-- grid -->
@@ -298,7 +304,11 @@ The calls beyond the parts, each on a page of its own:
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="replace_window.md"><img src="images/replace_window-map-name.gif" width="165" height="48" alt="Replace window"></a><br><a href="replace_window.md"><b>Replace window</b></a><br><code>UI.replace_window</code>, a component of your own in the place of a game window</td>
+<td align="center" valign="top" width="33%"><a href="game_windows.md"><b>Game windows</b></a><br>the framework's views of the game's windows, placed by <code>UI.patch</code></td>
 <td align="center" valign="top" width="33%"><a href="replace_scene.md"><img src="images/replace_scene-equip.png" width="142" height="120" alt="Replace scene"></a><br><a href="replace_scene.md"><b>Replace scene</b></a><br><code>UI.replace_scene</code>, a component of your own in the place of a game scene</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%"><a href="redraw_scene.md"><b>Redraw scene</b></a><br><code>UI.redraw_scene</code>, a game scene drawn by a component of your own while it runs on</td>
 <td align="center" valign="top" width="33%"><a href="patch.md"><img src="images/patch-menu.png" width="73" height="120" alt="Patch"></a><br><a href="patch.md"><b>Patch</b></a><br><code>UI.patch</code>, changes to another mod's window, a framework screen or a game window</td>
 </tr>
 </table>
@@ -378,7 +388,8 @@ screen of its own from the general parts above and these readers.
 
 A component class declares the calls of its handle with `action :pulse`: `part(:gems).pulse([0])`
 in the render that holds it runs the component's public method `pulse`. Every part's handle also takes `focus`: `part(:search).focus` moves the
-focus onto that part, such as back onto a bar after Enter in its search. `param :note, content: :text` takes markup or a text, which
+focus onto that part, such as back onto a bar after Enter in its search, and `reset_steady`: a part with `steady: true` forgets the
+tallest height it held and takes the height of what it holds now, such as a window that shows other parts now. `param :note, content: :text` takes markup or a text, which
 `children :note` places; a text shows as one line of small text.
 
 ### Moving the focus into a component
@@ -533,6 +544,7 @@ top of its `render`.
 | `height:` | px, `:fill`, `:content` | `:content` |  | pixels; :fill takes the free room |
 | `min_size:` | [width, height] |  |  | the least size |
 | `max_size:` | [width, height] |  |  | the largest size |
+| `steady:` | true, false | `false` |  | true keeps it as high as the most it held since its window opened or its handle's reset_steady, in a column, a game arrangement or as the window itself, so the parts under it stay put as it holds less again, such as a help whose text gets shorter |
 | `grow:` | a whole number | `0` |  | share of the free room in a stack |
 | `align_self:` | `:start`, `:center`, `:end`, `:stretch` |  |  | where it sits across its stack |
 | `autofocus:` | true, false | `false` |  | the focus starts on it as its window opens, not on the first part that takes the keys, and lands on it as the keys go into a part around it, such as confirm into a page view's pane |
@@ -551,5 +563,5 @@ top of its `render`.
 | `padding_shrinks:` | true, false | `false` |  | true lets its padding give way, down to none on each side, before what it holds narrows once it reaches its max_size: or the room it gets, such as a strip whose text takes the whole max width |
 | `border:` | `:shade`, `:theme`, `false`, a color name such as :primary or :rainbow, "#RRGGBB", [r, g, b] or a game text color such as 2 |  | yes | a line along the inside of its edge, in that color: :shade a darker shade of its own color (its color:, the first of colors:), :theme the theme's frame, false none; by default the theme's frame on a paper, card, hud, popover and text field, the theme's edge on a progress bar, none elsewhere; while the focus or the pointer lights a part by its edge, the light shows instead |
 | `border_width:` | a whole number |  |  | how thick its border is, in pixels, inside its size; with :theme the theme's rim takes the outer pixel and its edge the rest; by default the part's own, 1 where it draws none |
-| `background:` | a color name such as :primary, "#RRGGBB", [r, g, b] or see-through [r, g, b, a], or a game text color such as 2; `:theme`, `false`, or { color:, fade: [side, pixels] } |  | yes | fills its size under everything it draws, inside its border: a color, :theme for the look's own back, false for none, or { color:, fade: [:right, 48] }, which thins it from its alpha to nothing over its last pixels toward that side; by default the theme's back on a paper, card, hud and popover, the field color on a text field, the well on a progress bar and an avatar, none elsewhere; on a window or a dialog with the game's frame it paints the frame's back, which takes no fade |
+| `background:` | a color name such as :primary, "#RRGGBB", [r, g, b] or see-through [r, g, b, a], or a game text color such as 2; `:theme`, `false`, or { color:, fade: [side, pixels] } |  | yes | fills its size under everything it draws, inside its border: a color, :theme for the look's own back, false for none, or { color:, fade: [:right, 48] }, which thins it from its alpha to nothing over its last pixels toward that side, or toward both sides with :horizontal and both ends with :vertical; by default the theme's back on a paper, card, hud and popover, the field color on a text field, the well on a progress bar and an avatar, none elsewhere; on a window or a dialog with the game's frame it paints the frame's back, which takes no fade |
 <!-- /generated -->

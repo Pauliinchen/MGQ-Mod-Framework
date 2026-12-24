@@ -2,6 +2,16 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-19: Forgot the windows laid on the art as their scene ends
+#                            - Laid a hud with at: :game_window and box: :art over the whole screen as the game's art lies, each window
+#                              keeping its place on the art
+#                            - Laid a hud with at: :game_window and box: :bottom as the game's whole screen at the bottom middle of the framework's
+#                            - Cut a hud with at: :game_window to the viewport its replaced window lies in
+#                            - Laid a hud with at: :game_window over the screen, each part in it where the game places the window it draws,
+#                              moved into the band of the framework's screen
+#      Paulinchen  2026-11-18: Hid and showed the window of a redrawn game scene again at once, as the game's windows
+#                            - Put the window of a redrawn game scene under the game's windows, without keys or cancel
+#                            - Put a window or a dialog with cover: "#id" exactly over that part of another root
 #      Paulinchen  2026-11-16: Found a game window by a class name nested in modules, such as a plugin's
 #                            - Put a window or a dialog beside a place [x, y, width, height], lined up with its start by start:
 #                            - Docked a hud with edges: at its own length, moved by the player along its edge and to those edges
@@ -46,6 +56,10 @@ module Mod_Framework
 
         # The columns of huds the mods defined, by name: [name, x, y, gap, align] as C#'s tree takes it.
         @columns = {}
+
+        # The game windows parts of a hud with box: :art draw, each true, which a window under one
+        # of them stays joined to.
+        @on_art = {}
 
         # The roots this module places, by their markup names.
         ROOTS = [:window, :dialog, :hud, :popover]
@@ -116,6 +130,7 @@ module Mod_Framework
         # @return [Hash] The options with the place.
         def self.apply(part, options, params = part.node.params)
           type = part.node.type
+          return options.merge(:at => game_window_spot(part)) if game_window_part?(part)
           return options unless ROOTS.include?(type)
 
           z = if !params[:opened_from] then depth(type, params)
@@ -125,8 +140,240 @@ module Mod_Framework
           placed = { :center => false, :z => z, :load_order => load_order(Layer.mod_of(part)) }
           placed.update(type == :popover ? popover_place(part) : spot(part, params))
           placed.update(storage(part, params)) unless type == :popover
+          placed.update(scene_view(params, options)) if type == :window && part.top && part.top.scene_view
           options.merge(placed)
         end
+
+        # Tells whether a part lies directly in a hud with at: :game_window, which lays it where the
+        # game places the window it draws.
+        #
+        # @param part [Layer::Part] The part.
+        # @return [Boolean] Whether it does.
+        def self.game_window_part?(part)
+          holder = part.parent
+          holder.is_a?(Layer::Part) && holder.node.type == :hud && holder.node.params[:at] == Builtins::GAME_WINDOW_PLACE
+        end
+
+        # Tells where a part of a hud with at: :game_window lies in the framework's pixels: where the
+        # game places the window it draws, moved into the band of the framework's screen. Across,
+        # the band lies in the middle of both screens. Down, a window the game lays against the
+        # screen's top or bottom edge keeps to that edge, such as the gold over a message at the
+        # bottom; every other window moves as the replaced window moves, by its share of the room above
+        # and below it, so a box the game joins to the message stays joined to it.
+        #
+        # @remarks The framework's screen is taller than the game's where the framework draws at a
+        #   smaller share than the game's screens, as at UI Size Large.
+        # @param part [Layer::Part] The part.
+        # @return [Array<Integer>] Its left and its top inside the hud, which lies at the screen's
+        #   corner, or at the corner of the viewport its replaced window lies in, see game_window_root.
+        def self.game_window_spot(part)
+          window = drawn_window(part.node)
+          return [0, 0] unless GamePanes.live?(window)
+
+          hud = part.parent
+          left, top = GamePanes.screen_place(window)
+          right, down = shift_in_screen(window, replaced_window(hud) || window, hud.node.params[:box], top)
+          cut = viewport_box(hud)
+          cut ? [left + right - cut[0], top + down - cut[1]] : [left + right, top + down]
+        end
+
+        # Tells where a hud with at: :game_window lies: on the rectangle of the viewport its replaced
+        # window lies in, so what its parts draw is cut to it, as the game's viewport cuts its windows;
+        # else at the screen's corner.
+        #
+        # @param part [Layer::Part] The hud's part.
+        # @return [Hash] The engine options.
+        def self.game_window_root(part)
+          cut = viewport_box(part)
+          cut ? { :at => cut[0, 2], :width => cut[2], :height => cut[3] } : { :at => [0, 0] }
+        end
+        private_class_method :game_window_root
+
+        # Tells the part of the game's screen the viewport the replaced window of a hud with at:
+        # :game_window lies in shows, in the framework's pixels and moved as the window is.
+        #
+        # @remarks A viewport may reach past the game's screen, as the battle's band does by the rows
+        #   of its bench, which would have the hud kept on the screen higher up.
+        # @param hud [Layer::Part] The hud's part.
+        # @return [Array<Integer>, nil] Its x, y, width and height, nil for a window in no viewport.
+        def self.viewport_box(hud)
+          window = replaced_window(hud)
+          viewport = GamePanes.live?(window) ? window.viewport : nil
+          return nil if viewport.nil? || UI.freed?(viewport)
+
+          rect = viewport.rect
+          game = Screen::Layer.screen(true, Screen::Layer.share_of(window))
+          left = [rect.x, 0].max
+          top = [rect.y, 0].max
+          width = [[rect.x + rect.width, game[0]].min - left, 0].max
+          height = [[rect.y + rect.height, game[1]].min - top, 0].max
+          return art_box([left, top, width, height], game) if hud.node.params[:box] == :art
+
+          right, down = shift_in_screen(window, window, hud.node.params[:box], top)
+          [left + right, top + down, width, height]
+        end
+        private_class_method :viewport_box
+
+        # Tells how far a window the game places moves into the framework's screen: with box:
+        # :bottom, as the game's whole screen does, laid at the bottom middle of the framework's;
+        # with box: :art to its place on the art, see art_place; else into the band in its middle,
+        # see game_window_spot.
+        #
+        # @param window [Window_Base] The window.
+        # @param replaced [Window_Base] The window UI.replace_window draws.
+        # @param box [Symbol, nil] The hud's box:.
+        # @param top [Integer] The window's top on the game's screen.
+        # @return [Array<Integer>] The pixels right and down.
+        def self.shift_in_screen(window, replaced, box, top)
+          layer = Screen::Layer
+          game = layer.screen(true, layer.share_of(window))
+          ui = layer.screen(true, layer.share)
+          if box == :art
+            left, top = GamePanes.screen_place(window)
+            x, y = art_place(window, game, ui)
+            return [x - left, y - top]
+          end
+
+          room = ui[1] - game[1]
+          right = (ui[0] - game[0]) / 2
+          return [right, room] if box == :bottom
+
+          down = if room <= 0 || top <= 0 then 0
+                 elsif top + window.height >= game[1] then room
+                 else moved_down(replaced, game[1], room)
+                 end
+          [right, down]
+        end
+
+        # Tells where a game window lies in the framework's pixels with the game's whole screen laid at
+        # the bottom middle of the framework's, as box: :bottom lays it, for a part placed by hand
+        # beside such a hud's parts.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array<Integer>] Its left and its top.
+        def self.in_bottom_box(window)
+          left, top = GamePanes.screen_place(window)
+          right, down = shift_in_screen(window, window, :bottom, top)
+          [left + right, top + down]
+        end
+
+        # Forgets the windows laid on the art as their scene ends; the next scene's windows join as
+        # they are placed.
+        def self.scene_ended
+          @on_art.clear
+        end
+
+        # Tells where a window lies with box: :art, the game's whole screen laid over the
+        # framework's as the game's art is: along each axis it keeps its place on the art by how the
+        # game lines it up (on_art), and one whose top lies on the foot of another window drawn so
+        # stays joined under it, such as the hands of the battle's poker under its help.
+        #
+        # @param window [Window_Base] The window.
+        # @param game [Array<Integer>] The game's screen the window lies in.
+        # @param ui [Array<Integer>] The framework's screen.
+        # @return [Array<Integer>] Its left and its top in the framework's pixels.
+        def self.art_place(window, game, ui)
+          @on_art[window] = true
+          left, top = GamePanes.screen_place(window)
+          above = joined_above(window, left, top)
+          y = above ? art_place(above, game, ui)[1] + above.height : on_art(top, window.height, game[1], ui[1])
+          [on_art(left, window.width, game[0], ui[0]), y]
+        end
+        private_class_method :art_place
+
+        # Tells where a window's start lies on the art along one axis: one flush with both edges of
+        # the game's screen or in its middle stays in the middle, one flush with an edge stays flush
+        # with it, any other keeps the place of its start on the art.
+        #
+        # @param start [Integer] Its start on the game's screen.
+        # @param length [Integer] Its length.
+        # @param game [Integer] The game's screen's length.
+        # @param ui [Integer] The framework's screen's length.
+        # @return [Integer] Its start in the framework's pixels.
+        def self.on_art(start, length, game, ui)
+          ending = start + length
+          return (ui - length) / 2 if (start <= 0 && ending >= game) || (start * 2 + length - game).abs <= 1
+          return start if start <= 0
+          return start + ui - game if ending >= game
+
+          (start * ui / game.to_f).round
+        end
+        private_class_method :on_art
+
+        # Finds the window drawn with box: :art whose foot the top of a window lies on, side by side
+        # with it, while the game shows it.
+        #
+        # @param window [Window_Base] The window.
+        # @param left [Integer] Its left on the game's screen.
+        # @param top [Integer] Its top.
+        # @return [Window_Base, nil] The window above, nil for none.
+        def self.joined_above(window, left, top)
+          @on_art.delete_if { |each, _on| each.disposed? }
+          @on_art.each_key do |each|
+            next if each.equal?(window) || !GamePanes.shown?(each)
+
+            x, y = GamePanes.screen_place(each)
+            return each if y + each.height == top && x < left + window.width && left < x + each.width
+          end
+          nil
+        end
+        private_class_method :joined_above
+
+        # Tells the place of a viewport's part of the game's screen laid over the framework's with
+        # box: :art: as much larger as the framework's screen is.
+        #
+        # @param box [Array<Integer>] Its x, y, width and height on the game's screen.
+        # @param game [Array<Integer>] The game's screen.
+        # @return [Array<Integer>] Its x, y, width and height in the framework's pixels.
+        def self.art_box(box, game)
+          ui = Screen::Layer.screen(true, Screen::Layer.share)
+          [(box[0] * ui[0] / game[0].to_f).round, (box[1] * ui[1] / game[1].to_f).round,
+           (box[2] * ui[0] / game[0].to_f).round, (box[3] * ui[1] / game[1].to_f).round]
+        end
+        private_class_method :art_box
+
+        # Tells how far the replaced window moves down into the framework's taller screen: by its share
+        # of the room the game's screen leaves above and below it, all of the room at the bottom.
+        #
+        # @param window [Window_Base] The replaced window.
+        # @param height [Integer] The game's screen's height.
+        # @param room [Integer] How much taller the framework's screen is.
+        # @return [Integer] The pixels.
+        def self.moved_down(window, height, room)
+          free = height - window.height
+          return 0 if free <= 0
+
+          UI.within((room * GamePanes.screen_top(window) / free.to_f).round, 0, room)
+        end
+        private_class_method :moved_down
+
+        # Finds the game window a part draws: its own game_window:, or the first one inside it.
+        #
+        # @param node [Node] The part's node.
+        # @return [Window_Base, nil] The window, nil for none.
+        def self.drawn_window(node)
+          window = node.params[:game_window]
+          return window if window
+
+          node.children.each do |child|
+            found = child.respond_to?(:params) ? drawn_window(child) : nil
+            return found if found
+          end
+          nil
+        end
+        private_class_method :drawn_window
+
+        # Finds the window UI.replace_window draws that the component of a part's root got as its
+        # game_window:.
+        #
+        # @param part [Layer::Part] The part.
+        # @return [Window_Base, nil] The window, nil for none.
+        def self.replaced_window(part)
+          component = part.top && part.top.mount && part.top.mount.component
+          handle = component ? component.__send__(:__params)[:game_window] : nil
+          handle.respond_to?(:__window) ? handle.__window : nil
+        end
+        private_class_method :replaced_window
 
         # Tells a root's depth: z: within the band of its layer, the map's for a hud that follows a
         # character, that of :over or :notices for a hud in one and that of :hud or :over for a window
@@ -158,6 +405,22 @@ module Mod_Framework
           index || loaded.size
         end
 
+        # Tells what the window of a redrawn game scene takes besides its place: the band under the
+        # game's windows, neither the keys nor cancel, which stay the scene's, the look of the
+        # game's windows unless it names one, and hiding and showing again at once, as the game's
+        # windows do, unless it names a fade.
+        #
+        # @param params [Hash] The window's params.
+        # @param options [Hash] Its engine options.
+        # @return [Hash] The options.
+        def self.scene_view(params, options)
+          range = BANDS[:scene]
+          view = { :z => UI.within(range.first + params[:z].to_i, range.first, range.last), :captures => false, :joined => true, :closable => false, :scene_view => true }
+          view[:fade] = false if options[:fade].nil?
+          options[:theme].nil? ? view.merge(:theme => Theme::GAME_WINDOWS) : view
+        end
+        private_class_method :scene_view
+
         # Tells where a window, a dialog or a hud sits by default: beside the character it follows (a
         # hud, which the engine moves there from the screen's corner each frame), in the column it
         # names (a hud, which neither the player nor its own place moves), along an edge,
@@ -170,6 +433,7 @@ module Mod_Framework
         # @return [Hash] The engine options.
         def self.spot(part, params)
           return { :at => [0, 0] } if part.node.type == :hud && params[:follow]
+          return game_window_root(part) if part.node.type == :hud && params[:at] == Builtins::GAME_WINDOW_PLACE
 
           column = part.node.type == :hud && params[:column] ? column_place(part, params[:column]) : nil
           return { :column => column, :movable => false, :resizable => false } if column
@@ -177,6 +441,9 @@ module Mod_Framework
 
           covered = covered_window(params[:cover])
           return { :over => covered } if covered
+
+          covered = params[:cover].is_a?(String) && params[:cover].start_with?("#") ? find(params[:cover]) : nil
+          return { :over => covered } if covered.is_a?(Component)
           if params[:beside]
             target = params[:beside].is_a?(Array) ? params[:beside].dup : beside(part, params[:beside])
             return { :beside => target, :beside_side => params[:side] || :right, :beside_start => params[:start] == true }
@@ -197,7 +464,7 @@ module Mod_Framework
         # @param cover [Object] The cover: param.
         # @return [Window_Base, nil] The window, nil for none or for cover: true and false.
         def self.covered_window(cover)
-          return game_window(cover) if cover.is_a?(String)
+          return (cover =~ GAME_WINDOW ? game_window(cover) : nil) if cover.is_a?(String)
 
           defined?(::Window_Base) && cover.is_a?(::Window_Base) && !cover.disposed? ? cover : nil
         end

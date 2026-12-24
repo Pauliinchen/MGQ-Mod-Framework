@@ -2,7 +2,14 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Started roots in the UI's space
+#      Paulinchen  2026-11-19: Gave the game's windows made since the frame before their views before rendering
+#                            - Showed the key help a game window shows as its text in a key_help with game_window:
+#                            - Followed the game windows parts draw also once the last root closed, so a window whose part is gone draws again
+#      Paulinchen  2026-11-18: Hid a window joined beside another window with its game window while a screen it opened shows
+#                            - Rendered the changes of a component that draws a game scene also while its window hides
+#                            - Started roots in the UI's space
+#                            - Started a component that draws a game scene and followed the game windows its parts follow every frame
+#                            - Showed the game's key help line in a key_help with game:
 #      Paulinchen  2026-11-16: Took an option set at once from a tween still easing it
 #                            - Opened a context menu without the mark of a context menu, which no menu reads any more
 #                            - Rendered the components that read own_size again once their root's size changed, and told its on_resize
@@ -297,6 +304,9 @@ module Mod_Framework
           #   opened it, which a dialog without a zone sits over and closes with.
           attr_accessor :opener
 
+          # @return [Boolean] Whether it draws a game scene, see UI.redraw_scene.
+          attr_accessor :scene_view
+
           # Tells the frames between two reads of its live values.
           #
           # @return [Integer] The frames.
@@ -309,6 +319,15 @@ module Mod_Framework
           # @return [Boolean] Whether its root is open and not hidden.
           def shown?
             !@closed && !@root.nil? && @root.engine.shown?
+          end
+
+          # Tells whether its components render what changed now: while it shows, and while it
+          # draws a game scene and is open, so its window shows again with the game's windows its
+          # parts follow.
+          #
+          # @return [Boolean] Whether they do.
+          def following?
+            shown? || (@scene_view && !@closed && !@root.nil? && @root.engine.open?) ? true : false
           end
         end
 
@@ -339,14 +358,16 @@ module Mod_Framework
         # @param klass [Class] The component's class.
         # @param params [Hash] Its params.
         # @param block [Proc, nil] UI.open's block.
+        # @param scene_view [Boolean] Whether it draws a game scene, see UI.redraw_scene.
         # @return [Top, nil] The top, nil when it did not open.
-        def self.start(kind, klass, params, block)
-          return Screen::Layer.in_ui { start(kind, klass, params, block) } unless Screen::Layer.framework?
+        def self.start(kind, klass, params, block, scene_view = false)
+          return Screen::Layer.in_ui { start(kind, klass, params, block, scene_view) } unless Screen::Layer.framework?
 
           @refusal = nil
           node = Node.new(klass, nil, klass.take_params([params]), nil)
           top = Top.new
           top.kind = kind
+          top.scene_view = scene_view
           top.block = block
           top.site = Errors.site(caller)
           top.opener = opener_now if kind == :open
@@ -388,14 +409,17 @@ module Mod_Framework
           top
         end
 
-        # Asks what may have changed and renders what did, before the engine draws the frame.
+        # Gives the game's windows made since the frame before their views, asks what may have changed
+        # and renders what did, before the engine draws the frame.
         def self.frame
-          return if @tops.empty? && @dirty.empty? && @after_render.empty? && !Patches.busy?
+          return if @tops.empty? && @dirty.empty? && @after_render.empty? && !Patches.busy? && GamePanes.idle? && ReplacedWindows.idle?
 
           @busy += 1
           begin
             @frame += 1
+            ReplacedWindows.frame
             tell_mounted
+            GamePanes.follow
             look_for_changes
             render_dirty
             read_live_values
@@ -528,6 +552,13 @@ module Mod_Framework
         def self.follow_key_help(part)
           @key_helps << part unless @key_helps.include?(part)
           refresh_key_help(part)
+        end
+
+        # Tells whether a key_help that shows the game's key help line lies in a root that shows.
+        #
+        # @return [Boolean] Whether one does.
+        def self.game_key_help?
+          @key_helps.any? { |part| !part.gone && part.node.params[:game] && part.top && part.top.shown? }
         end
 
         # Tells the tops open or shown, for tests.
@@ -1737,7 +1768,7 @@ module Mod_Framework
           mount = owner.is_a?(UI::Component) ? owner.__send__(:__mount) : nil
           top = mount && mount.top
           root = top && !top.closed ? top.root : nil
-          root && root.node.params[:join] && root.node.params[:beside].to_s =~ Placement::GAME_WINDOW ? root : nil
+          root && root.node.params[:join] && joined_window(root.node.params) ? root : nil
         end
         private_class_method :joined_root_of
 
@@ -1844,10 +1875,10 @@ module Mod_Framework
         private_class_method :tell_mounted
 
         # Marks the components dirty whose serials changed or whose watches answer anew, while they
-        # show.
+        # follow changes (Top#following?).
         def self.look_for_changes
           @mounted.each do |mount|
-            next if mount.gone || mount.dirty || !mount.top.shown?
+            next if mount.gone || mount.dirty || !mount.top.following?
 
             if serials_changed?(mount.reads)
               mark_dirty(mount.component)
@@ -1981,8 +2012,11 @@ module Mod_Framework
           root = part.top && part.top.root
           return if part.gone || root.nil?
 
-          entries = Array(part.node.params[:entries])
-          unless part.node.params[:auto] == false
+          params = part.node.params
+          entries = Array(params[:entries])
+          entries += GameWindows::KeyHelp.game_entries if params[:game]
+          entries += GameWindows::KeyHelp.window_entries(params[:game_window]) if params.key?(:game_window)
+          unless params[:auto] == false || params[:game] || params.key?(:game_window)
             chain = focus_chain(root)
             entries = with_found_keys(entries, button_entries(chain), declared_hotkeys(chain), jump_entries(root, chain.first))
           end

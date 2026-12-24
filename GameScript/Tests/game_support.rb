@@ -2,6 +2,8 @@
 #  game_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-19: Gave a window its scroll and its arrows shown, as RGSS has them
+#                            - Made a new viewport visible, as RGSS makes it
 #      Paulinchen  2026-11-09: Let a viewport be hidden, as RGSS's is
 #      Paulinchen  2026-11-07: Gave the font the default outline color of the game
 #      Paulinchen  2026-11-05: Let a tone take another tone's values, as RGSS does
@@ -312,6 +314,7 @@ class Viewport
   def initialize(x = 0, y = 0, width = 640, height = 480)
     @rect = Rect.new(x, y, width, height)
     @ox = @oy = @z = 0
+    @visible = true
   end
 
   # Tells the part of the screen it covers.
@@ -405,10 +408,11 @@ def define_game_windows
   Object.send(:remove_const, :DataManager) if defined?(DataManager)
   Object.class_eval <<-RUBY
     class Window_Base
-      attr_accessor :back_opacity, :tone, :x, :y, :z, :width, :height, :visible, :openness, :contents, :padding, :opacity, :contents_opacity
+      attr_accessor :back_opacity, :tone, :x, :y, :z, :width, :height, :visible, :openness, :contents, :padding, :opacity, :contents_opacity, :ox, :oy, :arrows_visible
       attr_reader :windowskin, :skins_given
       def initialize(x = 0, y = 0, width = 32, height = 32)
         @x, @y, @width, @height, @z, @visible, @openness, @padding = x, y, width, height, 100, true, 255, 12
+        @ox, @oy, @arrows_visible = 0, 0, true
         @contents = Bitmap.new(1, 1)
         @skins_given = 0; self.windowskin = Cache.system("Window"); @back_opacity = 192; @tone = Tone.new; update_tone
       end

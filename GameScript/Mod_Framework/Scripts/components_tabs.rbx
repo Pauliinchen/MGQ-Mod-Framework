@@ -2,6 +2,7 @@
 #  components_tabs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Told the tab under a point of the screen
 #      Paulinchen  2026-11-09: Told C#'s tree how many tabs show
 #      Paulinchen  2026-11-07: Wrote the text of a tab on its plate in the plain text color unless it has contrast
 #                            - Created
@@ -121,6 +122,15 @@ module Mod_Framework
           return tab if @options[:pages] == false
 
           add(page)
+        end
+
+        # Tells the tab under a point of the screen.
+        #
+        # @param x [Integer] The point's left on the screen.
+        # @param y [Integer] Its top.
+        # @return [Integer, nil] The tab's place, nil for none.
+        def row_at_point(x, y)
+          @header.children.index { |tab| tab.visible? && tab.rect && x >= tab.rect.x && y >= tab.rect.y && x < tab.rect.x + tab.rect.width && y < tab.rect.y + tab.rect.height }
         end
 
         # Picks a tab: its page shows and the others hide.

@@ -71,5 +71,5 @@ Opened by `UI.show`.
 <!-- nav -->
 ---
 
-← [Lines](lines.md) · [All components](README.md) · [Bubble](bubble.md) →
+← [Contents](contents.md) · [All components](README.md) · [Bubble](bubble.md) →
 <!-- /nav -->

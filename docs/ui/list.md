@@ -315,6 +315,23 @@ list UI::Game.members.map { |actor| actor.name }, highlight: "a", most_rows: 4
 wherever it occurs in the rows' texts, their cells and the names on cards, ignoring case, such as
 the words a search typed.
 
+### A game window's rows
+
+<!-- example: list-game-window -->
+```ruby
+list game_window: scene_window(:item_window), columns: 2, rows_shown: 10
+```
+![The items of the game's Item screen in two columns, the first item lit](images/list-game-window.png)
+
+In a component of [Redraw scene](redraw_scene.md), `game_window:` follows a window of the running
+scene: its rows, its cursor where the game has it, lit while the window is active and on every row
+while the game picks them all, and its scroll. A command window gives its commands, greyed where
+the game disables them, with the names, colors and icons a [patch](patch.md) gives them; an item or
+skill window gives its items, greyed where the window takes none, an item list with how many the
+bag holds. `row:` gets each command, item or skill and draws it your way, such as a skill with its
+cost. The keys stay the game's; the pointer on the list moves the game's cursor, a click picks the
+row under it, a right click goes back and the wheel scrolls, as on the game's own windows.
+
 ## Params, events and keys
 
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
@@ -360,6 +377,8 @@ Written `list items, ...`.
 | `button_help:` | { z: "Filter" }: what each button of on_button: does, for the key help |  |  | what each button of on_button: does, which the key help names, such as { z: "Filter" }; nil leaves a button out, such as on a row it does nothing on |
 | `page_hotkeys:` | [:game_previous_page, :game_next_page]: the Game Hotkeys that step on_page |  |  | the Game Hotkeys whose keys step on_page, [the page before, the next], such as [:game_previous_page, :game_next_page]; Q, W and the shoulders step it while the keybinds follow their buttons; a moved one's key steps it in place of the keyboard's key, a gamepad's shoulder still counting |
 | `highlight:` | a text |  | yes | a text drawn on the theme's primary color, its letters in their own color and outline, wherever it occurs, ignoring case, such as the words a search typed |
+| `game_window:` | any value |  |  | a window of the running game scene, such as scene_window(:item_window), which it follows: what it shows, its cursor and scroll, and whether it shows; the window draws nothing while the part is there, and the pointer on the part works the window by the game's rules; nil, for a window the scene lacks, hides the part and leaves the game's drawing |
+| `press:` | any value |  |  | { click:, right_click:, wheel:, wheel_frames:, active: } with game_window:, for a window the game turns or pages by keys alone: a click on the part presses the game's button click: once, a right click the button right_click: once, a notch of the wheel over it the buttons of wheel: [away from the player, toward], each a button or an Array pressed together, held for wheel_frames: frames, 1 by default; only while the game window active: names has the cursor, the one it follows by default, or always with active: true |
 
 | Event | Tells |
 |---|---|

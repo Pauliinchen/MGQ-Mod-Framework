@@ -2,6 +2,7 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-02: Took changes sent ahead of an insert without laying the tree out
 //      Paulinchen  2026-11-18: Watched the digits that wake a numeric field as it gets the focus
 //      Paulinchen  2026-11-17: Let a text or number field the focus reaches by Tab or an arrow wait for typing
 //                            - Noted the arrow the focus came into a list or a grid of boxes by
@@ -239,10 +240,21 @@ internal sealed partial class ComponentTree : IUiModel
     public const string EventTopic = "ui.tree";
 
     /// <summary>
-    /// Takes the changes queued after the tick, as the tick's input without the frame's input, and
-    /// answers what changed, as the event says it.
+    /// Takes the changes queued after the tick, as the tick's input without the frame's input, lays
+    /// the tree out unless they say <see cref="LayOutKey"/> => false, and answers what changed, as
+    /// the event says it.
     /// </summary>
     public const string LayoutTopic = "ui.tree.layout";
+
+    /// <summary>
+    /// The key of changes for <see cref="LayoutTopic"/> whose false has the tree take them without
+    /// laying itself out, as the scripts send the changes ahead of a component inserted mid-render.
+    /// </summary>
+    /// <remarks>
+    /// A layout of a render half done keeps its height in a steady part, such as a screen frame
+    /// whose places name its windows in a new order before its parts have it.
+    /// </remarks>
+    public const string LayOutKey = "lay_out";
 
     /// <summary>
     /// Forgets every component, for F12.
@@ -636,7 +648,11 @@ internal sealed partial class ComponentTree : IUiModel
         context.Register(LayoutTopic, (_, request) =>
         {
             TryChange(request);
-            Settle();
+            if (!SentAhead(request))
+            {
+                Settle();
+            }
+
             return Report();
         });
         context.Register(ResetTopic, (_, _) =>
@@ -814,6 +830,14 @@ internal sealed partial class ComponentTree : IUiModel
 
         return false;
     }
+
+    /// <summary>
+    /// Tells whether the scripts sent changes ahead, to be taken without a layout.
+    /// </summary>
+    /// <param name="input">The changes, see <see cref="LayoutTopic"/>.</param>
+    /// <returns>Whether they say <see cref="LayOutKey"/> => false.</returns>
+    private static bool SentAhead(RubyValue input) =>
+        input is RubyHash changes && changes.TryGetValue(LayOutKey, out RubyValue? value) && value is RubyBool && !value.AsBool();
 
     /// <summary>
     /// Takes the scripts' changes, or forgets every component when they cannot be read, so the

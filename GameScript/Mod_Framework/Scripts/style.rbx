@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-11-18: Kept greyed copies per scale of the screen's spaces
+#                            - Added the band of the window of a redrawn game scene, under the game's windows
 #      Paulinchen  2026-11-15: Left the roles that follow another role to C#
 #                            - Left the frames of a fade and a slide to the look and dropped the motion of a sprite, which nothing made
 #      Paulinchen  2026-11-09: Calmed the green of good values to match the theme's success green
@@ -64,8 +65,10 @@ module Mod_Framework
 
     # The depths each layer's roots take, lowest first: a root's z: orders it within its band only.
     # The map band and the HUD band lie on the scene's top viewport, the map band under a wheel that
-    # follows and the HUD band lifted above every picture; :over lies above the game's windows.
-    BANDS = { :map => 260..289, :hud => 190..299, :over => 300..399, :windows => 1000..1039, :open_wheel => 1045..1045, :dialogs => 1050..1079,
+    # follows and the HUD band lifted above every picture; :over lies above the game's windows;
+    # :scene holds the window of a redrawn game scene, over the menu's background and under the
+    # game's windows, whose depths start at 10.
+    BANDS = { :scene => 1..9, :map => 260..289, :hud => 190..299, :over => 300..399, :windows => 1000..1039, :open_wheel => 1045..1045, :dialogs => 1050..1079,
               :popups => 1080..1089,
               :notices => 1090..1090, :tooltips => 1095..1095, :typing => 1100..1100, :arranging => 1200..1200 }
 

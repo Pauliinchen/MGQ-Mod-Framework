@@ -2,7 +2,12 @@
 #  loader.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-19: Loaded the casino's windows drawn by the framework
+#                            - Loaded the battle's windows drawn by the framework
+#                            - Loaded the map's message and windows drawn by the framework
 #      Paulinchen  2026-11-18: Loaded the screen's size and the map zoom
+#                            - Loaded the scene views script
+#                            - Loaded the recorder of the game windows' drawing and the game's screens drawn as windows
 #      Paulinchen  2026-11-16: Loaded the walks of the hero to a tile or a map character
 #                            - Loaded what a character's gear, abilities, job and race add up to
 #                            - Loaded the game screens opened on any characters to look at only
@@ -134,7 +139,7 @@ module Mod_Framework
 
   # The scripts in SCRIPTS_DIR, in the order they load; a script may use only what loaded before
   # it while it loads.
-  SCRIPTS = %w[logging hooks run bridge joiplay settings screen screen_layer screen_window screen_tilemap screen_layouts map_zoom mods mods_loader mods_restart mods_install engine input collector text style glyph_cache colors theme_presets theme layout tree tree_canvas tree_component animation containers roots_surfaces roots roots_windows components components_text components_pictures components_buttons components_choices components_list components_tabs components_lines components_stats components_fields drawer dropdown game game_look_only game_gear_trial game_equip_info game_effects game_gems game_serials key_help scenes dialogs log_view help_line markers notices page_view table_view expansion value_inputs breadcrumbs cards badges avatars drop_zones timelines wheel adopt game_mouse controls map_clicks map_hover map_walk hotkeys options game_menus key_capture options_list game_hotkeys engine_keys mods_update defaults layer_declarations layer_builtins layer_builtins_game layer_builtins_hud layer_builtins_wheel layer_builtins_chat layer_builtins_forms layer_builtins_pages layer_builtins_inputs layer_builtins_layout layer_builtins_display layer_markup layer_component layer_drawn layer_runtime layer_parts layer_pages layer_equip layer_entry layer_boxes layer_selector layer_patch layer_game_windows layer_placement layer_theme toasts tasks hotkeys_page mods_screen mods_configuration mods_browser mods_browser_filters mods_browser_pages mods_title mods_saves mods_needed mod_config]
+  SCRIPTS = %w[logging hooks run bridge joiplay settings screen screen_layer screen_window screen_tilemap screen_layouts map_zoom mods mods_loader mods_restart mods_install engine input collector text style glyph_cache colors theme_presets theme layout tree tree_canvas tree_component animation containers roots_surfaces roots roots_windows components components_text components_pictures components_buttons components_choices components_list components_tabs components_lines components_stats game_drawing components_fields drawer dropdown game game_look_only game_gear_trial game_equip_info game_effects game_gems game_serials key_help scenes dialogs log_view help_line markers notices page_view table_view expansion value_inputs breadcrumbs cards badges avatars drop_zones timelines wheel adopt game_mouse controls map_clicks map_hover map_walk hotkeys options game_menus key_capture options_list game_hotkeys engine_keys mods_update defaults layer_declarations layer_builtins layer_builtins_game layer_builtins_hud layer_builtins_wheel layer_builtins_chat layer_builtins_forms layer_builtins_pages layer_builtins_inputs layer_builtins_layout layer_builtins_display layer_markup layer_component layer_drawn layer_runtime layer_parts layer_pages layer_equip layer_entry layer_boxes layer_selector layer_patch layer_game_windows layer_scene_views layer_placement layer_theme toasts tasks hotkeys_page mods_screen mods_configuration mods_browser mods_browser_filters mods_browser_pages mods_title mods_saves mods_needed mod_config game_screens game_messages game_battle game_casino]
 
   # File name of the DLL inside the copy's folder.
   DLL = "ModFramework.dll"

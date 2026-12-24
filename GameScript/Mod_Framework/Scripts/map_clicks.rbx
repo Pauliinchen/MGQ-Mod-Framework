@@ -3,6 +3,10 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-02: Walked the leader on a left click on the free map that no mod took
+#      Paulinchen  2026-11-20: Told whether a scene is of a class click_scene kept, for the screen frame that leaves it alone
+#      Paulinchen  2026-11-19: Let the pointer work a cursor the game moves over pictures of its scene, such as the poker's cards
+#                            - Found a game window under a click on the part that draws it, where a part of the framework draws it
+#                            - Pressed confirm for a click and cancel for a right click on a scene click_scene names
 #      Paulinchen  2026-11-18: Took clicks on map characters at the map's zoom and game windows in their screen's pixels
 #      Paulinchen  2026-11-16: Ended a walk of walk_to on a click on the map
 #                            - Left a left click on the map, free or busy, without a confirm
@@ -51,6 +55,33 @@ module Mod_Framework
         Engine::MapClicks.register(id, options, block, Engine::Root.mod_file(caller))
       end
 
+      # Has a click on a scene of a class press confirm once and a right click cancel once, for a
+      # scene that shows no window and reads the game's keys itself, such as the game's CG viewers.
+      #
+      # @param scene_class [Class] The scene's class; a scene built on it is not meant.
+      def self.click_scene(scene_class)
+        Engine::MapClicks.click_scene(scene_class)
+      end
+
+      # Lets the pointer work a cursor the game moves over pictures of its scene, such as the
+      # poker's cards: pointing at a cell presses the game's step buttons until the scene's cursor
+      # is on it, a click there presses confirm, and a right click anywhere presses cancel, while
+      # the cells take the pointer; for pictures without a cursor, such as a slot machine, a click
+      # on a cell presses confirm at once. Registering an id again replaces it.
+      #
+      # @param id [Symbol] Names the cells in the log, such as :poker_cards.
+      # @param options [Hash] :cells (a lambda answering each cell's [x, y, width, height] in the
+      #   pixels of the scene's pictures, in the order the cursor steps through them, or nil while
+      #   they take no pointer; asked every frame, so it must be cheap), :index (a lambda answering
+      #   the cell the cursor is on; none for pictures without a cursor), :steps (the buttons that
+      #   step the cursor back and on, [:LEFT, :RIGHT] by default), :reader ([class, method], the
+      #   game's method right before which the scene reads the keys, such as the cards' update; the
+      #   buttons are pressed there, so a scene that reads Input anew in between still sees them).
+      # @return [Boolean] Whether they were registered; cells without an id or :cells are refused.
+      def self.art_cells(id, options = {})
+        Engine::MapClicks.art_cells(id, options)
+      end
+
       # Tells whether a window of the framework holds the game's buttons, such as an open window, a
       # dialog or a wheel, which the map's clicks and talk wait for; for a mod's own click on the
       # map that follows the same rule.
@@ -63,9 +94,11 @@ module Mod_Framework
 
     module Engine
       # The mouse on the map and on the game's messages, in both layouts: a click on a framework
-      # root or a game window stays theirs; while a root holds the game's buttons nothing more
+      # root or a game window stays theirs; art cells a mod registered that take the pointer work
+      # the scene's cursor first; while a root holds the game's buttons nothing more
       # happens; while a message shows a left click anywhere presses confirm and a right click
-      # cancel, but nothing while the game asks with its choices, number or item; on a free map a
+      # cancel, but nothing while the game asks with its choices, number or item; on a scene
+      # click_scene names a left click presses confirm and a right click cancel; on a free map a
       # left or right click on a character a mod listed for it goes to that mod; else on the map,
       # free or busy, a right click presses cancel and a left click nothing, which on the free map
       # walks the leader (MapWalk.click); then a left click on the free map tells its miss to every
@@ -104,6 +137,21 @@ module Mod_Framework
         # The misses per registration on @missed_on, by id.
         @misses = {}
 
+        # The scenes a click presses confirm on and a right click cancel, by class (click_scene).
+        @click_scenes = []
+
+        # A registration of art cells (UI::Game.art_cells): its id, its lambdas of the cells and the
+        # cursor's cell, its step buttons, the cell the pointer aims the cursor at and whether a
+        # click there confirms once the cursor is on it, and the buttons it presses as the scene
+        # reads the keys, nil without a reader.
+        Cells = Struct.new(:id, :cells, :index, :steps, :aim, :confirm, :pending)
+
+        # The step buttons of art cells that name none: back and on.
+        CELL_STEPS = [:LEFT, :RIGHT]
+
+        # The art cells by id, in the order they were registered.
+        @art = {}
+
         # The map whose misses are counted, nil before the first.
         @missed_on = nil
 
@@ -136,6 +184,154 @@ module Mod_Framework
           log("#{id} #{again ? 're-registered' : 'registered'} by #{Mods.name_of(mod) || mod}, taking #{takes.join(', ')}")
           true
         end
+
+        # Keeps a scene class a click presses confirm on and a right click cancel.
+        #
+        # @param scene_class [Class] The scene's class.
+        # @return [Boolean] Whether it was kept; anything but a class is refused.
+        def self.click_scene(scene_class)
+          unless scene_class.is_a?(Class)
+            log("click_scene refused #{scene_class.inspect}: it needs a scene's class")
+            return false
+          end
+
+          @click_scenes << scene_class unless @click_scenes.include?(scene_class)
+          log("a click on #{scene_class} presses confirm, a right click cancel")
+          true
+        end
+
+        # Keeps art cells, see UI::Game.art_cells.
+        #
+        # @param id [Symbol] The cells' name.
+        # @param options [Hash] :cells, :index and :steps.
+        # @return [Boolean] Whether they were kept.
+        def self.art_cells(id, options)
+          unless id.is_a?(Symbol) && options[:cells].respond_to?(:call)
+            log("art cells #{id.inspect} refused: they need a Symbol and :cells")
+            return false
+          end
+
+          klass, name = options[:reader]
+          @art[id] = Cells.new(id, options[:cells], options[:index], options[:steps] || CELL_STEPS, nil, false, klass ? [] : nil)
+          Hooks.before(klass, name, "#{TAG} #{id}") { |*_args| Mod_Framework::UI::Engine::MapClicks.cells_read(id) } if klass
+          log("art cells #{id} #{options[:index] ? 'move the cursor to the cell pointed at' : 'take a click as confirm'}#{klass ? ", pressed as #{klass}##{name} reads the keys" : ''}")
+          true
+        end
+
+        # Presses the buttons the pointer pressed on art cells in this frame, as the scene reads
+        # the keys.
+        #
+        # @param id [Symbol] The cells' name.
+        def self.cells_read(id)
+          cells = @art[id]
+          return unless cells && cells.pending && !cells.pending.empty?
+
+          cells.pending.each { |button| Buttons.press(button) }
+          cells.pending.clear
+        end
+
+        # Presses a game button for art cells: at once, or as the scene reads the keys where the
+        # cells name a reader.
+        #
+        # @param cells [Cells] The registration.
+        # @param button [Symbol] The game's button.
+        def self.cell_button(cells, button)
+          cells.pending ? cells.pending << button : Buttons.press(button)
+        end
+        private_class_method :cell_button
+
+        # Has the pointer work the art cells that take it now, once a frame: aims the cursor at the
+        # cell pointed at and steps it there, presses confirm for a click on a cell once the cursor
+        # is on it and cancel for a right click anywhere.
+        #
+        # @param position [Array<Integer>] The pointer, in the game's pixels.
+        # @return [Boolean] Whether they took the frame's click.
+        def self.follow_cells(position)
+          @art.each_value do |cells|
+            boxes = cells.cells.call
+            next cells.aim = nil unless boxes
+
+            return true if work_cells(cells, boxes, scene_point(position))
+          end
+          false
+        rescue => e
+          log_once([:cells, e.class], "the pointer on art cells FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+          false
+        end
+        private_class_method :follow_cells
+
+        # Works one registration's cells for the pointer.
+        #
+        # @param cells [Cells] The registration.
+        # @param boxes [Array<Array<Integer>>] Its cells now, each [x, y, width, height].
+        # @param point [Array<Integer>] The pointer, in the pixels of the scene's pictures.
+        # @return [Boolean] Whether it took the frame's click.
+        def self.work_cells(cells, boxes, point)
+          at = boxes.index { |x, y, width, height| point[0] >= x && point[1] >= y && point[0] < x + width && point[1] < y + height }
+          index = cells.index ? cells.index.call : nil
+          if Mouse.right_clicked?
+            cells.aim = nil
+            return cell_press(cells, :B, "right click")
+          end
+          if at && Mouse.clicked?
+            return cell_press(cells, :C, "click on cell #{at}") if index.nil? || index == at
+
+            cells.aim = at
+            cells.confirm = true
+            step_cells(cells, index)
+            return true
+          end
+          if at && index && at != index && Mouse.moved?
+            cells.aim = at
+            cells.confirm = false
+          end
+          step_cells(cells, index) if cells.aim && index
+          false
+        end
+        private_class_method :work_cells
+
+        # Presses a step button toward the cell the pointer aims at, or confirm for a click once the
+        # cursor is on it.
+        #
+        # @param cells [Cells] The registration.
+        # @param index [Integer, nil] The cursor's cell.
+        def self.step_cells(cells, index)
+          return cells.aim = nil if index.nil?
+
+          if index == cells.aim
+            cell_press(cells, :C, "click on cell #{index}") if cells.confirm
+            cells.aim = nil
+          else
+            cell_button(cells, cells.steps[cells.aim > index ? 1 : 0])
+            log_once([:cells_step, cells.id], "the pointer steps the cursor of #{cells.id} to the cell it points at")
+          end
+        end
+        private_class_method :step_cells
+
+        # Presses a game button for art cells, logged.
+        #
+        # @param cells [Cells] The registration.
+        # @param button [Symbol] The game's button.
+        # @param what [String] What the pointer did, for the log.
+        # @return [Boolean] True, the click taken.
+        def self.cell_press(cells, button, what)
+          cell_button(cells, button)
+          Log.write("art cells #{cells.id}: #{what} pressed #{button}")
+          true
+        end
+        private_class_method :cell_press
+
+        # Turns a point of the game's pixels into the pixels of the scene's pictures, which lie in
+        # the scene's space at the share it opened at.
+        #
+        # @param position [Array<Integer>] The point.
+        # @return [Array<Integer>] The point in the scene's pixels.
+        def self.scene_point(position)
+          from = Screen::Layer.space_share
+          share = Screen::Layer.screen_share
+          from == share ? position : Screen::Layer.shared(position, from, share)
+        end
+        private_class_method :scene_point
 
         # Lists the registrations that take something.
         #
@@ -184,6 +380,11 @@ module Mod_Framework
           return if @followed == Key.frame
 
           @followed = Key.frame
+          unless @art.empty?
+            @art.each_value { |cells| cells.pending.clear if cells.pending }
+            position = GameMouse.free? ? Mouse.position : nil
+            return if position && follow_cells(position)
+          end
           left = Mouse.clicked?
           right = Mouse.right_clicked?
           return unless (left || right) && GameMouse.free? && !Tree.click_closes?
@@ -228,6 +429,7 @@ module Mod_Framework
 
             return press(button, position, "message click")
           end
+          return press(button, position, "scene click") if click_scene?
           return unless map_scene?
 
           MapWalk.map_clicked
@@ -462,6 +664,14 @@ module Mod_Framework
         end
         private_class_method :asking?
 
+        # Tells whether a scene is of a class click_scene kept.
+        #
+        # @param scene [Scene_Base, nil] The scene, the running one by default.
+        # @return [Boolean] Whether it is.
+        def self.click_scene?(scene = Game.current_scene)
+          scene && @click_scenes.include?(scene.class) ? true : false
+        end
+
         # Tells whether the map is the scene.
         #
         # @return [Boolean] Whether it is.
@@ -501,12 +711,16 @@ module Mod_Framework
         end
         private_class_method :draws?
 
-        # Tells whether a point lies on a game window.
+        # Tells whether a point lies on a game window, or on the part that draws it where a part of the
+        # framework draws it.
         #
         # @param window [Window] The game window.
         # @param position [Array<Integer>] The point.
         # @return [Boolean] Whether it does.
         def self.inside?(window, position)
+          pane = GamePanes.inside?(window, position)
+          return pane unless pane.nil?
+
           left, top = UI.window_origin(window)
           position[0] >= left && position[1] >= top && position[0] < left + window.width && position[1] < top + window.height
         end

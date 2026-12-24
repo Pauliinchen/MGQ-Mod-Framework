@@ -2,6 +2,8 @@
 #  containers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-20: Laid a container out as the game lays out the windows its children draw
+#      Paulinchen  2026-11-18: Laid a container out with its children over one another
 #      Paulinchen  2026-11-15: Turned the pages of slides at the pace of the look unless they give their own frames
 #      Paulinchen  2026-11-11: Removed add_page, which nothing called
 #      Paulinchen  2026-11-09: Let a grid hand the focus on past its first and last lines
@@ -33,9 +35,9 @@
 module Mod_Framework
   module UI
     module Engine
-      # What every component that holds others shares: how it places them (a column, a row, a grid or
-      # each at its own place, laid out in C#), and the helpers that make a component and add it in one
-      # call, add_<name>.
+      # What every component that holds others shares: how it places them (a column, a row, a grid,
+      # each at its own place or over one another, laid out in C#), and the helpers that make a
+      # component and add it in one call, add_<name>.
       #
       # :clickable makes it one key stop clicked as a whole, what it holds taking neither the pointer
       # nor the keys; :enter makes the keys stop on it as a whole while the focus is outside, confirm
@@ -45,21 +47,21 @@ module Mod_Framework
       # Events: click (as one part).
       module Container
         # How a container places its children, as C# names it.
-        LAYOUTS = [:column, :row, :grid, :absolute]
+        LAYOUTS = [:column, :row, :grid, :absolute, :layered, :game]
 
         # Where a stack puts its children along itself when they leave room over.
         JUSTIFIES = [:start, :center, :end, :between]
 
         # The options every container takes, with their defaults.
         DEFAULTS = { :layout => :column, :gap => Style::GAP, :justify => :start, :wrap => false, :columns => nil, :clickable => false, :enter => false,
-                     :tail => false, :most_columns => nil }
+                     :tail => false, :most_columns => nil, :game_places => nil }
 
         # What a grid's columns name to take as many equal columns as its widest child fits.
         FIT = :fit
 
         # The properties of C#'s tree each container option sets.
         NODE_KEYS = { :layout => ["layout"], :gap => ["gap"], :justify => ["justify"], :wrap => ["wrap"], :columns => ["columns", "fit_columns"],
-                      :clickable => ["clickable", "focusable"], :enter => ["enter", "focusable"], :tail => ["tail"], :most_columns => ["fit_columns"] }
+                      :clickable => ["clickable", "focusable"], :enter => ["enter", "focusable"], :tail => ["tail"], :most_columns => ["fit_columns"], :game_places => ["game_places"] }
 
         # The defaults and properties a container class adds to its component's.
         module ClassMethods
@@ -125,6 +127,7 @@ module Mod_Framework
           props["clickable"] = @options[:clickable] ? true : false
           props["enter"] = @options[:enter] ? true : false
           props["tail"] = @options[:tail] ? true : false
+          props["game_places"] = @options[:game_places] if @options[:game_places]
           props["focusable"] = (@options[:clickable] || @options[:enter]) ? true : false if @options[:focusable].nil?
           props
         end

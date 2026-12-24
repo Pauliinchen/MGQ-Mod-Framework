@@ -2,7 +2,39 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-11-18: Hooked a replaced window class under a tag of its own, so the patches on the same class keep theirs
+#      Paulinchen  2026-12-24: Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
+#                            - Told whether the component of a mod draws a window now
+#      Paulinchen  2026-12-12: Read a command's look given as a block, its text and whether it can be picked the same way for the game's
+#                              drawing and the screen frame's rows and tabs
+#      Paulinchen  2026-12-02: Read the width the game gave a window through GameDrawing.game_size
+#                            - Sized the view of a help window as a help pane of the screen frame
+#                            - Read a hidden window's visible through its hook instead of a second copy of it
+#      Paulinchen  2026-11-20: Told whether a scene class is the game's too, and had a window disposed have the screen frame look anew
+#                            - Forgot the screen's key help line as its scene ends, so a screen without one shows none
+#                            - Had the screen frame look at the key help line anew once it changed
+#      Paulinchen  2026-11-19: Drew every game window of the map and of a screen laid out as on the game's 640x480 screen through one view,
+#                              the windows a window keeps in its view, placed by a patch's id:, box:, zone:, press: and z:
+#                            - Let a patch leave a game window to the game's drawing with draw: :game
+#                            - Hid the background sprite, the background and the pages' viewport of every drawn window
+#                            - Closed the component of a replaced window the game left undisposed as its scene ended
+#                            - Kept the background sprite of a frameless game window hidden while the window is
+#                            - Took the largest size of a replaced window with size: of UI.replace_window, the game's window drawing where it does not fit
+#                            - Hid a replaced window's part while the viewport it lies in hides
+#                            - Told whether a window class is replaced already
+#                            - Had the pointer work a window a patch sets amount: on as an amount
+#                            - Replaced only the windows of a replaced class itself, not those of a class built on it
+#                            - Recorded the drawing of a replaced window and of the windows it keeps from their making
+#                            - Found a window a replaced window keeps through its handle
+#                            - Split the text of a game window that shows the screen's key help into entries at its wide spaces
+#      Paulinchen  2026-11-18: Told ahead of a scene whether a patch places a game window or a gated replacement holds
+#                            - Left a scene whose declared window is larger than 640x480 to the game where the scale layer cannot run
+#                            - Took the largest size of a replaced scene's window with size: of UI.replace_scene
+#                            - Made cancel and Numpad 0 do what confirm does on a window a patch sets cancel: :ok on
+#                            - Handed the game's visible on to the windows a window holds while a part draws that window
+#                            - Hooked a replaced window class under a tag of its own, so the patches on the same class keep theirs
+#                            - Split each entry of the game's key help line a key_help shows into its keys and its text
+#                            - Left the screen's key help line to a key_help with game: while one shows
+#                            - Laid a game window set with cover: "#id" exactly over that part of the framework
 #                            - Drew greyed icons and faces of rows in their window's space
 #                            - Left a screen's key help line out while a window set with key_help: false is there
 #      Paulinchen  2026-11-16: Put a screen's key help line at the corner of a window set with key_help: and left out the
@@ -53,6 +85,12 @@ module Mod_Framework
         # Who follows every game window as it is made while a patch names a class not there yet.
         LATE_TAG = "Mod Framework late game windows"
 
+        # Who hooks the update of a window class a patch sets cancel: on.
+        CANCEL_TAG = "Mod Framework cancel as confirm"
+
+        # Who hooks the update of a window class a patch sets amount: on.
+        AMOUNT_TAG = "Mod Framework amount"
+
         # The type a selector names a command by.
         COMMAND = "command"
 
@@ -78,6 +116,9 @@ module Mod_Framework
 
         # The looks of a row that a command's entry carries; its name is the command's text.
         COMMAND_LOOKS = [:name_color, :grey, :line_above]
+
+        # The params of a command that its row or tab shows beside its text, kept as its look.
+        COMMAND_MARKS = [:icon, :badge, :badge_color]
 
         # What a command's row tells the block of rows besides its name: its text in the game's list.
         GAME_NAME = :game_name
@@ -127,12 +168,16 @@ module Mod_Framework
           end
         end
 
-        # Looks for the classes the patches name but were not there, once per class of the windows
-        # made: a class defined after its patch, such as by a mod loaded as the player enters, is
-        # hooked as its first window is made and takes the patches at its first update.
+        # Notes the window's class for its scene and the window for its default view, and looks for
+        # the classes the patches name but were not there, once per class of the windows made: a
+        # class defined after its patch, such as by
+        # a mod loaded as the player enters, is hooked as its first window is made and takes the
+        # patches at its first update.
         #
         # @param window [Window_Base] The window just made.
         def self.window_made(window)
+          SceneViews.made(window)
+          ReplacedWindows.made_any(window)
           return if @missing.empty? || @looked[window.class]
 
           @looked[window.class] = true
@@ -283,6 +328,15 @@ module Mod_Framework
           state && state[:greys] ? true : false
         end
 
+        # Tells the params the patches set on a game window itself.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Hash] The params, empty for none.
+        def self.sets(window)
+          state = window.instance_variable_get(:@mf_patch_state)
+          state ? state[:sets] : {}
+        end
+
         # Tells whether a game window lists commands.
         #
         # @param window [Window_Base] The window.
@@ -332,6 +386,34 @@ module Mod_Framework
           palette.now(color) || Style::TEXT
         end
 
+        # Tells the look the patches give a command of a game window as it shows now: the params of
+        # COMMAND_MARKS it has, a value given as a block read now.
+        #
+        # @param window [Window_Base] The window.
+        # @param symbol [Symbol] The command's symbol.
+        # @return [Hash, nil] The look, nil for none.
+        def self.command_look(window, symbol)
+          state = window.instance_variable_get(:@mf_patch_state)
+          look = state && state[:looks][symbol]
+          look && COMMAND_MARKS.each_with_object({}) { |name, now| now[name] = live(look[name]) if look.key?(name) }
+        end
+
+        # Tells the text a command shows: the name a patch's rows gave it, else its own.
+        #
+        # @param entry [Hash] The command's entry in the window's list.
+        # @return [String] The text.
+        def self.shown_name(entry)
+          (entry[SHOWN_NAME] || entry[:name]).to_s
+        end
+
+        # Tells whether a command can be picked, as the game's command_enabled? tells it.
+        #
+        # @param entry [Hash] The command's entry in the window's list.
+        # @return [Boolean] Whether it can.
+        def self.command_enabled?(entry)
+          entry[:enabled] ? true : false
+        end
+
         # Draws a row of a command window, see draw_item.
         #
         # @param window [Window_Command] The window.
@@ -339,13 +421,12 @@ module Mod_Framework
         # @param original [Proc] Draws the row as the game does.
         # @return [Object] What the drawing returns.
         def self.draw_row(window, index, original)
-          state = window.instance_variable_get(:@mf_patch_state)
-          entry = state && (window.instance_variable_get(:@list) || [])[index]
-          look = entry && state[:looks][entry[:symbol]]
+          entry = (window.instance_variable_get(:@list) || [])[index]
+          look = entry && command_look(window, entry[:symbol])
           return original.call unless look && (look[:icon] || look.key?(:badge))
 
           rect = window.item_rect_for_text(index)
-          enabled = entry[:enabled] ? true : false
+          enabled = command_enabled?(entry)
           left = rect.x
           right = rect.x + rect.width - (look.key?(:badge) ? Badge::ROOM : 0)
           window.send(:change_color, window.send(:normal_color), enabled)
@@ -542,6 +623,36 @@ module Mod_Framework
           @for_class[window.class] ||= Patches.all.select { |patch| patch.paths.any? { |steps| steps.size <= 2 && fits_window?(window, steps[0]) } }
         end
 
+        # Finds a patch on a game window class whose block, run now, places the window with at:, as
+        # it would place one of the scene that starts next; the block runs without its window, so one
+        # that reads its window places none here.
+        #
+        # @param made [Array<Class>, nil] The window classes the scene made before, nil for every class.
+        # @return [Patches::Patch, nil] The patch, nil for none.
+        def self.placing_patch(made)
+          Patches.all.find do |patch|
+            step = patch.paths.map { |steps| steps.size == 1 ? steps[0] : nil }.compact.find do |each|
+              classes_of(each).any? { |klass| made.nil? || made.any? { |each_made| each_made <= klass } }
+            end
+            step && !Patches.off?(patch, step.type) && places?(patch)
+          end
+        end
+
+        # Runs a patch's block without a window and tells whether it sets at: on the window.
+        #
+        # @param patch [Patches::Patch] The patch.
+        # @return [Boolean] Whether it does.
+        def self.places?(patch)
+          handle = Patches::Handle.new(patch, nil)
+          patch.block.call(handle)
+          handle.ops.any? { |op| op.kind == :set && op.text.nil? && op.values[0].is_a?(Hash) && op.values[0].key?(:at) }
+        rescue StandardError => e
+          log_once([:places, patch.seq, e.class], "#{patch.mod}: could not tell ahead whether the patch of #{patch.text} places its window, " \
+                                                  "so the scene's window is decided as it is made: #{Logging.failure(e)}")
+          false
+        end
+        private_class_method :places?
+
         # Runs every patch on a window: its block with each target, then the operations it asked
         # for, hiding last, and keeps what they did on the window.
         #
@@ -680,7 +791,7 @@ module Mod_Framework
         # @return [Hash] The row.
         def self.shown_row(entry)
           row = entry.reject { |key, _value| key == SHOWN_NAME }
-          row.merge(:name => entry[SHOWN_NAME] || entry[:name], GAME_NAME => entry[:name])
+          row.merge(:name => shown_name(entry), GAME_NAME => entry[:name])
         end
         private_class_method :shown_row
 
@@ -800,8 +911,54 @@ module Mod_Framework
             Adopt.adopt(window.class, :movable => true, :id => place_id(window)) unless @adopted && @adopted[window.class]
             (@adopted ||= {})[window.class] = true
           end
+          hook_cancel(window.class) if params[:cancel]
+          hook_amount(window.class) if params[:amount]
         end
         private_class_method :set_window
+
+        # Hooks the update of a window class a patch sets cancel: on, once, under a tag of its own,
+        # since a second registration of TAG would take the place of the patches' update hook.
+        #
+        # @param klass [Class] The class.
+        def self.hook_cancel(klass)
+          return if (@cancel_classes ||= {})[klass]
+
+          @cancel_classes[klass] = true
+          Hooks.around(klass, :update, CANCEL_TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows.cancel_as_ok(window, original) }
+        end
+        private_class_method :hook_cancel
+
+        # Hooks the update of a window class a patch sets amount: on, once, under a tag of its own,
+        # so the pointer on such a window presses the buttons of an amount (GameMouse.amount_update).
+        #
+        # @param klass [Class] The class.
+        def self.hook_amount(klass)
+          return if (@amount_classes ||= {})[klass]
+
+          @amount_classes[klass] = true
+          Hooks.around(klass, :update, AMOUNT_TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.amount_update(window, original) }
+        end
+        private_class_method :hook_amount
+
+        # Runs a window's update with confirm pressed while cancel or Numpad 0 goes down on it, where
+        # a patch set cancel: :ok, so a window that reads only confirm, such as a result line, has
+        # the cancel way out; logged once per class.
+        #
+        # @param window [Window_Base] The window.
+        # @param original [Hooks::Original] Runs the update.
+        # @return [Object] What the update returns.
+        def self.cancel_as_ok(window, original)
+          state = window.instance_variable_get(:@mf_patch_state)
+          return original.call unless state && state[:sets][:cancel] == :ok && window.active && GamePanes.shown?(window) && UI.cancel?
+
+          log_once([:cancel_ok, window.class], "cancel on a #{window.class} does what confirm does, as a patch set")
+          Buttons.press(:C)
+          begin
+            original.call
+          ensure
+            Buttons.release(:C)
+          end
+        end
 
         # Tells the id the place of a window a patch lets the player move is kept under.
         #
@@ -1044,6 +1201,8 @@ module Mod_Framework
           KeyHelp.note(window, sets)
           window.opacity = sets[:opacity] if sets[:opacity] && window.opacity != sets[:opacity]
           resize(window, sets[:width] || window.width, sets[:height] || window.height) if sets[:width] || sets[:height]
+          return lay_over(window, sets[:cover]) if sets[:cover]
+
           player_placed = sets[:movable] && (Layout.moved?(place_id(window)) || Layout.arranging?)
           if sets[:at] && !player_placed
             window.x, window.y = sets[:at] unless [window.x, window.y] == sets[:at]
@@ -1057,6 +1216,24 @@ module Mod_Framework
           end
         end
         private_class_method :keep_sets
+
+        # Lays a window exactly over a part of the framework, such as a pane of a redrawn screen, while
+        # the part shows; logged once for each window and part.
+        #
+        # @param window [Window_Base] The window.
+        # @param selector [String] The part, such as "#mf_status_content".
+        def self.lay_over(window, selector)
+          part = Placement.find(selector)
+          rect = part.is_a?(Component) && part.shown? ? part.rect : nil
+          return unless rect
+
+          share = [Screen::Layer.in_ui { Screen::Layer.space_share }, Screen::Layer.share_of(window)]
+          at = [rect.x, rect.y].map { |side| Screen::Layer.between(side, share[0], share[1]) }
+          resize(window, Screen::Layer.between(rect.width, share[0], share[1]), Screen::Layer.between(rect.height, share[0], share[1]))
+          window.x, window.y = at unless [window.x, window.y] == at
+          log_once([:lay_over, window.class, selector], "#{window.class} lies over #{selector}")
+        end
+        private_class_method :lay_over
 
         # Sizes a window and draws its contents anew.
         #
@@ -1129,27 +1306,46 @@ module Mod_Framework
         # Keeps a game window hidden while a patch hides it or a component draws in its place, and
         # tells the game's own scripts whether the window would show, so they work as before.
         module Hidden
+          # The variables a window keeps what it shows beside its frame in, which hide_back hides.
+          BACKS = [:@back_sprite, :@background, :@contents_viewport]
+
           @classes = {}
 
+          # The game's classes that tell by themselves whether they show, by a visible of their own.
+          @tellers = []
+
           # Hooks a class's visible and visible=, once, unless it inherits them from a class hooked
-          # before.
+          # before, and the visible= of the game's frameless type where the class is of that type.
           #
           # @param klass [Class] The class.
           def self.install(klass)
             return if @classes[klass]
 
             @classes[klass] = true
+            install_frameless if defined?(::Window::NoFrame) && klass.include?(::Window::NoFrame)
             owner = klass.instance_method(:visible).owner
             return if owner != klass && @classes[owner]
 
+            @tellers << owner if owner < ::Window_Base
             Hooks.around(klass, :visible=, TAG) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.set(window, args[0], original) }
             Hooks.around(klass, :visible, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.get(window, original) }
+          end
+
+          # Hooks the visible= of the game's frameless window type, once.
+          #
+          # @remarks Its visible= shows its background sprite after the window's own visible=, which a
+          #   class hooked before only reaches through super, so the sprite would show past that hook.
+          def self.install_frameless
+            return if @frameless
+
+            @frameless = true
+            Hooks.around(::Window::NoFrame, :visible=, TAG) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.set(window, args[0], original) }
           end
 
           # Hides a window for a reason, or shows it again once no reason is left.
           #
           # @param window [Window_Base] The window.
-          # @param reason [Symbol] :hide, :replaced or :covered.
+          # @param reason [Symbol] :hide, :replaced, :covered or :followed.
           # @param on [Boolean, nil] Whether that reason holds.
           def self.follow(window, reason, on)
             reasons = window.instance_variable_get(:@mf_hidden) || []
@@ -1176,6 +1372,9 @@ module Mod_Framework
           # Sets a window's visible: a hidden window keeps what the game set for later and stays
           # hidden.
           #
+          # @remarks A window hidden only because a part draws it gets the game's value and is then
+          #   hidden past its own visible=, since a window that hands its visible on to the windows it
+          #   holds, such as the game's question box, would else hand them false as the game's value.
           # @param window [Window_Base] The window.
           # @param value [Boolean] What the game sets.
           # @param original [Proc] Sets it.
@@ -1184,16 +1383,37 @@ module Mod_Framework
             return original.call(value) unless hidden?(window)
 
             window.instance_variable_set(:@mf_game_visible, value)
-            original.call(false)
+            native = defined?(::Window) && ::Window.method_defined?(:visible=) ? ::Window.instance_method(:visible=) : nil
+            return original.call(false) unless native && window.instance_variable_get(:@mf_hidden) == [:followed]
+
+            result = original.call(value)
+            native.bind(window).call(false)
+            hide_back(window)
+            result
           end
 
-          # Tells a window's visible: for a hidden window what the game set.
+          # Hides what a drawn window shows of the game's beside its frame: its background sprite,
+          # such as the dark strip of the message or of the battle's log, its background, such as the
+          # darkening behind the poker's rules, and the viewport of its pages, such as the backlog's;
+          # the framework's view draws the window's own background.
+          #
+          # @param window [Window_Base] The window.
+          def self.hide_back(window)
+            BACKS.each do |name|
+              back = window.instance_variable_get(name)
+              back.visible = false if back.respond_to?(:visible=) && !UI.freed?(back) && back.visible
+            end
+          end
+
+          # Tells a window's visible: for a hidden window what the game set, or what a class with a
+          # visible of its own tells, such as Equip Info's gems, which show while one of the four
+          # windows they keep does.
           #
           # @param window [Window_Base] The window.
           # @param original [Proc] Reads it.
           # @return [Boolean] The value.
           def self.get(window, original)
-            hidden?(window) ? window.instance_variable_get(:@mf_game_visible) : original.call
+            hidden?(window) && @tellers.none? { |klass| window.is_a?(klass) } ? window.instance_variable_get(:@mf_game_visible) : original.call
           end
         end
 
@@ -1416,6 +1636,17 @@ module Mod_Framework
           # them.
           @windows = []
 
+          # An entry of the game's key help line: its keys, the colon, half or full width, and what
+          # they do, such as "D:Display only favorites".
+          GAME_ENTRY = /\A([^:\uFF1A]{1,16}?)([:\uFF1A])(.+)\z/m
+
+          # What parts the entries of a game window's key help text: a wide space, or two spaces or
+          # more.
+          ENTRY_GAP = /\u3000+|\s{2,}/
+
+          # What the screen's key help line said last while a key_help with game: shows it.
+          @game_text = nil
+
           # Hooks the key help line where the game has one.
           def self.start
             return unless defined?(::Sprite_ShowKey) && ::Sprite_ShowKey.method_defined?(:set_text)
@@ -1473,15 +1704,24 @@ module Mod_Framework
           # without the entries of the hidden windows of KEY_WINDOWS; nothing while a window is set
           # with key_help: false.
           #
+          # The line draws nothing while a key_help with game: shows it in a window, whose screen frame
+          # looks at the line anew once it changed.
+          #
           # @param sprite [Sprite_ShowKey] The line.
           # @param text [String, Array<String>, nil] What the screen's key help names.
           # @param original [Hooks::Original] Sets it.
           # @return [Object] What setting it returns.
           def self.set_text(sprite, text, original)
+            if Layer.game_key_help?
+              SceneViews.windows_changed unless @game_text == text
+              @game_text = text
+              return original.call("")
+            end
+
             @windows.reject! { |each| each.disposed? }
             return original.call(text) if @windows.empty?
 
-            off = @windows.find { |each| sets_of(each)[:key_help] == false }
+            off = @windows.find { |each| GameWindows.sets(each)[:key_help] == false }
             return original.call(line_off(sprite, off)) if off
 
             place(sprite)
@@ -1503,12 +1743,51 @@ module Mod_Framework
           end
           private_class_method :line_off
 
+          # Forgets what the screen's key help line said, as its scene ends, so a screen without a line
+          # of its own shows none.
+          def self.scene_ended
+            @game_text = nil
+          end
+
+          # Tells the entries of the screen's key help line as a key_help with game: shows them, each
+          # the game's own text split at its first colon into its keys and what they do, such as "D"
+          # and "Display only favorites"; an entry without a colon is its text alone.
+          #
+          # @return [Array<Hash>] The entries, each { key:, join:, text: } or { text: }.
+          def self.game_entries
+            entries_of(@game_text.is_a?(Array) ? @game_text.compact : [@game_text])
+          end
+
+          # Tells the entries of the key help a game window shows as its text, such as the line at the
+          # Library's foot, split at the game's wide spaces and at runs of spaces into entries as
+          # game_entries splits them.
+          #
+          # @param window [Window_Base, nil] The window.
+          # @return [Array<Hash>] The entries, none for no window.
+          def self.window_entries(window)
+            # A text of another encoding than the pattern's, such as bytes read from a file, splits nowhere.
+            texts = (GamePanes.text_of(window).split(ENTRY_GAP) rescue [GamePanes.text_of(window)])
+            entries_of(texts)
+          end
+
+          # Splits texts of the game's key help into entries.
+          #
+          # @param texts [Array<String>] The texts, each one entry.
+          # @return [Array<Hash>] The entries, each { key:, join:, text: } or { text: }.
+          def self.entries_of(texts)
+            texts.map { |each| each.to_s.strip }.reject { |each| each.empty? }.map do |each|
+              # A text of another encoding than the pattern's, such as bytes read from a file, matches nothing.
+              found = (GAME_ENTRY.match(each) rescue nil)
+              found ? { :key => found[1], :join => found[2], :text => found[3] } : { :text => each }
+            end
+          end
+
           # Puts the line at the bottom right corner of the window set with key_help:, drawing it
           # anew where it moved.
           #
           # @param sprite [Sprite_ShowKey] The line.
           def self.place(sprite)
-            window = @windows.find { |each| sets_of(each)[:key_help] }
+            window = @windows.find { |each| GameWindows.sets(each)[:key_help] }
             return unless window
 
             corner = [window.x + window.width, window.y + window.height]
@@ -1553,21 +1832,13 @@ module Mod_Framework
             log("key help of #{::SceneManager.scene.class} leaves out \"#{entry}\": a patch hides its window")
           end
           private_class_method :note_left_out
-
-          # Reads the params the patches set on a window.
-          #
-          # @param window [Window_Base] The window.
-          # @return [Hash] The params.
-          def self.sets_of(window)
-            state = window.instance_variable_get(:@mf_patch_state)
-            state ? state[:sets] : {}
-          end
-          private_class_method :sets_of
         end
       end
 
-      # UI.replace_window: a component of a mod draws in a game window's place. The game still makes,
-      # opens and closes the window, which only draws nothing while the component shows.
+      # UI.replace_window: a component of a mod draws in a game window's place, and under New Look the
+      # framework's WindowView in the place of every other game window of the map and of a screen
+      # laid out as on the game's 640x480 screen. The game still makes, opens and closes the window,
+      # which only draws nothing while the component shows.
       module ReplacedWindows
         extend Logging
 
@@ -1581,8 +1852,9 @@ module Mod_Framework
         # registration of GameWindows::TAG would take the place of the patches' hooks on the class.
         TAG = "Mod Framework replaced game windows"
 
-        # A replacement: the component, its gate and its params, and where a mod asked for it.
-        Rule = Struct.new(:component, :gate, :params, :mod, :site)
+        # A replacement: the component, its gate and its params, where a mod asked for it, and the
+        # largest size it declared for the window, nil for none.
+        Rule = Struct.new(:component, :gate, :params, :mod, :site, :size)
 
         # What the component of a replaced window gets as game_window:, a handle that offers only its
         # documented methods.
@@ -1594,13 +1866,18 @@ module Mod_Framework
             @window = window
           end
 
-          # Tells whether the game's window would show now: visible, open and its contents not faded
-          # out.
+          # Tells whether the game's window, or a window it keeps, would show now: visible, its
+          # viewport too, open and its contents not faded out.
           #
+          # @param name [Symbol, nil] The variable a kept window is kept in, nil for the game's window.
           # @return [Boolean] Whether it would.
-          def shown?
-            !@window.disposed? && @window.visible && @window.openness > 0 &&
-              (!@window.respond_to?(:contents_opacity) || @window.contents_opacity > 0) ? true : false
+          def shown?(name = nil)
+            window = name.nil? ? @window : @window.instance_variable_get(:"@#{name}")
+            panes = ::Mod_Framework::UI::Engine::GamePanes
+            return false unless panes.live?(window)
+
+            window.visible && panes.viewport_shown?(window) && window.openness > 0 &&
+              (!window.respond_to?(:contents_opacity) || window.contents_opacity > 0) ? true : false
           end
 
           # Tells whether the game's window is open whole.
@@ -1620,11 +1897,36 @@ module Mod_Framework
             ::Mod_Framework::UI::Engine::Serials.serial(SERIAL, id)
           end
 
+          # Finds the game's window itself, or a window it keeps by the variable it keeps it in, such
+          # as the message's :name_window, for a part that follows it (game_window:); a render that
+          # reads it renders again once the window changes.
+          #
+          # @param name [Symbol, nil] The variable's name, nil for the game's window itself.
+          # @return [Window_Base, nil] The window, nil where the game's window keeps none.
+          def window(name = nil)
+            found = name.nil? ? @window : @window.instance_variable_get(:"@#{name}")
+            panes = ::Mod_Framework::UI::Engine::GamePanes
+            unless panes.live?(found)
+              ReplacedWindows.log_once([:kept, @window.class, name], "#{@window.class} keeps no window #{name.inspect}, so none draws") unless name.nil?
+              return nil
+            end
+            ::Mod_Framework::UI::Engine::Serials.read(SERIAL, found.object_id) unless panes.reads(found).empty?
+            found
+          end
+
+          # Tells the game's window, for the framework's placement of a part where the game places its
+          # window; a component reads it through window.
+          #
+          # @return [Window_Base] The window.
+          def __window
+            @window
+          end
+
           # Lists what the handle offers.
           #
           # @return [String] The methods.
           def inspect
-            "#<game window #{@window.class}: shown?, open?, refreshes>"
+            "#<game window #{@window.class}: shown?, open?, refreshes, window>"
           end
           alias_method :to_s, :inspect
 
@@ -1645,9 +1947,32 @@ module Mod_Framework
           end
         end
 
+        # What names a file a mod's or the framework's code comes from, which the game's Patch folder
+        # holds; the game's own scripts and its translation's come from its script list.
+        MOD_FILE = %r{(\A|[/\\])Patch[/\\]}i
+
+        # The variables of a scene and of a window whose windows no other window keeps: the help a
+        # list hands its text to belongs to the scene.
+        SHARED = [:@help_window]
+
         @rules = {}
         @classes = {}
         @started = false
+
+        # The windows a component draws in place of now, each true.
+        @drawn = {}
+
+        # The game's windows made since the last frame that the default rule draws, until the frame
+        # gives them their views.
+        @fresh = []
+
+        # Whether each window class is the game's own, by the class.
+        @game_classes = {}
+
+        # The scene the default rule was last decided for, and [the box: of its views] while it holds
+        # there, nil while it does not.
+        @scene = nil
+        @scene_box = nil
 
         # Replaces a game window class's drawing with a component, see UI.replace_window.
         #
@@ -1660,63 +1985,309 @@ module Mod_Framework
           unless klass.is_a?(Class) && defined?(::Window_Base) && klass <= ::Window_Base
             raise MarkupError, "UI.replace_window takes a game window class such as Window_MapName, not #{Declarations.show(klass)}"
           end
-          check_options(component, options, "replace_window")
+          check_options(component, options, "replace_window", true)
           mod = Errors.mod(trace)
           old = @rules[klass]
           log("#{mod} replaces #{klass}, which #{old.mod} replaced before; #{mod} loaded last, so its component draws") if old && old.mod != mod
-          @rules[klass] = Rule.new(component, options[:if], options[:params], mod, Errors.site(trace))
+          @rules[klass] = Rule.new(component, options[:if], options[:params], mod, Errors.site(trace), options[:size])
           log("#{mod}#{@rules[klass].site ? " (#{@rules[klass].site})" : ''} draws #{klass} through #{component.name}")
+          hold(options, klass)
           install(klass) if @started
           nil
         end
 
-        # Checks the options of replace_window and replace_scene.
+        # Tells whether a mod replaced a window class already.
+        #
+        # @param klass [Class] The class.
+        # @return [Boolean] Whether one did.
+        def self.replaced?(klass)
+          @rules.key?(klass)
+        end
+
+        # Tells whether the component of a mod's replacement draws a window now, which it does only
+        # while its gate holds.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def self.drawing?(window)
+          @rules.key?(window.class) && window.instance_variable_get(:@mf_replacement) ? true : false
+        end
+
+        # Checks the options of replace_window, replace_scene and redraw_scene.
         #
         # @param component [Object] The component's class.
         # @param options [Object] The options.
         # @param call [String] The call, for the message.
+        # @param sized [Boolean] Whether the call takes size:, as a scene's does.
         # @raise [MarkupError] A value does not fit.
-        def self.check_options(component, options, call)
+        def self.check_options(component, options, call, sized = false)
           raise MarkupError, "UI.#{call} takes a class of UI::Component, not #{Declarations.show(component)}" unless component.is_a?(Class) && component < UI::Component
           raise MarkupError, "UI.#{call} takes its options as a Hash, such as if: -> { ... }" unless options.is_a?(Hash)
 
-          unknown = options.keys - [:if, :params]
-          raise MarkupError, "UI.#{call} takes no #{unknown.first}:; it takes if: and params:" unless unknown.empty?
+          known = sized ? [:if, :params, :size] : [:if, :params]
+          unknown = options.keys - known
+          raise MarkupError, "UI.#{call} takes no #{unknown.first}:; it takes #{known.map { |key| "#{key}:" }.join(', ')}" unless unknown.empty?
           raise MarkupError, "UI.#{call}: if: takes a lambda answering whether it holds" unless options[:if].nil? || options[:if].is_a?(Proc)
           raise MarkupError, "UI.#{call}: params: takes a lambda answering the component's params" unless options[:params].nil? || options[:params].is_a?(Proc)
+
+          size = options[:size]
+          return if size.nil? || (size.is_a?(Array) && size.size == 2 && size.all? { |side| side.is_a?(Integer) && side > 0 })
+
+          raise MarkupError, "UI.#{call}: size: takes the window's largest width and height in pixels, such as [640, 532], not #{Declarations.show(size)}"
         end
 
-        # Hooks the replaced classes as the game runs.
+        # Has the UI's screen hold a scene's window of the size its mod declares whole.
+        #
+        # @param options [Hash] The call's options, :size among them.
+        # @param scene_class [Class] The scene, for the log.
+        def self.hold(options, scene_class)
+          return unless options[:size]
+
+          Screen::Layer.hold(options[:size])
+          log("#{scene_class}'s window takes up to #{options[:size].join('x')}; the UI's screen holds #{Screen::Layer.held.join('x')} whole")
+        end
+
+        # Tells whether a scene's window of its declared size shows whole: the scale layer can run,
+        # or the size fits the game's 640x480. A scene whose window does not keeps the game's own
+        # screen, logged once per scene.
+        #
+        # @param size [Array<Integer>, nil] The window's largest width and height, nil for none
+        #   declared.
+        # @param scene_class [Class] The scene.
+        # @return [Boolean] Whether it shows whole.
+        def self.fits?(size, scene_class)
+          return true if size.nil? || Screen.usable? || (size[0] <= Screen::LOGICAL_WIDTH && size[1] <= Screen::LOGICAL_HEIGHT)
+
+          log_once([:unfit, scene_class], "#{scene_class} keeps the game's own screen: its window takes up to #{size.join('x')}, " \
+                                          "more than 640x480, and the scale layer does not run here")
+          false
+        end
+
+        # Hooks the replaced classes as the game runs, the end of every scene and every game window's
+        # end.
         def self.start
           @started = true
           @rules.each_key { |klass| install(klass) }
+          Hooks.after(::Scene_Base, :terminate, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.scene_ended } if defined?(::Scene_Base)
+          Hooks.after(::Window_Base, :dispose, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.disposed(self) } if defined?(::Window_Base)
         end
 
-        # Hooks a replaced class, once: its windows are followed as they are made, after each update
-        # and refresh, and as they are disposed.
+        # Notes a game window as it is made where the default rule draws the windows of the running
+        # scene, and records its drawing from then on; its view comes at the next frame, once the
+        # windows made with it are made too. Returns at once anywhere else.
+        #
+        # @param window [Window_Base] The window, made.
+        def self.made_any(window)
+          return unless scene_box && game_class?(window.class)
+
+          window.instance_variable_set(:@mf_free, true)
+          GameDrawing.followed(window)
+          @fresh << window
+        rescue => e
+          log_once([:made_any, window.class, e.class], "noting a #{window.class} for its view FAILED, so the game draws it: #{Logging.failure(e)}")
+        end
+
+        # Gives the windows made since the last frame their views, those another of them keeps drawn
+        # in its view, and keeps the game's backgrounds of every drawn window hidden; called every
+        # frame of the UI layer before it renders.
+        def self.frame
+          unless @fresh.empty?
+            fresh = @fresh
+            @fresh = []
+            fresh.each { |window| mark_kept(window) unless window.disposed? }
+            fresh.each { |window| start_default(window) }
+          end
+          @drawn.each_key { |window| GameWindows::Hidden.hide_back(window) unless window.disposed? }
+        rescue => e
+          log_once([:frame, e.class], "giving the game's windows their views FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+        end
+
+        # Tells whether no window waits for its view and none is drawn, so a frame has nothing to do.
+        #
+        # @return [Boolean] Whether none is.
+        def self.idle?
+          @fresh.empty? && @drawn.empty?
+        end
+
+        # Tells the box: of the views of the running scene's windows while the default rule draws them:
+        # on the map and in a scene laid out as on the game's 640x480 screen, while Game Screens says
+        # New Look, decided once per scene, as Game Screens takes effect from the next screen opened.
+        #
+        # @return [Array, nil] [the box:, nil for the band], nil while the rule does not hold.
+        def self.scene_box
+          scene = Game.current_scene
+          return @scene_box if scene.equal?(@scene)
+
+          @scene = scene
+          @scene_box = if scene.nil? || !UI.new_look? then nil
+                       elsif defined?(::Scene_Map) && scene.is_a?(::Scene_Map) then [nil]
+                       else Screen::Layer.laid_out(scene)
+                       end
+        end
+
+        # Takes the component off a window as it is disposed and has the screen frame look at its
+        # scene's windows anew.
+        #
+        # @param window [Window_Base] The window.
+        def self.disposed(window)
+          stop(window)
+          SceneViews.windows_changed
+        end
+
+        # Tells whether a window or scene class is the game's own: one of its methods comes from the
+        # game's scripts, the translation's among them, and not from a file of the Patch folder; a
+        # class without methods of its own is as its parent. Window_Base and Scene_Base themselves,
+        # on which plugins draw as on a plain canvas, such as the enemies' HP bars, are left out.
+        # Logged once per class.
+        #
+        # @param klass [Class] The class.
+        # @return [Boolean] Whether it is.
+        def self.game_class?(klass)
+          known = @game_classes[klass]
+          return known unless known.nil?
+
+          file = source_of(klass)
+          @game_classes[klass] = file && file !~ MOD_FILE ? true : false
+          log("#{klass} #{@game_classes[klass] ? "is the game's, so the framework draws it" : 'keeps its own drawing'}: its methods come from #{file || klass.superclass}")
+          @game_classes[klass]
+        end
+
+        # Finds the file a window or scene class's own methods come from, the game's first where
+        # several do.
+        #
+        # @param klass [Class] The class.
+        # @return [String, nil] The file, nil for Window_Base, Scene_Base and above.
+        def self.source_of(klass)
+          return nil unless klass < ::Window_Base || (defined?(::Scene_Base) && klass < ::Scene_Base)
+
+          files = (klass.instance_methods(false) + klass.private_instance_methods(false)).map { |name| (klass.instance_method(name).source_location || [])[0] }.compact
+          return source_of(klass.superclass) if files.empty?
+
+          files.find { |file| file !~ MOD_FILE } || files.first
+        end
+        private_class_method :source_of
+
+        # Notes the windows a window just made keeps that the default rule draws and its scene does
+        # not keep itself, such as the message's name box and choices: they draw in its view, and a
+        # view of their own goes. A window that keeps the holder itself stays its own, so two
+        # windows that name each other do not both lose their views.
+        #
+        # @param holder [Window_Base] The window, one the default rule draws.
+        def self.mark_kept(holder)
+          return if @rules.key?(holder.class) || GameWindows.sets(holder)[:draw] == :game
+
+          scene = Game.current_scene
+          shared = scene ? scene.instance_variables.map { |name| scene.instance_variable_get(name) }.flatten : []
+          holder.instance_variables.each do |name|
+            next if SHARED.include?(name)
+
+            value = holder.instance_variable_get(name)
+            (value.is_a?(Array) ? value : [value]).each do |kept|
+              next unless kept.is_a?(::Window_Base) && !kept.equal?(holder) && kept.instance_variable_get(:@mf_free) && !@rules.key?(kept.class) &&
+                          !holder.instance_variable_get(:@mf_kept_by).equal?(kept) && !shared.any? { |each| each.equal?(kept) }
+
+              kept.instance_variable_set(:@mf_kept_by, holder)
+              stop(kept)
+              log_once([:kept, holder.class, kept.class], "#{kept.class} draws in the view of the #{holder.class} that keeps it as #{name}")
+            end
+          end
+        end
+        private_class_method :mark_kept
+
+        # Opens the default view of a window just made: unless it is gone, a window keeps it, a mod
+        # replaces its class or a patch leaves it to the game (draw: :game).
+        #
+        # @param window [Window_Base] The window.
+        def self.start_default(window)
+          return if window.disposed? || window.instance_variable_get(:@mf_replacement) || window.instance_variable_get(:@mf_kept_by) || @rules.key?(window.class)
+
+          if GameWindows.sets(window)[:draw] == :game
+            return log_once([:draw_game, window.class], "a patch leaves #{window.class} to the game's drawing")
+          end
+          GameWindows::Hidden.install(window.class)
+          start_component(window, Rule.new(WindowView, nil, lambda { |_window| { :box => scene_box ? scene_box[0] : nil } }, "Mod Framework", nil, nil))
+        rescue => e
+          log_once([:default, window.class, e.class], "drawing a #{window.class} through its view FAILED, so the game draws it: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+        end
+        private_class_method :start_default
+
+        # Closes the component of every replaced window the game left undisposed as its scene ended,
+        # such as the novel's backlog, frees the pages it kept and stops watching it; one the next
+        # scene updates again gets a component anew.
+        #
+        # @remarks Left open, the component kept its id, so the next window of the class got it back
+        #   still following the window left behind.
+        def self.scene_ended
+          left = @drawn.keys.reject { |window| window.disposed? }
+          @drawn.clear
+          @fresh.clear
+          left.each do |window|
+            stop(window)
+            GamePanes.forget(window)
+            kept = GameDrawing.drop_pages(window)
+            log("#{window.class} was left undisposed as its scene ended, so its component closed#{kept > 0 ? " and its #{kept} kept pages were freed" : ''}")
+          end
+          Placement.scene_ended
+          GameWindows::KeyHelp.scene_ended
+        rescue => e
+          log_once([:scene_ended, e.class], "closing the components of windows left behind by a scene FAILED: #{Logging.failure(e)}")
+        end
+
+        # Hooks a replaced class, once: its windows are recorded while they are made and followed
+        # once made, after each update and refresh, and as they are disposed.
         #
         # @param klass [Class] The class.
         def self.install(klass)
           return if @classes[klass]
 
           @classes[klass] = true
-          Hooks.after(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::ReplacedWindows.follow(self) }
+          Hooks.before(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::ReplacedWindows.making(self) }
+          Hooks.after(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::ReplacedWindows.made(self) }
           Hooks.after(klass, :update, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.follow(self) } if klass.method_defined?(:update)
           Hooks.after(klass, :refresh, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.refreshed(self) } if klass.method_defined?(:refresh)
           Hooks.after(klass, :dispose, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.stop(self) } if klass.method_defined?(:dispose)
           GameWindows::Hidden.install(klass)
         end
 
+        # Records what a window of a replaced class and the windows it makes meanwhile draw, from
+        # their making, while its replacement's gate holds, so a contents part of the component
+        # draws what they drew before it showed, such as Luka's HP drawn as his window is made.
+        #
+        # @param window [Window_Base] The window, being made.
+        def self.making(window)
+          rule = rule_for(window)
+          return unless rule && holds?(rule, window.class)
+
+          window.instance_variable_set(:@mf_making, true)
+          GameDrawing.making(true)
+        rescue => e
+          log_once([:making, window.class, e.class], "recording a #{window.class} as it is made FAILED: #{Logging.failure(e)}")
+        end
+
+        # Follows a window of a replaced class once made, and stops recording the windows made with
+        # it that no contents part follows.
+        #
+        # @param window [Window_Base] The window.
+        def self.made(window)
+          recorded = window.instance_variable_get(:@mf_making)
+          if recorded
+            window.instance_variable_set(:@mf_making, nil)
+            GameDrawing.making(false)
+          end
+          follow(window)
+          GameDrawing.settle_kept(GamePanes.drawn_windows) if recorded && !GameDrawing.making?
+        end
+
         # Shows the component in a window's place while its gate holds, and the window again while
-        # it does not.
+        # it does not; a window of a class built on a replaced one keeps its default view.
         #
         # @param window [Window_Base] The window.
         def self.follow(window)
-          return if window.disposed?
+          return if window.disposed? || !@rules.key?(window.class)
 
           rule = rule_for(window)
           shown = window.instance_variable_get(:@mf_replacement)
-          wanted = rule && holds?(rule)
+          wanted = rule && holds?(rule, window.class)
           if wanted && (shown.nil? || !open?(shown))
             start_component(window, rule)
           elsif !wanted && shown
@@ -1741,34 +2312,46 @@ module Mod_Framework
           return unless shown
 
           window.instance_variable_set(:@mf_replacement, nil)
+          @drawn.delete(window)
           GameWindows::Hidden.follow(window, :replaced, false) unless window.disposed?
           return unless open?(shown)
 
           ShowHandle === shown ? shown.hide : shown.close
         end
 
-        # Tells the replacement of a window: that of its class, or of the nearest class it is built
-        # on.
+        # Tells the replacement of a window: that of its exact class, so a class built on a replaced
+        # one, such as the battle's Window_BattleMessage on Window_Message, keeps the game's drawing.
         #
         # @param window [Window_Base] The window.
         # @return [Rule, nil] The replacement.
         def self.rule_for(window)
-          window.class.ancestors.each { |klass| return @rules[klass] if @rules[klass] }
-          nil
+          @rules[window.class]
         end
         private_class_method :rule_for
 
-        # Asks a replacement's gate; a failing gate counts as false, so the game's window draws.
+        # Asks a replacement's gate, and whether the window of the size it declared shows whole; a
+        # failing gate counts as false, so the game's window draws.
         #
         # @param rule [Rule] The replacement.
+        # @param klass [Class] The replaced class, for the log.
         # @return [Boolean] Whether it holds.
-        def self.holds?(rule)
-          rule.gate.nil? || rule.gate.call == true
+        def self.holds?(rule, klass)
+          (rule.gate.nil? || rule.gate.call == true) && fits?(rule.size, klass)
         rescue => e
           log_once([:gate, rule.mod, e.class], "the if: #{rule.mod} gave UI.replace_window FAILED, so the game's window draws: #{Logging.failure(e)}")
           false
         end
         private_class_method :holds?
+
+        # Finds a replacement with a gate that holds now of a window class the scene that starts next
+        # made before; one without a gate replaces its window wherever it shows, which tells
+        # nothing about that scene.
+        #
+        # @param made [Array<Class>] The window classes the scene made before.
+        # @return [Class, nil] The replaced class, nil for none.
+        def self.gated_now(made)
+          @rules.keys.find { |klass| made.include?(klass) && @rules[klass].gate && holds?(@rules[klass], klass) }
+        end
 
         # Opens or shows the component of a replacement for a window and hides the window.
         #
@@ -1782,7 +2365,11 @@ module Mod_Framework
           shown = UI.__send__(:start_component, :any, rule.component, params, nil)
           return unless shown
 
+          other = @drawn.keys.find { |each| !each.equal?(window) && each.instance_variable_get(:@mf_replacement).equal?(shown) }
+          return log_once([:same_id, window.class], "a #{window.class} shows while the view of another window has its id, so the game draws it") if other
+
           window.instance_variable_set(:@mf_replacement, shown)
+          @drawn[window] = true
           GameWindows::Hidden.follow(window, :replaced, true)
         end
         private_class_method :start_component
@@ -1797,6 +2384,271 @@ module Mod_Framework
         private_class_method :open?
       end
 
+      # The framework's view of a game window the default rule draws (ReplacedWindows), and the base
+      # of the framework's own views that change a window's layout: the window in a frame where the
+      # game places it, in the look the window has, with the windows it keeps beside it in boxes of
+      # their own; or alone in a zone of the screen where a patch sets zone:. A patch's id:, box:,
+      # press: and z: give the view its id, its box, the buttons a click or the wheel on it presses
+      # and its depth.
+      class WindowView < UI::Component
+        # A framed box: the game's window padding in half units of 4 px, and the frame's width.
+        FRAMED = { :padding => 2.5, :border_width => 2 }
+
+        # The room around what a box without a frame draws, the game's window padding in units of 4 px.
+        PLAIN_PADDING = 3
+
+        # A box without a frame.
+        PLAIN = { :padding => PLAIN_PADDING, :border => false, :background => false }
+
+        # The message's background by the event that shows the dim strip.
+        DIM = 1
+
+        # The dim strip, the game's color and the pixels it thins over at its top and bottom.
+        DIMMED = { :padding => PLAIN_PADDING, :border => false, :background => { :color => [0, 0, 0, 160], :fade => [:vertical, 12] } }
+
+        # The game's dark strip behind a frameless window with a background sprite, such as the
+        # battle's log: black at the opacity of the game's sprite.
+        STRIP_COLOR = [0, 0, 0, 64]
+
+        # The room of a strip in a zone, none above and below what it draws.
+        ZONE_STRIP_PADDING = [0, 3]
+
+        # The frames a framed box in a zone takes to come and go, as the game opens its windows.
+        OPEN_FRAMES = 6
+
+        # The ends of the ids of the boxes of the windows a window keeps, by the variable, where the
+        # end is not the variable's name without _window.
+        ENDINGS = { :choice_window => :choices, :ex_choice_window => :ex_choices, :item_window => :items, :present_window => :gifts }
+
+        # The game's window.
+        param :game_window
+
+        # The box: of the hud, nil for the band in the middle of the framework's screen.
+        param :box, nil
+
+        # The view's id, nil for the patch's id: or one from the window's class.
+        param :view, nil
+
+        # Its z:, nil for the patch's.
+        param :z, nil
+
+        # Its mouse:, :none for a view the pointer passes through.
+        param :mouse, :parts
+
+        # Tells the look of a box drawing a window: framed while the window draws its frame, the dim
+        # strip for a message with that background, a strip for a frameless window with a background
+        # sprite, else nothing around what it draws.
+        #
+        # @param window [Window_Base] The window.
+        # @param zone [Boolean] Whether the box lies in a zone, where a strip keeps no room above and
+        #   below.
+        # @return [Hash] The params of the box.
+        def self.look(window, zone = false)
+          return FRAMED if window.opacity > 0
+          return DIMMED if window.instance_variable_get(:@background) == DIM
+
+          strip?(window) ? strip(zone ? ZONE_STRIP_PADDING : PLAIN_PADDING) : PLAIN
+        end
+
+        # Tells the look of a strip without a frame: the look's plate while the game's windows wear
+        # the look, else the game's dark strip.
+        #
+        # @param padding [Numeric, Array<Numeric>] The room around what it holds, in units of 4 px.
+        # @return [Hash] The params of the box.
+        def self.strip(padding)
+          { :padding => padding, :border => false, :background => Theme.game_windows? ? :theme : STRIP_COLOR }
+        end
+
+        # Tells whether a window draws on a strip: frameless, with a background sprite, and no message,
+        # whose background the event decides.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def self.strip?(window)
+          window.opacity == 0 && !window.instance_variable_get(:@background).is_a?(Integer) && window.instance_variable_get(:@back_sprite).is_a?(::Sprite)
+        end
+
+        # Tells the width inside the frame of the game's window as the game sized it, which the part
+        # keeps, its scrollbar beside its rows taking room from them.
+        #
+        # @remarks The part narrows the game's window by its scrollbar, so reading the window's width
+        #   at each render would narrow it again and again.
+        # @param window [Window_Base] The window.
+        # @return [Integer, nil] The width, nil for a window not wider than its padding, such as a
+        #   choice list before its choices.
+        def self.inside_width(window)
+          width = GameDrawing.game_size(window)[0] - 2 * window.padding
+          width > 0 ? width : nil
+        end
+
+        # Registers the framework's own rows of the game's windows, each a patch that sets what the
+        # row gives, as a mod's patch does.
+        #
+        # @param rows [Array] Each [the window's class name, the params its patch sets].
+        def self.rows(rows)
+          rows.each { |name, params| UI.patch(name) { |window| window.set params } }
+        end
+
+        # Tells the id of the view of a window no patch gives one, from its class.
+        #
+        # @param klass [Class] The window's class.
+        # @return [Symbol] Such as :mf_window_battle_status.
+        def self.id_of(klass)
+          :"mf_#{klass.name.to_s.gsub('::', '_').gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase}"
+        end
+
+        # Describes the view.
+        def render
+          window = game_window.window
+          sets = window ? GameWindows.sets(window) : {}
+          id = (view || sets[:id] || WindowView.id_of(game_window.__window.class)).to_sym
+          return hud(:at => :game_window, :id => id) {} unless window
+          return zone_hud(window, id, sets[:zone]) if sets[:zone].is_a?(Hash)
+
+          where = sets[:box] || box
+          beside, inner = kept_of(window)
+          holder = window.visible && !sets[:hidden]
+          hud({ :at => :game_window, :id => id, :z => z || sets[:z] || 0, :mouse => mouse, :theme => :game, :fade => false }.merge(where ? { :box => where } : {})) do
+            box_of window, :"#{id}_window", shows?(window), inner
+            beside.each { |name, kept| box_of kept, kept_id(id, name, kept), holder && shows?(kept), false }
+          end
+        end
+
+        private
+
+        # Describes the box of a window in its look.
+        #
+        # @param window [Window_Base] The window.
+        # @param id [Symbol] The box's id.
+        # @param visible [Boolean] Whether it shows.
+        # @param inner [Boolean] Whether the windows it keeps inside it draw in its contents.
+        def box_of(window, id, visible, inner)
+          look = WindowView.look(window)
+          ReplacedWindows.log_once([:look, id, window.class], "##{id} draws #{window.class}") if visible
+          paper look.merge(:id => id, :visible => visible) do
+            contents WindowView.contents_params(window, inner)
+          end
+        end
+
+        # Describes a window alone in a zone of the screen, coming and going as the game shows it, the
+        # pointer passing through it, moved with Alt under the zone's name.
+        #
+        # @param window [Window_Base] The window.
+        # @param id [Symbol] Its id.
+        # @param zone [Hash] { at:, order:, name:, width: }.
+        def zone_hud(window, id, zone)
+          look = zone_look(window)
+          params = { :anchor => zone[:at], :order => zone[:order], :id => id, :place_name => zone[:name], :mouse => :none, :theme => :game,
+                     :motion_frames => look[:border] == false ? nil : OPEN_FRAMES, :hide_while => lambda { !zone_shows?(window) } }
+          hud(params.reject { |_name, value| value.nil? }.merge(look)) do
+            contents WindowView.contents_params(window, false).merge(zone_width(window, zone))
+          end
+        end
+
+        # Tells the look of a window in a zone.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Hash] The params of the hud.
+        def zone_look(window)
+          WindowView.look(window, true)
+        end
+
+        # Tells the width of what a window in a zone draws.
+        #
+        # @param window [Window_Base] The window.
+        # @param zone [Hash] The zone the patch set, whose width: wins.
+        # @return [Hash] The width: of its contents.
+        def zone_width(window, zone)
+          { :width => zone[:width] || WindowView.inside_width(window) }
+        end
+
+        # Tells whether a window in a zone shows.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def zone_shows?(window)
+          shows?(window)
+        end
+
+        # Tells the params of the contents part that draws a window: the press: a patch sets, the
+        # windows it keeps inside it, else its width; a strip ends under its lowest drawing, and so
+        # does a help, sized as a help pane, see GamePanes.help_size.
+        #
+        # @param window [Window_Base] The window.
+        # @param inner [Boolean] Whether the windows it keeps inside it draw too.
+        # @return [Hash] The params.
+        def self.contents_params(window, inner)
+          params = { :game_window => window }
+          press = GameWindows.sets(window)[:press]
+          params[:press] = press if press
+          width = inner ? nil : WindowView.inside_width(window)
+          params[:inner] = true if inner
+          params[:width] = width if width
+          params[:trim_bottom] = true if WindowView.strip?(window)
+          params.update(GamePanes.help_size(window).merge(:trim_bottom => true)) if Object.const_defined?(:Window_Help) && window.is_a?(::Window_Help)
+          params
+        end
+
+        # Tells whether the game would show a window and it shows something: a help only with a text,
+        # a strip only while it draws.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it shows.
+        def shows?(window)
+          return false if GameWindows.sets(window)[:hidden] || !GamePanes.shown?(window)
+          return false if Object.const_defined?(:Window_Help) && window.is_a?(::Window_Help) && GamePanes.text_of(window).empty?
+
+          !WindowView.strip?(window) || !GameDrawing.ops(window).empty?
+        end
+
+        # Lists the windows a window keeps that draw in its view: beside it in boxes of their own, and
+        # whether any lie inside it, drawn in its contents, such as the Yes and No of a question.
+        #
+        # @param holder [Window_Base] The window.
+        # @return [Array] [[variable, window] of those beside it, whether any lie inside].
+        def kept_of(holder)
+          inside = nil
+          beside = []
+          inner = false
+          holder.instance_variables.each do |name|
+            value = holder.instance_variable_get(name)
+            if value.is_a?(Array)
+              inner ||= value.any? { |each| kept_by?(each, holder) }
+            elsif kept_by?(value, holder)
+              inside ||= GamePanes.held(holder)
+              next beside << [name, value] if GameWindows.sets(value)[:id] || !inside.any? { |each| each.equal?(value) }
+
+              inner = true
+            end
+          end
+          [beside, inner]
+        end
+
+        # Tells whether a window draws in the view of a window that keeps it.
+        #
+        # @param window [Object] The value the holder keeps.
+        # @param holder [Window_Base] The holder.
+        # @return [Boolean] Whether it does.
+        def kept_by?(window, holder)
+          window.is_a?(::Window_Base) && !window.disposed? && window.instance_variable_get(:@mf_kept_by).equal?(holder)
+        end
+
+        # Tells the id of the box of a window another keeps: its patch's id:, else the keeper's id with
+        # the variable's end, such as :mf_message_name for the message's name box.
+        #
+        # @param id [Symbol] The keeper's id.
+        # @param name [Symbol] The variable, such as :@name_window.
+        # @param window [Window_Base] The kept window.
+        # @return [Symbol] The id.
+        def kept_id(id, name, window)
+          own = GameWindows.sets(window)[:id]
+          return own.to_sym if own
+
+          variable = name.to_s.sub(/\A@/, "").to_sym
+          :"#{id}_#{ENDINGS[variable] || variable.to_s.sub(/_window\z/, '')}"
+        end
+      end
+
       Run.on_start("ui game windows") do
         Mod_Framework::UI::Engine::GameWindows.start
         Mod_Framework::UI::Engine::ReplacedWindows.start
@@ -1808,11 +2660,14 @@ module Mod_Framework
     # working. The component's render describes a hud (UI.show) or a window (UI.open); while the
     # gate answers false, the game's window draws as before.
     #
-    # @param window_class [Class] The game window class, such as Window_MapName.
+    # @param window_class [Class] The game window class, such as Window_MapName; a class built on
+    #   it keeps the game's drawing.
     # @param component [Class] The component's class. It gets game_window: when it declares it: a
-    #   handle that answers shown?, open? and refreshes.
+    #   handle that answers shown?, open?, refreshes and window.
     # @param options [Hash] :if (a lambda: the component draws while it answers true), :params (a
-    #   lambda of the game window answering the component's params).
+    #   lambda of the game window answering the component's params), :size (the component's largest
+    #   [width, height], which the UI's screen holds whole, see Screen::Layer.hold; where it is larger
+    #   than 640x480 and the scale layer cannot run, the game's window draws).
     # @return [nil] Always.
     # @raise [Engine::MarkupError] A value does not fit.
     def self.replace_window(window_class, component, options = {})
@@ -1829,15 +2684,19 @@ module Mod_Framework
     # @param scene_class [Class] The scene, such as Scene_Equip.
     # @param component [Class] The component's class; its render describes a window.
     # @param options [Hash] :if (a lambda, such as one that reads an Options > Mods row), :params (a
-    #   lambda of the stand-in scene, whose actor is the character the menu picked, answering the
-    #   component's params).
+    #   lambda of the stand-in scene, whose actor is the character the menu picked, and of what a
+    #   caller gave the scene's prepare, such as an event's character and most letters for
+    #   Scene_Name, answering the component's params), :size (the window's largest [width, height], which the UI's screen holds
+    #   whole, see Screen::Layer.hold; where it is larger than 640x480 and the scale layer cannot
+    #   run, the game's own scene runs).
     # @return [nil] Always.
     # @raise [Engine::MarkupError] A value does not fit.
     def self.replace_scene(scene_class, component, options = {})
-      Engine::ReplacedWindows.check_options(component, options, "replace_scene")
+      Engine::ReplacedWindows.check_options(component, options, "replace_scene", true)
       raise Engine::MarkupError, "UI.replace_scene takes a scene class such as Scene_Equip, not #{Engine::Declarations.show(scene_class)}" unless scene_class.is_a?(Class)
 
-      Engine::Scenes.replace(scene_class, :if => options[:if], :component => component, :params => options[:params])
+      Engine::Scenes.replace(scene_class, :if => options[:if], :component => component, :params => options[:params], :size => options[:size])
+      Engine::ReplacedWindows.hold(options, scene_class)
       nil
     rescue Engine::MarkupError => e
       raise Engine::MarkupError, Engine::Errors.placed(e.message, caller)

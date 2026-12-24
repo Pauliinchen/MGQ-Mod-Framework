@@ -1,0 +1,307 @@
+//----------------------------------------------------------------
+//  GameCut.cs
+//
+//  Changelog:
+//      Paulinchen  2026-12-02: Grew the arrangement under a part over the others flush with the bottom by its padding
+//      Paulinchen  2026-11-20: Created
+//
+//----------------------------------------------------------------
+
+using System;
+using System.Collections.Generic;
+
+namespace MGQParadox.ModFramework.Ui.Tree;
+
+/// <summary>
+/// A window's place on the game's 640x480 screen, which a part of a game arrangement draws.
+/// </summary>
+/// <param name="X">Its left.</param>
+/// <param name="Y">Its top.</param>
+/// <param name="Width">Its width.</param>
+/// <param name="Height">Its height.</param>
+/// <param name="Over">Whether it lies over the other parts instead of among them.</param>
+internal readonly record struct GamePlace(int X, int Y, int Width, int Height, bool Over);
+
+/// <summary>
+/// Lays the parts of a game screen out as the game lays its windows out: their places on the
+/// game's screen are cut along lines no window crosses, first across into bands one under another,
+/// then down into columns side by side, again inside each band and column, and each part takes its
+/// own size in its band or column, so a part that hides or draws smaller closes its gap; a window
+/// laid over the top or the foot of a larger one comes before or after it. A part that lies over
+/// the others keeps its place on the game's screen by how the game lines it up.
+/// </summary>
+internal static class GameCut
+{
+    /// <summary>
+    /// The width of the game's screen the places lie on.
+    /// </summary>
+    public const int GameWidth = 640;
+
+    /// <summary>
+    /// The height of the game's screen the places lie on.
+    /// </summary>
+    public const int GameHeight = 480;
+
+    /// <summary>
+    /// The pixels two windows may overlap along a cut, a row, as the game lays some windows a row
+    /// over the one before, such as Synthesis's commands over the top of its recipes.
+    /// </summary>
+    public const int Slack = 24;
+
+    /// <summary>
+    /// Lays out the parts that lie among the others.
+    /// </summary>
+    /// <remarks>
+    /// Places that no line cuts keep their places to one another, the group's corner at its start.
+    /// </remarks>
+    /// <param name="places">Each part's place on the game's screen.</param>
+    /// <param name="sizes">Each part's size.</param>
+    /// <param name="gap">The pixels between two bands or two columns.</param>
+    /// <param name="spots">Each part's offset from the arrangement's corner, written.</param>
+    /// <returns>The size of all of them.</returns>
+    public static (int Width, int Height) Lay(IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes, int gap, (int X, int Y)[] spots)
+    {
+        var all = new List<int>();
+        for (int index = 0; index < places.Count; index++)
+        {
+            all.Add(index);
+        }
+
+        return all.Count == 0 ? (0, 0) : Group(all, Apart(places), sizes, gap, spots, 0, 0);
+    }
+
+    /// <summary>
+    /// Lays out the parts that lie over the others: each where OnArt puts it along both axes, and
+    /// one whose top lies on the foot of an earlier one beside it joined under that one, as the game
+    /// joins its Equip Info's name to its page.
+    /// </summary>
+    /// <param name="places">Each part's place on the game's screen.</param>
+    /// <param name="sizes">Each part's size.</param>
+    /// <param name="room">The arrangement's size.</param>
+    /// <param name="spots">Each part's offset from the arrangement's corner, written.</param>
+    public static void LayOver(IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes, (int Width, int Height) room, (int X, int Y)[] spots)
+    {
+        for (int index = 0; index < places.Count; index++)
+        {
+            GamePlace place = places[index];
+            int y = OnArt(place.Y, place.Height, GameHeight, sizes[index].Height, room.Height);
+            for (int above = 0; above < index; above++)
+            {
+                GamePlace other = places[above];
+                if (other.Y + other.Height == place.Y && other.X < place.X + place.Width && place.X < other.X + other.Width)
+                {
+                    y = spots[above].Y + sizes[above].Height;
+                    break;
+                }
+            }
+
+            spots[index] = (OnArt(place.X, place.Width, GameWidth, sizes[index].Width, room.Width), y);
+        }
+    }
+
+    /// <summary>
+    /// Tells how far the arrangement grows under the parts among the others for a part that lies over
+    /// them flush with the game's screen's bottom edge only: by its padding, so what it holds ends
+    /// where theirs does, as the game lines them up, and its frame keeps clear of their lowest rows.
+    /// </summary>
+    /// <remarks>
+    /// The parts among the others draw their windows without the padding the game's box covers.
+    /// </remarks>
+    /// <param name="place">Its place on the game's screen.</param>
+    /// <param name="padding">Its padding at its foot.</param>
+    /// <returns>The pixels, 0 for a part not flush with the bottom alone.</returns>
+    public static int GrowthUnder(GamePlace place, int padding)
+    {
+        return !InMiddle(place.Y, place.Height, GameHeight) && place.Y > 0 && place.Y + place.Height >= GameHeight ? padding : 0;
+    }
+
+    /// <summary>
+    /// Tells whether a place stays in the middle along one axis: flush with both edges of the game's
+    /// screen or in its middle.
+    /// </summary>
+    /// <param name="start">Its start on the game's screen.</param>
+    /// <param name="length">Its length there.</param>
+    /// <param name="game">The game's screen's length.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool InMiddle(int start, int length, int game) => (start <= 0 && start + length >= game) || Math.Abs(start * 2 + length - game) <= 1;
+
+    /// <summary>
+    /// Tells where a part that lies over the others starts along one axis: one flush with both
+    /// edges of the game's screen or in its middle stays in the middle, one flush with an edge stays
+    /// flush with it, any other keeps the place of its start, always inside the room.
+    /// </summary>
+    /// <param name="start">Its start on the game's screen.</param>
+    /// <param name="length">Its length there.</param>
+    /// <param name="game">The game's screen's length.</param>
+    /// <param name="size">Its own length.</param>
+    /// <param name="room">The arrangement's length.</param>
+    /// <returns>Its offset.</returns>
+    public static int OnArt(int start, int length, int game, int size, int room)
+    {
+        int end = start + length;
+        int offset = InMiddle(start, length, game) ? (room - size) / 2
+                   : start <= 0 ? 0
+                   : end >= game ? room - size
+                   : (int)Math.Round((double)start * room / game, MidpointRounding.AwayFromZero);
+        return Math.Max(Math.Min(offset, room - size), 0);
+    }
+
+    /// <summary>
+    /// Moves the larger of two places that overlap off the smaller one lying at its top or its foot,
+    /// so the smaller comes before or after it, as the game lays a row of commands over the top of
+    /// a list.
+    /// </summary>
+    /// <param name="places">The places.</param>
+    /// <returns>The places moved apart.</returns>
+    private static GamePlace[] Apart(IReadOnlyList<GamePlace> places)
+    {
+        var apart = new GamePlace[places.Count];
+        for (int index = 0; index < places.Count; index++)
+        {
+            apart[index] = places[index];
+        }
+
+        for (int one = 0; one < apart.Length; one++)
+        {
+            for (int other = one + 1; other < apart.Length; other++)
+            {
+                bool smaller = apart[one].Width * apart[one].Height <= apart[other].Width * apart[other].Height;
+                int small = smaller ? one : other;
+                int large = smaller ? other : one;
+                apart[large] = OffOf(apart[small], apart[large]);
+            }
+        }
+
+        return apart;
+    }
+
+    /// <summary>
+    /// Moves a place off a smaller one that overlaps it by more than Slack both ways at its top or
+    /// its foot.
+    /// </summary>
+    /// <param name="small">The smaller place.</param>
+    /// <param name="large">The larger place.</param>
+    /// <returns>The larger place, moved where it has to.</returns>
+    private static GamePlace OffOf(GamePlace small, GamePlace large)
+    {
+        int across = Math.Min(small.X + small.Width, large.X + large.Width) - Math.Max(small.X, large.X);
+        int down = Math.Min(small.Y + small.Height, large.Y + large.Height) - Math.Max(small.Y, large.Y);
+        int smallFoot = small.Y + small.Height;
+        int largeFoot = large.Y + large.Height;
+        if (across <= Slack || down <= Slack)
+        {
+            return large;
+        }
+
+        if (small.Y <= large.Y + Slack && smallFoot < largeFoot)
+        {
+            return large with { Y = smallFoot, Height = largeFoot - smallFoot };
+        }
+
+        return smallFoot >= largeFoot - Slack && small.Y > large.Y ? large with { Height = small.Y - large.Y } : large;
+    }
+
+    /// <summary>
+    /// Lays out a group of parts at a corner: in bands, else in columns, else as the game places them.
+    /// </summary>
+    /// <param name="group">The parts by their index.</param>
+    /// <param name="places">Each part's place on the game's screen.</param>
+    /// <param name="sizes">Each part's size.</param>
+    /// <param name="gap">The pixels between two bands or two columns.</param>
+    /// <param name="spots">Each part's offset, written.</param>
+    /// <param name="x">The group's left.</param>
+    /// <param name="y">The group's top.</param>
+    /// <returns>The group's size.</returns>
+    private static (int Width, int Height) Group(List<int> group, IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes, int gap,
+                                                 (int X, int Y)[] spots, int x, int y)
+    {
+        if (group.Count == 1)
+        {
+            spots[group[0]] = (x, y);
+            return sizes[group[0]];
+        }
+
+        List<List<int>> bands = Cut(group, index => places[index].Y, index => places[index].Y + places[index].Height);
+        bool across = bands.Count > 1;
+        List<List<int>> parts = across ? bands : Cut(group, index => places[index].X, index => places[index].X + places[index].Width);
+        if (parts.Count == 1)
+        {
+            return AsPlaced(group, places, sizes, spots, x, y);
+        }
+
+        int along = 0;
+        int breadth = 0;
+        foreach (List<int> part in parts)
+        {
+            (int width, int height) = across ? Group(part, places, sizes, gap, spots, x, y + along) : Group(part, places, sizes, gap, spots, x + along, y);
+            along += (across ? height : width) + gap;
+            breadth = Math.Max(breadth, across ? width : height);
+        }
+
+        along -= gap;
+        return across ? (breadth, along) : (along, breadth);
+    }
+
+    /// <summary>
+    /// Cuts a group along one axis where no part reaches over from before the line.
+    /// </summary>
+    /// <param name="group">The parts by their index.</param>
+    /// <param name="start">A part's start on the axis.</param>
+    /// <param name="end">A part's end on the axis.</param>
+    /// <returns>The pieces in order.</returns>
+    private static List<List<int>> Cut(List<int> group, Func<int, int> start, Func<int, int> end)
+    {
+        var sorted = new List<int>(group);
+        sorted.Sort((one, other) => start(one) != start(other) ? start(one).CompareTo(start(other)) : one.CompareTo(other));
+        var pieces = new List<List<int>> { new() };
+        int reach = int.MinValue;
+        foreach (int index in sorted)
+        {
+            if (pieces[^1].Count > 0 && start(index) >= reach - Slack)
+            {
+                pieces.Add([]);
+            }
+
+            pieces[^1].Add(index);
+            reach = Math.Max(reach, end(index));
+        }
+
+        return pieces;
+    }
+
+    /// <summary>
+    /// Lays out parts no line cuts as the game places them, each at its offset from the group's
+    /// corner on the game's screen.
+    /// </summary>
+    /// <param name="group">The parts by their index.</param>
+    /// <param name="places">Each part's place on the game's screen.</param>
+    /// <param name="sizes">Each part's size.</param>
+    /// <param name="spots">Each part's offset, written.</param>
+    /// <param name="x">The group's left.</param>
+    /// <param name="y">The group's top.</param>
+    /// <returns>The group's size.</returns>
+    private static (int Width, int Height) AsPlaced(List<int> group, IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes,
+                                                    (int X, int Y)[] spots, int x, int y)
+    {
+        int left = int.MaxValue;
+        int top = int.MaxValue;
+        foreach (int index in group)
+        {
+            left = Math.Min(left, places[index].X);
+            top = Math.Min(top, places[index].Y);
+        }
+
+        int width = 0;
+        int height = 0;
+        foreach (int index in group)
+        {
+            int dx = places[index].X - left;
+            int dy = places[index].Y - top;
+            spots[index] = (x + dx, y + dy);
+            width = Math.Max(width, dx + sizes[index].Width);
+            height = Math.Max(height, dy + sizes[index].Height);
+        }
+
+        return (width, height);
+    }
+}

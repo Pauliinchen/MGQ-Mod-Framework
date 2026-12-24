@@ -226,6 +226,39 @@ away or on the hero's own tile is not talked to.
 | `takes:` | an Array of `:click`, `:talk`, `:hover`, `:right_click`, `:miss` | `[:click, :talk]` | what the registration takes |
 | block | `\|character, how\|` | | runs with the character and `:click`, `:talk`, `:hover`, `:leave` or `:right_click`, or with `nil` and `:miss`; its answer is not read |
 
+## A scene that reads its keys itself
+
+```ruby
+Mod_Framework::UI::Game.click_scene(Scene_CGViewer)
+```
+
+`UI::Game.click_scene` has a click on a scene of that class press confirm once and a right click
+cancel once, for a scene that shows no window and reads the game's keys itself, such as the game's
+CG viewers, where confirm shows the next picture and cancel closes. A scene built on the class is
+not meant; name it too where it takes the clicks. Anything but a class is refused, logged.
+
+## Pictures the game moves a cursor over
+
+```ruby
+Mod_Framework::UI::Game.art_cells(:poker_cards,
+                                  cells: -> { Mod_Framework::GameCasino.card_cells },
+                                  index: -> { Mod_Framework::GameCasino.card_index },
+                                  reader: [Spriteset_PokerTrump, :update])
+```
+
+`UI::Game.art_cells` lets the pointer work a cursor the game moves over pictures of its scene by its
+keys alone, such as the poker's cards, which Left and Right pick and confirm turns. `cells:` answers
+each cell's `[x, y, width, height]` in the pixels of the scene's pictures, in the order the cursor
+steps through them, or nil while they take no pointer, such as while the poker's rules show; it is
+asked every frame. `index:` answers the cell the cursor is on. Pointing at a cell presses the
+step buttons, `steps:` (Left and Right by default), one a frame until the cursor is on it; a click
+on a cell does the same and then presses confirm; a right click anywhere presses cancel, such as
+the poker's draw. Without `index:` a click on a cell presses confirm at once, such as on the slot
+machine of the battle's slot skill, which stops a reel. `reader:` names the game's method right before
+which the scene reads the keys, such as the cards' update; the buttons are pressed there, so a scene
+that reads Input anew in between, as the battle does in its own loop, still sees them. Each click
+is logged with what it pressed.
+
 ## The clicks on the map and on messages
 
 In both layouts, Classic and WASD, a click goes to the first of these that applies:
@@ -236,17 +269,20 @@ In both layouts, Classic and WASD, a click goes to the first of these that appli
 3. A message that shows, in any scene, also while its window is hidden: a left click anywhere
    presses confirm once and a right click cancel once. While the game asks with its choices, its
    number or its item, a left click outside them does nothing.
-4. On a free map, a listed character under the pointer, see above.
-5. Else on the map, free or while an event runs: a left click presses nothing, so the hero never
+4. A scene `click_scene` names: a left click presses confirm once and a right click cancel once.
+5. On a free map, a listed character under the pointer, see above.
+6. Else on the map, free or while an event runs: a left click presses nothing, so the hero never
    talks to or opens what it faces by a click, and a right click presses cancel once (the game's
    menu). A menu or window of the framework that closes on a click outside closes by step 1 or 2,
    never by a confirm. On a free map the left click walks the hero to the tile or up to the event
    under the pointer and acts on it, see [Click walk](map_walk.md#click-walk).
 
-On a free map a left click then runs `:miss` for the registrations it missed, see above.
+On a free map a left click then runs `:miss` for the registrations it missed, see above. Art cells
+that take the pointer come before all of these but a window of the framework under the pointer: a
+left click on a cell and a right click anywhere are theirs.
 
-Each of these clicks is logged once with what it did: `map click: left at (320, 214) pressed
-nothing`, `map click: right at (320, 214) pressed B`, `message click: left at (40, 30) pressed C`,
+Each of these clicks is logged once with what it did: `map click: left at (320, 214) walks to
+(10, 6)`, `map click: left at (320, 214) pressed nothing` (an event runs), `map click: right at (320, 214) pressed B`, `message click: left at (40, 30) pressed C`, `scene click: right at (320, 240) pressed B`,
 `map click: left at (412, 160) taken by sample_followers (character of event 41)`, `map click:
 right at (412, 160) taken by sample_menu (character of event 41)`. A registration, and a block that fails, are logged once under
 `map characters:`; a failing block presses nothing. A lambda or block that fails while the pointer

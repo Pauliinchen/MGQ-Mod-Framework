@@ -2,6 +2,7 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-11-19: Covered a replaced window the game leaves undisposed as its scene ends
 #      Paulinchen  2026-11-18: Covered the Party Formation whose patch leaves its key help line out for a pane drawn in the game
 #                              pane's place
 #      Paulinchen  2026-11-16: Covered the Party Formation laid out by a patch, its key help at the pane's corner and its sort
@@ -411,6 +412,20 @@ in_game_folder do
     name_window.dispose
     frame
     check("the game's window draws again while the gate answers false, and the component goes with the window", [*shown_again, again.closed], [true, true, true])
+
+    left_behind = Window_MapName.new
+    frame
+    behind = ui::Engine::Layer.tops.last
+    Scene_Base.new.terminate
+    frame
+    next_window = Window_MapName.new
+    frame
+    fresh = ui::Engine::Layer.tops.last
+    check("a window the game leaves undisposed as its scene ends loses its component, and the next window of the class gets one of its own " \
+          "[left behind closed, same component, next closed]",
+          [behind.closed, fresh.equal?(behind), fresh.closed ? true : false], [true, false, false])
+    [left_behind, next_window].each { |window| window.dispose }
+    frame
 
     $gear_on = true
     SceneManager.call(Scene_Equip)

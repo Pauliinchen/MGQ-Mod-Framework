@@ -2,11 +2,13 @@
 //  DeviceInputTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-11-19: Checked that the first key typed in a game session types once when a take comes between its press and its WM_CHAR
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-04: Created
 //
 //----------------------------------------------------------------
 
+using System.Reflection;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Windows;
@@ -38,6 +40,36 @@ public sealed class DeviceInputTests
         Assert.Equal(("ab", 0), first);
         Assert.Equal((string.Empty, 0), second);
         Assert.Equal((string.Empty, 0), Keyboard.Take());
+    }
+
+    /// <summary>
+    /// Asserts that before the game window got its first WM_CHAR a key press types its character one
+    /// take later, and that the first key whose WM_CHAR comes only after a take, as when a wait of
+    /// the game's thread dispatched its press alone, types once (the step 4 game run, "Bloody"
+    /// becoming "Blody" after two Backspaces).
+    /// </summary>
+    [Fact]
+    public void Keyboard_TypesTheFirstKeyOnce()
+    {
+        const uint backspace = 0x08;
+        const uint backspaceScan = 0x0E;
+        var translated = typeof(Keyboard).GetField("translated", BindingFlags.NonPublic | BindingFlags.Static)!;
+        translated.SetValue(null, false);
+        Keyboard.SetActive(true);
+
+        Keyboard.TakeKey(backspace, backspaceScan);
+        var pressed = Keyboard.Take();
+        var fromPress = Keyboard.Take();
+
+        Keyboard.TakeKey(backspace, backspaceScan);
+        var pressedAgain = Keyboard.Take();
+        Keyboard.TakeCharacter('');
+        var fromCharacter = Keyboard.Take();
+        var after = Keyboard.Take();
+        Keyboard.SetActive(false);
+
+        Assert.Equal([(string.Empty, 1), ("", 0)], new[] { pressed, fromPress });
+        Assert.Equal([(string.Empty, 1), ("", 0), (string.Empty, 0)], new[] { pressedAgain, fromCharacter, after });
     }
 
     /// <summary>

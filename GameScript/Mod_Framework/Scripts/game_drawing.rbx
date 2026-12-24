@@ -1,0 +1,1356 @@
+#----------------------------------------------------------------
+#  game_drawing.rbx
+#
+#  Changelog:
+#      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
+#      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
+#      Paulinchen  2026-12-02: Drew a game text smaller only where the engine's draw_text cuts it, as measured on a picture
+#                            - Kept the size of a text drawn in a room as wide as its own box, squeezed as the game squeezes it
+#                            - Drew a text too long for its own box in a smaller font, as one before icons, so it is never cut
+#                            - Left the windows of a list out that draw nothing and show no cursor
+#                            - Told the size the game gave a window that fit sized for its part
+#      Paulinchen  2026-11-20: Removed the room a box over the middle had in its window, which the screen frame lays above the panes now
+#      Paulinchen  2026-11-19: Left the scrollbar's room out for a window while it hides, whose rows the game may not have ready
+#                            - Drew the engine's down arrow in the window's bottom padding, only while the window is open whole
+#                            - Rolled a window's contents over the height roll: gives, in the game's time
+#                            - Drew the cursor plate of a held window that draws nothing else under the drawing of the window holding it
+#                            - Kept what a window drew as a page of another window, and drew a window's pages one under another
+#                            - Drew the engine's down arrow of a window without rows whose contents reach below its inside
+#                            - Recorded a replaced window and the windows it keeps from their making, outside a redrawn scene
+#                            - Recorded a window from the moment a contents part follows it
+#                            - Left out the fills of a window a part with fills: false draws, which brings its own background
+#                            - Drew the pause sign of a window that waits for a key
+#                            - Updated a window's help after sizing it, such as Scene Recollection's page line
+#                            - Drew the cursor where a list sets it without a row, such as around the Shop's amount
+#                            - Kept a window that sizes itself as it draws at the size its part asks
+#                            - Started a part with trim_left: at the window's leftmost drawing
+#                            - Cut a picture copied scaled at the edges of its part, such as the Library's art, instead of leaving it out
+#                            - Told the height a game window drawn by a part may take to stay inside its window
+#                            - Ended a text the game draws right before icons before the first icon's ink, such as a
+#                              catalyst's name before its sockets
+#                            - Drew a name ended before icons in a smaller font where draw_text would cut it
+#      Paulinchen  2026-11-18: Drew only the first windows of a list in sight that :most counts
+#                            - Drew a text that starts a pixel or two left of its part whole
+#                            - Scrolled a list sized to its part by whole rows of its new height
+#                            - Left a window the game window holds to the part that follows it by game_window:
+#                            - Named the place of a held window apart from a part's offset, whose clash failed the drawing of a window
+#                              over a rebuilt screen
+#                            - Kept room for a list's scrollbar beside its rows, and ended a part under a window's lowest drawing by trim_bottom:,
+#                              the windows it holds counted with inner:
+#                            - Sized a list by height: with its standard bottom padding, so it settles where its rows leave room
+#                            - Cut a text running past an edge of its part there, such as one the game starts left of its contents, as the window's contents cut it, instead of leaving it out
+#                            - Drew only the windows a game window holds that show, each once
+#                            - Gave a hidden window the size the game gave it back, and sized it to its part again once it shows
+#                            - Drew the windows a game window holds inside it, and a list of windows a scene arranges itself
+#                            - Gave a window sized for its part contents of its new size where its refresh kept the old ones
+#                            - Narrowed a window with trim: to what all its rows draw, also those out of sight
+#                            - Cut a picture copied at the edges of its part, such as a face of a party row drawn shorter
+#                            - Kept recording a window whose contents another picture replaces, such as at a size change
+#                            - Freed the copies of pictures with the contents they were drawn on
+#                            - Recorded only the windows a contents part follows
+#                            - Narrowed a window to what it draws for a contents part with trim:
+#                            - Sized a window to the height: of its contents part, and left one alone that pages by the rows asked already
+#                            - Looked for the row under the pointer among the rows in sight only
+#                            - Created
+#
+#----------------------------------------------------------------
+
+module Mod_Framework
+  module UI
+    module Engine
+      # Records what the windows of a redrawn game scene draw on their contents, so a part of the
+      # framework draws the same in its own place (GameContents): each text with its font's color,
+      # its size and its width, each picture copied, such as an icon or a face, and each fill and
+      # gradient. The windows a scene makes while UI.redraw_scene draws it are recorded until its
+      # component shows; from then on only those a contents part follows. So are a window that
+      # UI.replace_window draws and the windows made with it, such as the message's choices.
+      module GameDrawing
+        extend Logging
+
+        # What starts this script's lines in the log.
+        LOG_TAG = "UI"
+
+        # Who hooks the game's windows.
+        TAG = "Mod Framework game drawing"
+
+        # The longest text taken for one letter of a text the game draws letter by letter, such as
+        # with draw_text_ex, whose letters are joined into one text again.
+        LETTER = 2
+
+        # Room a window narrowed to what it draws keeps past its last text, for the text's outline.
+        TRIM_ROOM = Canvas::OUTLINE_ROOM
+
+        # How far left of its part a text may start and still draw whole, such as the game's
+        # companions at x -1, whose window cuts only their outline; cut at the part's edge, at a
+        # scale below 1 the cut took the first stroke of a letter.
+        EDGE_ROOM = 2
+
+        # The most answers of drawn_whole? kept; past that they are forgotten.
+        WHOLE_KEPT = 256
+
+        # Room a part keeps beside the rows of a list for its scrollbar, so the game's values at the
+        # rows' right end, such as an ability's AP cost, stay clear of it.
+        BAR_ROOM = Style::SCROLLBAR_WIDTH + List::BAR_GAP
+
+        # The frames of a window's pause sign in its windowskin, their side and the frames each shows,
+        # as the engine draws it.
+        PAUSE_FRAMES = [[96, 64], [112, 64], [96, 80], [112, 80]]
+        PAUSE_SIZE = 16
+        PAUSE_STEP = 16
+
+        # The fills a part with fills: false leaves out.
+        FILLS = [:fill, :gradient]
+
+        # Records what is drawn on a contents picture, mixed into each picture recorded; a picture no
+        # longer recorded keeps it and records nothing.
+        module Recorder
+          # Draws a text and records it.
+          def draw_text(*args)
+            GameDrawing.text(self, args) if @mf_ops
+            super
+          end
+
+          # Copies a picture and records it.
+          def blt(*args)
+            GameDrawing.copy(self, args) if @mf_ops
+            super
+          end
+
+          # Copies a picture scaled and records it.
+          def stretch_blt(*args)
+            GameDrawing.stretch(self, args) if @mf_ops
+            super
+          end
+
+          # Fills a box and records it.
+          def fill_rect(*args)
+            GameDrawing.fill(self, args, :fill) if @mf_ops
+            super
+          end
+
+          # Fills a box with a gradient and records it.
+          def gradient_fill_rect(*args)
+            GameDrawing.fill(self, args, :gradient) if @mf_ops
+            super
+          end
+
+          # Clears the picture and what it recorded.
+          def clear
+            GameDrawing.forget(self, nil) if @mf_ops
+            super
+          end
+
+          # Clears a box and what was recorded in it.
+          def clear_rect(*args)
+            GameDrawing.forget(self, GameDrawing.box(args)) if @mf_ops
+            super
+          end
+
+          # Frees the picture and the copies its drawings kept.
+          def dispose
+            GameDrawing.forget(self, nil) if @mf_ops && !disposed?
+            super
+          end
+        end
+
+        # Keeps the box and the font a picture's draw_text hands the engine instead of drawing the
+        # text, mixed into a picture; on a picture of a scale the canvas's scaled drawing picks them.
+        #
+        # @remarks Mixed in, since the engine's Bitmap.new makes a Bitmap for a class derived from it.
+        module Handing
+          # @return [Array<Integer>, nil] The box's width and the font size, nil before a text was
+          #   handed over.
+          attr_reader :handed
+
+          # Keeps what draw_text hands the engine instead of drawing it.
+          #
+          # @param args [Array] x, y, width, height, the text and its alignment.
+          def mf_native_draw_text(*args)
+            @handed = [args[2], font.size]
+          end
+        end
+
+        # The windows recorded since the scene's start, until its component shows.
+        @made = []
+
+        # The windows recorded while a window UI.replace_window draws was made, until it is made.
+        @kept = []
+
+        # How many windows UI.replace_window draws are being made, one inside another.
+        @making = 0
+
+        # The first column of ink of each icon of the iconset found so far, by the icon's place on it.
+        @inks = {}
+
+        # Whether the engine draws a text whole, by the text, its font size, its room and the scale.
+        @whole = {}
+
+        # Hooks the setting of the game windows' contents.
+        def self.start
+          return unless defined?(::Window_Base) && ::Window_Base.method_defined?(:contents=)
+
+          Hooks.around(::Window_Base, :contents=, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameDrawing.replaced(window, original) }
+        end
+
+        # Sets a window's contents and records the new picture: of every window while a window
+        # UI.replace_window draws is made, of a window a contents part follows (followed), and while
+        # the window's scene is redrawn, as the window is made and each time another picture
+        # replaces its contents, such as at a size change, unless it was left out as the scene's
+        # component showed (settle).
+        #
+        # @param window [Window_Base] The window.
+        # @param original [Hooks::Original] Sets the contents.
+        # @return [Object] What setting them returns.
+        def self.replaced(window, original)
+          result = original.call
+          if @making > 0
+            window.instance_variable_set(:@mf_recorded, true)
+            @kept << window if watch(window)
+          elsif window.instance_variable_get(:@mf_recorded)
+            watch(window)
+          elsif !window.instance_variable_get(:@mf_unrecorded) && SceneViews.redrawing? && watch(window)
+            @made << window
+          end
+          result
+        end
+
+        # Counts a window UI.replace_window draws as it starts or ends being made.
+        #
+        # @param starts [Boolean] Whether it starts.
+        def self.making(starts)
+          @making = starts ? @making + 1 : [@making - 1, 0].max
+        end
+
+        # Tells whether a window UI.replace_window draws is being made.
+        #
+        # @return [Boolean] Whether one is.
+        def self.making?
+          @making > 0
+        end
+
+        # Records a window from now on, once a contents part follows it, such as the message's after
+        # Game Screens turned to New Look while the map ran.
+        #
+        # @param window [Window_Base] The window.
+        def self.followed(window)
+          return if window.instance_variable_get(:@mf_recorded)
+
+          window.instance_variable_set(:@mf_recorded, true)
+          window.instance_variable_set(:@mf_unrecorded, nil)
+          watch(window)
+        end
+
+        # Stops recording the windows made with a window UI.replace_window draws that no contents
+        # part follows, as its component shows, and frees what they recorded.
+        #
+        # @param followed [Array<Window_Base>] The windows contents parts follow.
+        def self.settle_kept(followed)
+          @kept.uniq.each do |window|
+            next if window.disposed? || followed.any? { |each| each.equal?(window) }
+
+            window.instance_variable_set(:@mf_recorded, nil)
+            bitmap = window.contents
+            next unless bitmap && !bitmap.disposed? && bitmap.instance_variable_get(:@mf_ops)
+
+            forget(bitmap, nil)
+            bitmap.instance_variable_set(:@mf_ops, nil)
+          end
+          @kept = []
+        end
+
+        # Records what is drawn on a window's contents from now on.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it started recording them.
+        def self.watch(window)
+          bitmap = window.contents
+          return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_ops)
+
+          bitmap.extend(Recorder)
+          bitmap.instance_variable_set(:@mf_ops, [])
+          changed(bitmap)
+          true
+        end
+
+        # Stops recording the windows made since the scene's start that no contents part follows, as
+        # the scene's component shows, and frees what they recorded.
+        #
+        # @param followed [Array<Window_Base>] The windows contents parts follow.
+        def self.settle(followed)
+          @made.uniq.each do |window|
+            next if window.disposed? || followed.any? { |each| each.equal?(window) }
+
+            window.instance_variable_set(:@mf_unrecorded, true)
+            bitmap = window.contents
+            next unless bitmap.instance_variable_get(:@mf_ops) && !bitmap.disposed?
+
+            forget(bitmap, nil)
+            bitmap.instance_variable_set(:@mf_ops, nil)
+          end
+          @made = []
+        end
+
+        # Tells how wide what a window drew reaches: its rightmost text, by the text's own width
+        # where it lines up left, picture or fill.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer] The width, 0 for nothing drawn.
+        def self.drawn_width(window)
+          ops(window).map do |op|
+            next far_corner(op)[0] unless op[0] == :text
+
+            op[6] == 0 ? op[1] + [op[10], op[3]].min + TRIM_ROOM : op[1] + op[3]
+          end.max.to_i
+        end
+
+        # Tells how low what a window drew reaches: its lowest text, picture or fill.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer] The height, 0 for nothing drawn.
+        def self.drawn_height(window)
+          ops(window).map { |op| far_corner(op)[1] }.max.to_i
+        end
+
+        # Tells where what a window drew starts on its left: its leftmost text's box, picture or fill.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer] The left, 0 for nothing drawn.
+        def self.drawn_left(window)
+          [ops(window).map { |op| origin(op)[0] }.min.to_i, 0].max
+        end
+
+        # Tells how low what a window drew reaches, and with inner the windows it holds that show,
+        # where they lie, but those a part of their own follows.
+        #
+        # @param window [Window_Base] The window.
+        # @param inner [Boolean] Whether the windows it holds count.
+        # @return [Integer] The height in the window's inside, 0 for nothing drawn.
+        def self.drawn_bottom(window, inner)
+          own = drawn_height(window)
+          return own unless inner
+
+          top = GamePanes.screen_place(window)[1] + window.padding
+          held = GamePanes.held(window).select { |each| GamePanes.shown?(each) && !GamePanes.followed_by_name?(each) }
+          ([own] + held.map { |each| GamePanes.screen_place(each)[1] + each.padding - each.oy - top + drawn_height(each) }).max
+        end
+
+        # Tells the room a part that follows a window keeps beside its rows for the scrollbar: for a
+        # list the part sizes by rows_shown:, or that has more rows than show.
+        #
+        # @param window [Window_Base, nil] The window.
+        # @param params [Hash] The part's params.
+        # @return [Integer] The room, 0 for none.
+        def self.bar_room(window, params)
+          return 0 if params[:game_windows] || !window.respond_to?(:page_row_max) || !window.respond_to?(:row_max) || window.disposed? || !arrows?(window) || !GamePanes.shown?(window)
+
+          params[:rows_shown] || scrolls?(window) ? BAR_ROOM : 0
+        end
+
+        # Tells whether a window has more rows than show, so a part shows its scrollbar; a window
+        # that hides its scroll arrows, such as a party of the game's Party Formation of several
+        # parties folded to its heading, shows none.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def self.scrolls?(window)
+          window.respond_to?(:page_row_max) && arrows?(window) && window.row_max > window.page_row_max
+        end
+
+        # Tells whether a window shows its scroll arrows, as the game shows them by default.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def self.arrows?(window)
+          !window.respond_to?(:arrows_visible) || window.arrows_visible ? true : false
+        end
+        private_class_method :arrows?
+
+        # Tells what was drawn on a window's contents, oldest first.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array<Array>] The drawings, each its kind first: [:text, x, y, width, height, text,
+        #   align, color, size, advance, natural], natural the text's own width, [:blt, x, y, picture,
+        #   part, opacity, copied], [:stretch, box, picture, part, opacity, copied], [:fill, x, y,
+        #   width, height, color] or [:gradient, x, y, width, height, color, color, vertical]; copied
+        #   tells whether the picture is a copy the drawing keeps.
+        def self.ops(window)
+          bitmap = window.contents
+          bitmap && !bitmap.disposed? ? bitmap.instance_variable_get(:@mf_ops) || [] : []
+        end
+
+        # Tells what a window's contents show now, which changes with each drawing on them.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array] Its contents and their count of changes.
+        def self.version(window)
+          bitmap = window.contents
+          bitmap ? [bitmap.object_id, bitmap.instance_variable_get(:@mf_drawn)] : nil
+        end
+
+        # Records a text, joined to the text before it when the game draws a text letter by letter.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param args [Array] The arguments of draw_text: a Rect or x, y, width and height, then the
+        #   text and its alignment.
+        def self.text(bitmap, args)
+          x, y, width, height = box(args)
+          shown, align = args[0].is_a?(::Rect) ? [args[1], args[2]] : [args[4], args[5]]
+          shown = shown.to_s
+          return if shown.empty?
+
+          font = bitmap.font
+          color = font.color
+          color = [color.red.to_i, color.green.to_i, color.blue.to_i, color.alpha.to_i]
+          natural = bitmap.text_size(shown).width
+          advance = shown.size <= LETTER ? natural : nil
+          ops = bitmap.instance_variable_get(:@mf_ops)
+          last = ops.last
+          if advance && align.to_i == 0 && last && last[0] == :text && last[9] && last[6] == 0 && last[2] == y && last[4] == height &&
+             last[7] == color && last[8] == font.size && last[1] + last[9] == x
+            last[5] += shown
+            last[3] = x + width - last[1]
+            last[9] += advance
+            last[10] += advance
+          else
+            ops << [:text, x, y, width, height, shown, align.to_i, color, font.size, advance, natural]
+          end
+          changed(bitmap)
+        end
+
+        # Records a picture copied.
+        #
+        # @param bitmap [Bitmap] The picture drawn on.
+        # @param args [Array] The arguments of blt: x, y, the picture, its part and the opacity.
+        def self.copy(bitmap, args)
+          source, part = kept(args[2], args[3])
+          bitmap.instance_variable_get(:@mf_ops) << [:blt, args[0].to_i, args[1].to_i, source, part, args[4] || 255, !source.equal?(args[2])]
+          changed(bitmap)
+        end
+
+        # Records a picture copied scaled.
+        #
+        # @param bitmap [Bitmap] The picture drawn on.
+        # @param args [Array] The arguments of stretch_blt: the box, the picture, its part and the
+        #   opacity.
+        def self.stretch(bitmap, args)
+          to = args[0]
+          source, part = kept(args[1], args[2])
+          bitmap.instance_variable_get(:@mf_ops) << [:stretch, ::Rect.new(to.x, to.y, to.width, to.height), source, part, args[3] || 255, !source.equal?(args[1])]
+          changed(bitmap)
+        end
+
+        # Keeps the part of a picture a drawing copies: the game's iconset as it is, any other picture
+        # as a copy of the part, since the game frees or redraws some right after, such as a face it
+        # loads for one drawing.
+        #
+        # @param source [Bitmap] The picture.
+        # @param part [Rect] Its part copied.
+        # @return [Array] The picture kept and its part.
+        def self.kept(source, part)
+          @iconset = ::Cache.system("Iconset") if (@iconset.nil? || @iconset.disposed?) && defined?(::Cache) && ::Cache.respond_to?(:system)
+          return [source, ::Rect.new(part.x, part.y, part.width, part.height)] if source.equal?(@iconset) || part.width <= 0 || part.height <= 0
+
+          copy = ::Bitmap.new(part.width, part.height)
+          copy.blt(0, 0, source, part)
+          [copy, copy.rect]
+        end
+        private_class_method :kept
+
+        # Records a fill or a gradient; a fill without color clears its box.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param args [Array] The arguments: a Rect or x, y, width and height, then the colors and for
+        #   a gradient whether it runs down.
+        # @param kind [Symbol] :fill or :gradient.
+        def self.fill(bitmap, args, kind)
+          x, y, width, height = box(args)
+          rest = args[0].is_a?(::Rect) ? args[1..-1] : args[4..-1]
+          return forget(bitmap, [x, y, width, height]) if kind == :fill && rest[0].alpha.to_i == 0
+
+          bitmap.instance_variable_get(:@mf_ops) << ([kind, x, y, width, height] + rest.map { |each| each.is_a?(::Color) ? each.dup : each })
+          changed(bitmap)
+        end
+
+        # Forgets what was drawn starting inside a box, or everything.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param rect [Array<Integer>, nil] The box's x, y, width and height, nil for all.
+        def self.forget(bitmap, rect)
+          ops = bitmap.instance_variable_get(:@mf_ops)
+          gone = if rect.nil?
+                   ops.slice!(0, ops.size)
+                 else
+                   x, y, width, height = rect
+                   inside = ops.select { |op| (left, top = origin(op)) && left >= x && top >= y && left < x + width && top < y + height }
+                   ops.reject! { |op| inside.any? { |each| each.equal?(op) } }
+                   inside
+                 end
+          gone.each { |op| free(op) }
+          changed(bitmap)
+        end
+
+        # Frees the copy a drawing kept of a picture.
+        #
+        # @param op [Array] The drawing.
+        def self.free(op)
+          picture = op[0] == :blt ? op[3] : (op[0] == :stretch ? op[2] : nil)
+          picture.dispose if picture && op[6] && !picture.disposed?
+        end
+        private_class_method :free
+
+        # Tells the box of a drawing's arguments.
+        #
+        # @param args [Array] A Rect, or x, y, width and height first.
+        # @return [Array<Integer>] x, y, width and height.
+        def self.box(args)
+          first = args[0]
+          return [first.x.to_i, first.y.to_i, first.width.to_i, first.height.to_i] if first.is_a?(::Rect)
+
+          args[0, 4].map { |each| each.to_i }
+        end
+
+        # Draws what a window drew on its contents onto a canvas, moved by an offset; a fill or a
+        # scaled picture beyond the canvas is left out, a text whose box runs past one of its edges is
+        # cut there and a picture copied is cut at every edge, as the window's
+        # contents cut them.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Base] The window.
+        # @param dx [Integer] How far right it moves.
+        # @param dy [Integer] How far down.
+        # @param floor [Integer, nil] Where the window's drawing ends on the canvas, such as at the
+        #   bottom of one window of several drawn one under another; the canvas's bottom by default.
+        # @param fills [Boolean] Whether its fills and gradients draw, false for a part with a
+        #   background of its own in their place.
+        def self.draw(canvas, window, dx, dy, floor = nil, fills = true)
+          draw_ops(canvas, ops(window), dx, dy, floor, fills)
+        end
+
+        # Draws recorded drawings onto a canvas as draw does, such as a page a window keeps.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param drawn [Array<Array>] The drawings, see ops.
+        # @param dx [Integer] How far right they move.
+        # @param dy [Integer] How far down.
+        # @param floor [Integer, nil] Where the drawing ends on the canvas; the canvas's bottom by default.
+        # @param fills [Boolean] Whether fills and gradients draw.
+        def self.draw_ops(canvas, drawn, dx, dy, floor = nil, fills = true)
+          floor ||= canvas.height
+          pictures = drawn.select { |op| op[0] == :blt }
+          drawn.each do |op|
+            next if !fills && FILLS.include?(op[0])
+            next copy_cut(canvas, op, dx, dy, floor) if op[0] == :blt
+            next text_cut(canvas, op, dx, dy, floor, text_end(op, pictures)) if op[0] == :text
+            next stretch_cut(canvas, op, dx, dy, floor) if op[0] == :stretch
+
+            left, top = origin(op)
+            right, bottom = far_corner(op)
+            next if left + dx < 0 || top + dy < 0 || right + dx > canvas.width || bottom + dy > floor
+
+            replay(canvas, op, dx, dy)
+          end
+        end
+
+        # Tells where a recorded text's box ends: a text lined up left ends before the first ink of the
+        # pictures copied inside its box right of its start on its row, squeezed where it needs to.
+        #
+        # @remarks The game's narrow font alone keeps some names clear of the icons it draws inside
+        #   their box, such as the sockets after a catalyst's name of Reinforcement.
+        # @param op [Array] The drawing, a :text.
+        # @param pictures [Array<Array>] The window's pictures copied, each a :blt.
+        # @return [Integer] The box's right on the window's contents.
+        def self.text_end(op, pictures)
+          right = op[1] + op[3]
+          return right unless op[6] == 0
+
+          pictures.each do |picture|
+            left = picture[1]
+            next unless left > op[1] && left < right && picture[2] < op[2] + op[4] && picture[2] + picture[4].height > op[2]
+
+            ink = first_ink(picture[3], picture[4])
+            right = [right, left + ink].min if ink
+          end
+          right
+        end
+
+        # Tells the font size a recorded text draws in within the room it gets: its own wherever the
+        # engine's draw_text draws it whole there, squeezed as the game squeezes it, such as Job
+        # Change's "Intermediate Jobs"; else the largest it draws whole in, so it is never cut, such
+        # as a name text_end shortens or Status's "Attribute Accessory Info".
+        #
+        # @param op [Array] The drawing, a :text.
+        # @param room [Integer] The text's width on the canvas, its box shortened by text_end and cut
+        #   at the canvas's right edge.
+        # @return [Integer] The font size.
+        def self.fitting_size(op, room)
+          size = op[8]
+          size -= 1 while size > 1 && !drawn_whole?(op[5], size, room)
+          size
+        end
+
+        # Tells whether the canvas draws a text whole in a room: unsqueezed where it fits, else as the
+        # engine squeezes it into the box draw_text hands it, see engine_whole?.
+        #
+        # @param text [String] The text.
+        # @param size [Integer] The font size.
+        # @param room [Integer] The room's width.
+        # @return [Boolean] Whether it draws whole.
+        def self.drawn_whole?(text, size, room)
+          return true if LabelCache.width(text, size) <= room || text.strip.empty?
+
+          key = [text, size, room, Screen::Layer.current_factor]
+          return @whole[key] if @whole.key?(key)
+
+          @whole.clear if @whole.size >= WHOLE_KEPT
+          @whole[key] = engine_whole?(text, *handed(text, size, room))
+        end
+        private_class_method :drawn_whole?
+
+        # Tells the box and the font draw_text hands the engine for a text on a picture of the canvas's
+        # scale, where the scaled drawing picks them, else the room and the size themselves.
+        #
+        # @param text [String] The text.
+        # @param size [Integer] The font size.
+        # @param room [Integer] The room's width.
+        # @return [Array<Integer>] The box's width and the font size.
+        def self.handed(text, size, room)
+          picture = ::Bitmap.new(1, 1).extend(Handing)
+          Style.use_font(picture, size, Style::TEXT)
+          picture.draw_text(0, 0, room, size, text)
+          picture.handed || [room, size]
+        ensure
+          picture.dispose if picture
+        end
+        private_class_method :handed
+
+        # Tells whether the engine's draw_text draws a text's letters whole into a box, measured on a
+        # picture: lined up right in a box wider by a pixel and the outline's room, a text whose
+        # letters it squeezes into the box starts right of where it starts lined up left in the box,
+        # while one it cuts starts at the box's left either way.
+        #
+        # @remarks Measured, since how narrow the engine squeezes the letters before it cuts a text
+        #   changes with the font size and with the screen's size: at size 38 to 9 pixels a letter at
+        #   640x480 and to 10 at 1280x960.
+        # @param text [String] The text.
+        # @param box [Integer] The box's width.
+        # @param font [Integer] The font size.
+        # @return [Boolean] Whether it draws whole.
+        def self.engine_whole?(text, box, font)
+          wider = box + 1 + (defined?(::Bitmap::MF_TEXT_ROOM) ? ::Bitmap::MF_TEXT_ROOM : 0)
+          picture = Screen::Layer.plain { ::Bitmap.new(wider, font) }
+          Style.use_font(picture, font, Style::TEXT)
+          ink_start(picture, text, box, 0) < ink_start(picture, text, wider, 2)
+        ensure
+          picture.dispose if picture
+        end
+        private_class_method :engine_whole?
+
+        # Draws a text into a box at the left of a cleared picture and tells its first column with ink.
+        #
+        # @param picture [Bitmap] The picture, its font set.
+        # @param text [String] The text.
+        # @param box [Integer] The box's width.
+        # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
+        # @return [Integer] The column, the picture's width without ink.
+        def self.ink_start(picture, text, box, align)
+          picture.clear
+          picture.draw_text(0, 0, box, picture.height, text, align)
+          (0...picture.width).find { |x| (0...picture.height).any? { |y| picture.get_pixel(x, y).alpha > 0 } } || picture.width
+        end
+        private_class_method :ink_start
+
+        # Tells the first column of a copied picture's part that holds ink, kept for the iconset's
+        # icons.
+        #
+        # @param picture [Bitmap] The picture.
+        # @param part [Rect] Its part copied.
+        # @return [Integer, nil] The column from the part's left, 0 where the picture's pixels cannot
+        #   be read, nil for a part without ink.
+        def self.first_ink(picture, part)
+          return nil if picture.disposed?
+          return 0 unless picture.respond_to?(:get_pixel)
+
+          place = [part.x, part.y, part.width, part.height]
+          icon = picture.equal?(@iconset)
+          return @inks[place] if icon && @inks.key?(place)
+
+          ink = (0...part.width).find { |x| (0...part.height).any? { |y| picture.get_pixel(part.x + x, part.y + y).alpha > 0 } }
+          @inks[place] = ink if icon
+          ink
+        end
+        private_class_method :first_ink
+
+        # Draws a recorded text onto a canvas in its fitting_size, cut at its right edge, at its left
+        # edge where it starts further left than EDGE_ROOM, and at the window's floor; a text wholly
+        # outside is left out.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :text.
+        # @param dx [Integer] How far right it moves.
+        # @param dy [Integer] How far down.
+        # @param floor [Integer] Where the window's drawing ends on the canvas.
+        # @param ends [Integer] Where its box ends on the window's contents, see text_end.
+        def self.text_cut(canvas, op, dx, dy, floor, ends)
+          left = op[1] + dx
+          top = op[2] + dy
+          right = [ends + dx, canvas.width].min
+          return if right <= 0 || left >= right || top >= floor || top + op[4] <= 0
+
+          canvas.text(left, top, right - left, op[4], op[5], :color => ::Color.new(*op[7]), :size => fitting_size(op, right - left), :align => op[6], :rows => [0, floor],
+                      :span => left < -EDGE_ROOM ? [0, right] : nil)
+        end
+        private_class_method :text_cut
+
+        # Copies a recorded picture onto a canvas, cut at the canvas's edges, such as the face or the
+        # state icons of a party row the window draws shorter than they are.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :blt.
+        # @param dx [Integer] How far right it moves.
+        # @param dy [Integer] How far down.
+        # @param floor [Integer] Where the window's drawing ends on the canvas.
+        def self.copy_cut(canvas, op, dx, dy, floor)
+          x = op[1] + dx
+          y = op[2] + dy
+          part = op[4]
+          skip_x = [-x, 0].max
+          skip_y = [-y, 0].max
+          width = [part.width, canvas.width - x].min - skip_x
+          height = [part.height, floor - y].min - skip_y
+          return if width <= 0 || height <= 0
+          return replay(canvas, op, dx, dy) if skip_x == 0 && skip_y == 0 && width == part.width && height == part.height
+
+          canvas.blt(x + skip_x, y + skip_y, op[3], ::Rect.new(part.x + skip_x, part.y + skip_y, width, height), op[5]) unless op[3].disposed?
+        end
+        private_class_method :copy_cut
+
+        # Copies a recorded picture scaled onto a canvas, cut at the canvas's edges and at the
+        # window's floor as the window's contents cut it, such as a monster's art on the Library's
+        # page that stands past the page's edges.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :stretch.
+        # @param dx [Integer] How far right it moves.
+        # @param dy [Integer] How far down.
+        # @param floor [Integer] Where the window's drawing ends on the canvas.
+        def self.stretch_cut(canvas, op, dx, dy, floor)
+          box = op[1]
+          part = op[3]
+          return if op[2].disposed? || box.width <= 0 || box.height <= 0
+
+          left = [box.x + dx, 0].max
+          top = [box.y + dy, 0].max
+          right = [box.x + dx + box.width, canvas.width].min
+          bottom = [box.y + dy + box.height, floor].min
+          return if right <= left || bottom <= top
+
+          across = part.width.to_f / box.width
+          down = part.height.to_f / box.height
+          cut = ::Rect.new(part.x + ((left - box.x - dx) * across).round, part.y + ((top - box.y - dy) * down).round,
+                           ((right - left) * across).round, ((bottom - top) * down).round)
+          canvas.picture(op[2], left, top, right - left, bottom - top, cut, op[4])
+        end
+        private_class_method :stretch_cut
+
+        # Draws one recorded drawing onto a canvas.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, see ops.
+        # @param dx [Integer] How far right it moves.
+        # @param dy [Integer] How far down.
+        def self.replay(canvas, op, dx, dy)
+          case op[0]
+          when :text
+            canvas.text(op[1] + dx, op[2] + dy, op[3], op[4], op[5], :color => ::Color.new(*op[7]), :size => op[8], :align => op[6])
+          when :blt
+            canvas.blt(op[1] + dx, op[2] + dy, op[3], op[4], op[5]) unless op[3].disposed?
+          when :stretch
+            canvas.picture(op[2], op[1].x + dx, op[1].y + dy, op[1].width, op[1].height, op[3], op[4]) unless op[2].disposed?
+          when :fill
+            canvas.fill(op[1] + dx, op[2] + dy, op[3], op[4], op[5])
+          when :gradient
+            canvas.gradient_box(op[1] + dx, op[2] + dy, op[3], op[4], op[5], op[6], op[7])
+          end
+        end
+
+        # Tells where a drawing starts.
+        #
+        # @param op [Array] The drawing.
+        # @return [Array<Integer>] Its left and its top.
+        def self.origin(op)
+          op[0] == :stretch ? [op[1].x, op[1].y] : [op[1], op[2]]
+        end
+        private_class_method :origin
+
+        # Tells where a drawing ends: its right and its bottom.
+        #
+        # @param op [Array] The drawing.
+        # @return [Array<Integer>] Its right and its bottom.
+        def self.far_corner(op)
+          case op[0]
+          when :blt then [op[1] + op[4].width, op[2] + op[4].height]
+          when :stretch then [op[1].x + op[1].width, op[1].y + op[1].height]
+          else [op[1] + op[3], op[2] + op[4]]
+          end
+        end
+        private_class_method :far_corner
+
+        # Tells the frame of a window's pause sign that shows now, which steps on every PAUSE_STEP
+        # frames while the window waits.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer, nil] The frame's place in PAUSE_FRAMES, nil while it does not wait.
+        def self.pause_step(window)
+          window.respond_to?(:pause) && window.pause ? (Key.frame.to_i / PAUSE_STEP) % PAUSE_FRAMES.size : nil
+        end
+
+        # Tells whether a window without rows shows the engine's down arrow: it is open whole, shows
+        # its arrows and its contents reach below its inside, as the casino's result line keeps them
+        # a pixel taller for the arrow that says it waits.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def self.more_below?(window)
+          contents = window.contents
+          return false if window.respond_to?(:page_row_max) || !arrows?(window) || window.openness < 255 || contents.nil? || contents.disposed?
+
+          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
+          contents.height - window.oy > window.height - window.padding - bottom
+        end
+
+        # Keeps what a window drew as a page of another window, such as each page of the novel's
+        # message in its backlog, its copied pictures copied again, so the page stays after the
+        # window draws its next one.
+        #
+        # @param holder [Window_Base] The window that keeps the pages.
+        # @param window [Window_Base] The window whose drawing is kept.
+        def self.keep_page(holder, window)
+          contents = window.contents
+          drawn = ops(window)
+          last = window.instance_variable_get(:@mf_last_page)
+          page, height = drawn.empty? && last ? last : [drawn, contents && !contents.disposed? ? contents.height : 0]
+          pages_of(holder) << [page.map { |op| own_copy(op) }, height]
+        end
+
+        # Keeps what a window shows before the game makes its contents anew for the next text, such
+        # as the message before each of its texts, so keep_page takes that page once the window's
+        # contents are blank.
+        #
+        # @param window [Window_Base] The window.
+        def self.keep_last(window)
+          drawn = ops(window)
+          return if drawn.empty?
+
+          drop_last(window)
+          window.instance_variable_set(:@mf_last_page, [drawn.map { |op| own_copy(op) }, window.contents.height])
+        end
+
+        # Lets go of the page keep_last kept of a window.
+        #
+        # @param window [Window_Base] The window.
+        def self.drop_last(window)
+          last = window.instance_variable_get(:@mf_last_page)
+          return unless last
+
+          last[0].each { |op| free(op) }
+          window.instance_variable_set(:@mf_last_page, nil)
+        end
+
+        # Lets go of the oldest page a window keeps, as the game drops it.
+        #
+        # @param holder [Window_Base] The window that keeps the pages.
+        def self.drop_page(holder)
+          page = pages_of(holder).shift
+          page[0].each { |op| free(op) } if page
+        end
+
+        # Lets go of every page a window keeps, as it is disposed.
+        #
+        # @param holder [Window_Base] The window that keeps the pages.
+        # @return [Integer] How many it kept.
+        def self.drop_pages(holder)
+          pages = pages_of(holder)
+          count = pages.size
+          pages.each { |page| page[0].each { |op| free(op) } }
+          pages.clear
+          count
+        end
+
+        # Tells the pages a window keeps, oldest first.
+        #
+        # @param holder [Window_Base] The window that keeps the pages.
+        # @return [Array<Array>] Each [its drawings, see ops, the page's height].
+        def self.pages_of(holder)
+          holder.instance_variable_get(:@mf_pages) || holder.instance_variable_set(:@mf_pages, [])
+        end
+
+        # Copies a drawing for a page: a picture it copied is copied again, which the page frees.
+        #
+        # @param op [Array] The drawing, see ops.
+        # @return [Array] The copy.
+        def self.own_copy(op)
+          case op[0]
+          when :blt then op[6] ? [:blt, op[1], op[2]] + kept(op[3], op[4]) + [op[5], true] : op.dup
+          when :stretch then op[5] ? [:stretch, op[1]] + kept(op[2], op[3]) + [op[4], true] : op.dup
+          else op.dup
+          end
+        end
+        private_class_method :own_copy
+
+        # Counts a change of a picture's drawings.
+        #
+        # @param bitmap [Bitmap] The picture.
+        def self.changed(bitmap)
+          bitmap.instance_variable_set(:@mf_drawn, bitmap.instance_variable_get(:@mf_drawn).to_i + 1)
+        end
+        private_class_method :changed
+
+        # Sizes a game window to the part that follows it, as the part's width:, height:, trim: and
+        # rows_shown: ask, and draws it anew: its rows, pages, scroll and help then match what the
+        # part shows; a width: asked leaves the room for the scrollbar beside the window.
+        #
+        # @remarks rows_shown: leaves a window alone that already pages by that many rows, since a
+        #   window whose rows grow with its height, such as the game's party list, would else never
+        #   settle.
+        # @param window [Window_Base] The window.
+        # @param width [Integer, nil] The part's width, nil to keep the window's.
+        # @param height [Integer, nil] The part's height, nil to keep the window's or size it by rows.
+        # @param rows [Integer, nil] The rows the part shows, nil to keep the window's height.
+        # @param trim [Boolean] Whether the window narrows to what it draws, once it drew.
+        # @param room [Integer] The room the part keeps beside the window for its scrollbar.
+        def self.fit(window, width, height, rows, trim, room = 0)
+          return unless window.is_a?(::Window_Base) && !window.disposed?
+          return give_back(window) unless GamePanes.shown?(window)
+
+          draw_rows_out_of_sight(window) if trim
+          drawn = trim ? drawn_width(window) : 0
+          width -= room if width && drawn == 0
+          width = drawn if drawn > 0
+          wanted_width = width ? width + 2 * window.padding : window.width
+          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
+          # A list works its bottom padding out of its height, so sizing by that padding would chase it.
+          settled = window.respond_to?(:update_padding_bottom, true) ? window.padding : bottom
+          wanted_height = if height
+                            height + window.padding + settled
+                          elsif rows && window.respond_to?(:page_row_max) && window.page_row_max != rows
+                            rows * window.item_height + window.padding + settled
+                          else
+                            window.height
+                          end
+          return if [window.width, window.height] == [wanted_width, wanted_height]
+
+          log("#{window.class} sized to #{wanted_width}x#{wanted_height} for the part that draws it, from #{window.width}x#{window.height}")
+          size = [window.width, window.height]
+          window.instance_variable_set(:@mf_game_size, size) unless window.instance_variable_get(:@mf_fitted) == size
+          inside = [window.width - 2 * window.padding, window.height - window.padding - bottom]
+          window.width = wanted_width
+          window.height = wanted_height
+          window.instance_variable_set(:@mf_fitted, [wanted_width, wanted_height])
+          window.refresh if window.respond_to?(:refresh)
+          # A window that sizes itself as it draws, such as Scene Recollection's box at half the
+          # screen's width, would else never settle at the part's size.
+          window.width = wanted_width if width && window.width != wanted_width
+          window.height = wanted_height if wanted_height != size[1] && window.height != wanted_height
+          renew_contents(window, inside, bottom) unless trim
+          # A list whose rows grow with its height kept its scroll in rows of the old height, which
+          # would show a strip of the row above its first.
+          window.top_row = window.top_row if window.respond_to?(:top_row=) && window.respond_to?(:top_row)
+          window.update_cursor if window.respond_to?(:update_cursor)
+          # A help that tells the window's pages, such as Scene Recollection's page line, would else
+          # count the rows of the old height until the cursor moves.
+          window.call_update_help if window.respond_to?(:call_update_help)
+        end
+
+        # Gives a hidden window the size the game gave it back, unless the game sized it since, and
+        # sizes it to its part again once it shows.
+        #
+        # @remarks The game may reckon with a hidden window's size, as the Gem screen moves its sockets
+        #   by the height of its list of gems before it shows the list; at a bigger screen the list
+        #   sized to its part would make it move them by less than two sockets.
+        # @param window [Window_Base] The window.
+        def self.give_back(window)
+          size = window.instance_variable_get(:@mf_game_size)
+          return unless size && window.instance_variable_get(:@mf_fitted) == [window.width, window.height] && size != [window.width, window.height]
+
+          window.width, window.height = size
+          window.instance_variable_set(:@mf_fitted, nil)
+          log("#{window.class} hidden, so it has the game's size #{size[0]}x#{size[1]} again")
+        end
+        private_class_method :give_back
+
+        # Tells the size the game gave a window: the one before fit sized it for its part, unless the
+        # game sized it since.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array<Integer>] Its width and height.
+        def self.game_size(window)
+          size = [window.width, window.height]
+          window.instance_variable_get(:@mf_fitted) == size && window.instance_variable_get(:@mf_game_size) || size
+        end
+
+        # Gives a window new contents of its new size and draws it again where its refresh kept the
+        # contents of its old inside, such as a window that only clears and draws in refresh; one without
+        # a refresh, such as State Info's text, keeps them, as nothing would draw it again.
+        #
+        # @remarks A window drawing at its contents' right or bottom, such as a page number in its
+        #   corner, would else draw outside the part, as far right as the game's screen is wide.
+        # @param window [Window_Base] The window, sized anew.
+        # @param inside [Array<Integer>] Its inside's width and height before.
+        # @param bottom [Integer] Its padding at the bottom.
+        def self.renew_contents(window, inside, bottom)
+          contents = window.contents
+          return unless contents && !contents.disposed? && window.respond_to?(:create_contents, true) && window.respond_to?(:refresh)
+
+          now = [window.width - 2 * window.padding, window.height - window.padding - bottom]
+          stale = [contents.width, contents.height].each_with_index.any? { |size, axis| size == inside[axis] && size != now[axis] }
+          return unless stale
+
+          window.send(:create_contents)
+          window.refresh
+        end
+        private_class_method :renew_contents
+
+        # Draws the rows of a list the game has not drawn yet, so what the list draws reaches as far
+        # as it ever will.
+        #
+        # @remarks Paradox draws a list's rows only as they scroll into sight, marking them in @draw,
+        #   so a window narrowed to the rows drawn so far grew as the player scrolled down.
+        # @param window [Window_Base] The window.
+        def self.draw_rows_out_of_sight(window)
+          drawn = window.instance_variable_get(:@draw)
+          return unless drawn.is_a?(Array) && window.respond_to?(:item_max)
+
+          (0...window.item_max).each do |index|
+            next if drawn[index]
+
+            drawn[index] = true
+            window.send(:draw_item, index)
+          end
+        end
+        private_class_method :draw_rows_out_of_sight
+      end
+
+      # What a game window draws, drawn by the framework in its own place: see GameDrawing. It shows
+      # the window's inside, scrolled as the window is, the cursor's plate under the window's cursor,
+      # lit while the window is active, every row lit while it lights them all, and a scrollbar beside
+      # the rows while it has more rows than show. With :inner it draws the windows the window holds
+      # inside it too while they show, where they lie; with :windows, in place of one window, the
+      # windows a scene arranges itself that it shows, one under another with a line between.
+      class GameContents < Component
+        # The room between two windows of a list drawn one under another, its line in the middle.
+        GAP = 4
+
+        # The engine's down arrow in a windowskin.
+        MORE_ARROW = ::Rect.new(88, 40, 16, 8)
+
+        # The window of a list the pointer last aimed at, and whether a click there confirms once
+        # the game's cursor reaches it.
+        attr_accessor :aim
+
+        # The frame the pointer on a list was last followed in.
+        attr_accessor :followed_frame
+
+        # Tells the defaults of the options: no window, no room for a scrollbar, its bottom the
+        # window's.
+        #
+        # @return [Hash] The defaults.
+        def self.defaults
+          super.merge(:window => nil, :windows => nil, :inner => false, :pages => false, :scroll => 0, :roll => nil, :drawn => nil, :area => nil, :sight => nil, :most => nil, :bar => 0, :bottom => nil, :left => 0,
+                      :fills => true)
+        end
+
+        # Tells which properties of C#'s tree each option sets: another size measures anew, so do
+        # other windows of a list in sight.
+        #
+        # @return [Hash{Symbol => Array<String>}] The properties by option.
+        def self.node_keys
+          super.merge(:area => ["measured"], :sight => ["measured"], :pages => ["measured"], :scroll => ["measured"], :roll => ["measured"], :bar => ["measured"], :bottom => ["measured"], :left => ["measured"])
+        end
+
+        options :window, :windows, :inner, :pages, :scroll, :roll, :drawn, :area, :sight, :most, :bar, :bottom, :left, :fills
+
+        # Tells its size: the inside of the game window and the room for its scrollbar, ending under
+        # its lowest drawing where it asks, as high as :roll where it rolls; for a list of windows
+        # those the game shows, one under another.
+        #
+        # @return [Array<Integer>] Its width and height.
+        def measure
+          return list_size if @options[:windows]
+
+          window = live_window
+          return [0, 0] unless window
+
+          width, height = inside(window)
+          height = [height, @options[:bottom]].min if @options[:bottom]
+          height = @options[:roll] if @options[:roll]
+          [width - @options[:left] + @options[:bar], height]
+        end
+
+        # Draws it again on the next frame, with the engine's down arrow under it while it shows or
+        # showed there; the margin of the part drawn anew covers the rest of the arrow.
+        #
+        # @remarks A part drawn anew lies on a grid of its own at a scale, so one reaching into the
+        #   frame under the part drew the frame's line a pixel off.
+        # @return [GameContents] Itself.
+        def redraw
+          surface = self.surface
+          window = live_window
+          return super unless @rect && window && (@more_shown || GameDrawing.more_below?(window)) && surface.respond_to?(:invalidate)
+
+          reach = [arrow_below(window) + MORE_ARROW.height - Spots::MARGIN, 0].max
+          surface.invalidate(::Rect.new(@rect.x, @rect.y, @rect.width, @rect.height + reach))
+          self
+        end
+
+        # Draws the cursor's plate, then what the window drew, the windows it holds where it asks
+        # for them but those another part follows, then the scrollbar and the pause sign; or each
+        # window of a list the game shows.
+        #
+        # @param canvas [Canvas] Where it draws.
+        def draw(canvas)
+          return draw_list(canvas) if @options[:windows]
+
+          window = live_window
+          return unless window
+          return draw_pages(canvas, window) if @options[:pages]
+
+          held = @options[:inner] ? GamePanes.held(window).select { |each| GamePanes.shown?(each) && ((draws = GamePanes.pane_of(each)).nil? || draws.equal?(self)) } : []
+          # A held window that draws nothing but its cursor, such as a lit row of the slot's prizes,
+          # has its plate under the window's drawing, which it lights.
+          marks, drawers = held.partition { |each| GameDrawing.ops(each).empty? }
+          marks.each { |each| draw_plates(canvas, each, *(held_offset(window, each) + [canvas.height])) }
+          draw_window(canvas, window, -window.ox - @options[:left], @options[:roll] ? rolled_top(window, canvas.height) : -window.oy)
+          drawers.each { |each| draw_window(canvas, each, *held_offset(window, each)) }
+          draw_pause(canvas, window) if GameDrawing.pause_step(window)
+          @more_shown = GameDrawing.more_below?(window)
+          draw_more(canvas, window) if @more_shown
+          return unless GameDrawing.scrolls?(window)
+
+          canvas.scrollbar(canvas.width - Style::SCROLLBAR_WIDTH, 0, canvas.height, window.top_row, window.page_row_max, window.row_max)
+        end
+
+        # Tells the row of a window under a point of the screen, among the rows in sight: of the
+        # window it follows, or of one that window holds.
+        #
+        # @param x [Integer] The point's left on the screen.
+        # @param y [Integer] Its top.
+        # @param window [Window_Base, nil] The window, the one it follows by default.
+        # @return [Integer, nil] The row, nil for none.
+        def row_at_point(x, y, window = nil)
+          main = live_window
+          window ||= main
+          inner = content_rect
+          return nil unless main && inner && window.respond_to?(:item_rect) && window.respond_to?(:top_row)
+
+          dx, dy = window.equal?(main) ? [-window.ox - @options[:left], -window.oy] : held_offset(main, window)
+          left = x - inner.x - dx
+          top = y - inner.y - dy
+          first, last = GameMouse.shown_rows(window)
+          (first...last).find do |index|
+            rect = window.item_rect(index)
+            left >= rect.x && top >= rect.y && left < rect.x + rect.width && top < rect.y + rect.height
+          end
+        end
+
+        # Lists the windows of a list.
+        #
+        # @return [Array<Window_Base>] The windows, empty for a part that follows one window.
+        def windows
+          Array(@options[:windows]).select { |window| !window.disposed? }
+        end
+
+        # Lists the windows of a list the game shows that draw something or show the cursor, in its
+        # order, the first :most of them where it counts them.
+        #
+        # @return [Array<Window_Base>] The windows.
+        def windows_in_sight
+          shown = windows.select { |window| GamePanes.in_sight?(window) && GamePanes.draws?(window) }
+          @options[:most] ? shown.first(@options[:most]) : shown
+        end
+
+        # Tells the window of a list under a point of the screen.
+        #
+        # @param x [Integer] The point's left on the screen.
+        # @param y [Integer] Its top.
+        # @return [Window_Base, nil] The window, nil for none.
+        def window_at_point(x, y)
+          inner = content_rect
+          return nil unless inner && x >= inner.x && x < inner.x + inner.width
+
+          top = inner.y
+          windows_in_sight.find do |window|
+            height = inside(window)[1]
+            hit = y >= top && y < top + height
+            top += height + GAP
+            hit
+          end
+        end
+
+        private
+
+        # Tells the window while it is there.
+        #
+        # @return [Window_Base, nil] The window, nil when gone.
+        def live_window
+          window = @options[:window]
+          window.is_a?(::Window_Base) && !window.disposed? ? window : nil
+        end
+
+        # Tells the inside of a window, inside its padding.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array<Integer>] The width and the height.
+        def inside(window)
+          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
+          [[window.width - 2 * window.padding, 0].max, [window.height - window.padding - bottom, 0].max]
+        end
+
+        # Tells how far a window the followed window holds draws from the followed window's inside.
+        #
+        # @param main [Window_Base] The followed window.
+        # @param window [Window_Base] The window it holds.
+        # @return [Array<Integer>] How far right and down its contents start.
+        def held_offset(main, window)
+          left, top = GamePanes.screen_place(main)
+          x, y = GamePanes.screen_place(window)
+          [x + window.padding - window.ox - left - main.padding, y + window.padding - window.oy - top - main.padding]
+        end
+
+        # Draws a window's cursor plate and what it drew, moved by an offset.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Base] The window.
+        # @param dx [Integer] How far right it moves.
+        # @param dy [Integer] How far down.
+        # @param floor [Integer, nil] Where its drawing ends, the canvas's bottom by default.
+        def draw_window(canvas, window, dx, dy, floor = nil)
+          floor ||= canvas.height
+          draw_plates(canvas, window, dx, dy, floor)
+          GameDrawing.draw(canvas, window, dx, dy, floor, @options[:fills] != false)
+        end
+
+        # Draws a window's cursor plates, moved by an offset.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Base] The window.
+        # @param dx [Integer] How far right they move.
+        # @param dy [Integer] How far down.
+        # @param floor [Integer] Where its drawing ends.
+        def draw_plates(canvas, window, dx, dy, floor)
+          plate = window.active ? :picked : :tab
+          cursor_boxes(window).each do |rect|
+            canvas.fill(rect.x + dx, rect.y + dy, rect.width, rect.height, plate) if rect.y + dy >= 0 && rect.y + dy + rect.height <= floor
+          end
+        end
+
+        # Draws the pause sign of a window that waits for a key, from its windowskin, at the middle
+        # of the part's foot, stepping through its frames as the engine does.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Base] The window.
+        def draw_pause(canvas, window)
+          skin = window.windowskin
+          return if skin.nil? || skin.disposed?
+
+          left, top = GameDrawing::PAUSE_FRAMES[GameDrawing.pause_step(window)]
+          side = GameDrawing::PAUSE_SIZE
+          canvas.blt((canvas.width - side) / 2, canvas.height - side, skin, ::Rect.new(left, top, side, side))
+        end
+
+        # Draws the engine's down arrow of a window whose contents reach below its inside, from its
+        # windowskin, in the middle under the part, where the engine draws it in the window's bottom
+        # padding.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Base] The window.
+        def draw_more(canvas, window)
+          skin = window.windowskin
+          return if skin.nil? || skin.disposed?
+
+          canvas.blt((canvas.width - MORE_ARROW.width) / 2, canvas.height + arrow_below(window), skin, MORE_ARROW)
+        end
+
+        # Tells how far under the part the engine's down arrow starts: as far under the window's
+        # inside as the engine draws it, ARROW_MARGIN above the window's foot.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer] The pixels.
+        def arrow_below(window)
+          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
+          [bottom - Screen::DrawnWindow::ARROW_MARGIN - MORE_ARROW.height, 0].max
+        end
+
+        # Tells where the top of a rolling window's contents lies in the part, as high as :roll: the
+        # game rolls them from under its inside, its oy at minus its height, until their foot leaves
+        # its top, its oy at their height; the part rolls them from as far under its own inside to
+        # its top in the same time.
+        #
+        # @param window [Window_Base] The window.
+        # @param height [Integer] The part's height.
+        # @return [Integer] The top.
+        def rolled_top(window, height)
+          contents = window.contents
+          return -window.oy if contents.nil? || contents.disposed?
+
+          start = window.height + height - inside(window)[1]
+          rolled = (window.oy + window.height) / (window.height + contents.height).to_f
+          (start - rolled * (start + contents.height)).round
+        end
+
+        # Draws the pages a window keeps one under another, each as the game drew it, scrolled by
+        # :scroll, those in sight only.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param window [Window_Base] The window that keeps the pages.
+        def draw_pages(canvas, window)
+          top = -@options[:scroll].to_i
+          GameDrawing.pages_of(window).each do |drawn, height|
+            GameDrawing.draw_ops(canvas, drawn, 0, top) if top + height > 0 && top < canvas.height
+            top += height
+          end
+        end
+
+        # Draws the windows of a list the game shows, one under another with a line between.
+        #
+        # @param canvas [Canvas] Where it draws.
+        def draw_list(canvas)
+          top = 0
+          windows_in_sight.each_with_index do |window, place|
+            canvas.line(0, top - GAP / 2, canvas.width) if place > 0
+            height = inside(window)[1]
+            draw_window(canvas, window, -window.ox, top - window.oy, [top + height, canvas.height].min)
+            top += height + GAP
+          end
+        end
+
+        # Tells the size of a list's windows the game shows, one under another.
+        #
+        # @return [Array<Integer>] Its width and height.
+        def list_size
+          sizes = windows_in_sight.map { |window| inside(window) }
+          return [0, 0] if sizes.empty?
+
+          [sizes.map { |size| size[0] }.max, sizes.inject(0) { |sum, size| sum + size[1] } + GAP * (sizes.size - 1)]
+        end
+
+        # Tells where a window's cursor lies: on its row, on every row while it lights them all, or
+        # where a window sets it without a row, such as on a save slot the scene picked or around the
+        # Shop's amount.
+        #
+        # @remarks Only a window's own rows count: the game's question box hands index and item_rect
+        #   on to the Yes and No it holds, which lie elsewhere.
+        # @param window [Window_Base] The window.
+        # @return [Array<Rect>] The boxes, in the window's contents.
+        def cursor_boxes(window)
+          unless window.class.method_defined?(:index) && window.class.method_defined?(:item_rect)
+            return window.class.method_defined?(:cursor_rect) && GamePanes.cursor_on?(window) ? [window.cursor_rect] : []
+          end
+          return (0...window.item_max).map { |index| window.item_rect(index) } if window.cursor_all
+          return [window.item_rect(window.index)] if window.index >= 0
+
+          GamePanes.cursor_on?(window) ? [window.cursor_rect] : []
+        end
+      end
+    end
+  end
+end

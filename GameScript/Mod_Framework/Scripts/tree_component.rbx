@@ -2,6 +2,7 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Told whether a component shows anything
 #      Paulinchen  2026-11-15: Let a component take a right click itself
 #      Paulinchen  2026-11-14: Counted a lambda's optional values in what a mod's block takes
 #      Paulinchen  2026-11-09: Let go of the kept pictures but a few as memory runs low
@@ -465,6 +466,13 @@ module Mod_Framework
         # @return [Boolean] Whether it is.
         def visible?
           @options[:visible] ? true : false
+        end
+
+        # Tells whether it shows anything: visible, and as a container holding a component that does.
+        #
+        # @return [Boolean] Whether it does.
+        def shows_anything?
+          visible? && (!container? || @children.any? { |child| child.shows_anything? })
         end
 
         # Tells whether it takes input itself.

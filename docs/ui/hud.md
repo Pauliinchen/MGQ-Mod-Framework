@@ -247,6 +247,53 @@ end
 - Give each box an `id:` of its own: `UI.show` brings a shown box of the same id forward instead of
   showing another.
 
+### Where the game places its windows
+
+```ruby
+hud at: :game_window do
+  paper visible: game_window.shown?(:name_window) do
+    contents game_window: game_window.window(:name_window)
+  end
+end
+```
+
+In a component of [Replace window](replace_window.md#the-games-message-and-the-boxes-it-keeps),
+`at: :game_window` lays each part directly in the hud where the game places the window that part
+draws, such as the message's name box joined to its corner, moved into the band the game's windows
+take in the middle of the screen. The hud has no frame of its own, does not move with Alt and shows over a CG, as the game's
+windows do, such as the message over a story picture or in the novel.
+
+```ruby
+hud at: :game_window, box: :bottom do
+  paper do
+    contents game_window: game_window.window
+  end
+end
+```
+
+`box: :bottom` lays the game's whole screen at the bottom middle of the framework's instead, so the
+windows keep their places to one another at every *UI Size*, such as the battle's skill list right
+above its band. A replaced window that lies in a viewport, such as the battle's commands in the
+band that slides between them, has its hud lie on the viewport's rectangle: what the parts draw is
+cut to it as the game's viewport cuts its windows, and they hide while the viewport hides.
+
+```ruby
+hud at: :game_window, box: :art do
+  paper do
+    contents game_window: game_window.window
+  end
+end
+```
+
+`box: :art` lays the game's whole screen over the whole of the framework's instead, as the game's
+art lies at the resolution's size, such as the poker's cards, while the windows draw smaller at
+*Medium* and *Small*. Each window keeps its place on the art along each side by how the game lines
+it up: one flush with an edge of the game's screen stays flush with that edge, such as the slot's
+prize table at the top right, one across the whole screen or in its middle stays in the middle,
+such as the poker's hands, and any other keeps the place of its top or its left on the art, such
+as the poker's bet over the cards' top. A window whose top lies on the foot of another window drawn
+so stays joined under it, such as the battle's poker hands under its help.
+
 ### Out of the way of a message
 
 `hide_while:` is asked every frame. `:top_message` hides the box while the game's message shows at
@@ -329,12 +376,13 @@ Opened by `UI.show`.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
-| `at:` | [x, y] |  | yes | an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes |
+| `at:` | [x, y], or :game_window in a component of UI.replace_window |  | yes | an exact spot [x, y] on the screen instead of its zone, rarely needed; a lambda is read every frame, and it jumps to a new spot the frame the answer changes; :game_window in a component of UI.replace_window lays each part directly in it where the game places the window that part draws, its own game_window: or the first inside it, moved into the band of the framework's screen, without a frame, not moved with Alt and shown over a CG as the game's windows; a replaced window in a viewport, such as the battle's band, cuts the parts to the viewport's rectangle and hides them while the viewport hides |
 | `movable:` | true, false | `true` |  | false keeps the player from moving it with Alt |
 | `shown_in:` | scene classes or patterns of their names |  |  | the only scenes it shows in; elsewhere it fades out without closing and keeps its place |
 | `place_name:` | a text |  |  | the name the player sees for its stored place |
 | `if:` | a lambda answering true or why not, or :map_free |  |  | asked every frame; anything but true closes it, the answer its reason |
 | `z:` | a whole number |  |  | which root lies above which within the band of its layer, 0 by default |
+| `box:` | `:bottom`, `:art` |  |  | with at: :game_window, :bottom lays the game's whole screen at the bottom middle of the framework's, so the windows keep their places to one another at every UI Size, such as a list right above the battle's band; :art lays it over the whole screen as the game's art lies, each window keeping its place on the art: flush with an edge it stays flush, in the middle it stays in the middle, else its start keeps its place, and a window right under another stays joined to it; by default each window moves into the band in the screen's middle |
 | `anchor:` | `:top_left`, `:top`, `:top_right`, `:left`, `:center`, `:right`, `:bottom_left`, `:bottom`, `:bottom_right` | `:top_left` |  | the zone of the screen it stacks in with the other parts there, by order: and then the load order of their mods |
 | `dock:` | `:left`, `:right`, `:top`, `:bottom` |  |  | the edge of the screen it takes the whole length of, such as a boss strip; the zones keep clear of it |
 | `edges:` | a Symbol or an Array of Symbols |  |  | with dock:, the edges the player may move it to with Alt: it docks at its own size, in the middle of its edge or where the player left it, and claims the band of its height (at the top or bottom) or width along the whole edge, which the zones keep clear of; it moves to another of these edges once the pointer lies 8 px nearer it and that edge's sizes: hold its size, and never floats free; while Alt is held its band shows tinted |

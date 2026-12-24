@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-24: Told the character a key types before its message comes
+//      Paulinchen  2026-11-19: Held the characters worked out from a key press back one take for the key's WM_CHAR
 //      Paulinchen  2026-11-12: Cut a paste longer than 65,536 characters
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
@@ -78,6 +79,17 @@ internal static partial class Keyboard
     private static readonly StringBuilder FromKeys = new();
 
     /// <summary>
+    /// The characters worked out from key presses before the last take, handed out at the next take
+    /// unless a WM_CHAR arrived first.
+    /// </summary>
+    /// <remarks>
+    /// A wait of the game's thread that dispatches window messages can take a key press from the
+    /// queue before its WM_CHAR, and the key would type once from the press and again from the
+    /// WM_CHAR that tells the keys are translated.
+    /// </remarks>
+    private static readonly StringBuilder FromKeysWaiting = new();
+
+    /// <summary>
     /// Whether a text screen wants what is typed.
     /// </summary>
     private static bool active;
@@ -113,6 +125,7 @@ internal static partial class Keyboard
             active = on;
             FromMessages.Clear();
             FromKeys.Clear();
+            FromKeysWaiting.Clear();
             keys = 0;
         }
     }
@@ -128,6 +141,8 @@ internal static partial class Keyboard
             if (!translated)
             {
                 translated = true;
+                FromKeys.Clear();
+                FromKeysWaiting.Clear();
                 Log.Write("keyboard: the game window gets typed characters");
             }
 
@@ -154,7 +169,8 @@ internal static partial class Keyboard
     }
 
     /// <summary>
-    /// Hands out what was typed since the last take, the clipboard's text in place of Ctrl+V.
+    /// Hands out what was typed since the last take, the clipboard's text in place of Ctrl+V; until
+    /// a WM_CHAR arrived, the characters of the key presses before the last take.
     /// </summary>
     /// <returns>The characters, Enter, Backspace and Escape among them as \r, \b and \u001b; and how many keys went down.</returns>
     public static (string Text, int Keys) Take()
@@ -164,8 +180,10 @@ internal static partial class Keyboard
 
         lock (Gate)
         {
-            typed = (translated ? FromMessages : FromKeys).ToString();
+            typed = (translated ? FromMessages : FromKeysWaiting).ToString();
             pressed = keys;
+            FromKeysWaiting.Clear();
+            FromKeysWaiting.Append(FromKeys);
             FromMessages.Clear();
             FromKeys.Clear();
             keys = 0;

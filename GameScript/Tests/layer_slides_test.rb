@@ -2,6 +2,7 @@
 #  layer_slides_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Named reset_steady among the calls of the slides' handle
 #      Paulinchen  2026-11-06: Opened a window on the second page of its slides
 #                            - Named focus among the calls of the slides' handle
 #                            - Covered a pick that slides a page of slides with enter: into view and gives it the focus
@@ -129,7 +130,7 @@ in_game_folder do
     eased = [engine.offset[0] > 0, engine.opacity < 255]
     tell(tree, [[nodes_of(tree, "button")[-1], "click"]])
     check("Next day eases the pages in from the right, half see-through, and a call slides do not have is refused",
-          [eased, layer_lines.any? { |line| line.include?("slides has no call open_menu; it has focus, enter_from") }], [[true, true], true])
+          [eased, layer_lines.any? { |line| line.include?("slides has no call open_menu; it has focus, reset_steady, enter_from") }], [[true, true], true])
 
     # A slide outside slides is refused where it is written.
     ui.open(Camp_Journal::StrayWindow)

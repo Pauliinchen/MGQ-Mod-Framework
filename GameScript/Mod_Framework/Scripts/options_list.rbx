@@ -379,6 +379,8 @@ module Mod_Framework
         # @param text [String] The help, its lines separated by "\r\n".
         def self.show_in(window, text)
           lines = text.to_s.split(/\r?\n/)
+          return window.set_text(lines.join("\n")) if GamePanes.pane_of(window)
+
           room = (window.height - window.standard_padding * 2) / window.line_height
           if window.respond_to?(:contents) && window.respond_to?(:contents_width)
             window.send(:reset_font_settings) if window.respond_to?(:reset_font_settings, true)

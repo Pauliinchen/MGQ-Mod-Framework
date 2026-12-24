@@ -125,6 +125,19 @@ text "Herbs grow by the river, and the herbalist buys them.", wrap: true, highli
 `highlight:` draws a text on the theme's primary color, its letters in their own color and outline,
 wherever it occurs, ignoring case, such as the words a search typed; a list and a table take it too.
 
+### A game window's text
+
+<!-- example: text-game-window -->
+```ruby
+text game_window: scene_window(:help_window), most_lines: 2
+```
+![The help of the game's Item screen telling the item picked](images/text-game-window.png)
+
+In a component of [Redraw scene](redraw_scene.md), `game_window:` shows the text of a window of the
+running scene, such as its help window, with the game's text codes, and changes as the game sets
+another text. While the window's text is empty, such as the help while the cursor is on a row
+without one, the part hides and takes no room.
+
 ## Params, events and keys
 
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
@@ -149,6 +162,8 @@ Written `text text, ...`.
 | `plate:` | true, false | `false` |  | draws it on a dark plate as wide as its text, so it reads over a busy map |
 | `escapes:` | true, false | `false` |  | draws the game's text codes, such as \C[2] for a color and \I[64] for an icon |
 | `highlight:` | a text |  | yes | a text drawn on the theme's primary color, its letters in their own color and outline, wherever it occurs, ignoring case, such as the words a search typed |
+| `game_window:` | any value |  |  | a window of the running game scene, such as scene_window(:item_window), which it follows: what it shows, its cursor and scroll, and whether it shows; the window draws nothing while the part is there, and the pointer on the part works the window by the game's rules; nil, for a window the scene lacks, hides the part and leaves the game's drawing |
+| `press:` | any value |  |  | { click:, right_click:, wheel:, wheel_frames:, active: } with game_window:, for a window the game turns or pages by keys alone: a click on the part presses the game's button click: once, a right click the button right_click: once, a notch of the wheel over it the buttons of wheel: [away from the player, toward], each a button or an Array pressed together, held for wheel_frames: frames, 1 by default; only while the game window active: names has the cursor, the one it follows by default, or always with active: true |
 
 | Event | Tells |
 |---|---|

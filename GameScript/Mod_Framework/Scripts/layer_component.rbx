@@ -2,6 +2,8 @@
 #  layer_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-02: Took a lone empty Hash after a param as its default, which is refused as shared
+#      Paulinchen  2026-11-18: Added scene_window, a window of the running game scene
 #      Paulinchen  2026-11-16: Added own_size, the size of the root the component lies in, which renders it again as it changes
 #      Paulinchen  2026-11-15: Let a hotkey open the component on one of its tabs with tab:
 #      Paulinchen  2026-11-09: Added opener_size, the size of the window that opened the component's own
@@ -111,7 +113,7 @@ module Mod_Framework
 
       # The methods every component has, which no markup name, param or state may hide.
       OWN = [:render, :setup, :mounted, :unmounted, :children, :children?, :emit, :close, :toast, :bubble, :back, :forward, :part, :memo, :component, :markup_owner,
-             :own_size]
+             :own_size, :scene_window]
 
       # What a declaration without a default holds.
       NONE = Object.new.freeze
@@ -141,12 +143,14 @@ module Mod_Framework
       class << self
         # Declares a param: a value the caller gives, which the component only reads.
         #
+        # @remarks A lone empty Hash is the default, not the options, so param :row, {} is refused as
+        #   a shared default instead of making the param one the caller must give.
         # @param name [Symbol] Its name.
         # @param rest [Array] Its default, then a Hash with :content => true for markup the caller
         #   hands in, or :content => :text for markup or a text, which shows as one line.
         # @yield Makes a fresh default for each component.
         def param(name, *rest, &block)
-          options = rest.last.is_a?(Hash) ? rest.pop : {}
+          options = rest.last.is_a?(Hash) && (rest.size > 1 || !rest.last.empty?) ? rest.pop : {}
           unknown = options.keys - [:content]
           raise Engine::MarkupError, "param takes no #{unknown.first}:; it takes content:" unless unknown.empty?
 
@@ -512,6 +516,16 @@ module Mod_Framework
       # @return [Array<Integer>, nil] Its width and height, nil before it has a place.
       def own_size
         Engine::Layer.own_size(self)
+      end
+
+      # Finds a window of the running game scene, such as the one a part follows with game_window:;
+      # the component renders again once the window changes, such as its cursor or its rows.
+      #
+      # @param name [Symbol, String, Class] The scene's variable for it, such as :item_window, or its
+      #   class or class name, such as Window_ItemList.
+      # @return [Window_Base, nil] The window, nil where the scene has none, logged once.
+      def scene_window(name)
+        Engine::GamePanes.scene_window(name)
       end
 
       # Tells what a block answers, worked out anew only once one of the keys differs from the render

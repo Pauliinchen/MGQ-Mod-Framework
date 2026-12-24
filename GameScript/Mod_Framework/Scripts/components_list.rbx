@@ -2,6 +2,9 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-11-18: Showed the cursor lit or unlit, or every row lit, as :lit says, and scrolled to :top_row
+#                            - Told the row under a point of the screen
+#                            - Drew a row's :line_above along its top
 #      Paulinchen  2026-11-17: Logged a pick of a greyed row
 #      Paulinchen  2026-11-15: Drew a heading's text in its :size
 #                            - Drew a thin line in the theme's edge color under a heading with :line
@@ -113,6 +116,8 @@ module Mod_Framework
       # box that scrolls beside it instead of paging it, such as a reading pane beside its entries.
       # :highlight draws the places of the rows' texts, cells and card names that hold that text,
       # ignoring case, on the theme's primary color, the letters in their own color and outline.
+      # :lit shows the cursor whatever the focus, as a game window it follows shows it: true lit,
+      # false unlit, :all every row lit; :top_row scrolls the first line in sight there.
       #
       # Events: change (row, index: the row the cursor moved to, nil for none), submit (row, index:
       # a click on the cursor's row, a double click or Enter), moved (row, from, to: a row carried was
@@ -142,6 +147,9 @@ module Mod_Framework
 
         # Room between the rows and the scrollbar, so the right texts end clear of it.
         BAR_GAP = 4
+
+        # How thick the line a row's :line_above draws along its top is.
+        LINE_ABOVE = 2
 
         # The least room between a row's note and its right text, so a cut note never reads as part
         # of a count.
@@ -233,7 +241,7 @@ module Mod_Framework
                       :empty_text => nil, :note_at => nil, :submit_to => nil, :most_rows => SHOWN,
                       :columns => 1, :cell_gap => CELL_GAP, :reorder => false, :move_hotkeys => false, :leave_ends => false, :sides => false,
                       :quiet => false, :row_height => nil, :leave_sides => false, :describe => false, :escapes => false, :round => nil, :cells => nil,
-                      :click_picks => false, :share_room => false, :pages_beside => false, :highlight => nil)
+                      :click_picks => false, :share_room => false, :pages_beside => false, :highlight => nil, :lit => nil, :top_row => nil)
         end
 
         # Tells which properties of C#'s tree each option sets.
@@ -245,12 +253,12 @@ module Mod_Framework
                       :label_width => ["measured"], :note_at => ["measured"], :most_rows => ["measured"], :columns => ["row_cells", "measured"], :row_height => ["row_height", "measured"],
                       :index => ["index"], :grow => ["grow", "measured"], :follow_pointer => ["follow_pointer"], :shoulder_pages => ["shoulder_pages"],
                       :reorder => ["reorder", "row_groups"], :move_hotkeys => ["move_hotkeys"], :leave_ends => ["leave_ends"], :leave_sides => ["leave_sides"], :sides => ["sides"], :quiet => ["quiet"],
-                      :round => ["round"], :click_picks => ["click_picks"], :pages_beside => ["pages_beside"])
+                      :round => ["round"], :click_picks => ["click_picks"], :pages_beside => ["pages_beside"], :top_row => ["scroll_top"])
         end
 
         options :rows, :rows_shown, :label_width, :index, :follow_pointer, :shoulder_pages, :empty_text, :note_at, :submit_to,
                 :most_rows, :columns, :cell_gap, :reorder, :move_hotkeys, :leave_ends, :sides, :quiet, :row_height, :leave_sides, :describe, :escapes, :round,
-                :cells, :click_picks, :share_room, :pages_beside, :highlight
+                :cells, :click_picks, :share_room, :pages_beside, :highlight, :lit, :top_row
 
         # The option :describe keeps only its setter, as its reader would hide Component#describe,
         # which names the list in the log.
@@ -490,9 +498,29 @@ module Mod_Framework
           props["round"] = @options[:round] ? true : false unless @options[:round].nil?
           props["click_picks"] = @options[:click_picks] ? true : false
           props["pages_beside"] = @options[:pages_beside] ? true : false
+          props["scroll_top"] = @options[:top_row] if @options[:top_row]
           props["toggle_rows"] = rows.map { |row| row.is_a?(Hash) ? Array(row[:toggles]).size : 0 }
           props["box_ends"] = rows.map { |row| row.is_a?(Hash) && !row[:checked].nil? ? row_inset + row[:indent].to_i + CHECK + Style::GAP : 0 }
           props
+        end
+
+        # Tells the row under a point of the screen, among the rows in sight.
+        #
+        # @param x [Integer] The point's left on the screen.
+        # @param y [Integer] Its top.
+        # @return [Integer, nil] The row's place, nil for none.
+        def row_at_point(x, y)
+          return nil unless @rect && x >= @rect.x && y >= @rect.y && x < @rect.x + @rect.width && y < @rect.y + @rect.height
+
+          rows = drawn_rows
+          pad_top, pad_right, _pad_bottom, pad_left = padding_sides
+          top, shown, total = @scrolling || [0, @rect.height / line_height, lines_of(rows.size)]
+          width = @rect.width - pad_left - pad_right - (total > shown ? Style::SCROLLBAR_WIDTH + BAR_GAP : 0)
+          gap = UI.whole(@options[:cell_gap])
+          cell = [(width - (across - 1) * gap) / across, 1].max
+          column = (x - @rect.x - pad_left) / (cell + gap)
+          place = (top + (y - @rect.y - pad_top) / line_height) * across + column
+          column >= 0 && column < across && y >= @rect.y + pad_top && place < rows.size ? place : nil
         end
 
         # Tells its tooltip for the pointer at a spot: its own, else that of the row there, the row's
@@ -802,7 +830,9 @@ module Mod_Framework
         # @param place [Integer] The row's place.
         # @return [Boolean] Whether it does.
         def cursor_here?(place)
-          place == @options[:index] && @cursor_shown != false && @options[:acts] != false && !@options[:hover_lit]
+          return true if @options[:lit] == :all
+
+          place == @options[:index] && @cursor_shown != false && (@options[:acts] != false || !@options[:lit].nil?) && !@options[:hover_lit]
         end
 
         # Tells whether the pointer lights a row as the picked row, in a list the pointer alone
@@ -828,6 +858,7 @@ module Mod_Framework
         #
         # @return [Boolean] Whether it does.
         def cursor_shown?
+          return true unless @options[:lit].nil?
           return true if cursor_lit?
           return false if root.respond_to?(:joined) && root.joined
 
@@ -1202,6 +1233,8 @@ module Mod_Framework
         #
         # @return [Boolean] Whether it does.
         def cursor_lit?
+          return @options[:lit] ? true : false unless @options[:lit].nil?
+
           focused? || (@steered_by && @steered_by.focused?) ? true : false
         end
 
@@ -1409,6 +1442,7 @@ module Mod_Framework
           canvas.fill(x, y, width, line_height, cursor_lit? && enabled ? :picked : :tab) if cursor_here?(place)
           canvas.fill(x, y, width, line_height, :picked) if hover_lit?(place)
           canvas.outline(x, y, width, line_height, :edge) if hover_framed?(place) || (@moving && place == @options[:index])
+          canvas.fill(x, y, width, LINE_ABOVE, entry[:line_above]) if entry[:line_above]
           left = x + row_inset + entry[:indent].to_i
           if checks
             draw_check(canvas, left, y, entry[:checked]) unless entry[:checked].nil?

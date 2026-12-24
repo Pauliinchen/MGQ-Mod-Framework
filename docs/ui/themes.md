@@ -163,7 +163,9 @@ Legacy and Game's Default cast no shadows. These cast none in any look:
 - a HUD with `frame: false`, a toast, a bubble, a marker and a wheel;
 - a part with a `background:` or `border:` of its own, such as a plate that fades to nothing at
   one side;
-- a window with `join:`, a part of `theme: :game` and the game's own windows.
+- a window with `join:`, a part of `theme: :game` and the game's own windows. While Look on Game
+  Windows is On, the window of a [redrawn game screen](redraw_scene.md) and a window joined beside
+  it, such as the title's Mods box, cast the look's shadow.
 
 ## Colors and icons of your own
 
