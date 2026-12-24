@@ -2,7 +2,8 @@
 #  screen_classes_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
+#      Paulinchen  2026-12-24: Checked that a line in two colors stands at 1280x960 and at 640x480 as in one color
+#                            - Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
 #                            - Checked that a plane with the game's empty picture is not painted until it gets another one or its picture is drawn on
 #                            - Checked the letters of a text and of a typed one at the UI factor of 1280x960, a typed one's at 640x480 too
 #                            - Checked that texts at the right of a box end at one column
@@ -53,7 +54,8 @@
 # while its skin waited goes with the collector. A plane with the picture the game makes for an empty
 # name is not painted while scripts read it as they set it, and is painted again once it shows
 # another picture or something draws on its own. A text of the interface at 1280x960 has its letters
-# where the font drawn there puts them, built from copies or whole, and keeps them as it is typed.
+# where the font drawn there puts them, built from copies or whole, and keeps them as it is typed;
+# a line a game window writes in two colors has them where it has them in one.
 
 require_relative "support"
 
@@ -1024,6 +1026,43 @@ check("a text typed letter by letter keeps every letter where the whole text has
       "after any letter; its parts side by side; the parts that start anywhere but where a letter does; whether it changed its place on " \
       "the sheets]",
       [at_double, at_least, at_one], [[[], true, [], true]] * 3)
+
+# A line a game window writes letter by letter with a colored word in it, its last word fading in,
+# and a number the game puts at a place of its own behind it, at the UI factors of 1280x960 and 640x480.
+two_colors = [1.8045112781954886, 640 / 709.0].map do |share|
+  layer.instance_variable_set(:@share, share)
+  frame += 1
+  sheet = Bitmap.new(200, 40)
+  sheet.instance_variable_set(:@mf_ops, [])
+  sheet.font.size = 18
+  x = 0
+  [["Wait till ", 255], ["it will", 0], [" ill", 255]].each do |words, green|
+    sheet.font.color = Color.new(255, green, 255, 255)
+    words.each_char do |letter|
+      wide = sheet.text_size(letter).width
+      engine::GameDrawing.text(sheet, [x, 5, wide * 2, 24, letter])
+      x += wide
+    end
+  end
+  engine::GameDrawing.ops(Struct.new(:contents).new(sheet)).last[11] = [nil, nil, frame, frame]
+  engine::GameDrawing.text(sheet, [x + 7, 5, 40, 24, "9"])
+  window = Struct.new(:contents).new(sheet)
+  colored = canvas_of.call
+  engine::GameDrawing.draw(colored, window, 11, 0)
+  sheet.instance_variable_get(:@mf_ops).pop
+  sign = engine::GameDrawing.written_end(colored, window, 11)[0]
+  plain = canvas_of.call
+  plain.text(11, 5, 180, 24, "Wait till it will ill", look)
+  letters = starts.call(plain.bitmap)
+  shown = starts.call(colored.bitmap)
+  number = shown.assoc("9")
+  ends = plain.text_span(11, 180, "Wait till it will ill", look).inject(:+)
+  [shown - [number], letters, number[1] - layer.real(11 + x + 7, plain.bitmap.mf_scale_value), sign - ends.ceil]
+end
+layer.instance_variable_set(:@share, 1.8045112781954886)
+check("a line with a colored word in it at 1280x960 and at 640x480 has its letters where the line in one color has them, a number the game " \
+      "puts behind it stays where it is, and the pause sign stands right behind the last letter [the letters, how far the number moved, the sign]",
+      two_colors.map { |shown, letters, number, sign| [shown, number, sign] }, two_colors.map { |_shown, letters, _number, _sign| [letters, 0, 0] })
 
 # The texts of a game window at a scale: each is measured once, and the lines of texts in Latin, in
 # Japanese and in both start at one row.

@@ -2,7 +2,8 @@
 #  game_speech.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Offered Speech Bubbles as a row of UI Additions, whose Off turns the bubbles off too
+#      Paulinchen  2026-12-24: Measured a line in several colors with each run right after the one before it, as it draws
+#                            - Offered Speech Bubbles as a row of UI Additions, whose Off turns the bubbles off too
 #      Paulinchen  2026-12-23: Kept the last row of a text in the box over the Bar on its page
 #                            - Read a name in a message's first row in every game, where it has no name box code
 #                            - Sized the message to its page in the untranslated game too, and back once it closed
@@ -966,7 +967,7 @@ module Mod_Framework
     end
 
     # Hands out a picture in the UI's space, at its scale, set to the font a bubble's canvas draws
-    # the game's text in at a size, which a line's drawn width is measured on (LabelCache.drawn_width),
+    # the game's text in at a size, which a line's drawn width is measured on (LabelCache.exact_width),
     # as the canvas measures where the text ends (GameDrawing.written_end); made anew once the UI's
     # scale changed.
     #
@@ -1405,9 +1406,7 @@ module Mod_Framework
       end
 
       # Tells where the line being fitted ends as the canvas draws it: right of its last icon, or of
-      # its last run of text, which draws its own drawn width (LabelCache.drawn_width) from where
-      # the game put it, measured in the canvas's font at the UI's scale (Speech.text_picture), as
-      # GameDrawing.written_end tells it.
+      # its last run of text (run_end), as GameDrawing.written_end tells it.
       #
       # @return [Integer] The pixels from the line's start, 0 for a line that draws nothing.
       def line_end
@@ -1415,7 +1414,7 @@ module Mod_Framework
         return 0 unless last
         return last[1] if last[0] == :icon
 
-        last[1] + UI::Engine::LabelCache.drawn_width(Speech.text_picture(last[8]), last[5], last[8])
+        run_end(last).ceil
       end
 
       # Tells the contents the wrap reads.
@@ -1500,6 +1499,16 @@ module Mod_Framework
       end
 
       private
+
+      # Tells where a run of text of the line being fitted ends: its drawn width in the canvas's font
+      # at the UI's scale (Speech.text_picture) from where it starts (GameDrawing.text_start).
+      #
+      # @param op [Array] The run, see GameDrawing.join.
+      # @return [Numeric] The pixels from the line's start, unrounded.
+      def run_end(op)
+        start = UI::Engine::GameDrawing.text_start(op) { |run| run_end(run) }
+        start + UI::Engine::LabelCache.exact_width(Speech.text_picture(op[8]), op[5], op[8])
+      end
 
       # Sets the contents the wrap reads for a text from its start.
       #

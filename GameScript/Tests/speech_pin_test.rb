@@ -2,6 +2,7 @@
 #  speech_pin_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Stood in for the exact width of a text, which a line is measured by now
 #      Paulinchen  2026-12-23: Checked a bubble hanging from its pin at each of its places and near each edge of the screen, in place of the pin sliding along an edge, counting a figure under its pin
 #                            - Checked that a map sprite in the pin draws at whole screen pixels per pixel, whole in the head
 #                            - Created
@@ -311,8 +312,8 @@ in_game_folder do
     # last line, while the game's window keeps the width it wraps at; so the text keeps the same
     # room at both sides. An icon at the end of the widest line counts whole, and a text that pages
     # on after its four rows keeps the sign's room after its fourth.
-    drawn = engine::LabelCache.method(:drawn_width)
-    engine::LabelCache.define_singleton_method(:drawn_width) { |_picture, text, _size| text.size * 9 }
+    drawn = engine::LabelCache.method(:exact_width)
+    engine::LabelCache.define_singleton_method(:exact_width) { |_picture, text, _size| text.size * 9 }
     sign = engine::GameDrawing::PAUSE_SIZE + engine::GameDrawing::PAUSE_GAP
     letter = message.contents.text_size("G").width
     columns = ["Hop hop!\nGonna make", "Hop\nGonna\eI[5]", "A\nB\nC\nGonna make\nE"].map do |text|
@@ -320,7 +321,7 @@ in_game_folder do
       page.call(text)
       [speech.page_of(message).column, speech.page_of(message).width]
     end
-    engine::LabelCache.define_singleton_method(:drawn_width, drawn)
+    engine::LabelCache.define_singleton_method(:exact_width, drawn)
     check("where letters draw narrower than the game measures them, a pinned bubble's text is as wide as it draws, the pause sign's room after its last line " \
           "[letters, an icon ending the widest line, the fourth of five rows the widest: as wide as it draws, narrower than the game's width]",
           columns.map { |column, width| [column, column <= width] }, [[10 * 9 + sign, true], [5 * letter + 24 + sign, true], [10 * 9 + sign, true]])

@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Took the width of a recorded text from the widths the labels share
+#      Paulinchen  2026-12-24: Started a text that follows a run of another color where the canvas ends that run
+#                            - Took the width of a recorded text from the widths the labels share
 #                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
 #                            - Cut the letters fading in where the canvas starts them
 #                            - Kept what a window without a refresh drew as a part gives it another size
@@ -123,6 +124,9 @@ module Mod_Framework
 
         # The frames a typed letter takes to fade in, from its first frame to whole.
         FADE_FRAMES = 6
+
+        # Where a recorded text keeps the run it goes on from, see join.
+        FOLLOWED = 14
 
         # The fills a part with fills: false leaves out.
         FILLS = [:fill, :gradient]
@@ -485,10 +489,11 @@ module Mod_Framework
         #
         # @param window [Window_Base] The window.
         # @return [Array<Array>] The drawings, each its kind first: [:text, x, y, width, height, text,
-        #   align, color, size, advance, natural, typed, lefts, parts], natural the text's own width,
-        #   typed the frame each letter was typed in while one fades in (see typed), else nil, lefts
-        #   where its letters start while they fade (letter_left), and parts what is left of a text
-        #   erased in part (parts_left), nil for a whole one, [:blt, x, y, picture,
+        #   align, color, size, advance, natural, typed, lefts, parts, followed], natural the text's own
+        #   width, typed the frame each letter was typed in while one fades in (see typed), else nil,
+        #   lefts where its letters start while they fade (letter_left), parts what is left of a text
+        #   erased in part (parts_left), nil for a whole one, and followed the run it goes on from
+        #   (FOLLOWED), nil for a text on its own, [:blt, x, y, picture,
         #   part, opacity, copied], [:stretch, box, picture, part, opacity, copied], [:fill, x, y,
         #   width, height, color] or [:gradient, x, y, width, height, color, color, vertical]; copied
         #   tells whether the picture is a copy the drawing keeps.
@@ -523,7 +528,9 @@ module Mod_Framework
 
         # Adds a text drawn on a picture to a list of drawings, joined to the text before it where
         # the game draws a text letter by letter: the same row, color and size, each letter where the
-        # one before it ends, so it draws as one run, as the canvas draws it (written_end).
+        # one before it ends, so it draws as one run, as the canvas draws it (written_end); a text in
+        # another color or size that starts where the run before it on its row ends keeps that run,
+        # see text_start.
         #
         # @param ops [Array] The drawings, see ops.
         # @param bitmap [Bitmap] The picture, its font as the text draws.
@@ -545,8 +552,24 @@ module Mod_Framework
             last[9] += advance
             last[10] += advance
           else
-            ops << [:text, x, y, width, height, shown, align, color, font.size, advance, natural]
+            op = [:text, x, y, width, height, shown, align, color, font.size, advance, natural]
+            op[FOLLOWED] = last if align == 0 && last && last[0] == :text && last[9] && last[2] == y && last[1] + last[9] == x
+            ops << op
           end
+        end
+
+        # Tells where a recorded text starts: where the window drew it, but a text that goes on from a
+        # run (join) where the canvas ends that run.
+        #
+        # @remarks The game moves on by its own letter widths, while the canvas draws a run narrower or
+        #   wider, so a colored word stood too far from its neighbours or over them.
+        # @param op [Array] The drawing, a :text.
+        # @param shift [Integer] How far right the window's drawing moves.
+        # @yieldparam run [Array] The run the text goes on from.
+        # @yieldreturn [Numeric] Where the canvas ends that run, moved by the shift.
+        # @return [Numeric] The left, unrounded after a run.
+        def self.text_start(op, shift = 0)
+          op[FOLLOWED] ? yield(op[FOLLOWED]) : op[1] + shift
         end
 
         # Notes the letter a window drew last, the last of its last text, as typed in a frame, so it
@@ -777,7 +800,7 @@ module Mod_Framework
           drawn.each do |op|
             next if !fills && FILLS.include?(op[0])
             next copy_cut(canvas, op, dx, dy, floor) if op[0] == :blt
-            next text_cut(canvas, op, dx, dy, floor, text_end(op, pictures)) if op[0] == :text
+            next text_cut(canvas, op, dx, dy, floor, pictures) if op[0] == :text
             next stretch_cut(canvas, op, dx, dy, floor) if op[0] == :stretch
 
             left, top = origin(op)
@@ -927,14 +950,14 @@ module Mod_Framework
         # @param dx [Integer] How far right it moves.
         # @param dy [Integer] How far down.
         # @param floor [Integer] Where the window's drawing ends on the canvas.
-        # @param ends [Integer] Where its box ends on the window's contents, see text_end.
-        def self.text_cut(canvas, op, dx, dy, floor, ends)
-          left, width, size = text_room(canvas, op, dx, ends)
+        # @param pictures [Array<Array>] The window's pictures copied, see text_end.
+        def self.text_cut(canvas, op, dx, dy, floor, pictures)
+          left, width, size = text_room(canvas, op, dx, pictures)
           top = op[2] + dy
           return if width <= 0 || top >= floor || top + op[4] <= 0
 
           look = { :color => ::Color.new(*op[7]), :size => size, :align => op[6], :rows => [0, floor], :span => left < -EDGE_ROOM ? [0, left + width] : nil }
-          return erased_cut(canvas, op, left, top, width, look, dx, dy) if op[13]
+          return erased_cut(canvas, op, left, top, width, look, dy) if op[13]
 
           first = fading_from(op)
           return canvas.text(left, top, width, op[4], op[5], look) unless first
@@ -952,9 +975,9 @@ module Mod_Framework
         # @param top [Integer] Its top.
         # @param width [Integer] Its width.
         # @param look [Hash] The options of Canvas#text it draws with, whose :span and :rows cut it.
-        # @param dx [Integer] How far right it moves.
-        # @param dy [Integer] How far down.
-        def self.erased_cut(canvas, op, left, top, width, look, dx, dy)
+        # @param dy [Integer] How far down it moves.
+        def self.erased_cut(canvas, op, left, top, width, look, dy)
+          dx = left - op[1]
           columns = look[:span]
           first, floor = look[:rows]
           op[13].each do |part|
@@ -1046,25 +1069,43 @@ module Mod_Framework
         private_class_method :letter_left
 
         # Tells the box a recorded text draws into on a canvas and the font size it draws in there,
-        # as text_cut draws it.
+        # as text_cut draws it; the box of a text that goes on from a run moves with the text's start
+        # (text_start), while pictures inside it keep their place.
         #
         # @param canvas [Canvas] Where it draws.
         # @param op [Array] The drawing, a :text.
         # @param dx [Integer] How far right it moves.
-        # @param ends [Integer] Where its box ends on the window's contents, see text_end.
-        # @return [Array<Integer>] The box's left and width, not above 0 for a text left out, and the
-        #   font size, see fitting_size.
-        def self.text_room(canvas, op, dx, ends)
-          left = op[1] + dx
+        # @param pictures [Array<Array>] The window's pictures copied, see text_end.
+        # @return [Array<Numeric>] The box's left, its width in whole pixels, not above 0 for a text
+        #   left out, and the font size, see fitting_size.
+        def self.text_room(canvas, op, dx, pictures)
+          left = text_start(op, dx) { |run| shown_span(canvas, run, dx, pictures)[0, 2].inject(:+) }
+          ends = text_end(op, pictures)
+          ends += left - dx - op[1] if ends == op[1] + op[3]
           right = [ends + dx, canvas.width].min
           return [left, 0, op[8]] if right <= 0 || left >= right
 
-          [left, right - left, fitting_size(op, right - left)]
+          width = (right - left).round
+          [left, width, fitting_size(op, width)]
         end
 
-        # Tells where a recorded text, such as a value of a game list's row, draws on a canvas: in the
-        # box and font size text_cut draws it in, lined up as the canvas lines it up (Canvas#text_span),
-        # to the whole pixels around it.
+        # Tells where a recorded text shows on a canvas: in the box and font size text_room tells,
+        # lined up as the canvas lines it up (Canvas#text_span).
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param op [Array] The drawing, a :text.
+        # @param dx [Integer] How far right it moves.
+        # @param pictures [Array<Array>] The window's pictures copied, see text_end.
+        # @return [Array<Numeric>] Its left and its width, unrounded, and its font size, nil for a text
+        #   left out.
+        def self.shown_span(canvas, op, dx, pictures)
+          left, width, size = text_room(canvas, op, dx, pictures)
+          width > 0 ? canvas.text_span(left, width, op[5], :size => size, :align => op[6]) + [size] : [left, 0, nil]
+        end
+        private_class_method :shown_span
+
+        # Tells where a recorded text, such as a value of a game list's row, draws on a canvas
+        # (shown_span), to the whole pixels around it.
         #
         # @param canvas [Canvas] Where it draws.
         # @param window [Window_Base] The window that drew it.
@@ -1073,11 +1114,8 @@ module Mod_Framework
         # @return [Array<Integer>, nil] The value's left, its width and its font size; nil for a value
         #   left out.
         def self.value_span(canvas, window, op, dx)
-          left, width, size = text_room(canvas, op, dx, text_end(op, ops(window).select { |each| each[0] == :blt }))
-          return nil if width <= 0
-
-          start, shown = canvas.text_span(left, width, op[5], :size => size, :align => op[6])
-          [start.floor, (start + shown).ceil - start.floor, size]
+          start, shown, size = shown_span(canvas, op, dx, ops(window).select { |each| each[0] == :blt })
+          size && [start.floor, (start + shown).ceil - start.floor, size]
         end
 
         # Copies a recorded picture onto a canvas, cut at the canvas's edges, such as the face or the
