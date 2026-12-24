@@ -2,6 +2,7 @@
 #  hooks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked a guard written as code and code put into a method
 #      Paulinchen  2026-12-21: Checked that a failing guard reaches the game and its tag's log
 #      Paulinchen  2026-12-15: Checked a plugin that loads and wraps a method while a gate is off
 #                            - Checked a block that turns its own gate off
@@ -362,6 +363,49 @@ check("a guard runs the block only where it answers true and the original at onc
       [made, statue.update_self_movement(1), walker.update_self_movement(2), walker.update_self_movement(2, 3)], [0, :stands, 2, 5])
 Some_Mod::LINES.clear
 hooks.around(Game_Event_Test, :update_self_movement, "cracked", Some_Mod, :lend => true, :guard => lambda { |_event| raise "bad guard" }) { |_event, _args, original| original.call }
+# A guard and hooks written as code run in the method itself, on the object.
+class Window_Test
+  attr_accessor :active, :drawn, :tone
+  def process(key = nil, &block); block ? block.call(key) : [:game, key]; end
+  def update; content; drawn; end
+  def content; @drawn = :drawn; end
+end
+hooks.around(Window_Test, :process, "mouse", nil, :lend => true, :guard => "active || @drawn") { |_window, _args, original| [:mouse, original.call] }
+window = Window_Test.new
+passive = [window.process, window.process(1), window.process(2) { |key| [:block, key] }]
+window.active = true
+check("a guard written as code lets the block run only where it is true, on the object, and the original run at once elsewhere, with its arguments and block",
+      [passive, window.process, window.process(1)], [[[:game, nil], [:game, 1], [:block, 2]], [:mouse, [:game, nil]], [:mouse, [:game, 1]]])
+hooks.around(Window_Test, :process, "mouse", nil, :lend => true, :guard => "false") { |_window, _args, original| [:again, original.call] }
+check("a guard written as code stays as its tag wraps the method again with another, which is logged",
+      [window.process(1), $log.grep(/mouse REFUSED a guard on Window_Test#process: its first wrap took another, which stays/).size], [[:again, [:game, 1]], 1])
+
+hooks.inline(Window_Test, :update, "rest", :before => "return :rested if active", :after => "self.tone = @drawn", :answers => [[Window_Test, :content]])
+rested = [window.update, window.tone]
+window.active = false
+check("code before a method answers its call or leaves it to the method, whose answer stays past the code after it",
+      [rested, window.update, window.tone], [[:rested, nil], :drawn, :drawn])
+window.active = true
+hooks.after(Window_Test, :content, "a mod", nil, :gate => "a mod's content") { @drawn = :by_a_mod }
+hooked = window.update
+hooks.gate("a mod's content", false)
+check("the code is left out while a mod hooks a method it answers for", [hooked, window.update], [:by_a_mod, :rested])
+hooks.loading { class Window_Test; def content; @drawn = :by_a_plugin; end; end }
+check("the code is left out once a plugin defines such a method anew", window.update, :by_a_plugin)
+# A script that wraps the method with a plain alias keeps the code as it was compiled.
+class Window_Aliased
+  def all; [1, 2, 3]; end
+  def shown; all.first(2); end
+end
+hooks.inline(Window_Aliased, :shown, "rest", :before => "return [1, 2]", :answers => [[Window_Aliased, :all]])
+hooks.loading { class Window_Aliased; alias_method :plain_shown, :shown; def shown; plain_shown; end; end }
+aliased = Window_Aliased.new
+before = aliased.shown
+hooks.around(Window_Aliased, :all, "a mod", nil, :gate => "a mod's list") { |_window, _args, original| original.call.reverse }
+hooked = aliased.shown
+hooks.gate("a mod's list", false)
+check("code in a method a script aliased is left out while a mod hooks a method it answers for", [before, hooked, aliased.shown], [[1, 2], [3, 2], [1, 2]])
+
 check("a failing guard reaches the game and its tag's log once",
       [(walker.update_self_movement(1) rescue $!.message), (walker.update_self_movement(1) rescue $!.message), *Some_Mod::LINES],
       ["bad guard", "bad guard", "cracked failed the guard of around Game_Event_Test#update_self_movement: RuntimeError: bad guard"])

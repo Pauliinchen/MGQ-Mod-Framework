@@ -99,6 +99,20 @@ module Statues
 end
 ```
 
+Where even the lambda costs too much, as on a method the game calls hundreds of times each frame,
+write the hook as Ruby code in a string; it then runs in the game's method itself, with the object
+as `self`, and makes no call:
+
+- `guard: "active"` is a guard as code. It stays the one the tag gave first.
+- `Hooks.inline(owner, method, tag, before: code, after: code)` puts code before and after the
+  method, either alone if you like. A `return` in the code before answers the call without the
+  method; the method's result is returned unchanged past the code after. When the code before stands
+  in for other methods the game's own calls inside, name them in
+  `answers: [[Game_Event, :update_stop]]`: while a mod hooks one of them, or defines it anew, your
+  code is left out and the game's method runs whole.
+
+An error in such code reaches the game as the game's own would and is not logged for your mod.
+
 ## The notices of the game's messages
 
 While Speech Bubbles is on, the game's messages of gains, full heals and locked chests show as

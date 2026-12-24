@@ -2,6 +2,8 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Let code run in a game method itself, before and after it, and answer for the methods inside it while they are the game's own
+#                            - Let a guard be code, which a wrapped method asks without calling its wrap
 #      Paulinchen  2026-12-21: Logged a failing guard once in its tag's log, as a failing block
 #                            - Wrote the call a guard sends to the original with the code that writes the original's calls
 #      Paulinchen  2026-12-20: Listed the hooks that run before or around the methods of a name, with where their own code begins
@@ -66,6 +68,10 @@ module Mod_Framework
     # since a game method a first load of the framework's scripts wrapped keeps its code after a
     # second load, whose list would number other wraps.
     WRAPS = ($mod_framework_wraps ||= [])
+
+    # Whether the code of each wrap of inline runs now, by the wrap's place in it, which that code
+    # asks itself; a global, as WRAPS is.
+    ANSWERING = ($mod_framework_answering ||= [])
 
     # What starts the name of every original a wrap keeps, see original_name.
     ORIGINAL = "mod_framework_"
@@ -347,6 +353,76 @@ module Mod_Framework
       end
     end
 
+    # The wrap of a method that runs a tag's code before and after it, in the method itself, see
+    # Hooks.inline.
+    #
+    # @remarks The method asks ANSWERING itself whether its code runs, since a script that aliased it
+    #   keeps the method as it was compiled, which no link reaches.
+    class Inline
+      include Linked
+
+      # @return [Symbol] The name the method's code before the wrap is kept under.
+      attr_reader :original
+
+      # @return [String] Who registered.
+      attr_reader :tag
+
+      # Keeps the code and the methods it answers for as they are now.
+      #
+      # @param original [Symbol] The original's name.
+      # @param tag [String] Who registered.
+      # @param options [Hash] :before, :after and :answers, see Hooks.inline.
+      def initialize(original, tag, options)
+        @place = ANSWERING.size
+        @original = original
+        @tag = tag
+        @before = options[:before]
+        @after = options[:after]
+        @answers = (options[:answers] || []).map { |owner, name| [owner, name, owner.instance_method(name)] }
+        look_at_answers
+      end
+
+      # Has the code run while every method it answers for is as it found it.
+      def look_at_answers
+        ANSWERING[@place] = @answers.all? { |owner, name, method| owner.instance_method(name) == method }
+      end
+
+      # Tells that the method keeps the wrap, which leaves its code out by itself.
+      #
+      # @return [Boolean] Always true.
+      def on?
+        true
+      end
+
+      # Tells that it ran, as a later definition without it does all the method did.
+      #
+      # @return [Boolean] Always true.
+      def ran
+        true
+      end
+
+      # Writes the body of the method: the code before, the original and the code after.
+      #
+      # @param _wrap [String] The code that reaches the wrap.
+      # @param params [Array<String>, nil] The names of the arguments, nil for a varying number.
+      # @return [String] The code.
+      def code(_wrap, params)
+        call = "__send__(#{@original.inspect}#{(params || ['*args']).map { |param| ", #{param}" }.join}, &block)"
+        "#{runs(@before)}#{@after ? "answer = #{call}\n#{runs(@after)}answer" : call}"
+      end
+
+      # Writes a part of the code so it runs while it answers.
+      #
+      # @param part [String, nil] The part, nil for none.
+      # @return [String] The code.
+      def runs(part)
+        return "" unless part
+
+        @answers.empty? ? "#{part}\n" : "if $mod_framework_answering[#{@place}]\n#{part}\nend\n"
+      end
+      private :runs
+    end
+
     # The wrap of a method that runs a tag's block in place of the method.
     class Around
       include Linked
@@ -363,6 +439,9 @@ module Mod_Framework
       # @return [String, nil] The gate the wrap runs behind, nil for none.
       attr_reader :gate
 
+      # @return [Proc, nil] What a guarded wrap asks before every call, nil for none or one as code.
+      attr_reader :guard
+
       # @return [Array<Integer>, nil] The required and all arguments of a method with optional ones
       #   whose code takes them one by one, nil for any other.
       attr_reader :optional
@@ -371,7 +450,8 @@ module Mod_Framework
       #   that is not timed.
       attr_accessor :account
 
-      # @return [Boolean] Whether the method's code asks a guard before every call.
+      # @return [Boolean, String] Whether the method's code asks a guard before every call, or the code
+      #   it asks.
       attr_reader :guarded
 
       # Keeps what the wrap runs.
@@ -382,7 +462,8 @@ module Mod_Framework
       # @param label [String] "around" and the method, for the log.
       # @param optional [Array<Integer>, nil] The required and all arguments of a method with optional
       #   ones whose code takes them one by one, nil for any other.
-      # @param guarded [Boolean] Whether the method's code asks a guard before every call.
+      # @param guarded [Boolean, String] Whether the method's code asks a guard before every call, or
+      #   the code it asks.
       def initialize(original, arity, tag, label, optional = nil, guarded = false)
         @original = original
         @arity = arity
@@ -477,24 +558,27 @@ module Mod_Framework
       #   number, which the method then takes as args.
       # @return [String] The code.
       def code(wrap, params)
-        return "wrap = #{wrap}\n#{refused(params)}wrap.run(wrap.lend(self, block, args))" if params.nil?
+        return "#{opening(wrap, params)}wrap.run(wrap.lend(self, block, args))" if params.nil?
         return code_of_optional(wrap, params) if @optional
 
         filled = params.each_with_index.map { |param, index| "original.args[#{index}] = #{param}\n" }.join
-        "wrap = #{wrap}\n#{refused(params)}original = wrap.lend(self, block, nil)\n#{filled}wrap.run(original)"
+        "#{opening(wrap, params)}original = wrap.lend(self, block, nil)\n#{filled}wrap.run(original)"
       end
 
-      # Writes the line of a guarded wrap that runs the original at once for a call its guard
-      # refuses, before the call borrows anything; none for a wrap without a guard.
+      # Writes the lines that reach the wrap and, for a guarded one, run the original at once for a
+      # call its guard refuses, before the call borrows anything.
       #
+      # @param wrap [String] The code that reaches the wrap.
       # @param params [Array<String>, nil] The names of the arguments, nil for a varying number.
       # @return [String] The code.
-      def refused(params)
-        return "" unless @guarded
+      def opening(wrap, params)
+        reach = "wrap = #{wrap}\n"
+        return reach unless @guarded
 
         names = params || ["*args"]
         head = "__send__(#{@original.inspect}"
-        "return #{Original.nested_send(names, @optional ? @optional[0] : names.size, head, ", &block)")} if wrap.refuses?(self)\n"
+        refusal = "return #{Original.nested_send(names, @optional ? @optional[0] : names.size, head, ", &block)")}"
+        @guarded.is_a?(String) ? "#{refusal} unless #{@guarded}\n#{reach}" : "#{reach}#{refusal} if wrap.refuses?(self)\n"
       end
 
       # Writes the body of a wrapped method with optional arguments, which tells the original how
@@ -510,7 +594,7 @@ module Mod_Framework
         end.join
         given = total.to_s
         (total - 1).downto(required) { |index| given = "(#{params[index]}.equal?(#{UNSET_CODE}) ? #{index} : #{given})" }
-        "wrap = #{wrap}\n#{refused(params)}original = wrap.lend(self, block, nil)\n#{filled}original.given = #{given}\nwrap.run(original)"
+        "#{opening(wrap, params)}original = wrap.lend(self, block, nil)\n#{filled}original.given = #{given}\nwrap.run(original)"
       end
     end
 
@@ -525,6 +609,12 @@ module Mod_Framework
 
     # The original of each wrapped method by method.
     @originals = {}
+
+    # How many methods got code of their own by inline, which names each one's original.
+    @inlines = 0
+
+    # The wraps of inline by the name of each method their code answers for, see look_at_answers.
+    @answering = {}
 
     # How many methods around wrapped, which names each one's original.
     @arounds = 0
@@ -633,7 +723,9 @@ module Mod_Framework
     # A guard suits a method the game calls for every object every frame, such as
     # Game_Event#update, that a mod changes for a few objects alone: where the guard answers false
     # the original runs at once and runs no block; with :lend on a method of a fixed number of
-    # arguments or of optional ones, the call makes no object either way.
+    # arguments or of optional ones, the call makes no object either way. A guard may also be code,
+    # which the wrapped method asks itself with the object as self and without a call, such as
+    # "active"; that guard stays the first's as the tag registers again.
     #
     # @param owner [Module] The class that has the method, the singleton class for a module's
     #   method.
@@ -644,7 +736,8 @@ module Mod_Framework
     #   the args and the original the call before gave back, so a call of a method of a fixed number
     #   of arguments makes no object, and the block keeps neither past the call); :gate (a name: the
     #   wrap runs only while that gate is on, see gate); :guard (a proc that runs first with the
-    #   object: where it answers false or nil the original runs at once, else the block runs).
+    #   object, or a condition as code: where it answers false or nil the original runs at once, else
+    #   the block runs).
     # @yieldparam object [Object] The object the method runs on.
     # @yieldparam args [Array] The method's arguments.
     # @yieldparam original [Original] Its call runs the original with the arguments, or with those it
@@ -655,26 +748,61 @@ module Mod_Framework
       lending = options[:lend] == true
       guard = options[:guard]
       if (wrap = @bodies[key])
-        refused = guard && !wrap.guarded
-        wrap.place(body, logger, lending, options[:gate], refused ? nil : guard)
+        refused = guard && (guard.is_a?(String) || wrap.guarded.is_a?(String) ? guard != wrap.guarded : !wrap.guarded)
+        wrap.place(body, logger, lending, options[:gate], refused ? wrap.guard : (guard.is_a?(String) ? nil : guard))
         wrap.account = account_of(owner, name, body, tag)
         relink(owner, name)
         log("#{tag} wrapped #{named(owner, name)} again")
-        log("#{tag} REFUSED a guard on #{named(owner, name)}: its first wrap took none, so its block runs for every call") if refused
+        log("#{tag} REFUSED a guard on #{named(owner, name)}: its first wrap took #{wrap.guarded ? 'another, which stays' : 'none, so its block runs for every call'}") if refused
         return
       end
 
       original = original_name("around", @arounds + 1, name)
       arity = owner.instance_method(name).arity
       optional = lending && arity < 0 ? optional_of(owner, name) : nil
-      wrap = Around.new(original, arity, tag, "around #{named(owner, name)}", optional, guard ? true : false)
-      wrap.place(body, logger, lending, options[:gate], guard)
+      wrap = Around.new(original, arity, tag, "around #{named(owner, name)}", optional, guard.is_a?(String) ? guard : (guard ? true : false))
+      wrap.place(body, logger, lending, options[:gate], guard.is_a?(String) ? nil : guard)
       wrap.account = account_of(owner, name, body, tag)
       define(owner, name, original, arity, wrap)
       @arounds += 1
       @bodies[key] = wrap
       relink(owner, name) unless wrap.on?
       count(tag, 1, owner, name)
+    end
+
+    # Puts code before and after a game method into the method itself, for one the game calls
+    # hundreds of times every frame, where a block would cost more than the method. The code runs
+    # with the object as self; a return in the code before answers the call without the method.
+    #
+    # Where the code before answers for the methods the game's own calls inside it, name them in
+    # :answers: once one is hooked or defined anew the code is left out, so that hook runs as before.
+    #
+    # @param owner [Module] The class that has the method.
+    # @param name [Symbol] The method.
+    # @param tag [String] Who registers; a second registration of the same tag is refused, logged.
+    # @param options [Hash] :before and :after (the code), :answers (the methods the code before
+    #   answers for, each [class, method]).
+    # @return [Boolean] Whether the code was put there.
+    def self.inline(owner, name, tag, options)
+      if (@chains[[owner, name]] || []).any? { |wrap| wrap.is_a?(Inline) && wrap.tag == tag }
+        log("#{tag} REFUSED code in #{named(owner, name)}: it put some there before")
+        return false
+      end
+
+      original = original_name("inline", @inlines + 1, name)
+      wrap = Inline.new(original, tag, options)
+      define(owner, name, original, owner.instance_method(name).arity, wrap)
+      @inlines += 1
+      (options[:answers] || []).each { |_owner, inner| (@answering[inner] ||= []) << wrap }
+      count(tag, 1, owner, name)
+      true
+    end
+
+    # Has the code of inline that answers for methods look at them again.
+    #
+    # @param name [Symbol, nil] The name of the methods, nil for all.
+    def self.look_at_answers(name = nil)
+      (name ? @answering[name] || [] : @answering.values.flatten.uniq).each { |wrap| wrap.look_at_answers }
     end
 
     # Tells the required and all arguments of a method that takes optional ones and nothing else of
@@ -774,11 +902,14 @@ module Mod_Framework
       @loading > 0
     end
 
-    # Links the wraps of every hooked method anew, see relink.
+    # Links the wraps of every hooked method anew, see relink, and has the code of inline look at the
+    # methods it answers for, which a script may have defined anew.
     #
     # @return [Array<Array(Module, Symbol)>] The methods whose code changed.
     def self.relink_all
-      @chains.keys.select { |owner, name| relink(owner, name) }
+      changed = @chains.keys.select { |owner, name| relink(owner, name) }
+      look_at_answers
+      changed
     end
 
     # Names the code a tag's innermost hook of a method wraps, which runs the method past that hook
@@ -913,7 +1044,8 @@ module Mod_Framework
 
     # Names the original a wrap keeps a method under.
     #
-    # @param kind [String] "around" for a wrap of around, "hooks" for one of before and after.
+    # @param kind [String] "around" for a wrap of around, "hooks" for one of before and after, "inline"
+    #   for code in the method.
     # @param number [Integer] The wrap's number among those of its kind.
     # @param name [Symbol] The method.
     # @return [Symbol] Such as mod_framework_around_3_update.
@@ -939,7 +1071,7 @@ module Mod_Framework
     # @param name [Symbol] The method.
     # @param original [Symbol] The original's name.
     # @param arity [Integer] The method's arity.
-    # @param wrap [Follow, Around] The wrap.
+    # @param wrap [Follow, Inline, Around] The wrap.
     def self.define(owner, name, original, arity, wrap)
       optional = wrap.is_a?(Around) ? wrap.optional : nil
       params = if optional then (1..optional[1]).map { |each| "a#{each}" }
@@ -962,6 +1094,7 @@ module Mod_Framework
       @linked[[owner, name]] = wrap.own_name
       @foreign.delete([owner, name])
       note_wrap(owner, name, wrap)
+      look_at_answers(name)
     end
 
     # Links a method's wraps anew from the game's code outward, leaving out each that does not run
@@ -1001,6 +1134,7 @@ module Mod_Framework
       owner.send(:alias_method, name, inner)
       @linked[[owner, name]] = inner
       @wraps[[owner, name]] = [owner.instance_method(name), placed[1]]
+      look_at_answers(name)
       true
     end
 
@@ -1048,6 +1182,7 @@ module Mod_Framework
     #   does.
     def self.report(check = false)
       @live = true if check
+      look_at_answers if check
       @installed.each do |tag, (followed, wrapped)|
         named = [["follows", followed], ["wraps", wrapped]].reject { |_, methods| methods.empty? }
         log("#{tag}: follows #{followed.size}, wraps #{wrapped.size} game method(s): " +
