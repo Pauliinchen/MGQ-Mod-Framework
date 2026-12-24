@@ -2,6 +2,7 @@
 #  layer_theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that a paper of theme :player inside one of the game's look draws in the player's
 #      Paulinchen  2026-12-21: Left the framework's color names out of the order of the presets
 #      Paulinchen  2026-12-11: Expected the game's own look to take Monarch's tertiary in place of the game's edge
 #      Paulinchen  2026-12-03: Dropped the checks of Interface Look, whose pick only the Theme window offers now
@@ -48,6 +49,9 @@ LOOKS = <<-RUBY
           end
           paper theme: :game do
             text "Plain"
+            paper theme: :player do
+              text "Own"
+            end
           end
         end
       end
@@ -199,6 +203,12 @@ in_game_folder do
     theme.choose("Monarch")
     check("the player's pick changes the color outside the subtree only",
           [labels[0].palette.named(:quest).to_a, labels[1].palette.named(:quest).to_a, papers.map { |paper| paper.theme }], [[255, 192, 64, 255], [255, 216, 120, 255], ["Legacy", :game]])
+
+    # The texts of a part in the look of the game's windows take the game's own colors for names and
+    # its font; a part of theme :player inside it takes the player's pick again.
+    plain, own = %w[Plain Own].map { |text| labels.find { |label| label.text == text } }
+    check("a text in the look of the game's windows and one of theme :player inside it [the game's look, the theme]",
+          [plain, own].map { |label| [label.game_look?, label.theme_value] }, [[true, :game], [false, true]])
 
     # The mod's defaults give its buttons their variant, a variant given wins, and the look comes
     # from C# in the button's color.

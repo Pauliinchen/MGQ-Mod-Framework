@@ -2,6 +2,7 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Took :player as a theme, the player's pick
 #      Paulinchen  2026-12-22: Let motion_frames: take nil in its pair for the look's frames
 #      Paulinchen  2026-12-21: Added the param type of a game list window
 #                            - Named the Mods tab of Settings in the text of the type of rows
@@ -253,7 +254,7 @@ module Mod_Framework
             when :frames then "a whole number of frames, or [in, out], nil in either for the look's"
             when :face_file then "[file, index]: a face file of Graphics/Faces and the face's place in it, from 0"
             when :color then (Array(@values).map { |each| "`#{each.inspect}`" } + ["a color name such as :primary or :rainbow, \"#RRGGBB\", [r, g, b] or a game text color such as 2"]).join(", ")
-            when :theme then ":game, or a preset's name such as \"Legacy\""
+            when :theme then ":game, :player, or a preset's name such as \"Legacy\""
             when :icon then "an IconSet index, a name UI.icon gave one, or { file: \"Graphics/Pictures/x\" }"
             when :id then "a Symbol or a text"
             when :symbols then "a Symbol or an Array of Symbols"
@@ -464,14 +465,14 @@ module Mod_Framework
             end
           end
 
-          # Checks a theme: :game, or the name of a preset the player's row offers.
+          # Checks a theme: :game, :player, or the name of a preset the player's row offers.
           #
           # @param value [Object] The value.
           # @raise [MarkupError] It names no preset.
           def check_theme(value)
-            return if value == :game
+            return if value == Theme::GAME_WINDOWS || value == Theme::PLAYER
 
-            fail_with("#{@name}: takes :game or a preset's name such as \"Legacy\", not #{Declarations.show(value)}") unless value.is_a?(String)
+            fail_with("#{@name}: takes :game, :player or a preset's name such as \"Legacy\", not #{Declarations.show(value)}") unless value.is_a?(String)
             presets = Declarations.presets
             return if presets.nil? || presets.any? { |name| name.downcase == value.strip.downcase }
 
@@ -737,7 +738,7 @@ module Mod_Framework
           :outline => { :kind => :live, :type => :color, :doc => "the outline of its texts and of everything inside it; black by default" },
           :contrast => { :kind => :live, :type => :bool, :default => false,
                          :doc => "true writes the texts of it and of everything inside it that lie on a fill, such as a filled button's, in text_dark or text_light, whichever reads better on the fill, a dark text with text_light round it; text_color: and outline: set by hand win" },
-          :theme => { :type => :theme, :doc => "the look of it and everything inside it, whose color names resolve in that preset: :game for the look of the game's own windows, their skin, or the player's pick while Game Screens is New Look, with its rows and its texts without typo: in the game's own font size; or a preset's name; by default the player's pick, and for a popover, a temporary drawer, a menu, a select's list or a tooltip the look of the part it opens from" },
+          :theme => { :type => :theme, :doc => "the look of it and everything inside it, whose color names resolve in that preset: :game for the look of the game's own windows, their skin, or the player's pick while Game Screens is New Look, with its rows and its texts without typo: in the game's own font size; :player for the player's pick, such as in a window of UI.redraw_scene, which wears :game; or a preset's name; by default the player's pick, and for a popover, a temporary drawer, a menu, a select's list or a tooltip the look of the part it opens from" },
           :margin => { :type => :sides,
                        :doc => "room kept around it, outside its size, where nothing of it draws and it takes no clicks; it adds to the spacing: of what it lies in; on a window, a dialog or a hud the room from the screen's edge and the parts beside it" },
           :padding => { :type => :sides,

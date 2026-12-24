@@ -2,6 +2,7 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Took theme: :player, the player's pick, on every built-in and on a patched game window
 #      Paulinchen  2026-12-24: Gave a paper and a hud plate_opacity:, how see-through their frame and background draw
 #      Paulinchen  2026-12-23: Let a bubble with a pin take the corner places above and below its character in sides:
 #                            - Removed a chip's shape:, which nothing draws any more
@@ -484,7 +485,7 @@ module Mod_Framework
           options[:inert] = true if params[:inert]
           options[:context_menu] = !params[:context_menu].nil?
           options[:right_clicks] = !params[:on_right_click].nil?
-          options[:theme] = params[:theme]
+          options[:theme] = Theme.carried(params[:theme])
           options[:outline] = color(params[:outline])
           options[:contrast] = params[:contrast]
           options[:margin] = sides(params[:margin]) unless params[:margin].nil?
@@ -2061,7 +2062,7 @@ module Mod_Framework
           :at => { :type => :point, :doc => "an exact spot [x, y] on the screen" },
           :width => { :type => :int, :doc => "its width in pixels" },
           :height => { :type => :int, :doc => "its height in pixels" },
-          :theme => { :type => :theme, :doc => ":game leaves it undressed; a preset's name dresses it in that preset" },
+          :theme => { :type => :theme, :doc => ":game leaves it undressed; :player dresses it in the player's pick, a preset's name in that preset" },
           :movable => { :type => :bool, :doc => "true lets the player move it with Alt, where it then stays" },
           :key_help => { :type => :bool,
                          :doc => "true draws the screen's key help line at its bottom right corner instead of the screen's; false leaves the line out while the window is there, for a mod that shows a key help of its own" },

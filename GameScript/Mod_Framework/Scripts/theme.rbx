@@ -2,6 +2,7 @@
 #  theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Named the player's pick as a theme, for a part inside one of the look of the game's windows
 #      Paulinchen  2026-12-22: Painted the game's own window skin at the screen's scale above 1, and drew the pause sign and the
 #                              scroll arrows of a painted skin there as shapes
 #      Paulinchen  2026-12-12: Copied the parts a painted window skin keeps from the game's skin one by one
@@ -101,6 +102,10 @@ module Mod_Framework
 
         # The theme of a part that wears what the game's own windows wear, as theme: :game names it.
         GAME_WINDOWS = :game
+
+        # The theme of a part that wears the player's pick, as theme: :player names it, also inside a
+        # part of another.
+        PLAYER = :player
 
         # Style's colors a preset sets, by their color names.
         CONSTANTS = { "back" => :BACK, "plate" => :PLATE, "picked" => :PICKED, "field" => :FIELD, "heading" => :HEADING, "edge" => :EDGE, "track" => :TRACK,
@@ -935,6 +940,14 @@ module Mod_Framework
         # @return [Array<Integer>] The color between.
         def self.mix(from, to, share)
           from.zip(to).map { |a, b| (a + (b - a) * share).round }
+        end
+
+        # Tells the theme a component carries for a theme: param, whose :player it carries as true.
+        #
+        # @param value [Symbol, String, nil] The param's value.
+        # @return [Boolean, Symbol, String, nil] The theme.
+        def self.carried(value)
+          value == PLAYER ? true : value
         end
 
         # Finds the preset a theme names: nil and true name the player's, false the game's own look,

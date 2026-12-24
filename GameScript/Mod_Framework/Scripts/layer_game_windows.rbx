@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Read a drawn window that tells by itself whether it shows through that, such as the gems of Equip Info
+#                            - Dressed a patched window in the player's pick for theme: :player
 #                            - Told whether the component of a mod draws a window now
 #                            - Drew the frame and the background of a game window as see-through as the window's opacity
 #      Paulinchen  2026-12-22: Kept the windows a window keeps in its view also where a replacement built on WindowView draws it
@@ -1235,7 +1236,7 @@ module Mod_Framework
             move(window, zone_side(at % 3, Graphics.width - window.width), zone_side(at / 3, Graphics.height - window.height))
           end
           if sets.key?(:theme)
-            theme = sets[:theme] == :game ? false : sets[:theme]
+            theme = sets[:theme] == Theme::GAME_WINDOWS ? false : Theme.carried(sets[:theme])
             window.ui_theme = theme unless window.respond_to?(:ui_theme) && window.ui_theme == theme
           end
         end

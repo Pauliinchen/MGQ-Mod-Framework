@@ -235,7 +235,8 @@ unless it names its own `theme:`.
 
 `theme: :game` draws a part as the game's own windows look now: in the game's window skin, or in
 the player's look while Game Screens is New Look. Another mod's windows and the framework's
-screens keep the player's look.
+screens keep the player's look. `theme: :player` gives a part that look inside one of `:game`, such
+as in the window of [Redraw scene](redraw_scene.md), whose names else take the game's own colors.
 
 <!-- nav -->
 ---
