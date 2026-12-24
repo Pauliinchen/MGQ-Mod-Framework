@@ -85,7 +85,7 @@ Before a release, check the hooks against the newest translation. Within 0.x a r
 | `GameScript/!Mod_Framework.rb` | The stub, shipped as `Patch/!Mod_Framework.rb`: picks the newest copy, moves the waiting updates, boots its loader |
 | `GameScript/Mod_Framework/` | A copy's files, shipped in `Patch/Mod_Framework/`: `boot.rbx`, `loader.rbx`, `Scripts/*.rbx` (Ruby 1.9.2 in RGSS3), `Additions/*.rbx` (the scripts of UI Additions written like mods), `Graphics/*.png`, the player's `README.txt` and the generated `PARTS.md` |
 | `GameScript/Tests/` | Script tests outside the game |
-| `ModFramework/` | NativeAOT project -> `ModFramework.dll` (win-x86): the bridge host (`Bridge/`), the topics (`Topics/`), the game window's hook (`Windows/`), input (`Input/`), the tree, the places, the text measuring, the notices, the markers, the wheels and the theme (`Ui/`), the options' groups and key names (`Options/`), mod management (`Mods/`), the log, ini files and threads (`Runtime/`) |
+| `ModFramework/` | NativeAOT project -> `ModFramework.dll` (win-x86): the bridge host (`Bridge/`), the topics (`Topics/`), the game window's hook (`Windows/`), input (`Input/`), the tree, the places, the text measuring, the notices, the story's speakers and Message log, the markers, the wheels and the theme (`Ui/`), the options' groups and key names (`Options/`), mod management (`Mods/`), the log, ini files and threads (`Runtime/`) |
 | `ModFramework.Tests/` | xUnit tests of the DLL, 32-bit like the game |
 | `Android/` | `build.sh`, the package for JoiPlay, and the libssl stand-in it links |
 | `docs/` | This file, the player guide and the modders' pages of the UI layer (`ui/`, with its pictures in `ui/images/`) |

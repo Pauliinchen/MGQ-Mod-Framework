@@ -106,6 +106,8 @@ While Speech Bubbles is on, the game's messages of gains, full heals and locked 
 `Mod_Framework::MessageNotices.notice(text, icon, key)`, so a mod that follows the game's messages,
 such as one that shows them to other players, hooks after it:
 
+![A chest just opened, its rapier told in a toast at the top left](images/speech-notice.png)
+
 ```ruby
 module Notice_Log
   Mod_Framework::Hooks.after(Mod_Framework::MessageNotices.singleton_class, :notice, "Notice Log") do |text, icon, _key|

@@ -18,7 +18,9 @@ keybinds in one place, and play every mod built on the framework in the look you
 - **One loader for every mod:** each mod loads when the tag in its own code says, after the mods it needs and in the order you set, and only while it is on, also without an internet connection. A save remembers its mods and offers to turn on or install the ones missing.
 - **Updates without trouble:** an update of the framework or of a mod that runs waits until the game starts again, and *Restart now* starts it for you.
 - **Settings:** the game's own Config remade as the place of every setting, at the title and in a game: the game's own rows, *Display*, every keybind of the game and of the mods on *Keybinds*, and the options of every mod on *Mods*, in place of Mod Config Remake; mods made for the Remake keep working.
-- **Your interface:** three looks for every mod built on the framework and for the game's own windows, Monarch, Legacy and the game's own window color, and every box moves and resizes while you hold the left **Alt**.
+- **Your interface:** three looks for every mod built on the framework and for the game's own windows, Monarch, Legacy and the game's own window color. While you hold the left **Alt** you can move every box, the game's message on the map too, and resize many of them.
+- **Speech bubbles:** *Speech Bubbles* in *Settings → Display*, experimental and off by default, shows the story's lines in a bubble pointing at the speaker, and items you get, full heals and locked chests as small notices that need no key.
+- **Message log:** press **Up** while a story line waits for a key to read the lines before it.
 - **UI Additions:** the Equipment Window in place of the game's equip screen, the Leader HUD with the party leader at the top left of the map, and the Bar along an edge of the map with ten quickslots on **1** to **0**, a button for each window mods put on it and the party's faces; each turns on and off in *Settings → Mods*.
 - **The mouse on the game's menus:** point at a row, click to pick it, right-click to go back, and scroll with the wheel.
 - **Less lag in the game's menus:** quicker gear previews in the equip screen and the shop, a picture cache that no longer empties itself whole, long item lists that draw only the rows in view, and a party list in the menu that keeps its faces.
@@ -59,9 +61,10 @@ On Windows and Linux, the first time the game starts with the framework, it sets
 | **Y** / **N** | Accept / decline the first offer of the notices, or answer a question box |
 | **I** / **K** | Move the mod under the cursor up / down within its tag in the Mod List |
 | **1** to **0** | Use the quickslot of the Bar with that number |
+| **Up** | Open the Message log while a story line waits for a key |
 | **Ctrl** + arrow | Jump out of a list, or out of a window's area that the plain arrows stay in, to the part beside it; on a gamepad, hold A with the d-pad |
 
-Rebind them in *Settings → Keybinds*, at the title or in a game. The game's cancel key as you bound it in F1, and numpad **0**, close every window of the framework and of the mods built on it.
+Rebind them in *Settings → Keybinds*, at the title or in a game, all but **Up**, which has a row there only in the WASD layout. The game's cancel key as you bound it in F1, and numpad **0**, close every window of the framework and of the mods built on it.
 
 ## For modders
 
@@ -99,7 +102,7 @@ Every part and call has a page with examples, pictures and every param; the [UI 
 - **Buttons and forms:** [Button](docs/ui/button.md) · [Text field](docs/ui/text_field.md) · [Autocomplete](docs/ui/autocomplete.md) · [Numeric field](docs/ui/numeric_field.md) · [Checkbox](docs/ui/checkbox.md) · [Switch](docs/ui/switch.md) · [Slider](docs/ui/slider.md) · [Dial](docs/ui/dial.md) · [Rating](docs/ui/rating.md) · [Color picker](docs/ui/color_picker.md) · [Radio group](docs/ui/radio_group.md) · [Toggle group](docs/ui/toggle_group.md) · [Form](docs/ui/form.md) · [Select](docs/ui/select.md) · [Hotkey field](docs/ui/hotkey_field.md) · [Options list](docs/ui/options_list.md)
 - **Display:** [Text](docs/ui/text.md) · [Field](docs/ui/field.md) · [Image](docs/ui/image.md) · [Icon](docs/ui/icon.md) · [Avatar](docs/ui/avatar.md) · [Badge](docs/ui/badge.md) · [Chip set](docs/ui/chip_set.md) · [Timeline](docs/ui/timeline.md) · [Alert](docs/ui/alert.md) · [Progress](docs/ui/progress.md) · [Unit frame](docs/ui/unit_frame.md) · [Arrow](docs/ui/arrow.md) · [Tooltip](docs/ui/tooltip.md) · [Key help](docs/ui/key_help.md) · [Help line](docs/ui/help_line.md) · [Header](docs/ui/header.md) · [Slot row](docs/ui/slot_row.md) · [Stat grid](docs/ui/stat_grid.md) · [Lines](docs/ui/lines.md) · [Contents](docs/ui/contents.md)
 - **On the map:** [Marker](docs/ui/marker.md) · [Bubble](docs/ui/bubble.md) · [HUD](docs/ui/hud.md#over-a-characters-head) · [Map characters](docs/ui/map_characters.md) · [Walk to](docs/ui/map_walk.md)
-- **Services:** [Confirm](docs/ui/confirm.md) · [Message](docs/ui/message.md) · [Number](docs/ui/numeric_field.md#the-number-box-uinumber) · [Task](docs/ui/task.md) · [Menu](docs/ui/menu.md#a-menu-of-your-own-uimenu) · [Needed mods](docs/ui/needed_mods.md) · [Replace window](docs/ui/replace_window.md) · [Game windows](docs/ui/game_windows.md) · [Replace scene](docs/ui/replace_scene.md) · [Redraw scene](docs/ui/redraw_scene.md) · [Patch](docs/ui/patch.md)
+- **Services:** [Confirm](docs/ui/confirm.md) · [Message](docs/ui/message.md) · [Number](docs/ui/numeric_field.md#the-number-box-uinumber) · [Task](docs/ui/task.md) · [Menu](docs/ui/menu.md#a-menu-of-your-own-uimenu) · [Needed mods](docs/ui/needed_mods.md) · [Replace window](docs/ui/replace_window.md) · [Game windows](docs/ui/game_windows.md) · [Replace scene](docs/ui/replace_scene.md) · [Redraw scene](docs/ui/redraw_scene.md) · [Patch](docs/ui/patch.md) · [Speaker list](docs/ui/speaker_list.md)
 - **Notices:** [Toast](docs/ui/toast.md)
 - **Your own drawing:** [Drawn](docs/ui/drawn.md)
 - **Lists:** [List](docs/ui/list.md) · [Log](docs/ui/log.md) · [Table](docs/ui/table.md) · [Pagination](docs/ui/pagination.md) · [Page view](docs/ui/page_view.md)

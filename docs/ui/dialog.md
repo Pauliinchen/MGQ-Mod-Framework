@@ -57,7 +57,7 @@ With `cover: true` a dialog takes the place of the window whose handler opened i
 window until it closes, so a dialog as large as its window does not show it through, as the
 Equipment Window's item dialog does over its window. Given a game window or its class
 name, such as `cover: "Window_Config"`, it lies exactly over that game window instead, as a
-[window](window.md#over-a-game-window-in-its-place) does.
+[window](window.md#over-a-part-of-another-window-in-its-place) does.
 
 ## Params, events and keys
 

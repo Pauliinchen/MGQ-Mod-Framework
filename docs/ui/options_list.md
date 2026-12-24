@@ -123,8 +123,8 @@ options_list hotkeys: :remembered, only: ->(row) { Mod_Framework::Options.key_ro
 ![The keybinds of the framework and the mods under a heading per mod](images/options_list-hotkeys.png)
 
 `hotkeys: :remembered` adds a row for every keybind the framework remembers from an earlier game for
-a mod that is on but not loaded now, such as a Default mod at the title, as the title's Mod
-Configuration does; here `only:` keeps the keybind rows alone, grouped by mod. Confirm on a row
+a mod that is on but not loaded now, such as a Default mod at the title, as the Keybinds tab of
+Settings does there; here `only:` keeps the keybind rows alone, grouped by mod. Confirm on a row
 waits for a key, as a [hotkey field](hotkey_field.md) does, and the help says "Press the new key
 for Chat in Classic. Esc keeps F5."; a key another keybind has is refused with the buzzer and "F5 is already the
 key of [Level Cap] Open. Press another key, or Esc to keep F5."; Esc, Numpad 0, the pad's B or a

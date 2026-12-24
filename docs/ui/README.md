@@ -56,16 +56,26 @@ The calls beyond the parts, each on a page of its own:
 - [UI Additions](ui_additions.md): `Additions.on?`, the Bar's buttons and party source, and the room the game's message takes
 -->
 <!-- grid -->
-- [Component](component.md): `UI::Component`, `UI.open`, `UI.show`, params, state, events and when a component renders again
-- [Mod](mod.md): a mod's files in `Patch`, its tag and load order, title mods, the restart, installing and updating, versions and logs
-- [Options](options.md): `Options.add`, `Options.keep`, `Options.value`, the rows on the Mods tab of Settings, at the title and in a game
-- [Keybinds](hotkeys.md): `Hotkeys.define`, the keys every window knows and the ones a mod cannot take
-- [Settings](settings.md): `Settings.setting`, `store`, `forget` and `readable?`
-- [Hooks](hooks.md): `Hooks.before`, `after`, `around`, `Run.on_start`, `on_reset` and `on_close`
-- [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
-- [Pictures](pictures.md): `UI::Pictures.grey`, a picture greyed as a part that takes no input, and a picture's pixels for a DLL of your own
-- [Loading](loading.md): `Loading.add`, the work of the start run on the title behind its bar
-- [UI Additions](ui_additions.md): `Additions.on?`, the Bar's buttons and party source, and the room the game's message takes
+<table>
+<tr>
+<td align="center" valign="top" width="33%"><a href="component.md"><b>Component</b></a><br><code>UI::Component</code>, <code>UI.open</code>, <code>UI.show</code>, params, state, events and when a component renders again</td>
+<td align="center" valign="top" width="33%"><a href="mod.md"><b>Mod</b></a><br>a mod's files in <code>Patch</code>, its tag and load order, title mods, the restart, installing and updating, versions and logs</td>
+<td align="center" valign="top" width="33%"><a href="options.md"><b>Options</b></a><br><code>Options.add</code>, <code>Options.keep</code>, <code>Options.value</code>, the rows on the Mods tab of Settings, at the title and in a game</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%"><a href="hotkeys.md"><b>Keybinds</b></a><br><code>Hotkeys.define</code>, the keys every window knows and the ones a mod cannot take</td>
+<td align="center" valign="top" width="33%"><a href="settings.md"><b>Settings</b></a><br><code>Settings.setting</code>, <code>store</code>, <code>forget</code> and <code>readable?</code></td>
+<td align="center" valign="top" width="33%"><a href="hooks.md"><img src="images/speech-notice.png" width="200" height="106" alt="Hooks"></a><br><a href="hooks.md"><b>Hooks</b></a><br><code>Hooks.before</code>, <code>after</code>, <code>around</code>, <code>Run.on_start</code>, <code>on_reset</code> and <code>on_close</code></td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%"><a href="screen.md"><b>Screen</b></a><br><code>Screen.on_change</code>, <code>Screen.size</code>, <code>ui_size</code>, <code>factor</code>, and the map zoom, <code>MapZoom.allow</code></td>
+<td align="center" valign="top" width="33%"><a href="pictures.md"><b>Pictures</b></a><br><code>UI::Pictures.grey</code>, a picture greyed as a part that takes no input, and a picture's pixels for a DLL of your own</td>
+<td align="center" valign="top" width="33%"><a href="loading.md"><b>Loading</b></a><br><code>Loading.add</code>, the work of the start run on the title behind its bar</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%"><a href="ui_additions.md"><b>UI Additions</b></a><br><code>Additions.on?</code>, the Bar's buttons and party source, and the room the game's message takes</td>
+</tr>
+</table>
 <!-- /grid -->
 
 ## Roots
@@ -120,9 +130,9 @@ The calls beyond the parts, each on a page of its own:
 <td align="center" valign="top" width="33%"><a href="drop_zone.md"><img src="images/drop_zone-formation.png" width="158" height="120" alt="Drop zone"></a><br><a href="drop_zone.md"><b>Drop zone</b></a><br><code>drop_container</code>, <code>drop_zone</code>, areas whose items the player drags from one to another</td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="aside.md"><img src="images/aside-summary.png" width="190" height="120" alt="Aside"></a><br><a href="aside.md"><b>Aside</b></a><br><code>aside</code></td>
-<td align="center" valign="top" width="33%"><a href="divider.md"><img src="images/divider-column.png" width="95" height="120" alt="Divider"></a><br><a href="divider.md"><b>Divider</b></a><br><code>divider</code></td>
-<td align="center" valign="top" width="33%"><a href="slides.md"><img src="images/slides-two.gif" width="200" height="101" alt="Slides"></a><br><a href="slides.md"><b>Slides</b></a><br><code>slides</code>, <code>slide</code></td>
+<td align="center" valign="top" width="33%"><a href="aside.md"><img src="images/aside-summary.png" width="192" height="120" alt="Aside"></a><br><a href="aside.md"><b>Aside</b></a><br><code>aside</code></td>
+<td align="center" valign="top" width="33%"><a href="divider.md"><img src="images/divider-column.png" width="96" height="120" alt="Divider"></a><br><a href="divider.md"><b>Divider</b></a><br><code>divider</code></td>
+<td align="center" valign="top" width="33%"><a href="slides.md"><img src="images/slides-two.gif" width="200" height="99" alt="Slides"></a><br><a href="slides.md"><b>Slides</b></a><br><code>slides</code>, <code>slide</code></td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="drawer.md"><img src="images/drawer-persistent.gif" width="200" height="57" alt="Drawer"></a><br><a href="drawer.md"><b>Drawer</b></a><br><code>drawer</code>, <code>drawer_header</code></td>
@@ -278,11 +288,11 @@ The calls beyond the parts, each on a page of its own:
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="marker.md"><img src="images/marker-tile.gif" width="100" height="40" alt="Marker"></a><br><a href="marker.md"><b>Marker</b></a><br><code>marker</code>, an arrow at the screen's edge toward what lies off it</td>
-<td align="center" valign="top" width="33%"><a href="bubble.md"><img src="images/bubble-speech.gif" width="56" height="102" alt="Bubble"></a><br><a href="bubble.md"><b>Bubble</b></a><br><code>bubble</code>, <code>Mod_Framework.bubble</code>, a speech bubble over a map character that holds any parts</td>
+<td align="center" valign="top" width="33%"><a href="bubble.md"><img src="images/bubble-speech.gif" width="83" height="120" alt="Bubble"></a><br><a href="bubble.md"><b>Bubble</b></a><br><code>bubble</code>, <code>Mod_Framework.bubble</code>, a speech bubble over a map character that holds any parts</td>
 <td align="center" valign="top" width="33%"><a href="hud.md#over-a-characters-head"><img src="images/hud-follow.png" width="60" height="48" alt="HUD"></a><br><a href="hud.md#over-a-characters-head"><b>HUD</b></a><br><code>hud follow:</code>, a box over a map character</td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="map_characters.md"><img src="images/map_characters-hover.png" width="72" height="84" alt="Map characters"></a><br><a href="map_characters.md"><b>Map characters</b></a><br><code>UI::Game.on_character</code>, clicks, talk and the hover on characters of the map</td>
+<td align="center" valign="top" width="33%"><a href="map_characters.md"><img src="images/map_characters-hover.png" width="98" height="120" alt="Map characters"></a><br><a href="map_characters.md"><b>Map characters</b></a><br><code>UI::Game.on_character</code>, clicks, talk and the hover on characters of the map</td>
 <td align="center" valign="top" width="33%"><a href="map_walk.md"><b>Walk to</b></a><br><code>UI::Game.walk_to</code>, the hero walks to a tile or up to a character and talks</td>
 </tr>
 </table>
@@ -308,8 +318,8 @@ The calls beyond the parts, each on a page of its own:
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="confirm.md"><img src="images/confirm-ask.png" width="200" height="56" alt="Confirm"></a><br><a href="confirm.md"><b>Confirm</b></a><br><code>UI.confirm</code>, a yes or no question, and <code>UI.choose</code>, one of several choices</td>
-<td align="center" valign="top" width="33%"><a href="message.md"><img src="images/message-plain.png" width="200" height="37" alt="Message"></a><br><a href="message.md"><b>Message</b></a><br><code>UI.message</code>, a message with an OK button</td>
-<td align="center" valign="top" width="33%"><a href="numeric_field.md#the-number-box-uinumber"><img src="images/numeric_field-ask.png" width="200" height="67" alt="Number"></a><br><a href="numeric_field.md#the-number-box-uinumber"><b>Number</b></a><br><code>UI.number</code>, the number box</td>
+<td align="center" valign="top" width="33%"><a href="message.md"><img src="images/message-plain.png" width="200" height="16" alt="Message"></a><br><a href="message.md"><b>Message</b></a><br><code>UI.message</code>, a message with an OK button</td>
+<td align="center" valign="top" width="33%"><a href="numeric_field.md#the-number-box-uinumber"><img src="images/numeric_field-ask.png" width="200" height="101" alt="Number"></a><br><a href="numeric_field.md#the-number-box-uinumber"><b>Number</b></a><br><code>UI.number</code>, the number box</td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="task.md"><b>Task</b></a><br><code>UI.task</code>, a wait on work that ends later</td>
@@ -319,12 +329,12 @@ The calls beyond the parts, each on a page of its own:
 <tr>
 <td align="center" valign="top" width="33%"><a href="replace_window.md"><img src="images/replace_window-map-name.gif" width="165" height="48" alt="Replace window"></a><br><a href="replace_window.md"><b>Replace window</b></a><br><code>UI.replace_window</code>, a component of your own in the place of a game window</td>
 <td align="center" valign="top" width="33%"><a href="game_windows.md"><b>Game windows</b></a><br>the framework's views of the game's windows, placed by <code>UI.patch</code></td>
-<td align="center" valign="top" width="33%"><a href="replace_scene.md"><img src="images/replace_scene-equip.png" width="142" height="120" alt="Replace scene"></a><br><a href="replace_scene.md"><b>Replace scene</b></a><br><code>UI.replace_scene</code>, a component of your own in the place of a game scene</td>
+<td align="center" valign="top" width="33%"><a href="replace_scene.md"><img src="images/replace_scene-equip.png" width="143" height="120" alt="Replace scene"></a><br><a href="replace_scene.md"><b>Replace scene</b></a><br><code>UI.replace_scene</code>, a component of your own in the place of a game scene</td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="redraw_scene.md"><b>Redraw scene</b></a><br><code>UI.redraw_scene</code>, a game scene drawn by a component of your own while it runs on</td>
-<td align="center" valign="top" width="33%"><a href="patch.md"><img src="images/patch-menu.png" width="73" height="120" alt="Patch"></a><br><a href="patch.md"><b>Patch</b></a><br><code>UI.patch</code>, changes to another mod's window, a framework screen or a game window</td>
-<td align="center" valign="top" width="33%"><a href="speaker_list.md"><b>Speaker list</b></a><br><code>UI.speaker</code>, the figure a story line is spoken by</td>
+<td align="center" valign="top" width="33%"><a href="redraw_scene.md"><img src="images/redraw_scene-item.png" width="200" height="109" alt="Redraw scene"></a><br><a href="redraw_scene.md"><b>Redraw scene</b></a><br><code>UI.redraw_scene</code>, a game scene drawn by a component of your own while it runs on</td>
+<td align="center" valign="top" width="33%"><a href="patch.md"><img src="images/patch-menu.png" width="155" height="120" alt="Patch"></a><br><a href="patch.md"><b>Patch</b></a><br><code>UI.patch</code>, changes to another mod's window, a framework screen or a game window</td>
+<td align="center" valign="top" width="33%"><a href="speaker_list.md"><img src="images/speech-sprite.png" width="200" height="86" alt="Speaker list"></a><br><a href="speaker_list.md"><b>Speaker list</b></a><br><code>UI.speaker</code>, the figure a story line is spoken by</td>
 </tr>
 </table>
 <!-- /grid -->
@@ -367,7 +377,7 @@ The calls beyond the parts, each on a page of its own:
 <!-- grid -->
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><a href="list.md"><img src="images/list-bind.png" width="177" height="80" alt="List"></a><br><a href="list.md"><b>List</b></a><br><code>list</code></td>
+<td align="center" valign="top" width="33%"><a href="list.md"><img src="images/list-bind.png" width="179" height="80" alt="List"></a><br><a href="list.md"><b>List</b></a><br><code>list</code></td>
 <td align="center" valign="top" width="33%"><a href="log.md"><img src="images/log-parts.png" width="200" height="58" alt="Log"></a><br><a href="log.md"><b>Log</b></a><br><code>log</code>, colored rows that wrap, the newest at the bottom, such as a chat</td>
 <td align="center" valign="top" width="33%"><a href="table.md"><img src="images/table-columns.png" width="200" height="91" alt="Table"></a><br><a href="table.md"><b>Table</b></a><br><code>table</code>, <code>column</code>, items in rows under the titles of their columns</td>
 </tr>
@@ -393,7 +403,7 @@ screen of its own from the general parts above and these readers.
 <!-- grid -->
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><a href="command.md"><img src="images/command-menu.png" width="62" height="120" alt="Command"></a><br><a href="command.md"><b>Command</b></a><br><code>command</code></td>
+<td align="center" valign="top" width="33%"><a href="command.md"><img src="images/command-menu.png" width="155" height="120" alt="Command"></a><br><a href="command.md"><b>Command</b></a><br><code>command</code></td>
 <td align="center" valign="top" width="33%"><a href="game_data.md"><img src="images/game_data-weapon.png" width="200" height="107" alt="Game data"></a><br><a href="game_data.md"><b>Game data</b></a><br><code>UI::Equip</code> and <code>UI::Game</code>, what the party, a character's gear and an item's gems hold</td>
 </tr>
 </table>
@@ -466,7 +476,7 @@ on your component as on a built-in.
 <tr>
 <td align="center" valign="top" width="33%"><a href="colors.md"><img src="images/colors-named.png" width="80" height="32" alt="Colors"></a><br><a href="colors.md"><b>Colors</b></a><br><code>UI.color</code>, the colors every color param and text code takes, plain or moving</td>
 <td align="center" valign="top" width="33%"><a href="themes.md"><img src="images/themes-monarch.png" width="200" height="108" alt="Themes"></a><br><a href="themes.md"><b>Themes</b></a><br>the looks, <code>UI.preset</code> and what a look sets, its motion and its shadows, <code>UI.icon</code>, <code>UI.defaults</code>, the text on fills and a look pinned with <code>theme:</code></td>
-<td align="center" valign="top" width="33%"><a href="theme_window.md"><b>Theme window</b></a><br>the player's own colors of every part of a look, new themes and Reset</td>
+<td align="center" valign="top" width="33%"><a href="theme_window.md"><img src="images/theme_window-open.png" width="160" height="120" alt="Theme window"></a><br><a href="theme_window.md"><b>Theme window</b></a><br>the player's own colors of every part of a look, new themes and Reset</td>
 </tr>
 </table>
 <!-- /grid -->

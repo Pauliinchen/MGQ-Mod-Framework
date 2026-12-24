@@ -4,8 +4,12 @@
 
 # Speaker list
 
-With Speech Bubbles on, each story line shows beside the figure that speaks it. The framework finds
-that figure by itself, in this order:
+With Speech Bubbles on, each story line shows beside the figure that speaks it, with the speaker's
+face in a pin that points at the figure, or its map sprite where the line shows no face:
+
+![The postmaster's line in a bubble at his left, his map sprite in the pin that points at him](images/speech-sprite.png)
+
+The framework finds that figure by itself, in this order:
 
 1. the speaker list;
 2. a party member who shows on the map, a pair such as "Pina & Pii" by the name of each half too,
@@ -30,6 +34,8 @@ is so near, the only one whose own name is the speaker. Where that does not tell
 nobody does: a speaker without a figure, one who is not on the screen and one who could be
 any of several speak from a bubble in the middle of a screen half, without a pointer. The log names
 the step that found each speaker, or why it found nobody.
+
+![Alice, who is not on the map, speaks from a bubble without a point, her face in the round head on its corner](images/speech-half.png)
 
 `UI.speaker` puts lines into the speaker list, which wins over every step after it. Use it where
 the framework picks the wrong figure, or a figure where none speaks. A line is known by its map,
@@ -112,3 +118,9 @@ message of the untranslated game does and those a translation has not reached ye
 it from there, shows it on the name label and leaves the row out of the text. Where a translation gives
 an actor another name, such as Luka for ルカ, both are one speaker: the maps tell which actor a Japanese
 name is, a companion by the affection written behind the name and the hero by his face.
+
+<!-- nav -->
+---
+
+← [Patch](patch.md) · [All components](README.md) · [Toast](toast.md) →
+<!-- /nav -->

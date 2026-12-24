@@ -49,6 +49,16 @@ end
 ```
 ![A bubble over the player with the leader's face beside a line, fading out after three seconds](images/bubble-face.gif)
 
+### A map pin with the speaker's face
+
+<!-- example: bubble-pin -->
+```ruby
+bubble follow: :player, color: :theme, sides: [:left, :right], pin: { character: :party_leader, width: 29, height: 29, scale: :auto } do
+  text "Let's rest at the inn.", typo: :body2
+end
+```
+![A bubble in the theme's look beside the player, the leader's face in a round pin on its corner, the pin's point toward the player](images/bubble-pin.png)
+
 `pin:` takes an avatar's params and shows that picture in a map pin in place of the tail, as
 Speech Bubbles shows the speaker's face. The pin's head lies at the character: beside it level with
 its head, or over or under its middle, its point aimed at the figure. The bubble hangs from the pin
@@ -63,11 +73,12 @@ of hiding.
 alone on its top corner toward the screen's middle by `side:`; the player moves it with Alt, as
 Speech Bubbles shows a speaker who is not on the screen.
 
-```ruby
-bubble follow: :player, color: :theme, pin: { character: :party_leader, width: 29, height: 29, scale: :auto } do
-  text "Let's rest at the inn.", typo: :body2
-end
-```
+The game's own lines with Speech Bubbles on, the first beside Luka, the second from Alice, who is
+not on the map:
+
+![Luka's line in a bubble at his left, his name on its top edge and his face in the pin that points at him](images/speech-beside.png)
+
+![Alice's line in a bubble without a point, her face in the round head on its corner](images/speech-half.png)
 
 ### A bar over a character
 

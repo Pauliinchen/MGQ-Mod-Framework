@@ -9,6 +9,11 @@ game's own menus, takes lag out of them, and adds the Equipment
 Window, the Leader HUD and the Bar with its quickslots to the game's
 screens.
 
+"Speech Bubbles" on the "Display" tab of "Settings", experimental and
+off by default, shows the story's lines in a bubble pointing at the
+speaker, and items you get, full heals and locked chests as small
+notices that need no key.
+
 The player guide explains everything the framework does:
 
    https://github.com/Pauliinchen/MGQ-Mod-Framework/blob/main/docs/GUIDE.md
@@ -114,13 +119,17 @@ KEYBINDS
    I / K          move the mod under the cursor up / down within its
                   tag in the Mod List
    1 to 0         use the quickslot of the Bar with that number
+   Up             open the Message log, the story lines before this
+                  one, while a story line waits for a key
    Ctrl + arrow   jump out of a list to the part beside it
                   (on a gamepad, hold A with the d-pad)
 
-Rebind them on the "Keybinds" tab of "Settings", and save as you
-leave. The game's cancel key as you bound it in F1, and Numpad 0,
-close every window of the framework and of the mods built on it.
-Hold the left Alt to move and resize the boxes with the mouse.
+Rebind them on the "Keybinds" tab of "Settings", all but Up, which has
+a row there only in the WASD layout, and save as you leave. The game's
+cancel key as you bound it in F1, and Numpad 0, close every window of
+the framework and of the mods built on it. Hold the left Alt to move
+the boxes with the mouse, the game's message on the map too, and to
+resize many of them.
 
 
 TROUBLE?

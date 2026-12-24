@@ -26,7 +26,7 @@ image portrait: actor, fit: :cover, anchor: :top, height: 160
 ```
 ![A character's art cut from the top](images/image-portrait.png)
 
-### A character's whole art in a square
+### A character's whole art in a frame
 
 <!-- example: image-trim -->
 ```ruby
@@ -34,11 +34,11 @@ paper width: 156, height: 176 do
   image portrait: actor, trim: true, fit: :contain, anchor: :bottom, height: :fill
 end
 ```
-![A character's art standing on the bottom of a framed square, filling it](images/image-trim.png)
+![A character's art standing on the bottom of a framed box, as large as the box allows](images/image-trim.png)
 
 The Library draws each character's art in the middle of a canvas as large as the screen, mostly
-see-through. `trim: true` cuts that margin before the picture scales, so the character fills the
-square instead of a third of it. The margin is found once per picture; a map figure is trimmed
+see-through. `trim: true` cuts that margin before the picture scales, so the character is as large
+as the box allows, not a third of it. The margin is found once per picture; a map figure is trimmed
 already.
 
 ### A face and a figure

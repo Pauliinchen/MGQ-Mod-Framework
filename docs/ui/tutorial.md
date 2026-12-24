@@ -279,8 +279,8 @@ What to notice:
 
 ### Switching the character
 
-`on_page:` runs for the hotkeys that step the window's page, here the equip screen's own character
-hotkeys:
+`on_page:` runs for the keybinds that step the window's page, here the equip screen's own character
+keybinds:
 
 ```ruby
     def switch(step)
@@ -925,10 +925,10 @@ the list's Remove row always shows. When nothing is left, `no_match:` says so.
 The dialog closes only when the game took the change; a refusal buzzes and keeps it open. The
 change itself is in [Changing the game](#changing-the-game).
 
-### The game's hotkeys on the list
+### The game's keybinds on the list
 
 The game's own item lists mark a favorite and show only the favorites by two of its extra buttons.
-The list takes the same uses by their Game Hotkeys:
+The list takes the same uses by their game keybinds:
 
 ```ruby
     def list_buttons
@@ -1041,7 +1041,7 @@ log says that the dialog did not open, and why.
 ```
 
 A [toggle group](toggle_group.md) with `number_keys: true` takes the digits by itself, with no
-hotkey of the mod's own. The list keeps the gems of the colors that are on, and every gem while
+keybind of the mod's own. The list keeps the gems of the colors that are on, and every gem while
 none is.
 
 ### Now and after
@@ -1174,11 +1174,11 @@ Nothing tells the window that the gear changed: its pages read the gear through 
 
 ## Keys and the key help
 
-### No hotkeys of its own
+### No keybinds of its own
 
 The window adds no key of its own. Confirm, cancel, the arrows, Tab and the shoulders do what they
-do in every window ([Hotkeys](hotkeys.md#the-keys-every-window-knows)). Where the game's equip
-screen uses one of its extra buttons, the window names that use's Game Hotkey:
+do in every window ([Keybinds](hotkeys.md#the-keys-every-window-knows)). Where the game's equip
+screen uses one of its extra buttons, the window names that use's game keybind:
 
 ```ruby
   # The game hotkeys that switch the character, as on the game's equip screen.
@@ -1235,7 +1235,7 @@ The key help names the keys of the part in focus. Each part that changes what th
 ```
 
 An entry names a key by what it is, never by a letter of the mod's own: `button: :C` is confirm as
-the player bound it, `hotkey:` a hotkey wherever it is bound, and `key: "Tab"` a key that never
+the player bound it, `hotkey:` a keybind wherever it is bound, and `key: "Tab"` a key that never
 moves. The way out comes last.
 
 A gamepad's shoulders step the tabs in view that show two or more, else the window's page. So on a
@@ -1269,7 +1269,7 @@ What the Equipment Window does, and where you see it:
   [A log line for everything](#a-log-line-for-everything).
 - **The game's sounds.** The equip sound for a change, the buzzer for a refusal, the confirm sound
   for a favorite mark.
-- **No hotkeys of its own.** The window mirrors the game's own uses by their Game Hotkeys, and the
+- **No keybinds of its own.** The window mirrors the game's own uses by their game keybinds, and the
   digits of the gem colors come from `number_keys:`. See [Keys and the key help](#keys-and-the-key-help).
 - **Cancel closes.** Nothing to write: the game's cancel and Numpad 0 step back, then close. See
   [Cancel](#cancel).
@@ -1287,7 +1287,7 @@ What the Equipment Window does, and where you see it:
   [`Equipment_Window.rbx`](../../GameScript/Mod_Framework/Additions/Equipment_Window.rbx), and what
   players read of it in the [player guide](../GUIDE.md#ui-additions).
 - [Component](component.md): params, state, events and when a component renders again.
-- [Mod](mod.md): your files, tags and logs; [Options](options.md) and [Hotkeys](hotkeys.md).
+- [Mod](mod.md): your files, tags and logs; [Options](options.md) and [Keybinds](hotkeys.md).
 - The parts the window is made of: [Window](window.md), [Dialog](dialog.md), [Slides](slides.md),
   [Tabs](tabs.md), [List](list.md), [Aside](aside.md), [Header](header.md),
   [Slot row](slot_row.md), [Stat grid](stat_grid.md), [Lines](lines.md), [Select](select.md),

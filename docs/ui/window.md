@@ -111,21 +111,21 @@ end
 ```
 ![A window beside the game's menu](images/window-beside.png)
 
-### Over a game window, in its place
+### Over a part of another window, in its place
 
 <!-- example: window-cover -->
 ```ruby
-window nil, cover: "Window_Config" do
+window nil, cover: "#mf_config_rows" do
   options_list mod: "Mod Framework", help_window: SceneManager.scene.instance_variable_get(:@help_window)
 end
 ```
-![The framework's options lying over the list of the game's Options](images/window-cover.png)
+![The framework's options lying over the rows of Settings, under its help and its tabs](images/window-cover.png)
 
-`cover:` names a game window by its class name, here the list of the game's Options, or gives the
-window itself; a part's `#id`, such as `cover: "#mf_config_rows"`, lays the window over that part of
-another window, which hides, keeping its room, until the window closes. The window lies exactly over it, at its place and in its size, and the game window
-hides while the window is open and shows again as it closes; the game's own scripts still read it
-as shown. *Settings → Mods* lies over the game's options list this way. `cover: true` on a
+`cover:` takes a part's `#id`, here the rows of Settings: the window lies exactly over the part, at
+its place and in its size, and the part hides, keeping its room, until the window closes. *Settings →
+Mods* lies over the rows this way. It also takes a game window, by its class name such as
+`cover: "Window_SkillList"` or the window itself, which hides while the window is open and shows
+again as it closes; the game's own scripts still read it as shown. `cover: true` on a
 [dialog](dialog.md) lies over the window that opened it instead.
 
 ### One cursor with a game window

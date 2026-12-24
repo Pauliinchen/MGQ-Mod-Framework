@@ -38,6 +38,7 @@ key_help entries: [{ key: "Q", text: "Previous" }, { key: "W", text: "Next" }, {
 ```ruby
 key_help game: true
 ```
+![The key help of the game's Item screen in a window](images/key_help-game.png)
 
 In a component of [Redraw scene](redraw_scene.md), `game: true` shows the scene's own key help
 line, such as "S:Save favorite D:Display only favorites", in the game's words and as the game

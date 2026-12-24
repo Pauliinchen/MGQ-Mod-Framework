@@ -35,7 +35,7 @@ set the window's own params draws them as the game does.
 ```ruby
 UI.patch("Window_Gold") { |gold| gold.set opacity: 160 }
 ```
-![The menu's gold window, the map showing through it](images/patch-gold.png)
+![The gold window, the map showing through it](images/patch-gold.png)
 
 `set` on a game window itself takes `opacity:`, `anchor:`, `at:`, `width:`, `height:`, `theme:`,
 `movable: true`, `key_help: true`, `cover:`, `cancel: :ok` and `amount: true`, and keeps them when the
@@ -216,5 +216,5 @@ Each operation takes a selector of parts inside the named part, or none for the 
 <!-- nav -->
 ---
 
-← [Redraw scene](redraw_scene.md) · [All components](README.md) · [Toast](toast.md) →
+← [Redraw scene](redraw_scene.md) · [All components](README.md) · [Speaker list](speaker_list.md) →
 <!-- /nav -->

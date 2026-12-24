@@ -130,6 +130,8 @@ pressing a key. A message does when all of this holds:
 3. Nothing after a Show Text waits for it: the event ends with it, or only switches, variables,
    gains, sounds, waits and fades follow, in the event that called its common event too.
 
+![A chest just opened, its rapier told in a toast at the top left](images/speech-notice.png)
+
 Every other message keeps its box: a line of talk, a question, a sign, a mimic, a new party member, a
 line after an item the game told itself, or a gain with more talk after it. Only the event's commands
 count, never the words, so a translation changes nothing. In a battle, while the notices hide and
@@ -213,5 +215,5 @@ for the values it reads through `UI::Game`.
 <!-- nav -->
 ---
 
-← [Patch](patch.md) · [All components](README.md) · [Drawn](drawn.md) →
+← [Speaker list](speaker_list.md) · [All components](README.md) · [Drawn](drawn.md) →
 <!-- /nav -->

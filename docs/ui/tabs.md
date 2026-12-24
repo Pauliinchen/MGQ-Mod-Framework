@@ -139,6 +139,7 @@ there too. Cancel in the list comes back to the tab.
 ```ruby
 tabs game_window: scene_window(:category_window), pages: false
 ```
+![The categories of the game's Item screen as tabs](images/tabs-game-window.png)
 
 In a component of [Redraw scene](redraw_scene.md), `game_window:` makes a tab of each command of a
 game command window, such as the Item screen's categories, greyed where the game disables it, and
