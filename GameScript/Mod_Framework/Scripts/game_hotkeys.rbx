@@ -2,6 +2,7 @@
 #  game_hotkeys.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Left the windows that hold no input alone before a call reaches the places of their methods
 #      Paulinchen  2026-12-11: Joined the jobs of one kind across screens into the Menu rows Previous, Next, Use and Open, and
 #                              gave Remove the hiding of a skill type
 #                            - Let a place read other buttons than its use follows, so Open answers Abilities' D and Poker's
@@ -330,6 +331,9 @@ module Mod_Framework
     @logged = {}
 
     extend Logging
+
+    # The methods of the game's windows that read buttons only while the window holds the input.
+    INPUT_METHODS = [:process_handling, :process_cursor_move]
 
     # What starts this script's lines in the log.
     LOG_TAG = "hotkeys"
@@ -785,6 +789,7 @@ module Mod_Framework
 
     # Wraps the method of every place once where the class gets it from, so each call runs inside
     # its frame; the wrap of a place with a moved read runs it also while no game hotkey is active.
+    # A window's method that reads no button while the window holds no input runs without one then.
     #
     # @param places [Hash] The places by method.
     # @param tag [String] Who wraps.
@@ -795,7 +800,8 @@ module Mod_Framework
         list.each { |place| moved[[owner_of(place), method]] ||= place.reads.any? { |read| read.button != read.follows } }
       end
       moved.each do |(owner, method), always|
-        Hooks.around(owner, method, tag, nil, :lend => true) { |object, _args, original| Mod_Framework::GameHotkeys.run(kind, method, object, original, always) }
+        guard = INPUT_METHODS.include?(method) && owner <= ::Window_Selectable ? "active" : nil
+        Hooks.around(owner, method, tag, nil, :lend => true, :guard => guard) { |object, _args, original| Mod_Framework::GameHotkeys.run(kind, method, object, original, always) }
       end
     end
     private_class_method :wrap

@@ -2,6 +2,7 @@
 #  game_mouse.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Left the windows that hold no input alone before a call reaches the mouse
 #      Paulinchen  2026-12-11: Stepped a row's value of a game list by the list's own step for a click on its value arrows
 #      Paulinchen  2026-12-08: Left the tab of a row of tabs to a click and the keys, so pointing at a tab no longer switches to it
 #      Paulinchen  2026-12-02: Read the pointer on a game list only once it moved, turned the wheel or clicked
@@ -510,10 +511,10 @@ module Mod_Framework
           handlers = owners(:process_handling)
           movers = owners(:process_cursor_move)
           handlers.each do |owner|
-            Hooks.around(owner, :process_handling, TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.handling(window, original) }
+            Hooks.around(owner, :process_handling, TAG, nil, :lend => true, :guard => "active || ::Mod_Framework::UI::Engine::GameMouse.pressing?") { |window, _args, original| Mod_Framework::UI::Engine::GameMouse.handling(window, original) }
           end
           movers.each do |owner|
-            Hooks.around(owner, :process_cursor_move, TAG, nil, :lend => true) do |window, _args, original|
+            Hooks.around(owner, :process_cursor_move, TAG, nil, :lend => true, :guard => "active") do |window, _args, original|
               Mod_Framework::UI::Engine::GameMouse.cursor_move(window)
               original.call
             end
@@ -577,6 +578,13 @@ module Mod_Framework
           step < 0 ? window.cursor_left(false) : window.cursor_right(false)
           log("a click on the value arrows of row #{index} of #{window.class} stepped its value #{step < 0 ? 'back' : 'on'}")
           nil
+        end
+
+        # Tells whether a click presses a button for a window now.
+        #
+        # @return [Boolean] Whether one does.
+        def self.pressing?
+          @pressing ? true : false
         end
 
         # Runs a block with the buttons another window's click pressed taken off, so a click on one

@@ -2,6 +2,7 @@
 #  game_hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Gave the windows the game's active, which a place's wrap asks
 #      Paulinchen  2026-12-11: Counted the page's rows with the joined jobs last under Menu, Previous bound to 6 in Job Change and
 #                              the Library, Open on S and bound to 5 in Abilities and Poker with its key help, and Remove
 #                              hiding a skill type
@@ -71,6 +72,7 @@ HOTKEY_GAME = lambda do
     end
     class Scene_Skill; end
     class Window_Selectable
+      def active; true; end
       def process_cursor_move; $done << :paged if Input.trigger?(:L); end
     end
     class Window_SkillCommand < Window_Selectable
