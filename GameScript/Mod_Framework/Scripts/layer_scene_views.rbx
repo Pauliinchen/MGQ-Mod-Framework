@@ -2,7 +2,8 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
+#      Paulinchen  2026-12-24: Counted a change of Game Screens as one of the look, which the game's windows follow
+#                            - Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
 #                            - Looked no further at a watched window that does not show than that it does not
 #                            - Told the pictures apart by UI::Pictures.id_of
 #                            - Had the windows of a scene whose component failed to open paint what waited on them
@@ -525,6 +526,7 @@ module Mod_Framework
         # @param on [Boolean] Whether New Look is picked.
         def self.pick(on)
           @new_look = on
+          Theme.changed
           kept = Settings.store(SETTING, on ? 1 : 0)
           log("Game Screens is #{on ? NEW_LOOK : OLD_LOOK} from the next screen opened#{kept ? '' : ', not kept'}")
         end

@@ -2,7 +2,8 @@
 #  theme.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Named the player's pick as a theme, for a part inside one of the look of the game's windows
+#      Paulinchen  2026-12-24: Worked a window's look out again only once the look or its theme changed
+#                            - Named the player's pick as a theme, for a part inside one of the look of the game's windows
 #      Paulinchen  2026-12-22: Painted the game's own window skin at the screen's scale above 1, and drew the pause sign and the
 #                              scroll arrows of a painted skin there as shapes
 #      Paulinchen  2026-12-12: Copied the parts a painted window skin keeps from the game's skin one by one
@@ -188,6 +189,16 @@ module Mod_Framework
 
         # Where the game's options keep the window color's red, green and blue in each save.
         COLOR_KEYS = [:tone_r, :tone_g, :tone_b]
+
+        # What a window's update runs once the game's own ran: it dresses the window, or takes the
+        # tone the game set off one dressed in the look as it is now.
+        KEEP_DRESSED = <<-RUBY
+          if !disposed? && @mf_dressed == ::Mod_Framework::UI::Engine::Theme.serial
+            tone.set(::Mod_Framework::UI::Engine::SpriteSurface.untoned) if @mf_worn
+          else
+            ::Mod_Framework::UI::Engine::Theme.dress(self)
+          end
+        RUBY
 
         # The preset in use.
         @preset = nil
@@ -568,6 +579,11 @@ module Mod_Framework
             color = Style.const_get(constant)
             color.red, color.green, color.blue, color.alpha = red, green, blue, alpha
           end
+          changed
+        end
+
+        # Counts a change of what the windows and pictures wear, see serial.
+        def self.changed
           @serial += 1
         end
 
@@ -1137,10 +1153,14 @@ module Mod_Framework
         # back_opacity. The skin changes once per change of what the window wears; the tone every
         # time, since the game sets it on every update.
         #
+        # A window that wears the look of the game's windows keeps the serial it was dressed at, so its
+        # updates only set its tone until that changes, see KEEP_DRESSED.
+        #
         # @param window [Window] The window.
         def self.dress(window)
           return if window.disposed?
 
+          serial = self.serial
           theme = window.ui_theme
           preset = worn(theme)
           own = !(theme.nil? || theme == false || theme == GAME_WINDOWS)
@@ -1149,7 +1169,10 @@ module Mod_Framework
           window.back_opacity = look.back.alpha.to_i if own
           # Tone#set makes 16 objects from four numbers in the game, none from a Tone.
           window.tone.set(SpriteSurface.untoned) if preset
-          window.wear_own_look if window.respond_to?(:wear_own_look)
+          dressed_itself = window.respond_to?(:wear_own_look)
+          window.wear_own_look if dressed_itself
+          follows = !own && theme != false && !dressed_itself && window.class.instance_method(:ui_theme).owner == ::Window_Base
+          window.instance_variable_set(:@mf_dressed, follows ? serial : nil)
         rescue => e
           log_once([:dress, window.class], "dressing a #{window.class} FAILED: #{e.class}: #{e.message}")
         end
@@ -1173,11 +1196,7 @@ module Mod_Framework
         def self.start
           load
           Hooks.after(::Window_Base, :initialize, "Mod Framework theme") { |*_args| Mod_Framework::UI::Engine::Theme.dress(self) }
-          Hooks.around(::Window_Base, :update, "Mod Framework theme", nil, :lend => true) do |window, _args, original|
-            updated = original.call
-            Mod_Framework::UI::Engine::Theme.dress(window)
-            updated
-          end
+          Hooks.inline(::Window_Base, :update, "Mod Framework theme", :after => KEEP_DRESSED)
           Hooks.outermost(Graphics.singleton_class, :update, :after, "Mod Framework theme") { Mod_Framework::UI::Engine::Theme.follow_game }
         end
 
@@ -1222,6 +1241,14 @@ if defined?(::Window_Base)
     # @return [nil, Boolean, String, Mod_Framework::UI::Engine::Theme::Preset] The window's theme: nil
     #   for the game's rule, true for the player's preset, false for the game's own look, or a
     #   preset or its name.
-    attr_accessor :ui_theme
+    attr_reader :ui_theme
+
+    # Gives the window a theme, which its next update dresses it in.
+    #
+    # @param theme [nil, Boolean, String, Mod_Framework::UI::Engine::Theme::Preset] The theme.
+    def ui_theme=(theme)
+      @ui_theme = theme
+      @mf_dressed = nil
+    end
   end
 end
