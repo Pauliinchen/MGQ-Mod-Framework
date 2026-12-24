@@ -17,7 +17,7 @@
 #                            - Checked that texts at the right of a box end at one column
 #                            - Checked that a text that starts on half a pixel stands on the same pixels both ways
 #                            - Checked that a text, its highlight and one in an animated color start on one pixel
-#                            - Checked that a text drawn at a scale is measured once
+#                            - Checked that a text drawn at a scale is fitted by the kept widths of its letters
 #                            - Checked that a window whose skin Windows refuses works on without it, and that the collector takes a dropped one that waited
 #      Paulinchen  2026-12-23: Checked that split bars filling a frame meet its lines on all four sides, the last bar taking the odd pixel
 #                            - Checked that split bars reach the party frame's top and right lines, and a part inside padding stays off them
@@ -102,6 +102,22 @@ Font = Struct.new(:name, :size, :bold, :italic, :outline, :shadow) do
   # @return [Integer] The size.
   def self.default_size
     24
+  end
+
+  attr_writer :color, :out_color
+
+  # Tells the color texts take.
+  #
+  # @return [Color] The color.
+  def color
+    @color ||= Color.new(255, 255, 255, 255)
+  end
+
+  # Tells the color of the outline.
+  #
+  # @return [Color] The color.
+  def out_color
+    @out_color ||= Color.new(0, 0, 0, 128)
   end
 end
 
@@ -965,7 +981,6 @@ measured = []
 written = []
 lines = []
 copied = []
-Font.send(:attr_accessor, :color, :out_color)
 Bitmap.class_eval do
   define_method(:letter_width) { |letter| ((LETTER_SHARES[letter] || (letter.ord > 0x3000 ? 1.0 : 0.55)) * self.font.size).round }
 
@@ -1172,19 +1187,19 @@ check("a line with a colored word in it at 1280x960 and at 640x480 has its lette
       "puts behind it stays where it is, and the pause sign stands right behind the last letter [the letters, how far the number moved, the sign]",
       two_colors.map { |shown, letters, number, sign| [shown, number, sign] }, two_colors.map { |_shown, letters, _number, _sign| [letters, 0, 0] })
 
-# The texts of a game window at a scale: each is measured once, and the lines of texts in Latin, in
-# Japanese and in both start at one row.
+# The texts of a game window at a scale: each letter is measured the first time alone, never a text of
+# letters known, and the lines of texts in Latin, in Japanese and in both start at one row.
 contents = layer.in_space(true) { Bitmap.new(200, 40) }
 contents.font.size = 18
-contents.draw_text(0, 3, 180, 24, "Herb")
+["Herb", "Potion", "ポーション"].each { |text| contents.draw_text(0, 3, 180, 24, text) }
 lines.clear
 counts = ["Potion", "ポーション", "Potion ポーション"].map do |text|
   measured.clear
-  contents.draw_text(0, 3, 180, 24, text)
+  2.times { contents.draw_text(0, 3, 180, 24, text) }
   measured.dup
 end
-check("a text drawn at a scale is measured once, its line where every other line is [the texts measured, the rows]",
-      [counts, lines.uniq.size], [[["Potion"], ["ポーション"], ["Potion ポーション"]], 1])
+check("a text drawn at a scale is fitted by the kept widths of its letters, a new one measured once, its line where every other line is [the texts measured, the rows]",
+      [counts, lines.uniq.size], [[[], [], ["H "]], 1])
 
 # What a game window's contents hold while the framework hides the window, against contents drawn on
 # at once, at scale 1, at the UI factors of 1280x960 and 640x480 and at twice the game's size. The

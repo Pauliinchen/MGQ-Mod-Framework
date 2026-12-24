@@ -1666,7 +1666,7 @@ class Bitmap
   def mf_fit_text(text, width, least)
     font = self.font
     fitting = font.size
-    font.size -= 1 while font.size > least && text_size(text).width + MF_TEXT_ROOM > width
+    font.size -= 1 while font.size > least && mf_text_width(text) + MF_TEXT_ROOM > width
     return if font.size == fitting
 
     key = Mod_Framework::UI::Engine::Style.font_traits(font, fitting) << @scale
@@ -1674,6 +1674,14 @@ class Bitmap
 
     MF_FITTED_TEXTS[key] = true
     Mod_Framework::Screen.log("a text in #{key[0]} at font size #{fitting}, scale #{@scale.round(4)}, drew at #{font.size} to fit its box")
+  end
+
+  # Tells a text's width in the font set now, from the kept widths of its letters where they add up to it.
+  #
+  # @param text [String] The text.
+  # @return [Integer] The width as text_size tells it.
+  def mf_text_width(text)
+    Mod_Framework::UI::Engine::GlyphCache.width(self, text) || text_size(text).width
   end
 
   # Tells the font size a text takes at a scale: below the framework's normal text size the size
