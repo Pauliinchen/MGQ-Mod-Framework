@@ -2,7 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Asked UI::Pictures for the address of a picture the DLL works on
+#      Paulinchen  2026-12-24: Kept a text on its sheet in the room its letters need instead of its whole box
+#                            - Asked UI::Pictures for the address of a picture the DLL works on
 #                            - Copied a text to the canvas' real pixels, rounded once at its start
 #                            - Told where a letter of a text starts on the canvas
 #                            - Set the letters of an animated color where the plain text has them
@@ -185,7 +186,8 @@ module Mod_Framework
           room = mode && !narrow && align == 0 ? [width, natural + Canvas::OUTLINE_ROOM].max : width
           left = (MARGIN * scale).ceil
           top = ((MARGIN + [(size - height + 1) / 2, 0].max) * scale).ceil
-          wide = ([room, 1].max * scale).ceil + 2 * left
+          skipped, wide = narrow || italic ? [0, whole_width(room, scale)] : letters_place(shown, size, room, align, scale)
+          wide += 2 * left
           tall = ([height, 1].max * scale).ceil + 2 * top
           sheet, x, y = @sheets.place(wide + GAP, tall + GAP, scale) || [nil, 0, 0]
           bitmap = sheet ? sheet.bitmap : Screen::Layer.plain { Bitmap.new(wide, tall) }
@@ -193,7 +195,7 @@ module Mod_Framework
           bitmap.font.italic = italic ? true : false
           bitmap.font.outline = false if outline.equal?(false)
           fade(bitmap.font, opacity) if opacity
-          lead = from(bitmap, x + left, y + top, scale) do |box_left, box_top|
+          lead = from(bitmap, x + left - skipped, y + top, scale) do |box_left, box_top|
             if narrow
               narrow_width = [width - Canvas::OUTLINE_ROOM / 2, 1].max
               GlyphCache.draw_narrowed(bitmap, box_left, box_top, narrow_width, height, shown) || bitmap.draw_text(box_left, box_top, width, height, shown)
@@ -202,8 +204,40 @@ module Mod_Framework
               draw_lined_up(bitmap, box_left, box_top, room, height, shown, align)
             end
           end
-          Label.new(bitmap, left + Screen::Layer.real(lead, scale), top, shown != text, Rect.new(x, y, wide, tall), sheet, scale, lead)
+          Label.new(bitmap, left - skipped + Screen::Layer.real(lead, scale), top, shown != text, Rect.new(x, y, wide, tall), sheet, scale, lead)
         end
+
+        # Tells which part of its box a text needs on its picture, so a short text in a wide box takes
+        # little of a sheet: from where its letters start as far as they run; the whole box for a text
+        # squeezed into it.
+        #
+        # @param text [String] The text shown.
+        # @param size [Integer] The font size in pixels.
+        # @param width [Integer] The box's width.
+        # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
+        # @param scale [Numeric] The scale it is drawn at.
+        # @return [Array<Integer>] The picture's own pixels left out of the box before the text, and
+        #   those the text takes.
+        def self.letters_place(text, size, width, align, scale)
+          measure = UI.font_bitmap(size)
+          drawn = [width(text, size), from(measure, 0, 0, scale) { exact_width(measure, text, size) }]
+          across = align == 0 ? drawn[0] : drawn[1]
+          return [0, whole_width(width, scale)] if across > width
+
+          skipped = Screen::Layer.real(lead(align, width, across), scale)
+          [skipped, [whole_width(drawn.max + Canvas::OUTLINE_ROOM, scale), whole_width(width, scale) - skipped].min]
+        end
+        private_class_method :letters_place
+
+        # Tells the whole pixels a width takes at a scale, at least one of the game's.
+        #
+        # @param width [Numeric] The width in the game's pixels.
+        # @param scale [Numeric] The scale.
+        # @return [Integer] The picture's own pixels.
+        def self.whole_width(width, scale)
+          ([width, 1].max * scale).ceil
+        end
+        private_class_method :whole_width
 
         # Tells the text a box shows of one: cut with "..." where it is too wide for the box, with
         # :squeeze for the box widened by Canvas::SQUEEZE.

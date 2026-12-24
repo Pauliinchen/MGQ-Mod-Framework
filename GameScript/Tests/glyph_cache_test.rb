@@ -2,7 +2,8 @@
 #  glyph_cache_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that the game's windows measure their texts from the kept widths
+#      Paulinchen  2026-12-24: Checked that a short text in a wide box takes only its letters' room
+#                            - Checked that the game's windows measure their texts from the kept widths
 #                            - Checked that a narrowed title is built from copies also in a frame with no characters left
 #      Paulinchen  2026-12-02: Checked that a text drawn again works out its look once and keeps nothing more
 #      Paulinchen  2026-11-15: Checked that a narrowed title drawn whole keeps its letters on the line of their outlines
@@ -169,6 +170,15 @@ in_game_folder do
           "outline seen; the steps from letter to letter and over the space, 10 and 20 where not narrowed; its last letter inside its width]",
           [passes, lefts.each_cons(2).map { |one, other| other - one }.uniq.sort, lefts.last + 10 - lefts.first <= natural - 10],
           [(title.delete(" ").chars.uniq - ["A", "t", "a", "c", "k"]).flat_map { |letter| [[letter, true, true], [letter, true, false]] }, [9, 18], true])
+
+    # A short text at the right of a wide box takes little of a sheet and still starts where its box
+    # puts it, since texts kept as wide as their boxes left room for half as many.
+    ui::Engine::Key.next_frame
+    labels = ui::Engine::LabelCache
+    label = labels.draw("Ab", 20, ui::Engine::Style::TEXT, nil, nil, 200, 24, 2, nil)
+    wide = labels.width("Ab", 20)
+    check("a short text at the right of a wide box [the room it takes, how far into the box it starts, its first letter where the label tells]",
+          [label.rect.width <= wide + 4 * labels::MARGIN, label.lead, label.bitmap.texts.last(2).first[0]], [true, 200 - wide, label.rect.x + label.left])
 
     # A window of the game lays a line out letter by letter: the engine measures each letter once,
     # and every size is the one the engine tells, also of what is no text to build.
