@@ -2,7 +2,8 @@
 #  tree.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told the topmost root that holds the game's buttons
+#      Paulinchen  2026-12-24: Counted changes of the components the DLL does not hear of
+#                            - Told the topmost root that holds the game's buttons
 #      Paulinchen  2026-12-23: Moved the boxes a root draws in at a place clear of the roots that stay put together, such as a bubble's body and its pin
 #                            - Left a gap between a place and the roots it is moved clear of, as much of it as fits
 #      Paulinchen  2026-12-22: Told whether a place covers a shown root that stays put, such as a HUD
@@ -661,6 +662,11 @@ module Mod_Framework
         # @return [Integer] The count.
         def self.serial
           @serial
+        end
+
+        # Counts a change of a component that C#'s tree does not hear of, see serial.
+        def self.changed
+          @serial += 1
         end
 
         # Queues properties of a component in C#'s tree; several in one frame go over as one set.

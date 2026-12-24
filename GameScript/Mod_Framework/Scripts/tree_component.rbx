@@ -2,6 +2,7 @@
 #  tree_component.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Counted a part put on a picture of its own as a change of the components
 #      Paulinchen  2026-12-22: Told a part's id
 #                            - Told the room inside a part's edges and the share of it its border takes, and kept where its sides reach
 #                              until it lies anew
@@ -319,6 +320,7 @@ module Mod_Framework
 
           below = surface
           @layered = true
+          Tree.changed
           below.dirty = true if below
           @children.each { |child| child.release_surfaces }
         end

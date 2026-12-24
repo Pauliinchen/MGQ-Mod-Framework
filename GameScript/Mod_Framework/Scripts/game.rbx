@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Asked for the scene that runs without looking its module up by name
 #      Paulinchen  2026-12-23: Told the box a character's figure draws in over all its walk frames and directions to the parts that point at it
 #                            - Told whether a map character's figure shows on the screen, which an erased event's does not
 #      Paulinchen  2026-12-22: Listed the boxes of the map characters that show, for a box that keeps clear of them
@@ -915,7 +916,7 @@ module Mod_Framework
       #
       # @return [Scene_Base, nil] The scene, nil where the game has none.
       def self.current_scene
-        Object.const_defined?(:SceneManager) ? ::SceneManager.scene : nil
+        defined?(::SceneManager) ? ::SceneManager.scene : nil
       end
 
       # Finds the scene's top viewport, over its pictures and weather and under the game's windows,

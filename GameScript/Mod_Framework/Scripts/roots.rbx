@@ -2,7 +2,9 @@
 #  roots.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told the root a popup stands for, the one its part lies in
+#      Paulinchen  2026-12-24: Hid the pictures of a hidden root once instead of on every frame, and looked through a root's parts for
+#                              pictures of their own only once its parts changed
+#                            - Told the root a popup stands for, the one its part lies in
 #      Paulinchen  2026-12-23: Judged a place by the boxes a root draws in there, for the characters it covers and the HUDs it keeps clear of
 #                            - Let a root that follows lie at a corner place above or below its character, as a bubble with a pin hangs from its corner
 #                            - Kept a gap between a root that follows and the root that stays put it moved off
@@ -648,7 +650,7 @@ module Mod_Framework
           return close(why) if why
 
           hide(hidden_now?)
-          hold_column(@hidden && @told_open && fades?(true) && @fade.to_f > 0)
+          hold_column(@hidden && @told_open && @fade.to_f > 0 && fades?(true))
           held = held_under?
           return if held == @held_under
 
@@ -1525,6 +1527,7 @@ module Mod_Framework
         # @return [Array] The pictures placed.
         def place_surfaces(opacity, update)
           opacity = opacity * @options[:opacity].to_i / Component::OPAQUE unless @options[:opacity].nil?
+          @put_away = false
           base = base_surface!
           depth = depth_now
           shift = draw_shift
@@ -1536,7 +1539,7 @@ module Mod_Framework
           surfaces = (@placed_surfaces ||= [])
           surfaces.clear
           surfaces << base
-          place_parts(self, true, depth + 1, shifted(base.clip, shift), base.ready?, surfaces, shift, opacity)
+          place_parts(self, true, depth + 1, shifted(base.clip, shift), base.ready?, surfaces, shift, opacity) if holds_pictures?
           surfaces
         end
 
@@ -1875,11 +1878,35 @@ module Mod_Framework
           SpriteSurface.new(nil, surface_viewport)
         end
 
-        # Hides its pictures, which it keeps.
+        # Hides its pictures, which it keeps, once until they are placed again.
         def hide_surfaces
+          return if @put_away
+
+          @put_away = true
           @base.show(false) if @base
           @shadow.show(false) if @shadow
-          place_parts(self, false, 0, nil, false, NO_SURFACES)
+          place_parts(self, false, 0, nil, false, NO_SURFACES) if holds_pictures?
+        end
+
+        # Tells whether it or a component it holds has a picture beside the root's own, looked for
+        # anew once a component changed.
+        #
+        # @return [Boolean] Whether one has.
+        def holds_pictures?
+          serial = Tree.serial
+          unless @pictures_serial == serial
+            @pictures_serial = serial
+            @holds_pictures = scrolls_part? || @children.any? { |child| pictured?(child) }
+          end
+          @holds_pictures
+        end
+
+        # Tells whether a component or one it holds draws on a picture of its own.
+        #
+        # @param component [Component] The component.
+        # @return [Boolean] Whether one does.
+        def pictured?(component)
+          component.layered? || component.scrolls_part? || component.children.any? { |child| pictured?(child) }
         end
 
         # Places the pictures of the components on pictures of their own and of the parts they scroll,
