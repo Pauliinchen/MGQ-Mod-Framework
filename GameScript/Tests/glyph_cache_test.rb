@@ -2,6 +2,7 @@
 #  glyph_cache_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that a narrowed title is built from copies also in a frame with no characters left
 #      Paulinchen  2026-12-02: Checked that a text drawn again works out its look once and keeps nothing more
 #      Paulinchen  2026-11-15: Checked that a narrowed title drawn whole keeps its letters on the line of their outlines
 #      Paulinchen  2026-11-07: Drew a cached text with the outline and opacity the cache now takes
@@ -31,7 +32,7 @@ DRAWS = 30
 
 # The objects a draw of a text whose characters were drawn before makes in glyph_cache.rbx: its
 # code points, the key of its font, the key of its look, and the characters handed out.
-MOST_DRAW_OBJECTS = 9
+MOST_DRAW_OBJECTS = 8
 
 in_game_folder do
   tree = FakeTree.new
@@ -143,18 +144,21 @@ in_game_folder do
     check("texts of one frame [the first built, a later one whole, the later one built a frame on]",
           [first_text, later_text, cache.draw(picture.call, 0, 0, 200, 24, "Defense")], [true, false, true])
 
-    # A title a little too wide for its box, drawn narrower in a frame that has no characters left
-    # to build, draws each character whole: its letters keep the outline on, see-through, since
-    # draw_text sets a text without its outline a pixel lower, which drew a title's letters twice.
+    # A title a little too wide for its box draws narrower from copies of its characters, also in a
+    # frame that has no characters left to build: each is drawn once, its letter with the outline on,
+    # see-through, since draw_text sets a text without its outline a pixel lower.
     cache.clear
     ui::Engine::Key.next_frame
     cache.draw(picture.call, 0, 0, 200, 24, "Attack")
     passes = []
-    Bitmap.prepend(Module.new { define_method(:draw_text) { |*args| passes << [font.outline, font.out_color.alpha > 0]; super(*args) } })
+    Bitmap.prepend(Module.new { define_method(:draw_text) { |*args| passes << [args[4].strip, font.outline, font.out_color.alpha > 0]; super(*args) } })
     title = "Final Rapier"
     natural = Bitmap.new(1, 1).tap { |measure| measure.font.size = 20 }.text_size(title).width
-    ui::Engine::LabelCache.draw(title, 20, ui::Engine::Style::TEXT, nil, nil, natural + 2, 24, 0, :squeeze)
-    check("a narrowed title drawn whole [outlines, letters], each as [outline on, outline seen]",
-          [passes.first(title.size).uniq, passes.last(title.size).uniq], [[[true, true]], [[true, false]]])
+    label = ui::Engine::LabelCache.draw(title, 20, ui::Engine::Style::TEXT, nil, nil, natural - 10, 24, 0, :squeeze)
+    lefts = label.bitmap.texts.last(title.delete(" ").size).map(&:first)
+    check("a narrowed title in a frame with no characters left [each new character drawn as its outline and its letter, as outline on and " \
+          "outline seen; the steps from letter to letter and over the space, 10 and 20 where not narrowed; its last letter inside its width]",
+          [passes, lefts.each_cons(2).map { |one, other| other - one }.uniq.sort, lefts.last + 10 - lefts.first <= natural - 10],
+          [(title.delete(" ").chars.uniq - ["A", "t", "a", "c", "k"]).flat_map { |letter| [[letter, true, true], [letter, true, false]] }, [9, 18], true])
   end
 end

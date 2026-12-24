@@ -2,6 +2,7 @@
 #  layer_alert_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Found the bar's line by how it starts, since a narrowed text without copies draws in one
 #      Paulinchen  2026-11-11: Gave the alert its close mark by on_close: alone
 #      Paulinchen  2026-11-06: Checked that the bar's line stands in the middle of its height
 #      Paulinchen  2026-11-05: Covered a notice whose text wraps into two lines at most
@@ -72,7 +73,7 @@ in_game_folder do
     # The bar's line stands in the middle of its height, level with Restart now and the close mark.
     line = alert.label
     surface = ui::Engine::Tree.roots.last.base_surface
-    drawn = surface.bitmap.texts.find { |text| text[2] == line.text[0, 1] }
+    drawn = surface.bitmap.texts.find { |text| text[2].start_with?(line.text[0, 1]) }
     check("the line's top in its place, against the middle of its height", drawn[1] + surface.y - line.rect.y, (line.rect.height - line.send(:line_height)) / 2)
 
     # The toast keeps its text in the plain color; only its bar shows its severity.

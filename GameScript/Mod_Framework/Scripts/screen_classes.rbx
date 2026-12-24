@@ -2,7 +2,10 @@
 #  screen_classes.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Laid every piece of a window's skin over the pixels its box covers, so two pieces meet with no gap and no overlap
+#      Paulinchen  2026-12-24: Measured a text drawn at a scale once, and the height of a font's line once
+#                            - Drew from a spot of a bitmap's own pixels as a picture at a scale
+#                            - Told where a text's line lies among a bitmap's own pixels
+#                            - Laid every piece of a window's skin over the pixels its box covers, so two pieces meet with no gap and no overlap
 #                            - Showed a window's back and frame up to the edges of the box they were rounded at, also at the bottom
 #                            - Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
 #                            - No longer left a window whose skin could not be painted to the engine
@@ -527,8 +530,13 @@ class Bitmap
   # The pixels draw_text needs past a text's width as text_size tells it, or it squeezes the text.
   MF_TEXT_ROOM = 2
 
-  # The fonts whose texts drew smaller to fit their box, by the font's name, size and the scale.
+  # The fonts whose texts drew smaller to fit their box, by the font (Style.font_traits) and the scale.
   MF_FITTED_TEXTS = {}
+
+  # The heights of the fonts' lines, each by its font and size (Style.font_traits) and whether it has
+  # an outline, and the most kept; more empty them all.
+  MF_LINE_HEIGHTS = {}
+  MF_MOST_LINE_HEIGHTS = 256
 
   # The picture files that enlarge by whole pixels, see mf_sharp!, by their name without folder and
   # extension, in lower case: the game's iconset.
@@ -861,29 +869,69 @@ class Bitmap
      y + height >= @logical_height && box[1] + box[3] < mf_native_height]
   end
 
-  # Tells how wide a text draws on the bitmap, in the game's pixels: in the font draw_text takes at
-  # the scale (see mf_in_font), which runs wider or narrower than text_size tells, the engine's at
-  # the game's font size.
+  # Tells how wide a text draws on the bitmap, in the game's pixels, unrounded: in the font draw_text
+  # takes at the scale (see mf_in_font), which runs wider or narrower than text_size tells, the
+  # engine's at the game's font size.
   #
   # @param text [String] The text.
-  # @return [Integer] The width.
+  # @return [Numeric] The width.
   def mf_drawn_width(text)
     return text_size(text).width unless @scale
 
-    canvas = mf_in_font { |shrink, _least| shrink ? text_size(text).width / shrink : text_size(text).width }
-    (canvas / @scale).ceil
+    mf_in_font { |shrink| text_size(text).width / (shrink || 1) } / @scale.to_f
   end
 
-  # Tells the canvas row a text's line starts at in a box at scale 1, scaled: draw_text centres the
-  # line of the game's font size in the box. A text at the scale starts there or lower.
+  # Tells the bitmap's own pixel the top left of a box lies on, see mf_edges.
   #
-  # @param y [Numeric] The box's top in the game's pixels.
+  # @param x [Numeric] The box's left in the game's pixels.
+  # @param y [Numeric] Its top.
+  # @return [Array<Integer>] The pixel's x and y.
+  def mf_corner(x, y)
+    @scale ? mf_edges(x, y, 0, 0)[0, 2] : [x.round, y.round]
+  end
+
+  # Draws through a block from a spot of the bitmap's own pixels as if a picture at a scale started
+  # there, such as a text on a shared sheet.
+  #
+  # @remarks A spot told in the game's pixels would round what is drawn otherwise at every spot.
+  # @param x [Integer] The spot's x among the bitmap's own pixels.
+  # @param y [Integer] Its y.
+  # @param scale [Numeric] The scale.
+  # @yieldparam left [Integer] Where the spot lies for what the block draws.
+  # @yieldparam top [Integer] Its top.
+  # @return [Object] What the block answers.
+  def mf_from(x, y, scale)
+    kept = [@scale, @mf_spot, @mf_away]
+    @scale = scale == 1 ? nil : scale
+    @mf_spot = @scale && [x, y]
+    @mf_away = nil
+    @scale ? yield(0, 0) : yield(x, y)
+  ensure
+    @scale, @mf_spot, @mf_away = kept
+  end
+
+  # Runs a block with the font set to the size a text lined up left draws in, handing it where
+  # draw_text puts the text's line among the bitmap's own pixels.
+  #
+  # @param x [Numeric] The text's box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
   # @param height [Numeric] Its height.
-  # @param text [Object] The text, measured at the game's font size.
-  # @return [Integer] The row; the top's own row without a scale.
-  def mf_drawn_top(y, height, text)
-    top = mf_line_top(y, height, text)
-    @scale ? mf_edges(0, top, 0, 0)[1] : top
+  # @yieldparam left [Integer] Where the text starts.
+  # @yieldparam top [Integer] The top of the box the engine centres the line in.
+  # @yieldparam room [Integer] How wide a text draws there in that size.
+  # @yieldparam tall [Integer] That box's height.
+  # @return [Object, nil] What the block answers; nil for a font bigger than the engine draws.
+  def mf_on_line(x, y, width, height)
+    return yield(x, y, width, height) unless @scale
+
+    mf_in_font do |shrink, _least, size|
+      next nil if shrink
+
+      left, wide = mf_text_sides(x, width, 0)
+      top, tall = mf_text_rows(y, height, size)
+      yield left, top, wide - MF_TEXT_ROOM, tall
+    end
   end
 
   # Tells the bitmap's scale, the canvas' pixels per pixel of the game's.
@@ -1100,14 +1148,10 @@ class Bitmap
     lines
   end
 
-  # Draws a text in the font times the scale, so it stays sharp, its line starting no higher than
-  # at scale 1 (mf_drawn_top) while it ends inside the bitmap.
+  # Draws a text in the font times the scale, so it stays sharp.
   #
   # @remarks text_size stays the engine's, at the game's font size, so every layout stays as at
-  #   640x480; the box gets a pixel more per scale and MF_TEXT_ROOM toward where the text runs out,
-  #   since the font's letters round to whole pixels at each size and draw_text squeezes a text
-  #   wider than its box. The engine centres a fitted line taller than its canvas box a pixel above
-  #   where it starts at scale 1, its outline on the edge right above the box.
+  #   640x480.
   # @param args [Array] x, y, width, height, the text and its alignment, or a Rect in place of the
   #   first four.
   def draw_text(*args)
@@ -1116,24 +1160,15 @@ class Bitmap
 
     x, y, width, height, text, align = mf_unpacked(args)
     align ||= 0
-    left, top, real_width, real_height = mf_edges(x, y, width, height)
-    room = @scale.ceil + MF_TEXT_ROOM
-    left -= align == 2 ? room : (align == 1 ? room / 2 : 0)
-    real_width += room
-    highest = mf_drawn_top(y, height, text)
-    mf_in_font do |shrink, least|
+    left, wide = mf_text_sides(x, width, align)
+    mf_in_font do |shrink, least, size|
       if shrink
-        mf_draw_large_text(left, top, real_width, real_height, text, align, shrink)
+        _left, top, _wide, tall = mf_edges(x, y, width, height)
+        mf_draw_large_text(left, top, wide, tall, text, align, shrink)
       else
-        mf_fit_text(text.to_s, real_width, least)
-        # A font that rounded up to its box's height would lose its descenders to the box; a box
-        # taller on both sides keeps the text where it was.
-        grow = font.size >= real_height ? MF_TEXT_ROOM : 0
-        box_top = top - grow
-        box_height = real_height + 2 * grow
-        line_top = mf_line_top(box_top, box_height, text)
-        box_top += [[highest - line_top, mf_native_height - line_top - text_size(text.to_s).height].min, 0].max
-        mf_native_draw_text(left, box_top, real_width, box_height, text, align)
+        mf_fit_text(text.to_s, wide, least)
+        top, tall = mf_text_rows(y, height, size)
+        mf_native_draw_text(left, top, wide, tall, text, align)
       end
     end
   end
@@ -1146,6 +1181,60 @@ class Bitmap
     planes = @mf_clear_planes
     @mf_clear_planes = nil
     planes.each { |plane| plane.mf_follow_picture unless plane.disposed? }
+  end
+
+  # Tells the columns of the box the engine draws a text in among the bitmap's own pixels: the box's
+  # own, a pixel more per scale and MF_TEXT_ROOM toward where the text runs out.
+  #
+  # @remarks The font's letters round to whole pixels at each size, and the engine squeezes a text
+  #   wider than its box.
+  # @param x [Numeric] The text's box's left in the game's pixels.
+  # @param width [Numeric] Its width.
+  # @param align [Integer] How the text lines up, as draw_text takes it.
+  # @return [Array<Integer>] The left and the width.
+  def mf_text_sides(x, width, align)
+    left, _top, wide = mf_edges(x, 0, width, 0)
+    room = @scale.ceil + MF_TEXT_ROOM
+    [left - (align == 2 ? room : (align == 1 ? room / 2 : 0)), wide + room]
+  end
+
+  # Tells the rows of the box the engine draws a text in, in the font set now, among the bitmap's own
+  # pixels: its line starts no higher than at scale 1 while it ends inside the bitmap.
+  #
+  # @remarks A line as high as its box would lose its descenders to it, so such a box grows alike on
+  #   both sides.
+  # @param y [Numeric] The text's box's top in the game's pixels.
+  # @param height [Numeric] Its height.
+  # @param size [Integer] The font's size in the game's pixels.
+  # @return [Array<Integer>] The top and the height.
+  def mf_text_rows(y, height, size)
+    _left, top, _wide, tall = mf_edges(0, y, 0, height)
+    grow = font.size >= tall ? MF_TEXT_ROOM : 0
+    top -= grow
+    tall += 2 * grow
+    line = mf_line_height
+    start = mf_line_top(top, tall, line)
+    highest = mf_corner(0, mf_line_top(y, height, mf_line_height(size)))[1]
+    [top + [[highest - start, mf_native_height - start - line].min, 0].max, tall]
+  end
+
+  # Tells how high a line of the bitmap's font is in a size, kept for the next time.
+  #
+  # @remarks The engine tells the font's own height for every text but an empty one.
+  # @param size [Integer] The size, the font's own by default.
+  # @return [Integer] The height.
+  def mf_line_height(size = font.size)
+    font = self.font
+    key = Mod_Framework::UI::Engine::Style.font_traits(font, size) << (font.outline ? true : false)
+    found = MF_LINE_HEIGHTS[key]
+    return found if found
+
+    MF_LINE_HEIGHTS.clear if MF_LINE_HEIGHTS.size >= MF_MOST_LINE_HEIGHTS
+    set = font.size
+    font.size = size
+    height = MF_LINE_HEIGHTS[key] = text_size("H").height
+    font.size = set
+    height
   end
 
   # Gives the bitmap a keeper of the enlarged parts it makes itself, see mf_scaled_part.
@@ -1176,19 +1265,19 @@ class Bitmap
     end
   end
 
-  # Tells where the engine's draw_text starts a text's line in a box: the line of the font set now
-  # centred in it.
+  # Tells where the engine's draw_text starts a text's line in a box: centred in it.
   #
   # @param top [Numeric] The box's top.
   # @param height [Numeric] Its height.
-  # @param text [Object] The text.
+  # @param line [Integer] The line's height, see mf_line_height.
   # @return [Numeric] The line's top.
-  def mf_line_top(top, height, text)
-    top + (height - text_size(text.to_s).height) / 2
+  def mf_line_top(top, height, line)
+    top + (height - line) / 2
   end
 
   # Turns a box into the canvas' pixels by its edges (Layer.box) where they lie on the picture the
-  # bitmap is copied into (mf_away), counted from the bitmap's top left.
+  # bitmap is copied into (mf_away), counted from the bitmap's top left or from the spot drawn from
+  # (mf_from).
   #
   # @param x [Numeric] The box's left.
   # @param y [Numeric] Its top.
@@ -1204,6 +1293,10 @@ class Bitmap
       box[1] -= layer.real(away_y, @scale)
     else
       box = layer.box(x, y, width, height, @scale)
+    end
+    if @mf_spot
+      box[0] += @mf_spot[0]
+      box[1] += @mf_spot[1]
     end
     box
   end
@@ -1359,6 +1452,7 @@ class Bitmap
   #
   # @yieldparam shrink [Float, nil] How much smaller than asked the font is, nil when it is not.
   # @yieldparam least [Integer] The smallest size the font may take.
+  # @yieldparam size [Integer] The font's size in the game's pixels.
   # @return [Object] What the block answers.
   def mf_in_font
     font = self.font
@@ -1371,7 +1465,7 @@ class Bitmap
       font.size = wanted
       shrink = nil
     end
-    yield shrink, mf_least_size(size)
+    yield shrink, mf_least_size(size), size
   ensure
     font.size = size if font
   end
@@ -1396,7 +1490,7 @@ class Bitmap
     font.size -= 1 while font.size > least && text_size(text).width + MF_TEXT_ROOM > width
     return if font.size == fitting
 
-    key = [font.name.to_s, fitting, @scale]
+    key = Mod_Framework::UI::Engine::Style.font_traits(font, fitting) << @scale
     return if MF_FITTED_TEXTS[key]
 
     MF_FITTED_TEXTS[key] = true
@@ -1415,7 +1509,7 @@ class Bitmap
   # @param size [Integer] Its size in the game's pixels.
   # @return [Integer] The size on the canvas.
   def mf_fitting_size(font, size)
-    key = [font.name.to_s, size, font.bold ? true : false, font.italic ? true : false, @scale]
+    key = Mod_Framework::UI::Engine::Style.font_traits(font, size) << @scale
     found = MF_FITTING[key]
     return found if found
 

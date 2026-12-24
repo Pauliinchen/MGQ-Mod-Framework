@@ -4,6 +4,11 @@
 #  Changelog:
 #      Paulinchen  2026-12-24: Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
 #                            - Checked that a plane with the game's empty picture is not painted until it gets another one or its picture is drawn on
+#                            - Checked the letters of a text and of a typed one at the UI factor of 1280x960, a typed one's at 640x480 too
+#                            - Checked that texts at the right of a box end at one column
+#                            - Checked that a text that starts on half a pixel stands on the same pixels both ways
+#                            - Checked that a text, its highlight and one in an animated color start on one pixel
+#                            - Checked that a text drawn at a scale is measured once
 #                            - Checked that a window whose skin Windows refuses works on without it, and that the collector takes a dropped one that waited
 #      Paulinchen  2026-12-23: Checked that split bars filling a frame meet its lines on all four sides, the last bar taking the odd pixel
 #                            - Checked that split bars reach the party frame's top and right lines, and a part inside padding stays off them
@@ -47,7 +52,8 @@
 # window whose skin is refused its pictures works on without its skin, and one the game dropped
 # while its skin waited goes with the collector. A plane with the picture the game makes for an empty
 # name is not painted while scripts read it as they set it, and is painted again once it shows
-# another picture or something draws on its own.
+# another picture or something draws on its own. A text of the interface at 1280x960 has its letters
+# where the font drawn there puts them, built from copies or whole, and keeps them as it is typed.
 
 require_relative "support"
 
@@ -78,7 +84,7 @@ end
 Color = Struct.new(:red, :green, :blue, :alpha)
 
 # The game's font, its normal size the engine's own.
-Font = Struct.new(:name, :size, :bold, :italic) do
+Font = Struct.new(:name, :size, :bold, :italic, :outline) do
   # Tells the size texts take unless one is set, the game's normal font size.
   #
   # @return [Integer] The size.
@@ -845,3 +851,190 @@ plane.bitmap.fill_rect(0, 0, 1, 1, :fog)
 states << told_and_painted.call
 check("a plane with the game's empty picture, hidden and given another, given an empty one again, and that one drawn on [visible to scripts, painted]",
       states, [[true, false], [false, false], [true, false], [true, true]])
+
+# The engine's texts at the UI factor of 1280x960: a letter is as wide as its kind in whole pixels, so
+# it does not grow with the font's size, a text starting with a W measures what that reaches left of
+# its start as well, a line is as high as its font whatever it says, and a letter's ink starts a pixel
+# right of the letter, each pixel told by its letter, column and row.
+LETTER_SHARES = { " " => 0.5, "i" => 0.3, "l" => 0.3, "t" => 0.4, "W" => 0.9 }
+measured = []
+written = []
+lines = []
+copied = []
+Font.send(:attr_accessor, :color, :out_color)
+Bitmap.class_eval do
+  define_method(:letter_width) { |letter| ((LETTER_SHARES[letter] || (letter.ord > 0x3000 ? 1.0 : 0.55)) * self.font.size).round }
+
+  define_method(:text_size) do |text|
+    measured << text
+    Rect.new(0, 0, text.each_char.inject(text.start_with?("W") ? 2 : 0) { |sum, letter| sum + letter_width(letter) }, self.font.size)
+  end
+
+  define_method(:mf_native_draw_text) do |x, y, _width, height, text, _align = 0|
+    written << text
+    lines << y + (height - self.font.size) / 2
+    text.each_char do |letter|
+      wide = letter_width(letter)
+      (1..wide - 2).each { |column| self.font.size.times { |row| put(x + column, lines.last + row, [letter, column, row]) } } unless letter == " "
+      x += wide
+    end
+  end
+
+  define_method(:mf_native_blt) do |x, y, source, part, _opacity = 255|
+    copied << [self, x, part]
+    part.height.times do |row|
+      part.width.times do |column|
+        ink = source.read(part.x + column, part.y + row)
+        put(x + column, y + row, ink) unless ink == :clear
+      end
+    end
+  end
+
+  define_method(:mf_native_get_pixel) { |x, y| Color.new(255, 255, 255, read(x, y) == :clear ? 0 : 255) }
+end
+engine = Mod_Framework::UI::Engine
+engine.const_set(:List, Module.new).const_set(:BAR_ROOM, 10)
+# The drawing of recorded texts, GameDrawing, taken alone from its script.
+drawing = File.read(File.join(SCRIPTS_DIR, "game_drawing.rbx"))[/^      module GameDrawing\r?\n.*?^      end\r?\n/m]
+eval("module Mod_Framework; module UI; module Engine; #{drawing}; end; end; end")
+Mod_Framework::UI.define_singleton_method(:font_bitmap) { |size| Bitmap.new(1, 1).tap { |picture| engine::Style.use_font(picture, size, engine::Style::TEXT) } }
+text_palette = Object.new
+[:drawn_text, :drawn].each { |name| text_palette.define_singleton_method(name) { |color| color } }
+text_palette.define_singleton_method(:animated) { |*_look| nil }
+text_palette.define_singleton_method(:named) { |_name| Color.new(255, 255, 255, 255) }
+labelled = Struct.new(:rect, :palette) do
+  def draws_enabled?
+    true
+  end
+
+  def game_look?
+    false
+  end
+end
+canvas_of = lambda do
+  picture = layer.in_space(true) { Bitmap.new(200, 40) }
+  picture.font.color = picture.font.out_color = Color.new(0, 0, 0, 255)
+  canvas_class.new(labelled.new(Rect.new(0, 0, 200, 40), text_palette), Struct.new(:bitmap, :x, :y).new(picture, 0, 0))
+end
+# The column each letter starts at on a picture and the row its line starts at.
+starts = lambda do |picture|
+  spots = (0...picture.mf_native_height).to_a.product((0...picture.mf_native_width).to_a).select { |y, x| picture.read(x, y).is_a?(Array) && picture.read(x, y)[1, 2] == [1, 0] }
+  spots.map { |y, x| [picture.read(x, y)[0], x - 1, y] }
+end
+line = "Will it Wait"
+look = { :color => Color.new(255, 255, 255, 255), :size => 18, :align => 0 }
+
+# A label of the interface: its letters stand where the font at the canvas' size puts them from the
+# text's start, built from copies as drawn whole.
+built = canvas_of.call
+written.clear
+built.text(11, 5, 180, 24, line, look)
+whole_draws = written.grep(/#{line}/).size
+engine::LabelCache.clear
+engine::GlyphCache.on = false
+whole = canvas_of.call
+whole.text(11, 5, 180, 24, line, look)
+engine::GlyphCache.on = true
+whole.bitmap.font.size = 18
+at = layer.real(11, whole.bitmap.mf_scale_value)
+widths = whole.bitmap.mf_on_line(0, 0, 180, 24) { line.each_char.map { |letter| whole.bitmap.letter_width(letter) } }
+places = line.each_char.each_with_index.map { |letter, index| [letter, at + widths.first(index).inject(0, :+)] }.reject { |letter, _x| letter == " " }
+check("a text at the UI factor of 1280x960 built from copies of its letters [each letter and its column, as the font at the canvas' " \
+      "size runs from the text's start; times it was drawn whole; the text drawn whole lands on the same pixels]",
+      [starts.call(built.bitmap).map { |letter, x, _y| [letter, x] }, whole_draws, starts.call(whole.bitmap) == starts.call(built.bitmap)], [places, 0, true])
+
+# A text four pixels from the left at 800x600 with UI Size Small, where its start falls on half a pixel.
+layer.instance_variable_set(:@share, 0.625)
+at_half = [:draw, :draw_whole].map do |way|
+  picture = canvas_of.call.bitmap
+  picture.font.size = 18
+  frame += 1
+  engine::GlyphCache.send(way, picture, 4, 5, 180, 24, line)
+  starts.call(picture)
+end
+layer.instance_variable_set(:@share, 1.8045112781954886)
+check("a text that starts on half a pixel of the canvas [the first letter's column built from copies, the text drawn whole on the same pixels]",
+      [at_half[0].map { |_letter, x, _y| x }.min, at_half[1] == at_half[0]], [3, true])
+
+# Texts at the right of one box end at one column, whatever their widths round to.
+ends = ["HP 31", "Will it", "Wait", "3", "tilt"].map do |value|
+  aligned = canvas_of.call
+  aligned.text(11, 5, 180, 24, value, look.merge(:align => :right))
+  aligned.bitmap.font.size = 18
+  starts.call(aligned.bitmap).map { |_letter, x, _y| x }.max + aligned.bitmap.mf_on_line(0, 0, 180, 24) { aligned.bitmap.letter_width(value[-1]) }
+end
+check("texts at the right of a box at the UI factor of 1280x960 [the column each ends at]", ends.uniq, [layer.real(191, 1.8045112781954886)])
+
+# One text plain, with a part highlighted and in an animated color, in the middle and at the right of
+# a box at two places, at the second of which the box's left and the text's start in it round up both
+# while their sum rounds down, on pictures that know where they stand.
+engine.const_set(:TextMatch, Module.new).define_singleton_method(:places) { |text, part| [[text.index(part), part.size]] }
+moving = Object.new
+moving.define_singleton_method(:colors) { |count| [Color.new(255, 0, 0, 255)] * count }
+value = "Wait it"
+beside = [:center, :right].product([11, 20]).map do |side, x|
+  aligned = look.merge(:align => side)
+  plain, marked, animated = 3.times.map { canvas_of.call }
+  marked.define_singleton_method(:contrast?) { false }
+  [plain, marked, animated].each { |canvas| canvas.bitmap.mf_away = [3, 7] }
+  plain.text(x, 5, 160, 24, value, aligned)
+  marked.text(x, 5, 160, 24, value, aligned.merge(:highlight => "it"))
+  animated.send(:moving_text, x, 5, 160, 24, value, aligned, moving)
+  letters = starts.call(plain.bitmap)
+  plate = (0...marked.bitmap.mf_native_width).select { |column| (0...marked.bitmap.mf_native_height).any? { |row| marked.bitmap.read(column, row).is_a?(Color) } }.min
+  [side, x, plate - letters[2][1], starts.call(marked.bitmap) == letters, starts.call(animated.bitmap) == letters]
+end
+check("a text in the middle and at the right of a box at two places [its place, how far its highlight starts beside the letter, whether the " \
+      "highlighted and the animated text's letters stand where the plain one's do]",
+      beside, [:center, :right].product([11, 20]).map { |side, x| [side, x, 0, true, true] })
+
+# A text typed letter by letter, its last letters fading in, other texts drawn between; at 640x480 in
+# a small font, whose thin letters run wider than they measure.
+typed = lambda do |line, look|
+  whole = canvas_of.call
+  whole.text(11, 5, 180, 24, line, look)
+  letters = starts.call(whole.bitmap)
+  whole.bitmap.font.size = look[:size]
+  widths = whole.bitmap.mf_on_line(0, 0, 180, 24) { line.each_char.map { |letter| whole.bitmap.letter_width(letter) } }
+  at = layer.real(11, whole.bitmap.mf_scale_value)
+  bounds = (1...line.size).map { |count| at + widths.first(count).inject(0, :+) + 1 }
+  spots = []
+  seen = (1..line.size).map do |count|
+    frame += 1
+    canvas = canvas_of.call
+    canvas.text(11, 5, 180, 24, "HP #{count}", look)
+    canvas = canvas_of.call
+    copied.clear
+    op = [:text, 0, 0, 180, 24, line[0, count], 0, nil, look[:size], 0, 0, Array.new(count, frame)]
+    engine::GameDrawing.send(:fading_cut, canvas, op, 11, 5, 180, look.dup, [count - 4, 0].max)
+    parts = copied.select { |onto, _x, _part| onto.equal?(canvas.bitmap) }
+    spots << [parts.last[2].x, parts.last[2].y]
+    [starts.call(canvas.bitmap) - letters, parts.each_cons(2).all? { |(_onto, x, part), (_next, after, _part)| x + part.width == after },
+     parts.drop(1).map { |_onto, x, _part| x } - bounds]
+  end
+  [seen.map(&:first).flatten, seen.all? { |found| found[1] }, seen.map(&:last).flatten, spots.uniq.size > 1]
+end
+at_double = typed.call(line, look)
+layer.instance_variable_set(:@share, 640 / 709.0)
+at_least = typed.call("Will it ill till lilli still ill", look.merge(:size => 14))
+layer.instance_variable_set(:@share, 1)
+at_one = typed.call(line, look)
+layer.instance_variable_set(:@share, 1.8045112781954886)
+check("a text typed letter by letter keeps every letter where the whole text has it, at 1280x960, at 640x480 and at scale 1 [letters off their place " \
+      "after any letter; its parts side by side; the parts that start anywhere but where a letter does; whether it changed its place on " \
+      "the sheets]",
+      [at_double, at_least, at_one], [[[], true, [], true]] * 3)
+
+# The texts of a game window at a scale: each is measured once, and the lines of texts in Latin, in
+# Japanese and in both start at one row.
+contents = layer.in_space(true) { Bitmap.new(200, 40) }
+contents.font.size = 18
+contents.draw_text(0, 3, 180, 24, "Herb")
+lines.clear
+counts = ["Potion", "ポーション", "Potion ポーション"].map do |text|
+  measured.clear
+  contents.draw_text(0, 3, 180, 24, text)
+  measured.dup
+end
+check("a text drawn at a scale is measured once, its line where every other line is [the texts measured, the rows]",
+      [counts, lines.uniq.size], [[["Potion"], ["ポーション"], ["Potion ポーション"]], 1])

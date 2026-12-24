@@ -2,6 +2,7 @@
 #  component_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told the scale a kept text was drawn at
 #      Paulinchen  2026-11-07: Drew a cached text with the outline and opacity the cache now takes
 #      Paulinchen  2026-11-06: Kept only the pictures of texts and the batches C# refused, which no layer test walks
 #                            - Called the engine's classes by their names under UI::Engine
@@ -60,7 +61,7 @@ in_game_folder do
     # The pictures of texts stay within their budget and are freed at the title.
     cache = ui::Engine::LabelCache
     cache.clear
-    big = (1..3).map { |number| cache.find(["big #{number}"]) { cache::Label.new(Bitmap.new(1024, 512), 0, 0, false) }.bitmap }
+    big = (1..3).map { |number| cache.find(["big #{number}"]) { cache::Label.new(Bitmap.new(1024, 512), 0, 0, false, nil, nil, 1) }.bitmap }
     check("the pictures of texts take at most 4 MB, the least recently drawn freed first", big.map { |bitmap| bitmap.disposed? }, [true, false, false])
     Object.class_eval("class Scene_Title < Scene_Base; end") unless defined?(Scene_Title)
     $scene_now = Scene_Title.new

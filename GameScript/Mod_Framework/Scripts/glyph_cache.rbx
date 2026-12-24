@@ -2,6 +2,11 @@
 #  glyph_cache.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Built texts at the picture's own pixels in the font size drawn there
+#                            - Handed out the places on a sheet in its own pixels
+#                            - Built a narrowed text by the same way as any other
+#                            - Measured a character by the way it takes inside a text
+#                            - Started a text drawn whole on the pixel its copies start on, also where that is half a pixel in
 #      Paulinchen  2026-12-14: Took where a text starts in its box from the one rule the labels keep
 #      Paulinchen  2026-12-10: Looked for the characters a look still lacks without listing them all each frame
 #      Paulinchen  2026-12-02: Worked out the look of a text once per draw, from the key its font was measured by
@@ -22,7 +27,8 @@ module Mod_Framework
       # A few shared pictures that many small pictures lie on, so a cache holds a few pictures instead
       # of one each, since every picture holds Windows GDI handles: each small picture takes room on
       # a shelf of its height, and once the most sheets are full the least recently used one is
-      # cleared and what lay on it forgotten.
+      # cleared and what lay on it forgotten. A place lies on a sheet's own pixels and is told in them,
+      # so a picture lies the same at every place.
       class Sheets
         # A shared picture: the picture, its shelves (each [top, height, the left of its free room]),
         # the top of its free room below them, what lies on it and the use that used it last.
@@ -30,7 +36,8 @@ module Mod_Framework
 
         # Makes the sheets, none drawn yet.
         #
-        # @param width [Integer] A sheet's width in pixels.
+        # @param width [Integer] A sheet's width in the game's pixels, which a sheet holds at the scale
+        #   it is made for.
         # @param height [Integer] Its height.
         # @param most [Integer] The most sheets.
         # @yieldparam sheet [Sheet] A sheet about to be cleared or dropped; the block forgets the
@@ -59,17 +66,19 @@ module Mod_Framework
         # Finds room on a sheet: on a sheet with room, else on a new sheet while fewer than the most
         # exist, else on the least recently used sheet, cleared, unless the use going on marked it.
         #
-        # @param width [Integer] The room's width.
+        # @param width [Integer] The room's width in the sheet's own pixels.
         # @param height [Integer] Its height.
+        # @param scale [Numeric] The scale of what goes there.
         # @return [Array, nil] The sheet and the room's left and top; nil where none is found.
-        def place(width, height)
-          return nil if width > @width || height > @height
+        def place(width, height, scale)
+          size = [(@width * scale).ceil, (@height * scale).ceil]
+          return nil if width > size[0] || height > size[1]
 
           @sheets.each do |sheet|
             spot = spot_on(sheet, width, height)
             return [sheet] + spot if spot
           end
-          sheet = spare_sheet
+          sheet = spare_sheet(size)
           sheet && [sheet] + spot_on(sheet, width, height)
         end
 
@@ -98,7 +107,7 @@ module Mod_Framework
         #
         # @return [Integer] The bytes.
         def bytes
-          @sheets.size * @width * @height * 4
+          @sheets.inject(0) { |sum, sheet| sum + sheet.bitmap.width * sheet.bitmap.height * 4 }
         end
 
         private
@@ -110,9 +119,9 @@ module Mod_Framework
         # @param height [Integer] Its height.
         # @return [Array<Integer>, nil] The room's left and top, nil where the sheet has none.
         def spot_on(sheet, width, height)
-          shelf = sheet.shelves.find { |_top, tall, free| tall == height && free + width <= @width }
+          shelf = sheet.shelves.find { |_top, tall, free| tall == height && free + width <= sheet.bitmap.width }
           unless shelf
-            return nil if sheet.bottom + height > @height
+            return nil if width > sheet.bitmap.width || sheet.bottom + height > sheet.bitmap.height
 
             shelf = [sheet.bottom, height, 0]
             sheet.shelves << shelf
@@ -123,24 +132,49 @@ module Mod_Framework
           [left, shelf[0]]
         end
 
-        # Hands out an empty sheet: a new one while fewer than the most exist, else the least
-        # recently used one cleared.
+        # Hands out an empty sheet of a size at least: a new one while fewer than the most exist, else
+        # the least recently used one cleared, or made anew where it is smaller.
         #
-        # @return [Sheet, nil] The sheet, nil where the use going on marked every sheet.
-        def spare_sheet
+        # @param size [Array<Integer>] The width and the height in the sheet's own pixels.
+        # @return [Sheet, nil] The sheet, nil where the use going on marked every sheet or the engine
+        #   has no room for its picture.
+        def spare_sheet(size)
           if @sheets.size < @most
-            sheet = Sheet.new(Bitmap.new(@width, @height), [], 0, [], 0)
+            made = picture(size)
+            return nil unless made
+
+            sheet = Sheet.new(made, [], 0, [], 0)
             @sheets << sheet
             return sheet
           end
           sheet = @sheets.min_by { |one| one.used }
           return nil if sheet.used == @stamp
 
+          if sheet.bitmap.width < size[0] || sheet.bitmap.height < size[1]
+            made = picture(size)
+            return nil unless made
+          end
           forget(sheet)
-          sheet.bitmap.clear
+          if made
+            sheet.bitmap.dispose
+            sheet.bitmap = made
+          else
+            sheet.bitmap.clear
+          end
           sheet.shelves = []
           sheet.bottom = 0
           sheet
+        end
+
+        # Makes a sheet's picture, whose pixels are the canvas'.
+        #
+        # @param size [Array<Integer>] Its width and height.
+        # @return [Bitmap, nil] The picture, nil where the engine has no room for it.
+        def picture(size)
+          Screen::Layer.plain { Bitmap.new(*size) }
+        rescue RGSSError => error
+          Screen.log_once([:sheet, size], "could not make a sheet of #{size.join('x')} for texts (#{error.message})")
+          nil
         end
 
         # Has the cache forget what lies on a sheet.
@@ -157,6 +191,10 @@ module Mod_Framework
       # copying a small picture. Characters are drawn as a text first needs them, so a text of the
       # untranslated game in Japanese works as one in English.
       #
+      # A text is put together on its picture's own pixels in the font size draw_text takes at the
+      # picture's scale (Bitmap#mf_on_line): each character stands where the widths of that font put
+      # it from the text's start, and is copied there without rounding.
+      #
       # The characters lie on at most MOST_SHEETS shared sheets, so the cache holds at most nine
       # pictures (the sheets and the one that measures), since every picture holds Windows GDI
       # handles and a picture per character ran the game out of them.
@@ -167,10 +205,10 @@ module Mod_Framework
       # nothing past U+FFFF), and the text fits its box, which draw_text would squeeze. Anything else
       # draws with draw_text, as does every text while the glyphs are off.
       module GlyphCache
-        # The bytes the sheets may take at most.
+        # The bytes the sheets may take at most at scale 1.
         BUDGET = 4 * 1024 * 1024
 
-        # A sheet's width and height in pixels.
+        # A sheet's width and height in the game's pixels.
         SHEET_WIDTH = 512
         SHEET_HEIGHT = 256
 
@@ -178,8 +216,12 @@ module Mod_Framework
         MOST_SHEETS = BUDGET / (SHEET_WIDTH * SHEET_HEIGHT * 4)
 
         # The room beside a character in its cell, where its outline and its strokes may reach past
-        # its width.
+        # its width, in the game's pixels.
         PAD = 4
+
+        # How far right of its place a text drawn whole behind its space starts, in the game's pixels: a
+        # start on half a pixel left of the picture rounds away from it, one inside the picture into it.
+        HALF_NUDGE = 1 / 1024.0
 
         # The pixels kept empty right of and below each character's place on a sheet, so ink that
         # reaches past a cell never lands on its neighbor.
@@ -188,7 +230,7 @@ module Mod_Framework
         # The most fonts and sizes whose widths are kept; more empty them all.
         MOST_FONTS = 64
 
-        # The most character widths kept per font and size; more empty that font's.
+        # The most characters measured kept per font and size; more empty that font's.
         MOST_WIDTHS = 4096
 
         # Texts a font may kern, each set closer than its characters, which the check per font measures.
@@ -216,6 +258,11 @@ module Mod_Framework
         # The characters that draw nothing, only take room.
         BLANKS = [0x20, 0x3000]
 
+        # The character each other one is measured behind.
+        #
+        # @remarks The engine widens a text by what its first character reaches left of its start, so a
+        #   character alone may measure wider than the way it takes inside a text.
+        BEFORE = "H"
 
         # The characters drawn anew in one frame at most, the first text of a frame excepted; a text
         # that needs more draws whole with draw_text, which costs a screen's first opening far less
@@ -245,10 +292,12 @@ module Mod_Framework
         # place.
         Glyph = Struct.new(:sheet, :stroke, :fill)
 
-        # A font at a size: a copy of the font that measures, the room a text gets past the widths of
-        # its characters, whether texts in it may be built from copies, the widths of its characters
-        # by code point, and the key it was measured by, see metric_key.
-        Metric = Struct.new(:font, :extra, :faithful, :widths, :key)
+        # A font at a size on pictures of a scale: a copy of the font that measures, PAD at the scale,
+        # the width of BEFORE, the widths its characters take in a text and what each takes past that
+        # as a text's first, both by code point, whether texts measure as the sum of their characters,
+        # whether they may be built from copies, both nil before their check, and the key it was
+        # measured by, see metric_key.
+        Metric = Struct.new(:font, :scale, :pad, :before, :widths, :firsts, :summed, :faithful, :key)
 
         extend Logging
 
@@ -258,7 +307,7 @@ module Mod_Framework
         # Whether texts are built from copies; off, every text draws with draw_text.
         @on = true
 
-        # The fonts and sizes measured, by their key, see metric_key.
+        # The fonts measured, by their key, see metric_key.
         @metrics = {}
 
         # The characters drawn by the look they were drawn in (see face_key), each by its code point.
@@ -292,75 +341,104 @@ module Mod_Framework
           @on = on ? true : false
         end
 
-        # Draws a text from copies of its characters as Bitmap#draw_text would draw it in the
-        # picture's font.
+        # Draws a text from copies of its characters from where it starts, as draw_whole would.
         #
         # @param bitmap [Bitmap] The picture, its font set.
-        # @param x [Integer] The box's left.
+        # @param x [Integer] Where the text starts.
+        # @param y [Integer] Its box's top.
+        # @param width [Integer] Its box's width from x.
+        # @param height [Integer] Its box's height.
+        # @param text [String] The text.
+        # @return [Boolean] Whether it drew the text; false leaves the text to draw_text.
+        def self.draw(bitmap, x, y, width, height, text)
+          build(bitmap, x, y, width, height, placeable(text)) do |metric, codes, look, room, tall|
+            next nil unless affordable?(metric, look, codes) && faithful?(metric, bitmap.font, tall) && total(metric, codes) <= room
+
+            1
+          end
+        end
+
+        # Draws a text narrower than it is from copies of its characters: each character whole at its
+        # size, the characters set closer alike.
+        #
+        # @remarks It takes every character, also those placeable refuses, since draw_text would squeeze
+        #   the text by dropping columns of its letters.
+        # @param bitmap [Bitmap] The picture, its font set.
+        # @param x [Integer] Where the text starts.
+        # @param y [Integer] Its box's top.
+        # @param width [Integer] How wide it draws.
+        # @param height [Integer] Its box's height.
+        # @param text [String] The text.
+        # @return [Boolean] Whether it drew the text; false leaves the text to draw_text.
+        def self.draw_narrowed(bitmap, x, y, width, height, text)
+          build(bitmap, x, y, width, height, codes_of(text)) do |metric, codes, _look, _room, _tall|
+            [width * metric.scale / [total(metric, codes), 1].max.to_f, 1].min
+          end
+        end
+
+        # Builds a text from copies of its characters at the picture's own pixels.
+        #
+        # @param bitmap [Bitmap] The picture, its font set.
+        # @param x [Integer] Where the text starts.
+        # @param y [Integer] Its box's top.
+        # @param width [Integer] Its box's width from x.
+        # @param height [Integer] Its box's height.
+        # @param codes [Array<Integer>, nil] The text's code points, nil for a text that draws whole.
+        # @yieldparam metric [Metric] The font measured.
+        # @yieldparam codes [Array<Integer>] The text's code points.
+        # @yieldparam look [Array] The look the text draws in, see face_key.
+        # @yieldparam room [Integer] How wide the text may draw, in the picture's own pixels.
+        # @yieldparam tall [Integer] The line's height there.
+        # @yieldreturn [Numeric, nil] The share of their widths the characters take, nil to build nothing.
+        # @return [Boolean] Whether it drew the text.
+        def self.build(bitmap, x, y, width, height, codes)
+          return false unless @on && codes
+
+          drawn = on_line(bitmap, x, y, width, height) do |left, top, room, tall|
+            font = bitmap.font
+            metric = metric(font, scale_of(bitmap))
+            look = face_key(metric, font, tall)
+            share = yield(metric, codes, look, room, tall)
+            glyphs = share && glyphs_for(metric, font, codes, tall, look)
+            paste(bitmap, glyphs, metric, codes, left, top, font.outline, share) if glyphs
+            glyphs
+          end
+          drawn ? true : false
+        rescue => e
+          log_once([:draw, e.class], "building a text from its characters FAILED, texts draw whole: #{Logging.failure(e)}")
+          @on = false
+          false
+        end
+        private_class_method :build
+
+        # Runs a block with a picture's font set to the size a text draws in there, see
+        # Bitmap#mf_on_line; on a picture without a scale its font and the text's box as they are.
+        #
+        # @param bitmap [Bitmap] The picture, its font set.
+        # @param x [Integer] The text's box's left.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
-        # @param text [String] The text.
-        # @param align [Integer] 0 for left, 1 for centered, 2 for right.
-        # @return [Boolean] Whether it drew the text; false leaves the text to draw_text.
-        def self.draw(bitmap, x, y, width, height, text, align = 0)
-          return false unless @on
+        # @yieldparam left [Integer] Where the text starts, among the picture's own pixels.
+        # @yieldparam top [Integer] The top of the box its line lies in.
+        # @yieldparam room [Integer] How wide the text may draw.
+        # @yieldparam tall [Integer] That box's height.
+        # @return [Object, nil] What the block answers, nil for a font too big to draw at the scale.
+        def self.on_line(bitmap, x, y, width, height)
+          return yield(x, y, width, height) unless bitmap.respond_to?(:mf_on_line)
 
-          codes = placeable(text)
-          return false unless codes
-
-          font = bitmap.font
-          metric = metric(font)
-          look = metric && face_key(metric, font, height)
-          return false unless metric && affordable?(metric, look, codes) && faithful?(metric, font, height)
-
-          total = codes.inject(metric.extra) { |sum, code| sum + width_of(metric, code) }
-          return false if total > width
-
-          glyphs = glyphs_for(metric, font, codes, height, look)
-          return false unless glyphs
-
-          left = x + LabelCache.lead(align, width, total)
-          paste(bitmap, glyphs, metric, codes, left, y, font.outline)
-          true
-        rescue => e
-          log_once([:draw, e.class], "building a text from its characters FAILED, texts draw whole: #{Logging.failure(e)}")
-          @on = false
-          false
+          bitmap.mf_on_line(x, y, width, height) { |left, top, room, tall| yield left, top, room, tall }
         end
+        private_class_method :on_line
 
-        # Draws characters from copies each at its own place, as a text set narrower than it is
-        # draws them: every outline first, then the letters.
+        # Tells the scale a picture draws its texts at.
         #
-        # @param bitmap [Bitmap] The picture, its font set.
-        # @param x [Integer] Where the places count from.
-        # @param y [Integer] The line's top.
-        # @param height [Integer] Its height.
-        # @param places [Array<Array>] Each character's left from x and the character.
-        # @return [Boolean] Whether it drew them; false leaves them to draw_text.
-        def self.draw_placed(bitmap, x, y, height, places)
-          return false unless @on
-
-          codes = placeable(places.map { |_left, char| char }.join)
-          return false unless codes && codes.size == places.size
-
-          font = bitmap.font
-          metric = metric(font)
-          look = metric && face_key(metric, font, height)
-          return false unless metric && affordable?(metric, look, codes) && faithful?(metric, font, height)
-
-          glyphs = glyphs_for(metric, font, codes, height, look)
-          return false unless glyphs
-
-          (font.outline ? [:stroke, :fill] : [:fill]).each do |layer|
-            places.each_with_index { |(left, _char), index| bitmap.blt(x + left - PAD, y, glyphs[index].sheet.bitmap, glyphs[index][layer]) if glyphs[index] }
-          end
-          true
-        rescue => e
-          log_once([:draw, e.class], "building a text from its characters FAILED, texts draw whole: #{Logging.failure(e)}")
-          @on = false
-          false
+        # @param bitmap [Bitmap] The picture.
+        # @return [Numeric] The scale.
+        def self.scale_of(bitmap)
+          bitmap.respond_to?(:mf_on_line) ? bitmap.mf_scale_value : 1
         end
+        private_class_method :scale_of
 
         # Measures a text in a picture's font as Bitmap#text_size would, from the widths of its
         # characters.
@@ -373,9 +451,28 @@ module Mod_Framework
 
           codes = placeable(text)
           metric = codes && metric(bitmap.font)
-          return nil unless metric && metric.faithful
+          return nil unless metric && summed?(metric)
 
-          codes.inject(metric.extra) { |sum, code| sum + width_of(metric, code) }
+          measured(metric, codes)
+        end
+
+        # Tells how far a text's characters run from its start as draw places them, in the font the
+        # text draws in on a picture.
+        #
+        # @remarks A text measured whole may be wider by what its first character reaches left of the
+        #   text's start.
+        # @param bitmap [Bitmap] The picture, its font set.
+        # @param text [String] The text.
+        # @return [Float, nil] The game's pixels, unrounded; nil where the font or the text is not built
+        #   from copies.
+        def self.run(bitmap, text)
+          return nil unless @on
+
+          codes = placeable(text)
+          codes && on_line(bitmap, 0, 0, 0, bitmap.font.size) do
+            metric = metric(bitmap.font, scale_of(bitmap))
+            summed?(metric) ? total(metric, codes) / metric.scale.to_f : nil
+          end
         end
 
         # Draws the characters of WARM_TEXT ahead, within a frame's budget, in the next look of
@@ -389,16 +486,15 @@ module Mod_Framework
           height = UI.line_height_of(line)
           bitmap = Scratch.bitmap(Graphics.width, height)
           Style.use_font(bitmap, size, Palette.live.named(color) || Style::TEXT)
-          font = bitmap.font
-          metric = metric(font)
-          return unless metric
-
-          look = face_key(metric, font, height)
-          chunk = warm_chunk(@faces[look], metric.faithful.nil? ? 1 : budget)
-          return @warm_place += 1 unless chunk
-          return unless affordable?(metric, look, chunk, budget) && faithful?(metric, font, height)
-
-          glyphs_for(metric, font, chunk, height, look)
+          chunk = nil
+          on_line(bitmap, 0, 0, Graphics.width, height) do |_left, _top, _room, tall|
+            font = bitmap.font
+            metric = metric(font, scale_of(bitmap))
+            look = face_key(metric, font, tall)
+            chunk = warm_chunk(@faces[look], metric.faithful.nil? ? 1 : budget)
+            glyphs_for(metric, font, chunk, tall, look) if chunk && affordable?(metric, look, chunk, budget) && faithful?(metric, font, tall)
+          end
+          @warm_place += 1 unless chunk
         rescue => e
           log_once([:warm, e.class], "drawing the characters ahead FAILED: #{Logging.failure(e)}")
           @warm_place = WARM_LOOKS.size
@@ -482,7 +578,7 @@ module Mod_Framework
         private_class_method :spend
 
         # Draws a text whole with Bitmap#draw_text aligned left, starting at x, behind a space in a
-        # box that starts a space further left.
+        # box that starts a space further left, the space as wide as it draws at the picture's scale.
         #
         # draw_text cuts what reaches left of where its text starts, such as the outline of a letter
         # reaching left of its place, and starts a centered or right aligned text a pixel left of
@@ -495,7 +591,9 @@ module Mod_Framework
         # @param height [Integer] Its box's height.
         # @param text [String] The text.
         def self.draw_whole(bitmap, x, y, width, height, text)
-          lead = width_of(metric(bitmap.font), BLANKS.first)
+          scale = scale_of(bitmap)
+          real = on_line(bitmap, x, y, width, height) { width_of(metric(bitmap.font, scale), BLANKS.first) } unless scale == 1
+          lead = real ? real / scale.to_f - HALF_NUDGE : width_of(metric(bitmap.font), BLANKS.first)
           bitmap.draw_text(x - lead, y, width + lead, height, " " + text)
         end
 
@@ -521,11 +619,20 @@ module Mod_Framework
         # @param text [String] The text.
         # @return [Array<Integer>, nil] The code points, nil for a text that draws whole.
         def self.placeable(text)
-          codes = text.unpack("U*")
-          codes.all? { |code| placeable_code?(code) } ? codes : nil
+          codes = codes_of(text)
+          codes && codes.all? { |code| placeable_code?(code) } ? codes : nil
+        end
+
+        # Tells a text's code points.
+        #
+        # @param text [String] The text.
+        # @return [Array<Integer>, nil] The code points, nil for a text that is none in UTF-8.
+        def self.codes_of(text)
+          text.unpack("U*")
         rescue ArgumentError
           nil
         end
+        private_class_method :codes_of
 
         # Tells whether a character can be built from a copy, see UNPLACEABLE.
         #
@@ -538,22 +645,22 @@ module Mod_Framework
           UNPLACEABLE.none? { |first, last| code >= first && code <= last }
         end
 
-        # Tells the font and size of a font, measured the first time: the room past the characters'
-        # widths and their first widths.
+        # Hands out a font measured at its size, kept from its first use.
         #
         # @param font [Font] The font.
-        # @return [Metric, nil] The font measured, nil when it cannot be.
-        def self.metric(font)
-          key = metric_key(font)
+        # @param scale [Numeric] The scale of the pictures texts in it are built on; 1 for the font the
+        #   game measures with, which layouts go by.
+        # @return [Metric] The font measured.
+        def self.metric(font, scale = 1)
+          key = metric_key(font, scale)
           found = @metrics[key]
           return found if found
 
           clear_metrics if @metrics.size >= MOST_FONTS
           copy = Font.new
           copy_font(copy, font)
-          metric = Metric.new(copy, 0, nil, {}, key)
-          measure = measure(metric)
-          metric.extra = 2 * measure.text_size("H").width - measure.text_size("HH").width
+          metric = Metric.new(copy, scale, (PAD * scale).ceil, nil, {}, {}, nil, nil, key)
+          metric.before = measure(metric).text_size(BEFORE).width
           @metrics[key] = metric
         end
         private_class_method :metric
@@ -585,18 +692,32 @@ module Mod_Framework
         # @return [Boolean] Whether they may.
         def self.faithful?(metric, font, height)
           return metric.faithful unless metric.faithful.nil?
+          return metric.faithful = false unless summed?(metric)
 
-          kerned = KERNED.find { |pair| measure(metric).text_size(pair).width != pair.unpack("U*").inject(metric.extra) { |sum, code| sum + width_of(metric, code) } }
-          differing = kerned ? nil : differing_share(metric, font, height)
-          metric.faithful = kerned.nil? && (differing.nil? || differing <= PIXEL_SHARE)
-          why = kerned ? "it sets \"#{kerned}\" closer than its letters" : (differing ? format("%.1f%% of the sample's pixels differ", differing * 100) : "the pixels were not compared")
-          log("#{describe(font)}: texts #{metric.faithful ? 'are built from their characters' : 'draw whole'}, #{why}")
+          differing = differing_share(metric, font, height)
+          metric.faithful = differing.nil? || differing <= PIXEL_SHARE
+          why = differing ? format("%.1f%% of the sample's pixels differ", differing * 100) : "the pixels were not compared"
+          log("#{describe(metric)}: texts #{metric.faithful ? 'are built from their characters' : 'draw whole'}, #{why}")
           metric.faithful
         end
         private_class_method :faithful?
 
+        # Tells whether a font measures a text as the sum of its characters, checked the first time on
+        # texts a font may kern.
+        #
+        # @param metric [Metric] The font measured.
+        # @return [Boolean] Whether it does.
+        def self.summed?(metric)
+          return metric.summed unless metric.summed.nil?
+
+          kerned = KERNED.find { |pair| measure(metric).text_size(pair).width != measured(metric, pair.unpack("U*")) }
+          log("#{describe(metric)}: texts draw whole and are measured whole, it sets \"#{kerned}\" closer than its letters") if kerned
+          metric.summed = kerned.nil?
+        end
+        private_class_method :summed?
+
         # Draws the sample both ways and tells the share of its pixels that differ, where the game
-        # reads pixels.
+        # reads pixels: as many columns as at scale 1, spread over the sample.
         #
         # @param metric [Metric] The font measured.
         # @param font [Font] The font.
@@ -609,17 +730,16 @@ module Mod_Framework
           glyphs = glyphs_for(metric, font, codes, height, face_key(metric, font, height))
           return nil unless glyphs
 
-          width = measure(metric).text_size(SAMPLE).width + 2 * PAD
-          whole = Bitmap.new(width, height)
-          built = Bitmap.new(width, height)
+          width = total(metric, codes) + 2 * metric.pad
+          whole, built = Screen::Layer.plain { [Bitmap.new(width, height), Bitmap.new(width, height)] }
           copy_font(whole.font, font)
-          draw_whole(whole, PAD, 0, width - PAD, height, SAMPLE)
-          paste(built, glyphs, metric, codes, PAD, 0, font.outline)
-          differing = 0
-          width.times do |x|
-            height.times { |y| differing += 1 if far_apart?(whole.get_pixel(x, y), built.get_pixel(x, y)) }
+          draw_whole(whole, metric.pad, 0, width - metric.pad, height, SAMPLE)
+          paste(built, glyphs, metric, codes, metric.pad, 0, font.outline)
+          columns = (0...width).step(metric.scale.ceil).to_a
+          differing = columns.inject(0) do |sum, x|
+            sum + (0...height).count { |y| far_apart?(whole.get_pixel(x, y), built.get_pixel(x, y)) }
           end
-          differing.to_f / (width * height)
+          differing.to_f / (columns.size * height)
         ensure
           whole.dispose if whole && !whole.disposed?
           built.dispose if built && !built.disposed?
@@ -637,24 +757,26 @@ module Mod_Framework
         end
         private_class_method :far_apart?
 
-        # Copies the characters of a text onto a picture, all outlines first and the letters over
-        # them, so no letter hides under the outline of the next as with draw_text.
+        # Copies the characters of a text onto a picture's own pixels, all outlines first and the
+        # letters over them, as draw_text draws them.
         #
         # @param bitmap [Bitmap] The picture.
         # @param glyphs [Array<Glyph, nil>] The text's characters drawn, nil for a blank.
         # @param metric [Metric] The font measured.
         # @param codes [Array<Integer>] The text's code points.
         # @param left [Integer] Where the text starts.
-        # @param top [Integer] Its box's top.
+        # @param top [Integer] Its line's box's top.
         # @param outline [Boolean] Whether the font has an outline.
-        def self.paste(bitmap, glyphs, metric, codes, left, top, outline)
+        # @param share [Numeric] The share of their widths the characters take.
+        def self.paste(bitmap, glyphs, metric, codes, left, top, outline, share = 1)
+          copy = bitmap.respond_to?(:mf_native_blt) ? :mf_native_blt : :blt
           layers = outline ? [:stroke, :fill] : [:fill]
           layers.each do |layer|
-            x = left
+            before = 0
             codes.each_with_index do |code, index|
               glyph = glyphs[index]
-              bitmap.blt(x - PAD, top, glyph.sheet.bitmap, glyph[layer]) if glyph
-              x += width_of(metric, code)
+              bitmap.send(copy, left + (before * share).round - metric.pad, top, glyph.sheet.bitmap, glyph[layer]) if glyph
+              before += width_of(metric, code)
             end
           end
         end
@@ -696,9 +818,11 @@ module Mod_Framework
         private_class_method :glyphs_for
 
         # Draws one character straight onto a sheet: its outline in the outline's color, and its
-        # letter with an outline that does not show, each PAD into a cell where draw_text puts them,
+        # letter with an outline that does not show, each a pad into a cell where draw_text puts them,
         # so its outline and a letter reaching left of its place keep their room in the cell.
         #
+        # @remarks draw_text sets a text without its outline a pixel lower, so the letter keeps the
+        #   outline on.
         # @param metric [Metric] The font measured.
         # @param font [Font] The font.
         # @param code [Integer] The character's code point.
@@ -707,9 +831,10 @@ module Mod_Framework
         # @return [Glyph, nil] The character drawn, nil when no sheet has room.
         def self.draw_glyph(metric, font, code, height, key)
           char = [code].pack("U")
-          width = measure(metric).text_size(char).width + 2 * PAD
+          pad = metric.pad
+          width = width_of(metric, code) + 2 * pad
           room = (font.outline ? 2 : 1) * (width + GAP)
-          placed = @sheets.place(room, height + GAP)
+          placed = @sheets.place(room, height + GAP, metric.scale)
           return nil unless placed
 
           sheet, left, top = placed
@@ -719,20 +844,19 @@ module Mod_Framework
           if font.outline
             copy_font(picture.font, font)
             picture.font.color = Color.new(font.out_color.red, font.out_color.green, font.out_color.blue, font.out_color.alpha)
-            draw_whole(picture, left + PAD, top, width - PAD, height, char)
+            draw_whole(picture, left + pad, top, width - pad, height, char)
             stroke = Rect.new(left, top, width, height)
             left += width + GAP
           end
           copy_font(picture.font, font)
           picture.font.out_color = Color.new(0, 0, 0, 0) if font.outline
-          draw_whole(picture, left + PAD, top, width - PAD, height, char)
+          draw_whole(picture, left + pad, top, width - pad, height, char)
           sheet.entries << [key, code]
           Glyph.new(sheet, stroke, Rect.new(left, top, width, height))
         end
         private_class_method :draw_glyph
 
-        # Tells a character's width in a font, measured the first time without the room draw_text
-        # keeps past a whole text, which counts once.
+        # Tells the width a character takes in a text, measured the first time, see BEFORE.
         #
         # @param metric [Metric] The font measured.
         # @param code [Integer] The character's code point.
@@ -743,10 +867,38 @@ module Mod_Framework
           return found if found
 
           widths.clear if widths.size >= MOST_WIDTHS
-          char = [code].pack("U")
-          widths[code] = measure(metric).text_size(char).width - metric.extra
+          widths[code] = measure(metric).text_size(BEFORE + [code].pack("U")).width - metric.before
         end
         private_class_method :width_of
+
+        # Tells how wide a text's characters set one after another are.
+        #
+        # @param metric [Metric] The font measured.
+        # @param codes [Array<Integer>] The text's code points.
+        # @return [Integer] The width.
+        def self.total(metric, codes)
+          codes.inject(0) { |sum, code| sum + width_of(metric, code) }
+        end
+        private_class_method :total
+
+        # Tells a text's width as Bitmap#text_size tells it: its characters one after another, with
+        # what the first takes more at a text's start, measured the first time.
+        #
+        # @param metric [Metric] The font measured.
+        # @param codes [Array<Integer>] The text's code points.
+        # @return [Integer] The width.
+        def self.measured(metric, codes)
+          first = codes.first
+          return 0 unless first
+
+          firsts = metric.firsts
+          unless firsts[first]
+            firsts.clear if firsts.size >= MOST_WIDTHS
+            firsts[first] = measure(metric).text_size([first].pack("U")).width - width_of(metric, first)
+          end
+          firsts[first] + total(metric, codes)
+        end
+        private_class_method :measured
 
         # Forgets the characters on a sheet about to be cleared or dropped, and each look left without
         # characters.
@@ -786,12 +938,14 @@ module Mod_Framework
         end
         private_class_method :copy_font
 
-        # Tells what a font measures by: its name, size, weight, slant and outline.
+        # Tells what a font measured is kept by: the font and size (Style.font_traits), its outline and
+        # the scale.
         #
         # @param font [Font] The font.
+        # @param scale [Numeric] The scale.
         # @return [Array] The key.
-        def self.metric_key(font)
-          [font.name.is_a?(Array) ? font.name.join(",") : font.name.to_s, font.size, font.bold ? true : false, font.italic ? true : false, font.outline ? true : false]
+        def self.metric_key(font, scale)
+          Style.font_traits(font) << (font.outline ? true : false) << scale
         end
         private_class_method :metric_key
 
@@ -808,13 +962,13 @@ module Mod_Framework
         end
         private_class_method :face_key
 
-        # Names a font and size for the log.
+        # Names a font measured for the log.
         #
-        # @param font [Font] The font.
-        # @return [String] Its name and size.
-        def self.describe(font)
-          name = font.name.is_a?(Array) ? font.name.first : font.name
-          "#{name} #{font.size}#{font.bold ? ' bold' : ''}#{font.italic ? ' italic' : ''}#{font.outline ? ' outlined' : ''}"
+        # @param metric [Metric] The font measured.
+        # @return [String] Its name, size and scale.
+        def self.describe(metric)
+          font = metric.font
+          "#{Array(font.name).first} #{font.size}#{font.bold ? ' bold' : ''}#{font.italic ? ' italic' : ''}#{font.outline ? ' outlined' : ''} at scale #{metric.scale.round(4)}"
         end
         private_class_method :describe
       end

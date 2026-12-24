@@ -2,6 +2,7 @@
 #  speech_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told where a letter starts on the canvas
 #      Paulinchen  2026-12-23: Sized the message's contents, placed it and set its font on each page, as the game does
 #                            - Drew an icon of a text's \I code as the game's message does, its room after it
 #                            - Handed out a character sheet from the game's cache, as a speaker's pin reads its figure from it
@@ -175,6 +176,15 @@ class SpeechCanvas
   # @return [Integer] The pixels.
   def shown_width(text, _size = nil)
     text.size * @letter
+  end
+
+  # Tells where the letter behind a part of a text starts, see Canvas#letter_left.
+  #
+  # @param before [String] The part of the text before it.
+  # @param size [Integer, nil] The font size.
+  # @return [Integer] The pixels.
+  def letter_left(before, size = nil)
+    shown_width(before, size)
   end
 
   # Tells where a text lined up left draws in a box, see Canvas#text_span.

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Took a text away once a window erases its letters, and cut one erased in part to what is left of it
+#                            - Cut the letters fading in where the canvas starts them
 #                            - Kept what a window without a refresh drew as a part gives it another size
 #                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
 #      Paulinchen  2026-12-23: Joined the letters of a text into runs by one rule for every list of drawings, such as the measure of a speech page's text
@@ -1035,11 +1036,11 @@ module Mod_Framework
         # @param op [Array] The drawing, a :text.
         # @param index [Integer] The letter's place in the text.
         # @param size [Integer] The font size it draws in.
-        # @return [Integer] The pixels.
+        # @return [Numeric] The pixels, unrounded.
         def self.letter_left(canvas, op, index, size)
           lefts = op[12]
           lefts = op[12] = [size] unless lefts && lefts[0] == size
-          lefts[index + 1] ||= canvas.shown_width(op[5][0, index], size)
+          lefts[index + 1] ||= canvas.letter_left(op[5][0, index], size)
         end
         private_class_method :letter_left
 
@@ -1061,7 +1062,8 @@ module Mod_Framework
         end
 
         # Tells where a recorded text, such as a value of a game list's row, draws on a canvas: in the
-        # box and font size text_cut draws it in, lined up as the canvas lines it up (Canvas#text_span).
+        # box and font size text_cut draws it in, lined up as the canvas lines it up (Canvas#text_span),
+        # to the whole pixels around it.
         #
         # @param canvas [Canvas] Where it draws.
         # @param window [Window_Base] The window that drew it.
@@ -1073,7 +1075,8 @@ module Mod_Framework
           left, width, size = text_room(canvas, op, dx, text_end(op, ops(window).select { |each| each[0] == :blt }))
           return nil if width <= 0
 
-          canvas.text_span(left, width, op[5], :size => size, :align => op[6]) + [size]
+          start, shown = canvas.text_span(left, width, op[5], :size => size, :align => op[6])
+          [start.floor, (start + shown).ceil - start.floor, size]
         end
 
         # Copies a recorded picture onto a canvas, cut at the canvas's edges, such as the face or the

@@ -2,6 +2,7 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told what a font's texts are measured by
 #      Paulinchen  2026-12-23: Told the box inside a box's outline lines, for a window's back
 #      Paulinchen  2026-12-22: Drew a box's frame and outline one real pixel per line above scale 1
 #      Paulinchen  2026-12-14: Named the pixels a box's frame takes with a rim
@@ -200,6 +201,15 @@ module Mod_Framework
 
         # Least length of a scrollbar's thumb.
         SCROLLBAR_THUMB = 8
+
+        # Tells what a font's texts are as wide and as high by: its name, size, weight and slant.
+        #
+        # @param font [Font] The font.
+        # @param size [Integer] The size, the font's own by default.
+        # @return [Array] The name, the size, whether bold and whether slanted, a new list on each call.
+        def self.font_traits(font, size = font.size)
+          [Array(font.name).join(","), size, font.bold ? true : false, font.italic ? true : false]
+        end
 
         # Sets a bitmap's font for the next text: its size and color, never bold, which smears the
         # game's pixel font, with the solid black outline unless another is asked for.

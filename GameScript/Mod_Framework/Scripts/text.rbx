@@ -2,6 +2,7 @@
 #  text.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told a font by the same traits as the rest of the framework
 #      Paulinchen  2026-11-11: Named the topic that lays out the rows of a log
 #      Paulinchen  2026-11-09: Read a width given as pixels or as texts of which the widest sets it
 #      Paulinchen  2026-11-07: Found where a part occurs in a text through C#
@@ -366,7 +367,8 @@ module Mod_Framework
           font = font_of(measure)
           return nil unless font
 
-          id = [text_of(Array(font.respond_to?(:name) ? font.name : nil).join(",")), font.size.to_i, font.bold ? true : false, font.italic ? true : false]
+          id = Style.font_traits(font)
+          id[0] = text_of(id[0])
           @keys[id] ||= define(id, measure)
         end
 

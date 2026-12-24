@@ -2,7 +2,8 @@
 #  layer_text_fit_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Covered the tooltip's text, drawn whole in a box even around it
+#      Paulinchen  2026-12-24: Checked that a cut name squeezed without copies of its characters goes to draw_text in one
+#                            - Covered the tooltip's text, drawn whole in a box even around it
 #      Paulinchen  2026-11-09: Covered a name narrowed with fit: :narrow, which gives up its room and is cut with its whole text as its tooltip
 #                            - Created
 #
@@ -95,8 +96,8 @@ in_game_folder do
 
     whole = $drawn_widths.select { |text, _width| text == "Alma Elma, Queen Succubus" }
     cut = $drawn_widths.map { |text, _width| text }.grep(/\.\.\.\z/)
-    check("the squeezed name goes whole to draw_text in its line's width, the other one cut [whole, cut]",
-          [whole.map { |_text, width| width }, cut.size == 1 && "Alma Elma, Queen Succubus".start_with?(cut[0].strip.chomp("..."))], [[100], true])
+    check("the squeezed name goes whole to draw_text in its line's width, the other two each cut and in one [whole, cut]",
+          [whole.map { |_text, width| width }, cut.size == 2 && cut.all? { |text| "Alma Elma, Queen Succubus".start_with?(text.strip.chomp("...")) }], [[100], true])
     narrowed = root.find(:narrowed)
     check("the narrowed name gives up its room, is cut past its narrowest and keeps its whole text as its tooltip [shrinks, tooltip]",
           [tree.nodes[narrowed.node][:props]["shrink"], narrowed.tooltip], [true, "Alma Elma, Queen Succubus"])

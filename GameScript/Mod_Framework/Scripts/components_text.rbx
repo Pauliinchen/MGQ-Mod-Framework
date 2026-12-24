@@ -2,6 +2,7 @@
 #  components_text.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Started a label's plate where its text starts, rounded once
 #      Paulinchen  2026-12-22: Drew a text slanted with :italic
 #      Paulinchen  2026-12-14: Put a label's plate under its text at the width the text draws at the canvas' scale
 #      Paulinchen  2026-12-11: Let a wrapped text with :scroll => :auto scroll its lines by itself inside the room of its :most_lines, with a scrollbar
@@ -251,8 +252,7 @@ module Mod_Framework
           text = label_text
           return if text.empty? && !marked?
 
-          text_width = wraps? || escapes? ? width : [canvas.shown_width(text, px), width].min
-          x = left + LabelCache.lead(Canvas::ALIGNS[text_align], width, text_width)
+          x, text_width = wraps? || escapes? ? [left, width] : canvas.text_span(left, width, text, :size => px, :align => text_align)
           x -= ICON_STEP if marked? && text_align == :left
           text_width += ICON_STEP if marked? && text_align == :left
           _top, room_right, _bottom, room_left = room_sides

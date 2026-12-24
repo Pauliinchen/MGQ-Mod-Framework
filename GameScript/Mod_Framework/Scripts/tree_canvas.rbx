@@ -2,6 +2,11 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Copied a text to the canvas' real pixels, rounded once at its start
+#                            - Told where a letter of a text starts on the canvas
+#                            - Set the letters of an animated color where the plain text has them
+#                            - Lined a text at the right or in the middle, and the plates of a highlight, up by the unrounded width it draws
+#                            - Drew a narrowed text without copies of its characters in one
 #      Paulinchen  2026-12-23: Bit a corner of a rounded box out round its corner point, and led a teardrop's sides from given degrees of its circle
 #                            - Copied a picture at the screen's real pixels, its middle on a spot
 #                            - Told the corners of a teardrop, a circle with a point of a piece with it, such as a map pin's
@@ -83,10 +88,10 @@ module Mod_Framework
       # pictures of their own go least recently drawn first once all take more than BUDGET bytes, and
       # all go when the game goes back to the title or F12 starts it again.
       module LabelCache
-        # The bytes the sheets and the pictures of texts too big for a sheet may take at most.
+        # The bytes the sheets and the pictures of texts too big for a sheet may take at most at scale 1.
         BUDGET = 4 * 1024 * 1024
 
-        # A sheet's width and height in pixels.
+        # A sheet's width and height in the game's pixels.
         SHEET_WIDTH = 1024
         SHEET_HEIGHT = 256
 
@@ -98,16 +103,17 @@ module Mod_Framework
         GAP = 2
 
         # The room around a text's box on its picture, where its outline and its letters may reach past
-        # the box.
+        # the box, in the game's pixels.
         MARGIN = 4
 
         # The most widths of texts kept, see width.
         MOST_WIDTHS = 2048
 
-        # A text drawn: the picture it lies on, where its box starts in its place there, whether it
-        # was cut, its place on the picture (the whole picture once found) and the sheet it lies on,
-        # nil for a picture of its own.
-        Label = Struct.new(:bitmap, :left, :top, :cut, :rect, :sheet)
+        # A text drawn, told in its picture's own pixels, which are the canvas': the picture it lies on,
+        # where its text starts in its place there and its box's top, whether it was cut, its place on the picture, the
+        # sheet it lies on, nil for a picture of its own, the scale it was drawn at, and how far into its
+        # box the text starts, in the game's pixels, unrounded.
+        Label = Struct.new(:bitmap, :left, :top, :cut, :rect, :sheet, :scale, :lead)
 
         # The texts drawn by their keys, the least recently drawn first.
         @labels = {}
@@ -123,8 +129,8 @@ module Mod_Framework
         # for least recently first.
         @widths = {}
 
-        # The widths texts draw at a scale, each by its text, font size and scale, the one measured
-        # first first.
+        # The widths texts draw at a scale, unrounded, each by its text, font size and scale, the one
+        # measured first first.
         @drawn = {}
 
         # Hands out the text drawn of a key, drawing it with the block the first time.
@@ -144,7 +150,6 @@ module Mod_Framework
             key = key.dup
             key[0] = key[0].dup.freeze
             label = yield
-            label.rect ||= label.bitmap.rect
             if label.sheet
               label.sheet.entries << key
             else
@@ -170,35 +175,66 @@ module Mod_Framework
         # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
         # @param mode [Symbol, nil] :cut, :squeeze or nil to draw it whole.
         # @param italic [Boolean] Whether it draws slanted.
+        # @param scale [Numeric] The scale of the canvas it is copied to.
         # @return [Label] The text drawn.
-        def self.draw(text, size, color, outline, opacity, width, height, align, mode, italic = false)
-          measure = UI.font_bitmap(size)
-          measure.font.outline = !outline.equal?(false)
-          shown = mode ? cut_to(measure, text, mode == :squeeze ? (width / Canvas::SQUEEZE).floor : width) : text
-          natural = mode ? measured(measure, shown) : 0
+        def self.draw(text, size, color, outline, opacity, width, height, align, mode, italic = false, scale = 1)
+          shown = shown(text, size, width, mode)
+          natural = mode ? width(shown, size) : 0
           narrow = mode == :squeeze && natural + Canvas::OUTLINE_ROOM > width
           room = mode && !narrow && align == 0 ? [width, natural + Canvas::OUTLINE_ROOM].max : width
-          top = MARGIN + [(size - height + 1) / 2, 0].max
-          wide = [room, 1].max + 2 * MARGIN
-          tall = [height, 1].max + 2 * top
-          sheet, x, y = @sheets.place(wide + GAP, tall + GAP) || [nil, 0, 0]
-          bitmap = sheet ? sheet.bitmap : Bitmap.new(wide, tall)
+          left = (MARGIN * scale).ceil
+          top = ((MARGIN + [(size - height + 1) / 2, 0].max) * scale).ceil
+          wide = ([room, 1].max * scale).ceil + 2 * left
+          tall = ([height, 1].max * scale).ceil + 2 * top
+          sheet, x, y = @sheets.place(wide + GAP, tall + GAP, scale) || [nil, 0, 0]
+          bitmap = sheet ? sheet.bitmap : Screen::Layer.plain { Bitmap.new(wide, tall) }
           Style.use_font(bitmap, size, color, outline)
           bitmap.font.italic = italic ? true : false
           bitmap.font.outline = false if outline.equal?(false)
           fade(bitmap.font, opacity) if opacity
-          if narrow
-            narrowed(bitmap, measure, x + MARGIN, y + top, width, height, shown, natural)
-          else
-            GlyphCache.draw(bitmap, x + MARGIN, y + top, room, height, shown, align) || draw_lined_up(bitmap, x + MARGIN, y + top, room, height, shown, align)
+          lead = from(bitmap, x + left, y + top, scale) do |box_left, box_top|
+            if narrow
+              narrow_width = [width - Canvas::OUTLINE_ROOM / 2, 1].max
+              GlyphCache.draw_narrowed(bitmap, box_left, box_top, narrow_width, height, shown) || bitmap.draw_text(box_left, box_top, width, height, shown)
+              0
+            else
+              draw_lined_up(bitmap, box_left, box_top, room, height, shown, align)
+            end
           end
-          Label.new(bitmap, MARGIN, top, shown != text, Rect.new(x, y, wide, tall), sheet)
+          Label.new(bitmap, left + Screen::Layer.real(lead, scale), top, shown != text, Rect.new(x, y, wide, tall), sheet, scale, lead)
+        end
+
+        # Tells the text a box shows of one: cut with "..." where it is too wide for the box, with
+        # :squeeze for the box widened by Canvas::SQUEEZE.
+        #
+        # @param text [String] The text.
+        # @param size [Integer] The font size in pixels.
+        # @param width [Integer] The box's width.
+        # @param mode [Symbol, nil] :cut, :squeeze or nil for the whole text.
+        # @return [String] The text shown.
+        def self.shown(text, size, width, mode)
+          mode ? cut_to(UI.font_bitmap(size), text, mode == :squeeze ? (width / Canvas::SQUEEZE).floor : width) : text
+        end
+
+        # Draws through a block from a spot of a picture's own pixels at a scale, see Bitmap#mf_from.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param x [Integer] The spot's x.
+        # @param y [Integer] Its y.
+        # @param scale [Numeric] The scale.
+        # @yieldparam left [Integer] Where the spot lies for what the block draws.
+        # @yieldparam top [Integer] Its top.
+        def self.from(bitmap, x, y, scale)
+          return yield(x, y) unless bitmap.respond_to?(:mf_from)
+
+          bitmap.mf_from(x, y, scale) { |left, top| yield left, top }
         end
 
         # Draws a text into its box on its picture where it lines up, with room for its outline on
-        # both sides where it fits (GlyphCache.draw_whole), else squeezed into the box by draw_text;
+        # both sides where it fits, built from copies of its characters (GlyphCache.draw) or drawn
+        # whole (GlyphCache.draw_whole) from the same start, else squeezed into the box by draw_text;
         # a text at the right or in the middle lines up by the width it draws at the picture's scale
-        # (Bitmap#mf_drawn_width), so it ends at its box's right edge in any font size.
+        # (exact_width), so it ends at its box's right edge in any font size.
         #
         # @param bitmap [Bitmap] The picture, its font set.
         # @param left [Integer] The box's left on the picture.
@@ -207,12 +243,18 @@ module Mod_Framework
         # @param height [Integer] Its height.
         # @param text [String] The text.
         # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
+        # @return [Numeric] How far into its box the text starts, unrounded; 0 for one squeezed into it.
         def self.draw_lined_up(bitmap, left, top, width, height, text, align)
-          natural = measured(bitmap, text)
-          drawn = align == 0 ? natural : drawn_width(bitmap, text, bitmap.font.size)
-          return bitmap.draw_text(left, top, width, height, text, align) if [natural, drawn].max > width
+          drawn = align == 0 ? measured(bitmap, text) : exact_width(bitmap, text, bitmap.font.size)
+          if drawn > width
+            bitmap.draw_text(left, top, width, height, text, align)
+            return 0
+          end
 
-          GlyphCache.draw_whole(bitmap, left + lead(align, width, drawn), top, drawn + MARGIN, height, text)
+          before = lead(align, width, drawn)
+          room = [width - before, drawn + MARGIN].max
+          GlyphCache.draw(bitmap, left + before, top, room, height, text) || GlyphCache.draw_whole(bitmap, left + before, top, room, height, text)
+          before
         end
         private_class_method :draw_lined_up
 
@@ -220,14 +262,14 @@ module Mod_Framework
         #
         # @param align [Integer] How it lines up, as Bitmap#draw_text takes it.
         # @param width [Integer] The box's width.
-        # @param shown [Integer] The text's width.
-        # @return [Integer] The pixels.
+        # @param shown [Numeric] The text's width.
+        # @return [Numeric] The pixels, unrounded for an unrounded width.
         def self.lead(align, width, shown)
           align == 1 ? (width - shown) / 2 : (align == 2 ? width - shown : 0)
         end
 
-        # Tells how wide a text in a font size draws on a picture at the picture's scale
-        # (Bitmap#mf_drawn_width), kept for the next time; on a picture without a scale, its width.
+        # Tells how wide a text in a font size draws on a picture at the picture's scale, in whole
+        # pixels, see exact_width.
         #
         # @remarks A font fitted to a scale draws a text wider or narrower than it measures, so a text
         #   at the right or in the middle of its box lines up by this width.
@@ -236,9 +278,39 @@ module Mod_Framework
         # @param size [Integer] The font size in pixels.
         # @return [Integer] Its width in pixels.
         def self.drawn_width(picture, text, size)
-          scale = picture.respond_to?(:mf_drawn_width) ? picture.mf_scale_value : 1
-          return width(text, size) if scale == 1
+          exact_width(picture, text, size).ceil
+        end
 
+        # Tells how wide a text in a font size draws on a picture at the picture's scale, unrounded
+        # (run); on a picture without a scale, its width.
+        #
+        # @param picture [Bitmap, nil] The picture.
+        # @param text [String] The text.
+        # @param size [Integer] The font size in pixels.
+        # @return [Numeric] Its width in the game's pixels.
+        def self.exact_width(picture, text, size)
+          scaled?(picture) ? run(picture, text, size) : width(text, size)
+        end
+
+        # Tells whether a picture draws its texts at a scale.
+        #
+        # @param picture [Bitmap, nil] The picture.
+        # @return [Boolean] Whether it does.
+        def self.scaled?(picture)
+          picture.respond_to?(:mf_drawn_width) && picture.mf_scale_value != 1
+        end
+        private_class_method :scaled?
+
+        # Tells how far a text in a font size runs from its start on a picture, where a letter behind it
+        # stands, unrounded and kept for the next time: as its characters are placed (GlyphCache.run),
+        # else as the engine measures it at the picture's scale (Bitmap#mf_drawn_width).
+        #
+        # @param picture [Bitmap] The picture.
+        # @param text [String] The text.
+        # @param size [Integer] The font size in pixels.
+        # @return [Numeric] The game's pixels.
+        def self.run(picture, text, size)
+          scale = scaled?(picture) ? picture.mf_scale_value : 1
           found = @drawn[[text, size, scale]]
           return found if found
 
@@ -248,7 +320,7 @@ module Mod_Framework
           begin
             font.size = size
             font.bold = false
-            @drawn[[text.dup.freeze, size, scale]] = picture.mf_drawn_width(text)
+            @drawn[[text.dup.freeze, size, scale]] = GlyphCache.run(picture, text) || (scale == 1 ? width(text, size) : picture.mf_drawn_width(text))
           ensure
             font.size, font.bold = kept
           end
@@ -299,11 +371,12 @@ module Mod_Framework
         end
 
         # Frees the least recently drawn pictures of their own, but the text just found, while the
-        # sheets and those pictures take more than BUDGET.
+        # sheets and those pictures take more than BUDGET at the scale of the text just found.
         #
         # @param found [Label] The text just found.
         def self.trim(found)
-          while @bytes > 0 && @bytes + @sheets.bytes > BUDGET
+          most = BUDGET * found.scale**2
+          while @bytes > 0 && @bytes + @sheets.bytes > most
             key, label = @labels.find { |_key, each| each.sheet.nil? }
             break if label.nil? || label.equal?(found)
 
@@ -345,45 +418,6 @@ module Mod_Framework
           measured(measure, shown) > width ? UI.cut_measured(measure, text, width) : shown
         end
         private_class_method :cut_to
-
-        # Draws a text narrower than it is into its width: each character whole at its size, the
-        # characters set closer alike, their outlines first and the letters over them, so no letter
-        # loses a column or hides under the outline of the next. The characters are copies where
-        # texts are built from them (GlyphCache.draw_placed).
-        #
-        # @param bitmap [Bitmap] The picture, its font set.
-        # @param measure [Bitmap] A picture set to the same font, which measures.
-        # @param left [Integer] The box's left on the picture.
-        # @param top [Integer] Its top.
-        # @param width [Integer] Its width.
-        # @param height [Integer] Its height.
-        # @param text [String] The text.
-        # @param natural [Integer] The text's width.
-        def self.narrowed(bitmap, measure, left, top, width, height, text, natural)
-          factor = [width - Canvas::OUTLINE_ROOM / 2, 1].max.to_f / [natural, 1].max
-          places = []
-          text.each_char.inject("") do |before, char|
-            places << [before.empty? ? 0 : (measured(measure, before) * factor).round, char]
-            before + char
-          end
-          return if GlyphCache.draw_placed(bitmap, left, top, height, places)
-
-          font = bitmap.font
-          color = Color.new(font.color.red, font.color.green, font.color.blue, font.color.alpha)
-          outline = Color.new(font.out_color.red, font.out_color.green, font.out_color.blue, font.out_color.alpha)
-          # draw_text sets a text without its outline a pixel lower, so the letters keep the outline
-          # on in a see-through color, and the outlines draw in their own color, as
-          # GlyphCache.draw_glyph draws both.
-          layers = font.outline ? [[outline, outline], [color, Color.new(0, 0, 0, 0)]] : [[color, outline]]
-          layers.each do |fill, edge|
-            font.color = fill
-            font.out_color = edge
-            places.each { |place, char| GlyphCache.draw_whole(bitmap, left + place, top, measure.text_size(char).width + MARGIN, height, char) }
-          end
-          font.color = color
-          font.out_color = outline
-        end
-        private_class_method :narrowed
 
         # Makes a font's color and outline see-through.
         #
@@ -609,8 +643,8 @@ module Mod_Framework
         #   :highlight (a text whose places in it, found ignoring case, draw on the theme's primary
         #   color, the letters in the text's own color and outline, or under contrast in the text
         #   that contrasts with the primary color),
-        #   :span ([from, to], the columns of the component it draws in, the rest of it left out; not
-        #   for an animated color), :rows ([from, to], the rows of the component it draws in, the rest
+        #   :span ([from, to], the columns of the component it draws in, whole or not, the rest of it
+        #   left out; not for an animated color), :rows ([from, to], the rows of the component it draws in, the rest
         #   of it left out, such as a text a game window's contents cut at their bottom; not for an
         #   animated color).
         # @return [Boolean] Whether the text was cut.
@@ -625,35 +659,89 @@ module Mod_Framework
 
           color = text_color(options[:color])
           size = font_size(options[:size])
-          align = ALIGNS[options[:align]] || (options[:align].is_a?(Integer) ? options[:align] : 0)
-          mode = options[:squeeze] ? :squeeze : (options[:cut] ? :cut : nil)
+          align = align_of(options)
+          mode = mode_of(options)
           outline = outline_of(options[:outline])
           shade = outline.is_a?(Color) ? (outline.red.to_i << 24) | (outline.green.to_i << 16) | (outline.blue.to_i << 8) | outline.alpha.to_i : outline
           italic = options[:italic] ? true : false
-          key = [full, size, color.red, color.green, color.blue, color.alpha, shade, options[:opacity], width, height, align, mode, italic]
-          label = LabelCache.find(key) { LabelCache.draw(full, size, color, outline, options[:opacity], width, height, align, mode, italic) }
-          left = @left + x - label.left
-          part = label.rect
-          if options[:span]
-            from = [@left + options[:span][0] - left, 0].max
-            to = [@left + options[:span][1] - left, part.width].min
-            return label.cut if to <= from
-
-            part = Rect.new(part.x + from, part.y, to - from, part.height)
-            left += from
-          end
-          top = @top + y - label.top
-          if options[:rows]
-            from = [@top + options[:rows][0] - top, 0].max
-            to = [@top + options[:rows][1] - top, part.height].min
-            return label.cut if to <= from
-
-            part = Rect.new(part.x, part.y + from, part.width, to - from)
-            top += from
-          end
-          @bitmap.blt(left, top, label.bitmap, part, options[:alpha] || Motion::OPAQUE)
+          key = [full, size, color.red, color.green, color.blue, color.alpha, shade, options[:opacity], width, height, align, mode, italic, real_scale]
+          label = LabelCache.find(key) { LabelCache.draw(full, size, color, outline, options[:opacity], width, height, align, mode, italic, real_scale) }
+          copy_label(label, x, y, options)
           label.cut
         end
+
+        # Tells how a text lines up in its box, as Bitmap#draw_text takes it.
+        #
+        # @param options [Hash] :align, see text.
+        # @return [Integer] 0 for left, 1 for centered, 2 for right.
+        def align_of(options)
+          ALIGNS[options[:align]] || (options[:align].is_a?(Integer) ? options[:align] : 0)
+        end
+        private :align_of
+
+        # Tells how a text too wide for its box draws, see LabelCache.shown.
+        #
+        # @param options [Hash] :cut and :squeeze, see text.
+        # @return [Symbol, nil] :cut, :squeeze or nil for whole.
+        def mode_of(options)
+          options[:squeeze] ? :squeeze : (options[:cut] ? :cut : nil)
+        end
+        private :mode_of
+
+        # Copies a text drawn onto the canvas' real pixels, the start of the text where the canvas
+        # rounds it to, as its highlight and a text in an animated color start; the :span and the :rows it shows in cut it on real pixels too, so parts side by
+        # side meet.
+        #
+        # @param label [LabelCache::Label] The text drawn.
+        # @param x [Integer] Its box's left in the component.
+        # @param y [Integer] Its top.
+        # @param options [Hash] :span, :rows and :alpha, see text.
+        def copy_label(label, x, y, options)
+          left, top = real_corner(x + label.lead, y)
+          left -= label.left
+          top -= label.top
+          part = label.rect
+          from_x = from_y = 0
+          to_x = part.width
+          to_y = part.height
+          if options[:span]
+            near, far = options[:span]
+            from_x = [real_corner(near, 0)[0] - left, 0].max
+            to_x = [real_corner(far, 0)[0] - left, to_x].min
+          end
+          if options[:rows]
+            near, far = options[:rows]
+            from_y = [real_corner(0, near)[1] - top, 0].max
+            to_y = [real_corner(0, far)[1] - top, to_y].min
+          end
+          return if to_x <= from_x || to_y <= from_y
+
+          part = Rect.new(part.x + from_x, part.y + from_y, to_x - from_x, to_y - from_y)
+          copy = @bitmap.respond_to?(:mf_native_blt) ? :mf_native_blt : :blt
+          @bitmap.send(copy, left + from_x, top + from_y, label.bitmap, part, options[:alpha] || Motion::OPAQUE)
+        end
+        private :copy_label
+
+        # Tells the canvas' real pixel a spot of the component lies on.
+        #
+        # @param x [Numeric] The spot's x in the component.
+        # @param y [Numeric] Its y.
+        # @return [Array<Integer>] The pixel's x and y on the picture.
+        def real_corner(x, y)
+          @bitmap.respond_to?(:mf_corner) ? @bitmap.mf_corner(@left + x, @top + y) : [(@left + x).round, (@top + y).round]
+        end
+        private :real_corner
+
+        # Moves a column of the component onto the real pixel the canvas rounds it to.
+        #
+        # @remarks What follows a text by whole real pixels then rounds as the text's start did, also
+        #   where that lies half way between two.
+        # @param x [Numeric] The column.
+        # @return [Numeric] The column of that pixel's left edge.
+        def on_pixel(x)
+          (real_corner(x, 0)[0] + Screen::Layer.real(@away[0], real_scale)) / real_scale.to_f - @away[0] - @left
+        end
+        private :on_pixel
 
         # Fills the places of a text that hold its :highlight on the theme's primary color, behind
         # where text draws them, as far as its box reaches, each as high as the font in the middle of
@@ -665,20 +753,19 @@ module Mod_Framework
         # @param height [Integer] Its height.
         # @param full [String] The text.
         # @param options [Hash] The options of text.
-        # @return [Array<Array<Integer>>] Each place's first column and the column after it, in the
-        #   component.
+        # @return [Array<Array<Numeric>>] Each place's first column and the column after it, in the
+        #   component, unrounded.
         def highlight(x, y, width, height, full, options)
           places = TextMatch.places(full, options[:highlight])
           return [] if places.empty?
 
           size = font_size(options[:size])
-          start, shown = text_span(x, width, full, options)
+          start, room = text_span(x, width, LabelCache.shown(full, size, width, mode_of(options)), options)
+          start = on_pixel(start)
+          ends = lambda { |letters| start + [LabelCache.run(@bitmap, full[0, letters], size), room].min }
           high = [size, height].min
           top = y + (height - high) / 2
-          marks = places.map do |first, length|
-            left = start + text_width(full[0, first], size)
-            [left, [left + text_width(full[first, length], size), start + shown].min]
-          end
+          marks = places.map { |first, length| [ends.call(first), ends.call(first + length)] }
           marks = marks.select { |left, right| right > left }
           marks.each { |left, right| fill(left, top, right - left, high, :primary) }
         end
@@ -693,7 +780,7 @@ module Mod_Framework
         # @param height [Integer] Its height.
         # @param full [String] The text.
         # @param options [Hash] The options of text.
-        # @param marks [Array<Array<Integer>>] The marks' columns, see highlight.
+        # @param marks [Array<Array<Numeric>>] The marks' columns, see highlight.
         # @return [Boolean] Whether the text was cut.
         def marked_text(x, y, width, height, full, options, marks)
           plain = options.merge(:highlight => nil)
@@ -725,21 +812,21 @@ module Mod_Framework
         # @param width [Integer] Its width.
         # @param text [String] The text.
         # @param options [Hash] :size and :align, as text takes them.
-        # @return [Array<Integer>] The text's left and its width.
+        # @return [Array<Numeric>] The text's left and its width, unrounded.
         def text_span(x, width, text, options = {})
-          shown = [shown_width(text, options[:size]), width].min
-          align = ALIGNS[options[:align]] || (options[:align].is_a?(Integer) ? options[:align] : 0)
-          [x + LabelCache.lead(align, width, shown), shown]
+          shown = [LabelCache.exact_width(@bitmap, text.to_s, font_size(options[:size])), width].min
+          [x + LabelCache.lead(align_of(options), width, shown), shown]
         end
 
-        # Measures a text as it draws on the canvas at its scale (LabelCache.drawn_width), where
-        # marks around a text at the right or in the middle of its box line up with it.
+        # Tells where the next letter of a text starts behind a part of it as the text draws on the
+        # canvas, unrounded.
         #
-        # @param text [String] The text.
-        # @param size [Symbol, Integer, nil] Its size, see text.
-        # @return [Integer] Its width in pixels.
-        def shown_width(text, size = nil)
-          LabelCache.drawn_width(@bitmap, text.to_s, font_size(size))
+        # @remarks The engine draws an outlined text's letters a real pixel right of their places.
+        # @param before [String] The part of the text before the letter.
+        # @param size [Symbol, Integer, nil] The text's size, see text.
+        # @return [Numeric] The pixels from the text's start.
+        def letter_left(before, size = nil)
+          LabelCache.run(@bitmap, before, font_size(size)) + line_px
         end
 
         # Draws an icon of the game's iconset, or a picture file scaled to an icon, greyed out while
@@ -1987,7 +2074,8 @@ module Mod_Framework
         end
 
         # Draws a text in an animated color letter by letter, each letter in its own color with the
-        # outline of the plain text where it lies, cut or squeezed into its box as text says.
+        # outline of the plain text where it lies, cut or squeezed into its box as text says, and each
+        # where the plain text has it, on real pixels from the text's one start.
         #
         # A letter outlined by its own color took the light outline whenever its color ran dark,
         # which stood as a white box on the plate.
@@ -2002,13 +2090,11 @@ module Mod_Framework
         # @return [Boolean] Whether the text was cut.
         def moving_text(x, y, width, height, text, options, moving)
           size = font_size(options[:size])
-          shown = options[:cut] || options[:squeeze] ? UI.cut(UI.font_bitmap(size), text, options[:squeeze] ? (width / SQUEEZE).floor : width) : text
+          shown = LabelCache.shown(text, size, width, mode_of(options))
           letters = shown.scan(/./m)
-          places = (0..letters.size).map { |count| LabelCache.width(letters[0, count].join, size) }
+          places = (0..letters.size).map { |count| LabelCache.run(@bitmap, letters[0, count].join, size) }
           factor = places.last > width ? width.to_f / places.last : 1.0
-          room = width - (places.last * factor).round
-          align = ALIGNS[options[:align]] || (options[:align].is_a?(Integer) ? options[:align] : 0)
-          left = @left + x + (align == 1 ? room / 2 : (align == 2 ? room : 0))
+          left, top = real_corner(text_span(x, width, shown, options)[0], y)
           share = options[:opacity] ? UI.within(options[:opacity].to_i, 0, Component::OPAQUE) / Component::OPAQUE.to_f : 1.0
           outline = outline_of(options[:outline])
           Style.use_font(@bitmap, size, text_color(nil), outline)
@@ -2020,8 +2106,10 @@ module Mod_Framework
             next if letter.strip.empty?
 
             font.color = faded(@palette.drawn_text(colors[index]), share)
-            step = places[index + 1] - places[index]
-            @bitmap.draw_text(left + (places[index] * factor).round, @top + y, (step * factor).ceil + OUTLINE_ROOM, height, letter)
+            room = ((places[index + 1] - places[index]) * factor).ceil + OUTLINE_ROOM
+            LabelCache.from(@bitmap, left + (places[index] * factor * real_scale).round, top, real_scale) do |letter_left, letter_top|
+              GlyphCache.draw_whole(@bitmap, letter_left, letter_top, room, height, letter)
+            end
           end
           shown != text
         end
