@@ -2,6 +2,7 @@
 #  layer_hotkey_claim_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that another mod's keybind stays quiet over an open window unless it is defined to work there, and the window's own mod keeps its keybinds
 #      Paulinchen  2026-12-20: Created
 #
 #----------------------------------------------------------------
@@ -10,7 +11,9 @@
 # ledger window with a gate: the hotkey opens the window, which closes by it; a press the gate
 # refuses buzzes and is logged in the mod's log; while a bar claims the hotkey, the bar reads its
 # presses, the hotkey opens nothing itself and the window the bar opens leaves the hotkey to the
-# bar; released, the hotkey opens the window again.
+# bar; released, the hotkey opens the window again. While the window is open, a hotkey of another mod
+# does nothing unless it is defined with over_windows:, which still waits while the player types, and
+# one of the window's own mod still runs.
 
 require_relative "layer_support"
 
@@ -36,6 +39,8 @@ LEDGER = <<-RUBY
 
     Mod_Framework::Hotkeys.define(:camp_ledger_open, :key => "L", :name => "[Camp Ledger] Ledger", :log => self, :buzz => true)
 
+    Mod_Framework::Hotkeys.define(:camp_ledger_count, :key => "T", :name => "[Camp Ledger] Count") { $counted = $counted.to_i + 1 }
+
     class LedgerWindow < UI::Component
       hotkey :camp_ledger_open
 
@@ -52,16 +57,36 @@ LEDGER = <<-RUBY
   end
 RUBY
 
-# Windows' code of L, the ledger's key.
-KEY_L = 0x4C
+# Another mod, whose P writes a sheet by its block, whose U it reads itself and whose R, a report,
+# works over every window. Its frame lies around the game's, as that of a mod that aliases a method
+# of the game's loop.
+SHEETS = <<-RUBY
+  module Camp_Sheets
+    def self.around
+      yield
+    end
 
-# Holds L for a frame, lets a block read it as a bar does, then lets it go, each with a
+    Mod_Framework::Hotkeys.define(:camp_sheets_write, :key => "P", :name => "[Camp Sheets] Write") { $sheets = $sheets.to_i + 1 }
+    Mod_Framework::Hotkeys.define(:camp_sheets_send, :key => "U", :name => "[Camp Sheets] Send")
+    Mod_Framework::Hotkeys.define(:camp_sheets_report, :key => "R", :name => "[Camp Sheets] Report", :over_windows => true) { $reports = $reports.to_i + 1 }
+  end
+RUBY
+
+# Windows' codes of L, the ledger's key, of T, which counts in it, and of the sheets' P, U and R.
+KEY_L = 0x4C
+KEY_T = 0x54
+KEY_P = 0x50
+KEY_U = 0x55
+KEY_R = 0x52
+
+# Holds a key for a frame, lets a block read it as a bar does, then lets it go, each with a
 # Graphics.update so the render that the press caused takes.
 #
-# @yield Runs in the frame L went down.
+# @param key [Integer] Windows' code of the key.
+# @yield Runs in the frame the key went down.
 # @return [Object] What the block answered.
-def press_ledger_key
-  $keys = { KEY_L => 3 }
+def press_ledger_key(key = KEY_L)
+  $keys = { key => 3 }
   frame
   read = block_given? ? yield : nil
   Graphics.update
@@ -73,7 +98,11 @@ end
 
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree)) do
+  fake = tree_dll(tree)
+  fake.answer("ui.edit.open") { |_request| 1 }
+  fake.answer("ui.edit.type") { |request| { "text" => request["text"], "cursor" => 1, "outcomes" => ["typed"] } }
+  %w[ui.edit.close ui.edit.set ui.edit.view].each { |topic| fake.answer(topic) { |_request| nil } }
+  boot_tree(fake) do
     hotkeys = Mod_Framework::Hotkeys
     load_mod("Patch/Camp_Ledger.rb", LEDGER)
     frame
@@ -93,6 +122,42 @@ in_game_folder do
           [Camp_Ledger.open?, $sounds, Camp_Ledger.lines.last], [false, [:buzzer], "hotkey L did not reach Camp_Ledger::LedgerWindow: the ledger is shut"])
     Camp_Ledger.shut = false
 
+    # Over the open ledger P and U of another mod do nothing, though its code ran around the press that
+    # opened the ledger, and the log says why; T, the ledger's
+    # own, still counts, and so does R, defined to work there, until the player types into a field.
+    # Closed, P and U work again.
+    load_mod("Patch/Camp_Sheets.rb", SHEETS)
+    frame
+    sheets = lambda do
+      press_ledger_key(KEY_P)
+      [press_ledger_key(KEY_U) { hotkeys.pressed?(:camp_sheets_send) }, $sheets.to_i]
+    end
+    Camp_Sheets.around { press_ledger_key }
+    $logged = []
+    over = sheets.call
+    press_ledger_key(KEY_T)
+    quiet = $logged.grep(/Camp Sheets.* ignored/)
+    press_ledger_key(KEY_R)
+    reported = [$reports.to_i]
+    asked = Mod_Framework::UI.number(5, :title => "Gold") { |_gold, _shown| nil }
+    frame
+    Graphics.update
+    field = nodes_of(tree, "numeric_field").last
+    tell(tree, [[field, "focus"]])
+    tell(tree, [[field, "wake", [0x31, "1"]]])
+    typing = Mod_Framework::UI.typing?
+    press_ledger_key(KEY_R)
+    reported << $reports.to_i
+    asked.close
+    frame
+    Graphics.update
+    check("a keybind of another mod defined with over_windows: works over the ledger and not while the player types into a field " \
+          "[reports: over the ledger, after a press while typing; typing]", [reported, typing], [[1, 1], true])
+    tell(tree, [[nodes_of(tree, "window").last, "close", "hotkey"]])
+    check("over the open ledger another mod's keybinds do nothing while the ledger's own mod's still run, and all run again once it closed " \
+          "[U read, sheets written: open, closed; counted]", [over, sheets.call, $counted], [[false, 0], [true, 1], 1])
+    check("the log says which window kept each quiet", [quiet.size, quiet.first.to_s[/ignored: .*/]], [2, "ignored: the open window camp_ledger holds the game's buttons"])
+
     # A bar claims L: it reads the press, the hotkey opens nothing, and the window the bar opens
     # leaves L to the bar.
     hotkeys.claim(:camp_ledger_open, "the Camp Bar")
@@ -101,7 +166,8 @@ in_game_folder do
     handle = Mod_Framework::UI.open(Camp_Ledger::LedgerWindow)
     frame
     Graphics.update
-    check("the window the bar opens leaves L to the bar", [Camp_Ledger.open?, window_hotkey.call], [true, ""])
+    bar_read = press_ledger_key { hotkeys.pressed?(:camp_ledger_open) }
+    check("the window the bar opens leaves L to the bar, which reads it over the window too", [Camp_Ledger.open?, window_hotkey.call, bar_read], [true, "", true])
     handle.close
     frame
 

@@ -72,6 +72,11 @@ end
   scene without.
 - Start the keybind's own name with your mod's name (`:camp_notes_leader`): a second definition
   of a name is refused.
+- `over_windows: true` lets the keybind work while a window of another mod is open, too. Give it to a
+  key the player needs at any moment and that takes nothing away from the open window, such as a bug
+  report or a screenshot; leave it out for a key that opens a list or uses an item. It counts for the
+  block, `pressed?` and `held?`, not for a component the keybind opens with `hotkey :name`. The
+  keybind still stays quiet for every other reason, such as while the player types.
 - `log:` names where a failing block is logged, such as your mod's module.
 
 ### A key in each layout
@@ -134,8 +139,9 @@ A part that takes a keybind's presses itself, such as a bar whose button the key
 through `hotkey:` or that asks `pressed?`, claims them with `Hotkeys.claim(name, holder)` while it
 shows and gives them back with `Hotkeys.release(name, holder)`. While claimed, the keybind's block
 and the component its class opens do nothing, and that component's window leaves the keybind to
-the holder, so the key is read once. `Hotkeys.claimed_by(name)` tells the holder; the log names each claim and
-release. F12 gives every claimed keybind back, so a part claims again as it shows again.
+the holder, so the key is read once. The holder reads the keybind over an open window too, so it can
+close or switch its own; it asks `UI.busy?` before it opens anything else. `Hotkeys.claimed_by(name)`
+tells the holder; the log names each claim and release. F12 gives every claimed keybind back, so a part claims again as it shows again.
 
 ```ruby
 module Camp_Bar
@@ -179,6 +185,9 @@ end
 - **A keybind stays quiet** while any mod types, while a window above holds the game's buttons, while
   its part is hidden, and outside its `scenes:`; the log names each refusal. On a key F1 binds to
   one of the game's extra buttons (Shift, A, S and D) it works wherever no screen uses that button.
+- **Over an open window only its own mod's keybinds work:** those of the mod that opened the topmost
+  window or wheel, or defined its component, whether they run a block or your code asks `pressed?` or
+  `held?`. A keybind defined with `over_windows: true` works over the windows of every mod.
 - **A keybind of a mod that is not loaded is remembered,** so the Keybinds tab at the title lists it
   while the mod is on, and a key the player binds there reaches it once the mod defines it again. Once
   the mod loads without defining it, it is forgotten.

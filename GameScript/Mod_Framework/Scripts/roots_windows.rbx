@@ -2,7 +2,8 @@
 #  roots_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Took how opaque a box's background and frame draw as an option
+#      Paulinchen  2026-12-24: Told the part a cover lies there for, such as an open wheel
+#                            - Took how opaque a box's background and frame draw as an option
 #                            - Fitted a tooltip's box to its text as wide as the text draws, and drew the text whole
 #      Paulinchen  2026-12-22: Told the scroll blocks the ids of the parts scrolled up past the top of the sight, for a heading over it
 #                            - Gave a window title_note:, a short text at the right end of its title row
@@ -1052,6 +1053,16 @@ module Mod_Framework
 
         # The component's kind in C#'s tree.
         KIND = "box"
+
+        # @param value [Component] The part it covers for.
+        attr_writer :part
+
+        # Tells the part it covers for, such as an open wheel, as the root it stands for.
+        #
+        # @return [Component] The part, itself while none is told.
+        def stands_for
+          @part || super
+        end
 
         # Tells that the roots below it take no input while it shows.
         #

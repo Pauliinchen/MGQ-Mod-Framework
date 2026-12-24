@@ -2,6 +2,7 @@
 #  layer_wheel_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Closed a wheel by the keybind of another mod whose block opened it
 #      Paulinchen  2026-11-09: Covered a wheel closed through the handle of UI.open
 #      Paulinchen  2026-11-07: Greyed rows and choices with disabled:
 #      Paulinchen  2026-11-05: Created
@@ -29,6 +30,15 @@ CAMP_WHEEL = <<-RUBY
               on_submit: ->(choice) { $camp_told << [:submit, choice] }, on_refuse: ->(choice) { $camp_told << [:refuse, choice[:text]] },
               on_close: ->(why) { $camp_told << [:close, why] }, on_gone: -> { $camp_told << :gone }
       end
+    end
+  end
+RUBY
+
+# Another mod, whose H opens that wheel by its block and closes it.
+CAMP_FIRE = <<-RUBY
+  module Camp_Fire
+    Mod_Framework::Hotkeys.define(:camp_fire, :key => "H", :name => "[Camp Fire] Wheel") do
+      $fire && $fire.open? ? $fire.close : $fire = Mod_Framework::UI.open(Camp_Wheel::CampWheel)
     end
   end
 RUBY
@@ -105,5 +115,19 @@ in_game_folder do
     handle.close
     check("the handle closes the open wheel [open?, told, the block's answer]", [handle.open?, $camp_told.last, answers],
           [false, [:close, :script], [[nil, :script]]])
+
+    # Opened by the block of another mod's keybind, which holds over it and closes it.
+    load_mod("Patch/Camp_Fire.rb", CAMP_FIRE)
+    frame
+    toggled = Array.new(2) do
+      $keys = { 0x48 => 3 }
+      frame
+      $keys = nil
+      frame
+      $dll.post("ui.wheel", "wheel" => engine.call.model, "open" => true, "selected" => -1, "cues" => []) if $fire.open?
+      frame
+      $fire.open?
+    end
+    check("a keybind whose block opened the wheel closes it by its next press [open after each press]", toggled, [true, false])
   end
 end

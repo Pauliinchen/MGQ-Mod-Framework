@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told the topmost root that holds the game's buttons
 #      Paulinchen  2026-12-23: Moved the boxes a root draws in at a place clear of the roots that stay put together, such as a bubble's body and its pin
 #                            - Left a gap between a place and the roots it is moved clear of, as much of it as fits
 #      Paulinchen  2026-12-22: Told whether a place covers a shown root that stays put, such as a HUD
@@ -508,6 +509,13 @@ module Mod_Framework
         # @return [Array<Component>] The roots.
         def self.holders
           @holders ||= @roots.select { |root| root.shown? && (root.holds_buttons? || root.modal?) }
+        end
+
+        # Tells the topmost of the holders.
+        #
+        # @return [Component, nil] The root, nil while none holds the buttons.
+        def self.top_holder
+          holders.max_by { |root| [root.z.to_i, root.rank] }
         end
 
         # Notes that a click outside a root closed it in this frame.

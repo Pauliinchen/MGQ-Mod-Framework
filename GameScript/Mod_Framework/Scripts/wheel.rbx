@@ -2,6 +2,7 @@
 #  wheel.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told its cover that it stands for the wheel
 #      Paulinchen  2026-12-12: Placed its picture over a scrolled viewport in the UI's pixels
 #                            - Worked out its middle in the UI's pixels for code of any space
 #      Paulinchen  2026-11-18: Drew and opened wheels in the UI's space and let their pictures go at a size change
@@ -412,6 +413,7 @@ module Mod_Framework
           Wheel.follow(self, true)
           Capture.start(self)
           @cover = Cover.new(:z => Z[:open_wheel], :keep => @options[:keep], :at => corner, :size => picture_size)
+          @cover.part = self
           @cover.open
           self
         end

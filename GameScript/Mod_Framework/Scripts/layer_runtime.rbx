@@ -2,6 +2,7 @@
 #  layer_runtime.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Kept the file whose code opened or showed a component with it
 #      Paulinchen  2026-12-23: Told the side of its character the root a component lies in takes
 #      Paulinchen  2026-12-20: Told why a component closed as it opened, such as its gate's answer, as why it did not open
 #                            - Left a window's class hotkey to the part that claimed it
@@ -326,6 +327,9 @@ module Mod_Framework
           # @return [String, nil] Where the mod opened or showed it, such as "Camp_Notes.rb:40".
           attr_accessor :site
 
+          # @return [String] The file whose code opened or showed it, see Root.mod_file.
+          attr_accessor :file
+
           # @return [Component, nil] The engine's root of the window or dialog whose handler or render
           #   opened it, which a dialog without a zone sits over and closes with.
           attr_accessor :opener
@@ -412,6 +416,7 @@ module Mod_Framework
           top.scene_view = scene_view
           top.block = block
           top.site = Errors.site(caller)
+          top.file = Root.mod_file(caller)
           top.opener = opener_now if kind == :open
           mount = new_mount(node, nil, top)
           top.mount = mount

@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told the root a popup stands for, the one its part lies in
 #      Paulinchen  2026-12-23: Judged a place by the boxes a root draws in there, for the characters it covers and the HUDs it keeps clear of
 #                            - Let a root that follows lie at a corner place above or below its character, as a bubble with a pin hangs from its corner
 #                            - Kept a gap between a root that follows and the root that stays put it moved off
@@ -507,6 +508,15 @@ module Mod_Framework
 
           from = @options[:opened_from] || @options[:owner]
           from ? from.theme_value : true
+        end
+
+        # Tells the root it stands for: the one of the part it opens from or belongs to (:opened_from,
+        # :owner), such as a window under its dropdown's menu, else itself.
+        #
+        # @return [Component] The root.
+        def stands_for
+          from = @options[:opened_from] || @options[:owner]
+          from && !from.root.equal?(self) && from.root.respond_to?(:stands_for) ? from.root.stands_for : self
         end
 
         # Tells whether it is open.

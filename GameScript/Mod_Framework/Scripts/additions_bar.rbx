@@ -2,6 +2,7 @@
 #  additions_bar.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Claimed the keybinds of the quickslots too while its row is on, so a slot closes an open window of the Bar and uses its item
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions, shown while its Bar row is on, with the window buttons and the party source mods give it
 #                            - Gave the keybinds of its buttons back while its row is off, so each window's own opener opens it, and told and closed such a window as one the Bar opened
 #                            - Left the room of the game's message to the framework's message room
@@ -179,7 +180,7 @@ module Mod_Framework
       # The buttons on the Bar as they show, in the order they stand.
       @buttons = []
 
-      # Whether the Bar holds the keybinds of its buttons, as its row said last.
+      # Whether the Bar holds the keybinds of its buttons and the quickslots, as its row said last.
       @holds = nil
 
       # The open window: [its class, its handle]; nil while none is open.
@@ -290,18 +291,16 @@ module Mod_Framework
         Hotkeys.release(gone.hotkey, HOLDER) if gone && gone.hotkey
       end
 
-      # Holds the keybinds of the buttons while the Bar's row is on and gives them back while it is
-      # off, so each window's own opener opens it then; logs each change.
+      # Holds the keybinds of the buttons and the quickslots while the Bar's row is on and gives them
+      # back while it is off, so each window's own opener opens it then; logs each change.
       #
       # @param holds [Boolean] Whether the Bar shows by its row.
       def self.hold_keybinds(holds)
         return if holds == @holds
 
         @holds = holds
-        @buttons.each do |button|
-          next unless button.hotkey
-
-          holds ? Hotkeys.claim(button.hotkey, HOLDER) : Hotkeys.release(button.hotkey, HOLDER)
+        (@buttons.map { |button| button.hotkey }.compact + Quickslots::HOTKEYS).each do |action|
+          holds ? Hotkeys.claim(action, HOLDER) : Hotkeys.release(action, HOLDER)
         end
         log(holds ? "on by its row, keybinds held" : "off by its row, keybinds given back")
       end
@@ -597,8 +596,8 @@ module Mod_Framework
       end
       private_class_method :under_pointer?
 
-      # Takes the keybinds of the buttons and the quickslots while the Bar's row is on, and gives the
-      # buttons' keybinds back while it is off. Called by the map every frame.
+      # Takes the keybinds of the buttons and the quickslots while the Bar's row is on, and gives them
+      # back while it is off. Called by the map every frame.
       def self.on_map
         holds = Additions.bar?
         hold_keybinds(holds)
@@ -1165,10 +1164,12 @@ module Mod_Framework
         end
       end
 
-      # Forgets the window the Bar opened, which F12 closed without telling it.
+      # Forgets the window the Bar opened, which F12 closed without telling it, and the keybinds it
+      # held, which F12 gave back.
       def self.forget_open
         @open = nil
         @closing = {}
+        @holds = nil
       end
 
       Run.on_start(LOG_TAG, :dll => true) { Mod_Framework::Additions::Bar.install }
