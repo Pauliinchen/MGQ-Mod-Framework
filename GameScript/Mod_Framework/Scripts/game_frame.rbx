@@ -2,7 +2,8 @@
 #  game_frame.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Stood in for the game's battle members, which made a list of the whole party every time
+#      Paulinchen  2026-12-24: Left the sprite of a character away from the screen at moving with it
+#                            - Stood in for the game's battle members, which made a list of the whole party every time
 #                            - Asked a character's sprite on the world map for its place once instead of four times
 #                            - Left out the steps of an event at rest that change nothing
 #                            - Put its code into the game's methods in place of wraps
@@ -30,6 +31,17 @@ module Mod_Framework
     REST = [[:Game_CharacterBase, :update], [:Game_Character, :update], [:Game_CharacterBase, :update_stop], [:Game_Character, :update_stop]] +
            [:update_animation, :update_anime_count, :moving?, :jumping?, :update_stop, :update_self_movement, :check_event_trigger_auto].map { |name| [:Game_Event, name] }
 
+    # The methods the update of a character's sprite runs besides moving it, each [class, method].
+    SPRITE_STEPS = [[:Sprite_Base, :update]] + [:update_bitmap, :update_src_rect, :update_other, :update_balloon, :setup_new_effect, :update_icpop].map { |name| [:Sprite_Character, name] } +
+                   [:ex_count_max, :icpop_id].map { |name| [:Game_CharacterBase, name] }
+
+    # How far past the screen's edge a character's sprite lies before it rests, in pixels beside its
+    # own size, so a shadow it throws back onto the screen keeps moving with it.
+    AWAY = 128
+
+    # How many updates of a character's sprite pass between two looks whether it lies away.
+    LOOKS = 16
+
     # How far a character's sprite reaches beside and above its place by the game's own look at it, as
     # code: twice its picture's width and height, or two tiles for a tile.
     REACH = [:@cw, :@ch].map { |side| "(@tile_id == 0 ? #{side} * 2 : 64)" }
@@ -45,6 +57,7 @@ module Mod_Framework
       event_moves
       events_at_rest
       sprites_in_sight
+      sprites_away
       battle_members
     end
 
@@ -128,6 +141,36 @@ module Mod_Framework
     def self.sprites_in_sight
       stand_in(:Sprite_Character, :is_visibility?, "a character's sprite works its place out once as the world map asks whether it is in sight",
                past_edge("@character.screen_x", "@character.screen_y", 0, false) + "return true")
+    end
+
+    # Has the sprite of a character away from the screen only move with it until it comes back near
+    # or shows an animation, a balloon or an icon, as the game leaves such sprites out on the world
+    # map; its picture, look and effects follow again before it is seen.
+    def self.sprites_away
+      ::Sprite_Character.class_eval(<<-RUBY, __FILE__, __LINE__ + 1) if defined?(::Sprite_Character)
+        # Tells whether it lies away from the screen, see Mod_Framework::GameFrame::AWAY.
+        #
+        # @return [Boolean] Whether it does.
+        def mf_away?
+          #{past_edge('x', 'y', AWAY, true)}
+          false
+        end
+      RUBY
+      stand_in(:Sprite_Character, :update, "the sprite of a character away from the screen only moves with it", <<-RUBY, SPRITE_STEPS, :graphic_changed?, <<-AFTER)
+        if @mf_away && @character.animation_id == 0 && @character.balloon_id == 0 && @character.icpop_id == 0 && !graphic_changed? &&
+           @character.zoom_x <= 2 && @character.zoom_y <= 2 && !@character.zoom_anime && !@character.circle_anime
+          update_position
+          if mf_away?
+            @ex_count = (@ex_count + 1) % @character.ex_count_max
+            return
+          end
+        end
+      RUBY
+        if @mf_away || @ex_count % #{LOOKS} == 0
+          @mf_away = @animation.nil? && @balloon_sprite.nil? && @icpop_duration == 0 && instance_of?(::Sprite_Character) &&
+                     ::Mod_Framework::Screen::Layer.own_space?(self) && mf_away?
+        end
+      AFTER
     end
 
     # Has the party look for its battle members only until it has as many as fight, where the game
