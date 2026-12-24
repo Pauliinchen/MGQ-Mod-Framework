@@ -2,6 +2,7 @@
 //  PictureTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Added the topic of the engine's radial blur
 //      Paulinchen  2026-12-10: Created
 //
 //----------------------------------------------------------------
@@ -32,10 +33,25 @@ internal static class PictureTopics
     public const string GreyTopic = "pictures.grey";
 
     /// <summary>
+    /// The topic that blurs a picture around its middle as the engine does, see
+    /// <see cref="RadialBlur"/>. Request [object_id * 2, width, height of the pixels it holds, the
+    /// angle in degrees, the copies blended], answer whether it found its pixels.
+    /// </summary>
+    public const string RadialBlurTopic = "pictures.radial_blur";
+
+    /// <summary>
     /// Registers the topics on a context.
     /// </summary>
     /// <param name="context">The context the handshake opened.</param>
-    public static void Register(BridgeContext context) => context.Register(GreyTopic, (_, request) => Grey(request.AsHash()));
+    public static void Register(BridgeContext context)
+    {
+        context.Register(GreyTopic, (_, request) => Grey(request.AsHash()));
+        context.Register(RadialBlurTopic, (_, request) =>
+        {
+            RubyArray values = request.AsArray();
+            return RadialBlur.Blur((uint)values[0].AsLong(), values[1].AsInt(), values[2].AsInt(), values[3].AsInt(), values[4].AsInt());
+        });
+    }
 
     /// <summary>
     /// Greys a picture, see <see cref="GreyTopic"/>.

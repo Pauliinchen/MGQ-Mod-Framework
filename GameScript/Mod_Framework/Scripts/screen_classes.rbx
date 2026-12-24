@@ -1254,19 +1254,27 @@ class Bitmap
 
   # Blurs the picture around its middle, one at a scale in the game's pixels, stretched back.
   #
-  # @remarks The engine takes 302 ms for the background of a battle at 1280x960, against 77 this way.
+  # @remarks The engine takes 302 ms for the background of a battle at 1280x960.
   # @param angle [Integer] How far it spins, in degrees.
   # @param division [Integer] How many copies it blends.
   def radial_blur(angle, division)
-    return mf_native_radial_blur(angle, division) unless @scale && @scale > 1
+    return mf_spin(angle, division) unless @scale && @scale > 1
 
     small = Mod_Framework::Screen::Layer.plain { Bitmap.new(width, height) }
     small.mf_native_stretch_blt(small.mf_native_rect, self, mf_native_rect)
-    small.mf_native_radial_blur(angle, division)
+    small.mf_spin(angle, division)
     mf_native_clear_rect(mf_native_rect)
     mf_native_stretch_blt(mf_native_rect, small, small.mf_native_rect)
   ensure
     small.dispose if small
+  end
+
+  # Blurs the picture's own pixels around its middle in the DLL, by the engine where the DLL finds none.
+  #
+  # @param angle [Integer] How far it spins, in degrees.
+  # @param division [Integer] How many copies it blends.
+  def mf_spin(angle, division)
+    mf_native_radial_blur(angle, division) unless Mod_Framework::UI::Pictures.radial_blur(self, angle, division)
   end
 
   # Tells, for each of the game's pixels along a side of a bitmap at a scale, the canvas' line

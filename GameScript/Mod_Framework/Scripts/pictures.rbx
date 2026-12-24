@@ -2,7 +2,8 @@
 #  pictures.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told the id and the address of a picture without a script's asking for it
+#      Paulinchen  2026-12-24: Blurred a picture around its middle in the DLL
+#                            - Told the id and the address of a picture without a script's asking for it
 #      Paulinchen  2026-12-10: Created
 #
 #----------------------------------------------------------------
@@ -16,6 +17,9 @@ module Mod_Framework
     module Pictures
       # The topic that greys a picture, PictureTopics.GreyTopic in C#.
       GREY_TOPIC = "pictures.grey"
+
+      # The topic that blurs a picture around its middle, PictureTopics.RadialBlurTopic in C#.
+      RADIAL_BLUR_TOPIC = "pictures.radial_blur"
 
       # Tells the id of a picture for the framework's own lists and keys.
       #
@@ -60,6 +64,16 @@ module Mod_Framework
           request["size"] = [bitmap.width, bitmap.height]
         end
         Mod_Framework.bridge.call(GREY_TOPIC, request) == true
+      end
+
+      # Blurs a picture's own pixels around its middle as the engine's radial_blur does.
+      #
+      # @param bitmap [Bitmap] The picture.
+      # @param angle [Integer] How far it spins, in degrees.
+      # @param division [Integer] How many copies it blends.
+      # @return [Boolean] Whether it blurred; false on JoiPlay and without the framework's DLL.
+      def self.radial_blur(bitmap, angle, division)
+        Mod_Framework.bridge.call(RADIAL_BLUR_TOPIC, [address(bitmap), bitmap.mf_native_width, bitmap.mf_native_height, angle.to_i, division.to_i]) == true
       end
 
       # Greys a picture through the engine's own pixel calls, the pixels greyed by the DLL in one

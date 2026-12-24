@@ -876,7 +876,9 @@ end
 check("a clipped part with a text flush with a root's right side, drawn anew at nine places [pixels that differ from it drawn whole]",
       clipped_rows.uniq, [0])
 
-# The background of a battle at 1280x960, a picture the engine would blur in four times the pixels.
+# The background of a battle at 1280x960, a picture the engine would blur in four times the pixels;
+# the DLL finds no pixels here, so the engine blurs it.
+Mod_Framework::UI::Pictures.define_singleton_method(:radial_blur) { |_bitmap, _angle, _division| false }
 background = layer.in_space(true) { Bitmap.new(64, 48) }
 background.fill_rect(0, 0, 64, 48, :map)
 before = Bitmap::MADE.size
