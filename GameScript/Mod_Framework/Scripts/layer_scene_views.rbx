@@ -2,7 +2,8 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told the pictures apart by UI::Pictures.id_of
+#      Paulinchen  2026-12-24: Looked no further at a watched window that does not show than that it does not
+#                            - Told the pictures apart by UI::Pictures.id_of
 #                            - Had the windows of a scene whose component failed to open paint what waited on them
 #                            - Drew a kept window with a frame of its own in a box of its own, such as State Info's text and the Items Consumed box
 #                            - Kept recording the windows a drawn window keeps while they are hidden, such as a question's text and its Yes and No
@@ -543,7 +544,8 @@ module Mod_Framework
         # The serial a followed window's change bumps, by the window.
         SERIAL = :windows
 
-        # What is kept of a window of a list a scene arranges itself while it is out of sight.
+        # What is kept of a window while it does not show, or lies out of sight in a list a scene
+        # arranges itself.
         AWAY = :away
 
         # The lines a help pane holds at least where its game window holds more, as the step specs
@@ -1248,19 +1250,12 @@ module Mod_Framework
         end
 
         # Tells whether what a part follows of a watched window changed since the frame before, and
-        # keeps it; a window of a list a scene arranges itself is watched only for coming into sight
-        # while it is out of sight.
+        # keeps it.
         #
         # @param window [Window_Base] The window.
         # @param kept [Array] What was kept of it, overwritten where it changed.
         # @return [Boolean] Whether it changed.
         def self.changed?(window, kept)
-          if @listed[window] && !in_sight?(window)
-            return false if kept[0] == AWAY
-
-            kept[0] = AWAY
-            return true
-          end
           now = note(window, @scratch)
           return false if same?(now, kept)
 
@@ -1283,19 +1278,21 @@ module Mod_Framework
         end
         private_class_method :same?
 
-        # Writes what a part follows of a window into a list, in place of what it held: whether it
-        # shows, its text, rows and drawing, its size and place, whether it is active, the frame of
-        # its pause sign and of its letters fading in, whether it draws its frame, its scroll and
-        # whether it shows its arrows, the size of its viewport, its cursor's box and, for a list
-        # while it shows, its cursor, scroll and rows.
+        # Writes what a part follows of a window into a list, in place of what it held: AWAY alone
+        # while it does not show, or lies out of sight in a list a scene arranges itself; else its text,
+        # rows and drawing, its size and place, whether it is active, the frame of its pause sign and of
+        # its letters fading in, whether it draws its frame, its scroll and whether it shows its arrows,
+        # the size of its viewport, its cursor's box and, for a list, its cursor, scroll and rows.
         #
         # @param window [Window_Base] The window.
         # @param values [Array] The list.
         # @return [Array] The list.
         def self.note(window, values)
-          contents = window.contents
           values.clear
-          values << shown?(window) << window.instance_variable_get(:@text) << window.instance_variable_get(:@list).object_id <<
+          return values << AWAY unless @listed[window] ? in_sight?(window) : shown?(window)
+
+          contents = window.contents
+          values << window.instance_variable_get(:@text) << window.instance_variable_get(:@list).object_id <<
             window.instance_variable_get(:@data).object_id << (contents ? Pictures.id_of(contents) : nil) <<
             (contents ? contents.instance_variable_get(:@mf_drawn) : nil) << window.width << window.height << screen_left(window) <<
             screen_top(window) << window.active << GameDrawing.pause_step(window) << GameDrawing.fade_step(window) << window.opacity << window.ox << window.oy << window.arrows_visible
@@ -1305,7 +1302,7 @@ module Mod_Framework
             cursor = window.cursor_rect
             values << cursor.x << cursor.y << cursor.width << cursor.height
           end
-          return values unless values[0] && window.respond_to?(:index) && window.respond_to?(:top_row)
+          return values unless window.respond_to?(:index) && window.respond_to?(:top_row)
 
           values << window.index << window.top_row << window.cursor_all << window.item_max
         end
