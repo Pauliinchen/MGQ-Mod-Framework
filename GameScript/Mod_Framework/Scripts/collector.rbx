@@ -2,6 +2,7 @@
 #  collector.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Drew the new map in the hold of a map change, before the collection there
 #      Paulinchen  2026-12-10: Held the collections while the work given to Collector.collect runs, so one collection follows it
 #                            - Added Collector.pause, which holds the collections across frames until the next collect
 #                            - Collected through Collector.collect when the game runs low on memory, so a pause ends there
@@ -168,25 +169,38 @@ module Mod_Framework
         end
         private_class_method :since_collected
 
-        # Collects in the hold of a map change while a fade covers the screen. Called before
-        # Scene_Map#post_transfer, after the player moved.
+        # Draws the new map and collects in the hold of a map change while a fade covers the screen.
+        # Called before Scene_Map#post_transfer, after the player moved.
         #
+        # @param scene [Scene_Map] The map.
         # @return [Boolean] Whether it collected.
-        def self.transferred
+        def self.transferred(scene)
           fade = $game_temp.fade_type
           # The white fade and an event's fadeout lie below the framework's windows, so a text field
           # being typed into would show the stop.
           covered = fade == 0 || ((fade == 1 || $game_map.screen.brightness == 0) && !UI.typing?)
           return false unless covered
 
+          draw_map(scene)
           collect_if_due("the map change to map #{$game_map.map_id}")
         end
+
+        # Has the map's sprites follow the new map: its tiles, characters and background.
+        #
+        # @remarks The game waits a quarter of a second in the dark next and catches up on a step that
+        #   took longer, so there this costs nothing; as the picture lights up it is a stop.
+        # @param scene [Scene_Map] The map.
+        def self.draw_map(scene)
+          spriteset = scene.instance_variable_get(:@spriteset)
+          spriteset.update if spriteset
+        end
+        private_class_method :draw_map
 
         # Follows the map changes once the game runs.
         def self.install
           return unless defined?(::Scene_Map) && (::Scene_Map.method_defined?(:post_transfer) || ::Scene_Map.private_method_defined?(:post_transfer))
 
-          Hooks.before(::Scene_Map, :post_transfer, HOOK_TAG) { Mod_Framework::UI::Engine::Collector.transferred }
+          Hooks.before(::Scene_Map, :post_transfer, HOOK_TAG) { Mod_Framework::UI::Engine::Collector.transferred(self) }
         end
       end
 

@@ -2,6 +2,7 @@
 #  collector_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that the new map is drawn in the dark of a map change, before the collection
 #      Paulinchen  2026-12-10: Checked that the work before the collection at the start of play runs held and the collections run again after it
 #                            - Checked that running low on memory during a pause collects and ends the pause
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
@@ -15,10 +16,10 @@
 #
 #----------------------------------------------------------------
 
-# Covers collector.rbx: the garbage collection at a map change behind a fade once ten seconds passed
-# since the last collection, the game's own counted too, the game's collection inside a scene
-# transition held until then, and the collection and the pictures let go while the game runs low on
-# memory.
+# Covers collector.rbx: the new map drawn and the garbage collection at a map change behind a fade once
+# ten seconds passed since the last collection, the game's own counted too, the game's collection inside
+# a scene transition held until then, and the collection and the pictures let go while the game runs low
+# on memory.
 
 require_relative "support"
 
@@ -39,6 +40,13 @@ collects = lambda do |&block|
   GC.count > before
 end
 
+# The map, whose sprites note the collections run before they drew the new map.
+drawn = []
+sprites = Object.new
+sprites.define_singleton_method(:update) { drawn << GC.count }
+map = Object.new
+map.instance_variable_set(:@spriteset, sprites)
+
 # Only the collections the test runs count, never one Ruby starts by itself.
 GC.disable
 
@@ -46,18 +54,21 @@ GC.disable
 collector.note_frame
 GC.start
 collector.note_frame
-right_after_the_games = collects.call { collector.transferred }
+right_after_the_games = collects.call { collector.transferred(map) }
 due.call
 faded_lines = nil
-faded = collects.call { faded_lines = logged_lines { collector.transferred } }
+before_the_door = GC.count
+faded = collects.call { faded_lines = logged_lines { collector.transferred(map) } }
+drawn_in_the_dark = drawn.dup
 due.call
 $game_temp.fade_type = 2
-visible = collects.call { collector.transferred }
+visible = collects.call { collector.transferred(map) }
+drawn_in_sight = drawn.size - drawn_in_the_dark.size
 screen.brightness = 0
 typing = true
-typed_into = collects.call { collector.transferred }
+typed_into = collects.call { collector.transferred(map) }
 typing = false
-after_the_fadeout = collects.call { collector.transferred }
+after_the_fadeout = collects.call { collector.transferred(map) }
 GC.enable
 
 check("a door right after the game's collection collects nothing; once due a faded door collects and logs it, a door " \
@@ -65,6 +76,10 @@ check("a door right after the game's collection collects nothing; once due a fad
       [right_after_the_games, faded, faded_lines, visible, typed_into, after_the_fadeout],
       [false, true, ["collector: collected at the map change to map 51 in #{faded_lines.first[/in (\d+) ms/, 1]} ms, 11 s after the last collection"],
        false, false, true])
+
+check("the new map is drawn in the dark of each faded door, before the collection there, and not at once at a door on a visible screen " \
+      "[drawn at the two faded doors, drawn before the second one's collection, drawn in sight]",
+      [drawn_in_the_dark.size, drawn_in_the_dark.last == before_the_door, drawn_in_sight], [2, true, 0])
 
 # The memory: a check every few seconds; while the DLL answers low, the framework's and the game's
 # pictures are let go of down to a few and a collection runs at once.
