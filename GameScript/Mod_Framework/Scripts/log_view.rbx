@@ -2,6 +2,7 @@
 #  log_view.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Laid out a log without rows without asking C#
 #      Paulinchen  2026-11-11: Laid out all its rows in one call to C# by the rule of a text box, one layout kept per width
 #                            - Removed add, the oldest rows dropping past most_rows and the word wrap of its own
 #      Paulinchen  2026-11-07: Removed add_log of the old API
@@ -257,6 +258,8 @@ module Mod_Framework
         # @return [Array<Hash>] The lines, see lines_for.
         def laid_out(width)
           rows = Array(@options[:rows])
+          return [] if rows.empty?
+
           parts = rows.map { |row| parts_of(row) }
           texts = parts.map { |each| each.map { |part| text_of(part) } }
           bitmap = UI.font_bitmap(UI.font_px(@options[:font_size]))
