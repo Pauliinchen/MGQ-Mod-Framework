@@ -2,6 +2,7 @@
 #  components_pictures.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Asked UI::Pictures for the address of a picture the DLL works on
 #      Paulinchen  2026-12-21: Let a keeper of scaled copies hold a most of bytes, the least recently used let go first
 #                            - Scaled a copy in one pass in the DLL into the copy's own pixels, the game's copies only where the DLL finds none
 #      Paulinchen  2026-12-11: Drew a picture's badge as every badge, a pill in the color of what it means
@@ -346,8 +347,8 @@ module Mod_Framework
         # @param sampling [Symbol] :sharp or :smooth.
         # @return [Boolean] Whether the DLL copied it.
         def self.copied?(sheet, part, scaled, sampling)
-          Mod_Framework.bridge.call(COPY_TOPIC, [sheet.object_id * 2] + own_size(sheet) + own_box(sheet, part) +
-                                                [scaled.object_id * 2] + own_size(scaled) + [sampling.to_s]) == true
+          Mod_Framework.bridge.call(COPY_TOPIC, [Pictures.address(sheet)] + own_size(sheet) + own_box(sheet, part) +
+                                                [Pictures.address(scaled)] + own_size(scaled) + [sampling.to_s]) == true
         end
 
         # Tells the pixels a bitmap holds.

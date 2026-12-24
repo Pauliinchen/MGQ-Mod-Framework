@@ -2,6 +2,7 @@
 #  screen_transition_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Loaded the pictures' script, which the wipe asks for addresses
 #      Paulinchen  2026-12-21: Created
 #
 #----------------------------------------------------------------
@@ -28,7 +29,8 @@ screen, _dll, _bridge = boot_screen("Fullscreen" => "0", "FullscreenRatio" => "0
   dll.answer("screen.wipe_start") { |request| wiped << [:start, request]; request ? true : nil }
   dll.answer("screen.wipe") { |(_frozen, done, frames, vague)| wiped << [done, frames, vague]; true }
 end
-load_scripts "collector"
+load_scripts "collector", "pictures"
+Mod_Framework::UI.define_singleton_method(:living) { |id, _kind = nil| ObjectSpace._id2ref(id) }
 screen.install_classes
 transition = Mod_Framework::Screen::Transition
 screen.start

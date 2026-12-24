@@ -2,7 +2,8 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Had the windows of a scene whose component failed to open paint what waited on them
+#      Paulinchen  2026-12-24: Told the pictures apart by UI::Pictures.id_of
+#                            - Had the windows of a scene whose component failed to open paint what waited on them
 #                            - Drew a kept window with a frame of its own in a box of its own, such as State Info's text and the Items Consumed box
 #                            - Kept recording the windows a drawn window keeps while they are hidden, such as a question's text and its Yes and No
 #                            - Drew a scene through the component of the last mod whose gate holds, a gate that does not leaving it to the call before
@@ -1295,7 +1296,7 @@ module Mod_Framework
           contents = window.contents
           values.clear
           values << shown?(window) << window.instance_variable_get(:@text) << window.instance_variable_get(:@list).object_id <<
-            window.instance_variable_get(:@data).object_id << (contents ? contents.object_id : nil) <<
+            window.instance_variable_get(:@data).object_id << (contents ? Pictures.id_of(contents) : nil) <<
             (contents ? contents.instance_variable_get(:@mf_drawn) : nil) << window.width << window.height << screen_left(window) <<
             screen_top(window) << window.active << GameDrawing.pause_step(window) << GameDrawing.fade_step(window) << window.opacity << window.ox << window.oy << window.arrows_visible
           viewport = window.viewport

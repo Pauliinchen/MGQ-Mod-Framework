@@ -2,7 +2,8 @@
 #  hd_text_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a plain start at 640x480 sets the engine's canvas and a start after a failed one does not
+#      Paulinchen  2026-12-24: Loaded the pictures' script, which the scaled copies ask for addresses
+#                            - Checked that a plain start at 640x480 sets the engine's canvas and a start after a failed one does not
 #                            - Checked that a script's resize while the canvas follows the window keeps the window's size and its ratio
 #      Paulinchen  2026-12-22: Checked that a face the game draws is enlarged smoothly while HD Text is on, and not while it is off
 #      Paulinchen  2026-12-21: Checked that the window keeps its place through the engine's resize on a move onto another monitor
@@ -54,13 +55,8 @@ back = Graphics.singleton_class::BackHWND
 # The framework's sharp picture scaling, Scaled, taken alone from its script, whose plan the DLL
 # makes (PictureScale).
 scaled = File.read(File.join(SCRIPTS_DIR, "components_pictures.rbx"))[/^      module Scaled\n.*?^      end\n/m]
-module Mod_Framework
-  module UI
-    module Engine
-    end
-  end
-end
-Mod_Framework::UI::Engine.module_eval(scaled)
+load_scripts "pictures"
+eval("module Mod_Framework; module UI; module Engine; #{scaled}; end; end; end")
 
 Window_Base.send(:define_method, :create_contents) { self.contents = Bitmap.new(width - 24, height - 24) }
 screen.install_classes

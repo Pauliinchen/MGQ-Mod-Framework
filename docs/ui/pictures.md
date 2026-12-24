@@ -52,6 +52,8 @@ instead of a reader of its own: `mf_picture_pixels(bitmap, width, height, writte
 - `bitmap` is the picture's `object_id * 2`, as your scripts hand it to your DLL; `width` and
   `height` are the pixels it holds, `bitmap.mf_native_width` and `mf_native_height` where the
   framework draws it larger; `written` is 1 when your DLL writes to them, else 0.
+- The engine paints a picture whose `object_id` a script asked for also while it is empty, since a DLL
+  may draw on it at any time; every other empty picture on a sprite or a plane costs no time.
 - The pixels are 4 bytes each, blue, green, red and alpha, the rows from the bottom up.
 - It answers 0 on JoiPlay, for a disposed picture and when the memory may not be read, or written
   where asked; every step on the way is checked before it is read.

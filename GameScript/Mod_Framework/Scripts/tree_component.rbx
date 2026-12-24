@@ -1374,7 +1374,7 @@ module Mod_Framework
     # it, so a table that follows such objects by their ids never keeps one alive.
     #
     # @param id [Integer] The object id.
-    # @param kind [Class, nil] The class it must be, nil for any sprite, window, plane or tilemap.
+    # @param kind [Module, nil] What it must be, nil for any sprite, window, plane or tilemap.
     # @return [Sprite, Window, Plane, Tilemap, nil] It, nil once collected or when the id now names
     #   something else.
     def self.living(id, kind = nil)

@@ -2,7 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Copied a text to the canvas' real pixels, rounded once at its start
+#      Paulinchen  2026-12-24: Asked UI::Pictures for the address of a picture the DLL works on
+#                            - Copied a text to the canvas' real pixels, rounded once at its start
 #                            - Told where a letter of a text starts on the canvas
 #                            - Set the letters of an animated color where the plain text has them
 #                            - Lined a text at the right or in the middle, and the plates of a highlight, up by the unrounded width it draws
@@ -1344,7 +1345,7 @@ module Mod_Framework
               [sent, [corners.flat_map { |x, y| [(x * SHAPE_PARTS).round, (y * SHAPE_PARTS).round] }]]
             end
           end
-          Mod_Framework.bridge.call(SHAPE_TOPIC, [bitmap.object_id * 2, bitmap.mf_native_width, bitmap.mf_native_height, SHAPE_PARTS, request]) == true
+          Mod_Framework.bridge.call(SHAPE_TOPIC, [Pictures.address(bitmap), bitmap.mf_native_width, bitmap.mf_native_height, SHAPE_PARTS, request]) == true
         end
 
         # Tells the whole pixels of shapes nested from the outside in, painted in their order: each

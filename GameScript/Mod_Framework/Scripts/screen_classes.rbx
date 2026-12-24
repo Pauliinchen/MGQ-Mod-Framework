@@ -2,7 +2,14 @@
 #  screen_classes.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Readied a bitmap before another one copies from it
+#      Paulinchen  2026-12-25: Kept a plane a script hid hidden once its clear picture is drawn on
+#      Paulinchen  2026-12-24: Left a sprite out of the painting while its picture is known to be clear, as a plane
+#                            - Made the contents of a window still being made once something asks for them
+#                            - Fitted a text drawn at a scale to its box by the kept widths of its letters
+#                            - Blurred a picture around its middle in the DLL
+#                            - Told the letter cache how high a line is
+#                            - Marked every bitmap made by a size or cleared whole as clear until something draws on it
+#                            - Readied a bitmap before another one copies from it
 #                            - Told the box a text draws in
 #                            - Spun a picture at a scale into a blur at the game's size, such as the background of a battle
 #                            - Measured a text drawn at a scale once, and the height of a font's line once
@@ -149,6 +156,75 @@ module Mod_Framework
       def mf_set_zoom
         self.mf_native_zoom_x = Layer.zoomed(@logical_zoom_x, @mf_factor, @bitmap_scale)
         self.mf_native_zoom_y = Layer.zoomed(@logical_zoom_y, @mf_factor, @bitmap_scale)
+      end
+    end
+
+    # Leaves a Sprite or a Plane out of the painting while its picture is known to be clear (see
+    # Bitmap#mf_clear?), and paints it again, as scripts show it, once it is not.
+    #
+    # @remarks The engine walks every pixel of a clear picture as of any other: one of 1280x960 took
+    #   0.75 ms a frame.
+    module Painted
+      # Wraps the class' reader and writer of whether it shows, the engine's own kept as mf_native_.
+      #
+      # @param klass [Class] The class.
+      def self.included(klass)
+        klass.class_eval do
+          unless method_defined?(:mf_native_visible)
+            alias_method :mf_native_visible, :visible
+            alias_method :mf_native_visible=, :visible=
+          end
+
+          # Tells whether scripts show it, also while it is left out of the painting.
+          #
+          # @return [Boolean] Whether they do.
+          def visible
+            @mf_unpainted ? @mf_visible : mf_native_visible
+          end
+
+          # Shows or hides it; one left out of the painting takes it once it is painted again.
+          #
+          # @param value [Boolean] Whether it shows.
+          def visible=(value)
+            @mf_unpainted ? @mf_visible = (value ? true : false) : self.mf_native_visible = value
+          end
+        end
+      end
+
+      # Notes the wrapping in the log, the first time one is left out of the painting.
+      def self.note
+        return if @noted
+
+        @noted = true
+        Screen.log("leaves sprites and planes out of the painting while their picture is clear")
+      end
+
+      # Follows the picture it shows now, once it was given one.
+      def mf_follow_picture
+        picture = mf_native_bitmap
+        unless picture.equal?(@mf_followed)
+          @mf_followed.mf_show_off(self) if @mf_followed
+          @mf_followed = picture && picture.mf_show_on(self) ? picture : nil
+        end
+        mf_follow_clear
+      end
+
+      # Leaves it out of the painting or paints it again as its picture turned clear or was drawn on.
+      def mf_follow_clear
+        clear = @mf_followed && @mf_followed.mf_clear? ? true : false
+        return if clear == (@mf_unpainted ? true : false)
+
+        Painted.note if clear
+        @mf_visible = mf_native_visible if clear
+        self.mf_native_visible = clear ? false : @mf_visible
+        @mf_unpainted = clear
+      end
+
+      # Lets go of its picture as it is freed.
+      def mf_leave_picture
+        @mf_followed.mf_show_off(self) if @mf_followed
+        @mf_followed = nil
+        @mf_unpainted = false
       end
     end
 
@@ -416,7 +492,7 @@ module Mod_Framework
         frozen = @sprite.bitmap
         shape = ::Bitmap.new(name)
         size = [frozen.mf_native_width, frozen.mf_native_height]
-        started = Mod_Framework.bridge.call(WIPE_START_TOPIC, [shape.object_id * 2, shape.mf_native_width, shape.mf_native_height] + size) == true
+        started = Mod_Framework.bridge.call(WIPE_START_TOPIC, [UI::Pictures.address(shape), shape.mf_native_width, shape.mf_native_height] + size) == true
         shape.dispose
         unless started
           Screen.log("faded the frozen screen out in place of its transition through #{name}: the DLL found no pixels")
@@ -424,7 +500,7 @@ module Mod_Framework
         end
 
         @wiping = true
-        request = [frozen.object_id * 2, 0, frames, vague]
+        request = [UI::Pictures.address(frozen), 0, frames, vague]
         1.upto(frames) do |done|
           request[1] = done
           Mod_Framework.bridge.call(WIPE_TOPIC, request)
@@ -511,15 +587,21 @@ class Bitmap
     alias_method :mf_native_width, :width
     alias_method :mf_native_height, :height
     alias_method :mf_native_rect, :rect
-    alias_method :mf_native_blt, :blt
-    alias_method :mf_native_stretch_blt, :stretch_blt
-    alias_method :mf_native_fill_rect, :fill_rect
-    alias_method :mf_native_gradient_fill_rect, :gradient_fill_rect
+    alias_method :mf_native_clear, :clear
     alias_method :mf_native_clear_rect, :clear_rect
     alias_method :mf_native_get_pixel, :get_pixel
-    alias_method :mf_native_set_pixel, :set_pixel
-    alias_method :mf_native_draw_text, :draw_text
-    alias_method :mf_native_radial_blur, :radial_blur
+    alias_method :mf_native_object_id, :object_id
+    [:blt, :stretch_blt, :fill_rect, :gradient_fill_rect, :set_pixel, :draw_text, :radial_blur].each { |name| alias_method "mf_engine_#{name}", name }
+  end
+
+  # The engine's own drawing, which everything drawn on a bitmap runs through and which first takes
+  # the mark of a clear one off, see mf_clear?; each takes its arguments one by one where the engine
+  # does, since a list of them is an object for each letter copied.
+  {
+    :blt => "x, y, source, part, opacity = 255", :stretch_blt => "box, source, part, opacity = 255", :fill_rect => "*args",
+    :gradient_fill_rect => "*args", :set_pixel => "x, y, color", :draw_text => "*args", :radial_blur => "angle, division"
+  }.each do |name, params|
+    class_eval("def mf_native_#{name}(#{params}); mf_drawn if @mf_clear; mf_engine_#{name}(#{params.gsub(' = 255', '')}); end")
   end
 
   # The biggest font size the engine draws.
@@ -605,6 +687,7 @@ class Bitmap
     width = args[0].to_i
     height = args[1].to_i
     by_edges = @mf_by_size && Bitmap.mf_making_by_edges?
+    @mf_clear = @mf_by_size
     begin
       return mf_native_initialize(*args) if scale == 1
 
@@ -711,8 +794,9 @@ class Bitmap
   end
 
   # Frees the bitmap, the enlarged parts it keeps (mf_scaled_part) and its smooth copies
-  # (mf_take_copy).
+  # (mf_take_copy), and forgets what shows it.
   def dispose
+    @mf_shown_by = nil
     @mf_scaled_parts.dispose if @mf_scaled_parts && @mf_parts_of.equal?(self)
     if @mf_copies && @mf_copies_of.equal?(self)
       @mf_copies.each_value { |copy, _| copy.dispose unless copy.disposed? }
@@ -721,30 +805,61 @@ class Bitmap
     mf_native_dispose
   end
 
-  # Marks the bitmap as clear until something draws on it, see mf_clear?; one drawn on since it was
-  # marked stays drawn on.
+  # Tells whether the bitmap is known to be fully clear: made by a size or cleared whole, and not
+  # drawn on since. One from a file, one the engine made, such as a picture of the screen, and one
+  # whose address a script knows (object_id) never is.
   #
-  # @return [Bitmap] self
-  def mf_clear!
-    @mf_clear_planes = [] unless instance_variable_defined?(:@mf_clear_planes)
-    self
-  end
-
-  # Tells whether the bitmap is known to be fully clear: marked by mf_clear! and not drawn on since
-  # by a method of Bitmap.
-  #
-  # @remarks A library that writes the pixels itself is not seen, so only pictures no one draws on
-  #   that way are marked.
   # @return [Boolean] Whether it is.
   def mf_clear?
-    @mf_clear_planes ? true : false
+    @mf_clear ? true : false
   end
 
-  # Has a clear bitmap tell a plane that shows it once something draws on it.
+  # Clears the bitmap, which is known to be clear from then on, see mf_clear?.
+  def clear
+    mf_native_clear
+    return if @mf_clear || @mf_address_told || !@mf_by_size
+
+    @mf_clear = true
+    mf_tell_shown
+  end
+
+  # Notes that something draws on the bitmap, so one known to be clear no longer is.
+  def mf_drawn
+    return unless @mf_clear
+
+    @mf_clear = false
+    mf_tell_shown
+  end
+
+  # Tells the bitmap's id, from which on it is never known to be clear again, see mf_clear?.
   #
-  # @param plane [Plane] The plane.
-  def mf_tell_drawn(plane)
-    @mf_clear_planes << plane unless @mf_clear_planes.include?(plane)
+  # @remarks A script's own library finds the pixels by this id and may write them at any time; the
+  #   framework's scripts ask UI::Pictures.id_of instead.
+  # @return [Integer] The id.
+  [:object_id, :__id__].each do |name|
+    define_method(name) do
+      @mf_address_told = true
+      mf_drawn
+      mf_native_object_id
+    end
+  end
+
+  # Has the bitmap tell a sprite or a plane that shows it whenever it turns clear or is drawn on.
+  #
+  # @param shower [Sprite, Plane] The sprite or plane.
+  # @return [Boolean] Whether it does; false for a bitmap that is never known to be clear.
+  def mf_show_on(shower)
+    return false unless @mf_by_size && !@mf_address_told
+
+    (@mf_shown_by ||= Mod_Framework::Screen::IdList.new(Mod_Framework::Screen::Painted)).add(shower)
+    true
+  end
+
+  # Forgets a sprite or a plane that shows the bitmap no longer.
+  #
+  # @param shower [Sprite, Plane] The sprite or plane.
+  def mf_show_off(shower)
+    @mf_shown_by.remove(shower) if @mf_shown_by
   end
 
   # Tells whether the bitmap was made by edges, see Bitmap.mf_by_edges.
@@ -1007,7 +1122,6 @@ class Bitmap
   # @param opacity [Integer] The opacity, 0 to 255.
   def blt(x, y, source, source_rect, opacity = 255)
     source.mf_ready
-    mf_drawn if @mf_clear_planes
     to = @scale || 1
     from = source.mf_scale_value
     return mf_native_blt(x, y, source, source_rect, opacity) if to == 1 && from == 1
@@ -1069,7 +1183,6 @@ class Bitmap
   # @param opacity [Integer] The opacity, 0 to 255.
   def stretch_blt(dest_rect, source, source_rect, opacity = 255)
     source.mf_ready
-    mf_drawn if @mf_clear_planes
     return mf_native_stretch_blt(dest_rect, source, Mod_Framework::Screen::Layer.rect(source_rect, source.mf_scale_value), opacity) unless @scale
 
     box = source.mf_sharp? ? mf_edges(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height) : mf_filled_edges(dest_rect.x, dest_rect.y, dest_rect.width, dest_rect.height)
@@ -1095,7 +1208,6 @@ class Bitmap
   #
   # @param args [Array] x, y, width, height and the color, or a Rect and the color.
   def fill_rect(*args)
-    mf_drawn if @mf_clear_planes
     @scale ? mf_native_fill_rect(*mf_scaled_box(args)) : mf_native_fill_rect(*args)
   end
 
@@ -1104,7 +1216,6 @@ class Bitmap
   # @param args [Array] x, y, width, height, two colors and whether it runs downward, or a Rect in
   #   place of the first four.
   def gradient_fill_rect(*args)
-    mf_drawn if @mf_clear_planes
     @scale ? mf_native_gradient_fill_rect(*mf_scaled_box(args)) : mf_native_gradient_fill_rect(*args)
   end
 
@@ -1136,7 +1247,6 @@ class Bitmap
   # @param y [Integer] Its y.
   # @param color [Color] The color.
   def set_pixel(x, y, color)
-    mf_drawn if @mf_clear_planes
     return mf_native_set_pixel(x, y, color) unless @scale
 
     mf_native_fill_rect(*(mf_edges(x, y, 1, 1) + [color]))
@@ -1148,7 +1258,6 @@ class Bitmap
   # @param angle [Integer] How far it spins, in degrees.
   # @param division [Integer] How many copies it blends.
   def radial_blur(angle, division)
-    mf_drawn if @mf_clear_planes
     return mf_native_radial_blur(angle, division) unless @scale && @scale > 1
 
     small = Mod_Framework::Screen::Layer.plain { Bitmap.new(width, height) }
@@ -1184,7 +1293,6 @@ class Bitmap
   # @param args [Array] x, y, width, height, the text and its alignment, or a Rect in place of the
   #   first four.
   def draw_text(*args)
-    mf_drawn if @mf_clear_planes
     return mf_native_draw_text(*args) unless @scale
 
     x, y, width, height, text, align = mf_unpacked(args)
@@ -1241,12 +1349,9 @@ class Bitmap
     end
   end
 
-  # Takes the mark of a clear bitmap off as something draws on it, and has the planes that show it
-  # painted again.
-  def mf_drawn
-    planes = @mf_clear_planes
-    @mf_clear_planes = nil
-    planes.each { |plane| plane.mf_follow_picture unless plane.disposed? }
+  # Has the sprites and planes that show the bitmap follow whether it is clear.
+  def mf_tell_shown
+    @mf_shown_by.each { |shower| shower.mf_follow_clear } if @mf_shown_by
   end
 
   # Tells the columns of the box the engine draws a text in among the bitmap's own pixels: the box's
@@ -1652,6 +1757,7 @@ class Sprite
   MF_SCALE_STEPS = 100
 
   include Mod_Framework::Screen::Scaled
+  include Mod_Framework::Screen::Painted
   Mod_Framework::Screen::Scaled.values(self, "@mf_factor", :x, :y, :bush_depth, :wave_amp, :wave_length)
   Mod_Framework::Screen::Scaled.values(self, "@bitmap_scale", :ox, :oy)
   Mod_Framework::Screen::Scaled.values(self, :zoom, :zoom_x, :zoom_y)
@@ -1712,6 +1818,7 @@ class Sprite
     @mf_art_copy = copy
     @mf_art_waiting = scale != 1 && !copy && !@mf_art_steady
     self.mf_native_bitmap = copy || value
+    mf_follow_picture
   end
 
   # Tells the scale painted art shows at on the canvas: the sprite's factor, no larger than the
@@ -1790,8 +1897,9 @@ class Sprite
     @mf_art_steady = !@mf_art_swapped || Mod_Framework::Screen::Layer.steady?(@mf_art_since)
   end
 
-  # Frees the sprite and lets go of the smooth copy it shows.
+  # Frees the sprite and lets go of its picture and of the smooth copy it shows.
   def dispose
+    mf_leave_picture
     mf_release_art
     @mf_art = nil
     mf_native_dispose
@@ -2133,11 +2241,29 @@ class Plane
   unless private_method_defined?(:mf_native_initialize)
     alias_method :mf_native_initialize, :initialize
     alias_method :mf_native_bitmap=, :bitmap=
-    alias_method :mf_native_visible, :visible
-    alias_method :mf_native_visible=, :visible=
+    alias_method :mf_native_bitmap, :bitmap
+    alias_method :mf_native_dispose, :dispose
+    alias_method :mf_engine_visible=, :visible=
+  end
+
+  # Tells whether the plane shows.
+  #
+  # @remarks The engine's own reader answers true for a hidden plane too.
+  # @return [Boolean] Whether it does.
+  def mf_native_visible
+    @mf_shown != false
+  end
+
+  # Shows or hides the plane.
+  #
+  # @param value [Boolean] Whether it shows.
+  def mf_native_visible=(value)
+    @mf_shown = value ? true : false
+    self.mf_engine_visible = value
   end
 
   include Mod_Framework::Screen::Scaled
+  include Mod_Framework::Screen::Painted
   Mod_Framework::Screen::Scaled.values(self, "@mf_factor", :ox, :oy)
   Mod_Framework::Screen::Scaled.values(self, :zoom, :zoom_x, :zoom_y)
 
@@ -2170,35 +2296,10 @@ class Plane
     mf_follow_picture
   end
 
-  # Tells whether scripts show the plane, also while its clear picture is left out of the painting.
-  #
-  # @return [Boolean] Whether they do.
-  def visible
-    @mf_unpainted ? @mf_visible : mf_native_visible
-  end
-
-  # Shows or hides the plane; one left out of the painting takes it once it is painted again.
-  #
-  # @param value [Boolean] Whether it shows.
-  def visible=(value)
-    @mf_unpainted ? @mf_visible = (value ? true : false) : self.mf_native_visible = value
-  end
-
-  # Leaves the plane out of the painting while its picture is known to be clear, see Bitmap#mf_clear?,
-  # and paints it again, as scripts show it, once it is not.
-  #
-  # @remarks The engine lays even a fully clear picture over the whole screen tile by tile, as it
-  #   does on each map without a background.
-  def mf_follow_picture
-    picture = bitmap
-    clear = picture && !picture.disposed? && picture.mf_clear? ? true : false
-    picture.mf_tell_drawn(self) if clear
-    return if clear == (@mf_unpainted ? true : false)
-
-    @mf_visible = mf_native_visible if clear
-    self.mf_native_visible = clear ? false : @mf_visible
-    @mf_unpainted = clear
-    Mod_Framework::Screen.log_once([:clear_plane, clear], clear ? "leaves a Plane with the game's empty picture out of the painting" : "paints a Plane again that had the game's empty picture")
+  # Frees the plane and lets go of its picture.
+  def dispose
+    mf_leave_picture
+    mf_native_dispose
   end
 end
 

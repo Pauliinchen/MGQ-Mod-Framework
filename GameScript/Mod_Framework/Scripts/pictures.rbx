@@ -2,6 +2,7 @@
 #  pictures.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told the id and the address of a picture without a script's asking for it
 #      Paulinchen  2026-12-10: Created
 #
 #----------------------------------------------------------------
@@ -15,6 +16,26 @@ module Mod_Framework
     module Pictures
       # The topic that greys a picture, PictureTopics.GreyTopic in C#.
       GREY_TOPIC = "pictures.grey"
+
+      # Tells the id of a picture for the framework's own lists and keys.
+      #
+      # @remarks A script that asks the picture itself may write its pixels from then on, so the
+      #   engine paints it even while it is clear (Bitmap#object_id).
+      # @param bitmap [Bitmap] The picture.
+      # @return [Integer] Its object id.
+      def self.id_of(bitmap)
+        bitmap.respond_to?(:mf_native_object_id) ? bitmap.mf_native_object_id : bitmap.object_id
+      end
+
+      # Tells the address of a picture the DLL is about to draw on or read, which counts as drawn on
+      # from now until it is cleared.
+      #
+      # @param bitmap [Bitmap] The picture.
+      # @return [Integer] The address.
+      def self.address(bitmap)
+        bitmap.mf_drawn if bitmap.respond_to?(:mf_drawn)
+        id_of(bitmap) * 2
+      end
 
       # Greys a picture in place as a part that takes no input draws it, see GreyedPalette: each
       # pixel turned to its grey and moved halfway toward the grey of a window's back, its alpha
@@ -30,7 +51,7 @@ module Mod_Framework
         return false if bitmap.disposed?
         return grey_each(bitmap, back) if Mod_Framework.platform == Mod_Framework::JOIPLAY
 
-        request = { "bitmap" => bitmap.object_id * 2, "back" => Engine::Theme.plain_color(back) }
+        request = { "bitmap" => address(bitmap), "back" => Engine::Theme.plain_color(back) }
         if bitmap.respond_to?(:mf_scale_value) && bitmap.mf_scale_value != 1
           request["size"] = [bitmap.mf_native_width, bitmap.mf_native_height]
           request["across"] = bitmap.mf_game_pixels(true)

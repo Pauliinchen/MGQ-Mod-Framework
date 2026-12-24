@@ -2,6 +2,7 @@
 #  screen_layer.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Added a list of objects by their ids that keeps none of them alive
 #      Paulinchen  2026-12-23: Told whether something that changed has held still long enough to draw it at its best
 #                            - Noted where a moving box stands, rounded there once it held still
 #      Paulinchen  2026-12-22: Showed the sprites' painted art anew as HD Text changes
@@ -30,6 +31,65 @@
 
 module Mod_Framework
   module Screen
+    # The sprites, windows, planes and tilemaps something follows, such as those on a viewport, kept
+    # by their object ids, so the list keeps nothing alive that the game dropped.
+    class IdList
+      include Enumerable
+
+      # The size the list reaches before its freed entries go the first time.
+      FIRST_PRUNE = 64
+
+      # Makes an empty list.
+      #
+      # @remarks A new object can get the id of a collected one, so an id alone may name something else.
+      # @param kind [Module, nil] The class or module of its objects, nil for any of the four classes.
+      def initialize(kind = nil)
+        @kind = kind
+        @ids = {}
+        @prune_at = FIRST_PRUNE
+      end
+
+      # Adds an object, once; a list grown to twice what the last prune left drops what was freed or
+      # collected.
+      #
+      # @param object [Sprite, Window, Plane, Tilemap] The object.
+      def add(object)
+        @ids[object.object_id] = true
+        return if @ids.size < @prune_at
+
+        @ids.delete_if { |id, _| living(id).nil? }
+        @prune_at = [@ids.size * 2, FIRST_PRUNE].max
+      end
+
+      # Takes an object off the list.
+      #
+      # @param object [Sprite, Window, Plane, Tilemap] The object.
+      def remove(object)
+        @ids.delete(object.object_id)
+      end
+
+      # Hands out each object that was neither freed nor collected.
+      #
+      # @yieldparam object [Sprite, Window, Plane, Tilemap] The object.
+      def each
+        @ids.each_key do |id|
+          object = living(id)
+          yield object if object
+        end
+      end
+
+      private
+
+      # Finds an object of the list.
+      #
+      # @param id [Integer] Its object id.
+      # @return [Sprite, Window, Plane, Tilemap, nil] The object, nil once it was freed or collected.
+      def living(id)
+        object = UI.living(id, @kind)
+        object && !object.disposed? ? object : nil
+      end
+    end
+
     # The scale layer: the factor between the game's 640x480 and the canvas, and the arithmetic
     # every drawing class uses to turn the game's sizes into the canvas' pixels.
     #

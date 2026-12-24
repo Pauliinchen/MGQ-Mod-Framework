@@ -2,7 +2,8 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Put what is made or put on a viewport freed before onto the hidden one, logged with the script line and its mod
+#      Paulinchen  2026-12-24: Kept what lies on a viewport in a Screen::IdList
+#                            - Put what is made or put on a viewport freed before onto the hidden one, logged with the script line and its mod
 #      Paulinchen  2026-12-23: Rounded a box's picture where it stands on the screen once it held still, drawn anew once there
 #                            - Left a box's picture shown cut at its left or top rounded by its own top left
 #      Paulinchen  2026-12-22: Added the elbow line from a box to a map character, edged dark on both sides
@@ -183,16 +184,9 @@ module Mod_Framework
         # Who the hook on the freeing of a viewport is registered by.
         TAG = "Mod Framework viewport sprites"
 
-        # The instance variable of a viewport that lists the object ids of what of the game lies on
-        # it; ids, so the list keeps nothing alive that the game dropped.
+        # The instance variable of a viewport that lists what of the game lies on it, a
+        # Screen::IdList.
         ON_IT = :@mod_framework_on_it
-
-        # The instance variable of a viewport that holds the size its list may reach before the
-        # freed entries go.
-        PRUNE_AT = :@mod_framework_prune_at
-
-        # The size a viewport's list reaches before its freed entries go the first time.
-        FIRST_PRUNE = 64
 
         # The instance variable of the game's Viewport class that marks the hooks noting what is put
         # on a viewport as made.
@@ -333,22 +327,9 @@ module Mod_Framework
         def self.note(object, viewport)
           return if viewport.nil? || viewport.equal?(@shelter)
 
-          on_it = viewport.instance_variable_get(ON_IT)
-          viewport.instance_variable_set(ON_IT, on_it = []) unless on_it
-          on_it << object.object_id
-          prune(viewport, on_it) if on_it.size >= (viewport.instance_variable_get(PRUNE_AT) || FIRST_PRUNE)
+          on_it = viewport.instance_variable_get(ON_IT) || viewport.instance_variable_set(ON_IT, Screen::IdList.new)
+          on_it.add(object)
         end
-
-        # Drops the entries of a viewport's list that were freed or collected, and lets it grow to
-        # twice what is left.
-        #
-        # @param viewport [Viewport] The viewport.
-        # @param on_it [Array<Integer>] Its list.
-        def self.prune(viewport, on_it)
-          on_it.select! { |id| (object = UI.living(id)) && !object.disposed? }
-          viewport.instance_variable_set(PRUNE_AT, [on_it.size * 2, FIRST_PRUNE].max)
-        end
-        private_class_method :prune
 
         # Moves what the game left on a viewport it frees onto the hidden shelter, where it stays
         # usable and the collector may free it, frees what cannot move, and logs both.
@@ -362,7 +343,7 @@ module Mod_Framework
           return unless on_it
 
           viewport.instance_variable_set(ON_IT, nil)
-          left = on_it.map { |id| UI.living(id) }.compact.select { |each| !each.disposed? && each.viewport.equal?(viewport) }
+          left = on_it.select { |each| each.viewport.equal?(viewport) }
           movable, stuck = left.partition { |each| each.respond_to?(:viewport=) }
           unless movable.empty?
             refuge = shelter
@@ -1028,7 +1009,7 @@ module Mod_Framework
           # @param enabled [Boolean] Whether its Window draws enabled.
           def renew_own_skin(look, enabled)
             base = theme_skin
-            key = look ? [base.object_id, Theme.serial, enabled] + look.map { |each| plain_value(each) } : nil
+            key = look ? [Pictures.id_of(base), Theme.serial, enabled] + look.map { |each| plain_value(each) } : nil
             return if key == @own_key
 
             @own_key = key

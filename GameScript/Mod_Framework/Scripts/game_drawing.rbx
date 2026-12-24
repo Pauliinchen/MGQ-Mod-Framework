@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Drew the engine's down arrow by the height a contents part shows where shown_height: gives it one
+#      Paulinchen  2026-12-24: Told the pictures apart by UI::Pictures.id_of
+#                            - Drew the engine's down arrow by the height a contents part shows where shown_height: gives it one
 #                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
 #                            - Kept what a window nobody sees draws in its recording alone, and painted it once a script or the screen needs it
 #                            - Recorded no more on a copy of a recorded picture, which emptied the recording of the picture itself as it was freed
@@ -346,7 +347,7 @@ module Mod_Framework
           fitted = @fitted[[window.class] + size]
           return unless fitted && fitted != size && SceneViews.redrawing? && !@settled.equal?(Game.current_scene)
 
-          window.instance_variable_set(:@mf_presized, size + [window.contents.object_id])
+          window.instance_variable_set(:@mf_presized, size + [Pictures.id_of(window.contents)])
           window.width, window.height = fitted
           @presized << window
         end
@@ -365,7 +366,7 @@ module Mod_Framework
           fitted = [window.width, window.height]
           window.width, window.height = presized[0, 2]
           window.instance_variable_set(:@mf_presized, nil)
-          window.instance_variable_set(:@mf_drawn_fitted, fitted + [version(window)]) unless window.contents.object_id == presized[2]
+          window.instance_variable_set(:@mf_drawn_fitted, fitted + [version(window)]) unless Pictures.id_of(window.contents) == presized[2]
         end
 
         # Draws a window presize sized anew at its own size, since its part did not take what it drew
@@ -700,7 +701,7 @@ module Mod_Framework
         # @return [Array] Its contents and their count of changes.
         def self.version(window)
           bitmap = window.contents
-          bitmap ? [bitmap.object_id, bitmap.instance_variable_get(:@mf_drawn)] : nil
+          bitmap ? [Pictures.id_of(bitmap), bitmap.instance_variable_get(:@mf_drawn)] : nil
         end
 
         # Records a text, joined to the text before it when the game draws a text letter by letter.
@@ -920,7 +921,7 @@ module Mod_Framework
           op = bitmap.instance_variable_get(:@mf_ops).last
           (op[WAITING] ||= []) << [name, args.map { |each| own_value(each) }, name == :draw_text ? font_state(bitmap) : nil]
           bitmap.instance_variable_set(:@mf_waiting, [calls + 1, pixels])
-          @waiting[bitmap.object_id] = true
+          @waiting[Pictures.id_of(bitmap)] = true
           true
         end
         private_class_method :hold
@@ -1033,7 +1034,7 @@ module Mod_Framework
           return unless bitmap.instance_variable_get(:@mf_waiting)
 
           bitmap.instance_variable_set(:@mf_waiting, nil)
-          @waiting.delete(bitmap.object_id)
+          @waiting.delete(Pictures.id_of(bitmap))
         end
         private_class_method :none_waits
 

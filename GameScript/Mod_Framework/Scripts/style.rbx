@@ -2,7 +2,8 @@
 #  style.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told what a font's texts are measured by
+#      Paulinchen  2026-12-24: Told the pictures apart by UI::Pictures.id_of
+#                            - Told what a font's texts are measured by
 #      Paulinchen  2026-12-23: Told the box inside a box's outline lines, for a window's back
 #      Paulinchen  2026-12-22: Drew a box's frame and outline one real pixel per line above scale 1
 #      Paulinchen  2026-12-14: Named the pixels a box's frame takes with a rim
@@ -767,7 +768,7 @@ module Mod_Framework
         # @param part [Rect] The part.
         # @return [Array(Bitmap, Rect)] The copy and its whole rectangle.
         def picture_source(picture, part)
-          key = [picture.object_id, part.x, part.y, part.width, part.height, Screen::Layer.current_factor]
+          key = [Pictures.id_of(picture), part.x, part.y, part.width, part.height, Screen::Layer.current_factor]
           kept = @pictures[key]
           return [kept[1], kept[1].rect] if kept && kept[0].equal?(picture) && !kept[1].disposed?
 

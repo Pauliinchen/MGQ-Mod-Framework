@@ -2,7 +2,13 @@
 #  screen_classes_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that what a hidden window draws waits, and is painted as drawn at once for whoever reads it
+#      Paulinchen  2026-12-25: Checked that a plane a script hid stays hidden once its clear picture is drawn on
+#                            - Checked that a drawn window places its sprites once before a frame shows and only where they changed
+#      Paulinchen  2026-12-24: Checked that a sprite is not painted while its picture is clear, through drawing, clearing, hiding and freeing
+#                            - Checked that a window still being made makes only the contents something asks for
+#                            - Checked that a hidden list that clears each row before it draws it goes on waiting
+#                            - Checked that a sprite is painted once the framework draws a letter on its clear picture
+#                            - Checked that what a hidden window draws waits, and is painted as drawn at once for whoever reads it
 #                            - Checked that a line in two colors stands at 1280x960 and at 640x480 as in one color
 #                            - Checked that a picture at a scale blurs at the game's size
 #                            - Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
@@ -55,11 +61,11 @@
 # window whose skin is refused its pictures works on without its skin, and one the game dropped
 # while its skin waited goes with the collector. A plane with the picture the game makes for an empty
 # name is not painted while scripts read it as they set it, and is painted again once it shows
-# another picture or something draws on its own. A text of the interface at 1280x960 has its letters
-# where the font drawn there puts them, built from copies or whole, and keeps them as it is typed;
-# a line a game window writes in two colors has them where it has them in one. What a game window
-# draws while the framework hides it reaches its contents once something reads them, with the pixels
-# and the font it has drawn at once.
+# another picture or something draws on its own; a sprite does the same with any clear picture. A
+# text of the interface at 1280x960 has its letters where the font drawn there puts them, built from
+# copies or whole, and keeps them as it is typed; a line a game window writes in two colors has them
+# where it has them in one. What a game window draws while the framework hides it reaches its
+# contents once something reads them, with the pixels and the font it has drawn at once.
 
 require_relative "support"
 
@@ -197,6 +203,11 @@ class Bitmap
     @pixels[[[y, 0].max, @height - 1].min * @width + [[x, 0].max, @width - 1].min]
   end
 
+  # Clears the bitmap.
+  def clear
+    @pixels.map! { :clear }
+  end
+
   # Frees the bitmap.
   def dispose
     @disposed = true
@@ -235,11 +246,19 @@ class Sprite
     @viewport = viewport
     @x = @y = @z = @ox = @oy = @bush_depth = @wave_amp = @wave_length = 0
     @zoom_x = @zoom_y = 1.0
+    @visible = true
     @src_rect = Rect.new(0, 0, 0, 0)
   end
 
   # Frees the sprite.
-  def dispose; end
+  def dispose
+    @disposed = true
+  end
+
+  # @return [Boolean] Whether it was freed.
+  def disposed?
+    @disposed == true
+  end
 
   # Updates the sprite.
   def update; end
@@ -261,11 +280,14 @@ end
 
 # The engine's classes the screen's classes change, which this test draws none of.
 %w[Viewport Plane Window Table Tilemap].each { |name| Object.const_set(name, Class.new) }
-Plane.send(:attr_accessor, :bitmap, :visible)
+Plane.send(:attr_accessor, :bitmap)
+Plane.send(:attr_writer, :visible)
+# The engine answers true for a hidden plane too.
+Plane.send(:define_method, :visible) { true }
 Graphics = Module.new
 {
   Viewport => %w[initialize rect rect= ox ox= oy oy=],
-  Plane => %w[initialize disposed? ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=],
+  Plane => %w[initialize dispose disposed? ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=],
   Window => %w[initialize dispose update move open? close?] +
             %w[x y width height z ox oy padding padding_bottom opacity back_opacity contents_opacity openness active visible
                arrows_visible pause windowskin contents viewport cursor_rect tone].flat_map { |name| [name, "#{name}="] },
@@ -297,15 +319,15 @@ load_scripts "logging", "hooks", "frame_times", "run", "settings", "screen", "sc
 Mod_Framework::UI::Engine.const_set(:Component, Module.new).const_set(:OPAQUE, 255)
 RGSSError = Class.new(StandardError) unless defined?(RGSSError)
 Mod_Framework::UI.define_singleton_method(:freed?) { |_object| false }
-Mod_Framework::UI.define_singleton_method(:living) do |id, kind|
+Mod_Framework::UI.define_singleton_method(:living) do |id, kind = nil|
   begin
     object = ObjectSpace._id2ref(id)
-    object.is_a?(kind) ? object : nil
+    object.is_a?(kind || Object) ? object : nil
   rescue RangeError
     nil
   end
 end
-load_scripts "roots_surfaces", "style", "glyph_cache", "colors", "tree_canvas", "theme_skin_shapes"
+load_scripts "pictures", "roots_surfaces", "style", "glyph_cache", "colors", "tree_canvas", "theme_skin_shapes"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 Mod_Framework::UI::Engine::Style.define_singleton_method(:draw_frame) { |*_args| nil }
 
@@ -383,7 +405,7 @@ check("the font sizes at the share of 640x480 [12 px, the normal 18 px]",
 # canvas row of y 4, as at scale 1, and not at row 3 on the border; a normal row's text, which the
 # engine centres a row below where it starts at scale 1, stays there.
 lines = []
-Bitmap.send(:define_method, :mf_native_draw_text) { |_x, y, _width, height, text, _align = 0| lines << y + (height - text_size(text).height) / 2 }
+Bitmap.send(:define_method, :mf_engine_draw_text) { |_x, y, _width, height, text, _align = 0| lines << y + (height - text_size(text).height) / 2 }
 slot = layer.in_space(true) { Bitmap.new(26, 26) }
 slot.font.size = 12
 slot.draw_text(5, 4, 22, 12, "1", 2)
@@ -601,6 +623,7 @@ check("a CG zoomed every frame [copies made by the end of the zoom, the first be
 layer.instance_variable_set(:@factor, 1)
 layer.instance_variable_set(:@share, 1.8045112781954886)
 standing = layer.in_space(true) { Mod_Framework::UI::Engine::SpriteSurface.new }
+standing.show(true)
 redraws = 0
 draw_standing = lambda do |x|
   layer.in_space(true) { standing.place(x, 0, 40, 20, 0, nil) }
@@ -641,7 +664,6 @@ Tone = Struct.new(:red, :green, :blue, :gray) do
   end
 end
 Sprite.send(:define_method, :tone) { @tone ||= Tone.new(0, 0, 0, 0) }
-Bitmap.send(:define_method, :clear) { @pixels.fill(:clear) }
 Mod_Framework::UI.const_set(:Game, Module.new).define_singleton_method(:current_scene) { :map }
 skin = Bitmap.new(128, 128)
 skin.fill_rect(0, 0, 128, 128, :skin)
@@ -746,7 +768,7 @@ check("50 windows dropped and one kept on a hiding viewport [no more than a few 
 # meet and end with its back.
 Bitmap.send(:define_method, :mf_native_clear_rect) do |*args|
   x, y, width, height = args[0].is_a?(Rect) ? [args[0].x, args[0].y, args[0].width, args[0].height] : args
-  mf_native_fill_rect(x, y, width, height, :clear)
+  mf_engine_fill_rect(x, y, width, height, :clear)
 end
 # Lays a sprite's shown pixels over those of a picture of the canvas around a window, the see-through ones left out.
 lay = lambda do |shown, sprite, left, top|
@@ -810,7 +832,7 @@ Mod_Framework::UI.define_singleton_method(:overlap) do |one, other|
   top = [one.y, other.y].max
   Rect.new(left, top, [one.x + one.width, other.x + other.width].min - left, [one.y + one.height, other.y + other.height].min - top)
 end
-Bitmap.send(:define_method, :mf_native_draw_text) do |x, y, width, height, _text, _align = 0|
+Bitmap.send(:define_method, :mf_engine_draw_text) do |x, y, width, height, _text, _align = 0|
   (0...width).each { |column| (0...height).each { |row| put(x + column, y + row, [:glyph, column]) } }
 end
 text_part = Struct.new(:rect, :parent, :surface, :inside_room, :content_rect, :real_reach_kept) do
@@ -866,11 +888,10 @@ check("a picture at a scale blurs in the game's pixels and fills its own again [
       [true, [[64, 48]], [:map, :map], 0])
 
 # A map's background plane through a map without a background, a hidden one with a background and
-# back, then a script that draws on the empty picture.
-Mod_Framework::Screen.mark_empty_pictures
+# back, then a script that draws on the empty picture, hides the plane, clears the picture and draws on it.
 plane = Plane.new
 plane.visible = true
-told_and_painted = lambda { [plane.visible, plane.mf_native_visible] }
+told_and_painted = lambda { [plane.visible, plane.instance_variable_get(:@visible)] }
 plane.bitmap = Cache.empty_bitmap
 states = [told_and_painted.call]
 plane.visible = false
@@ -881,8 +902,57 @@ plane.bitmap = Cache.empty_bitmap
 states << told_and_painted.call
 plane.bitmap.fill_rect(0, 0, 1, 1, :fog)
 states << told_and_painted.call
-check("a plane with the game's empty picture, hidden and given another, given an empty one again, and that one drawn on [visible to scripts, painted]",
-      states, [[true, false], [false, false], [true, false], [true, true]])
+plane.visible = false
+plane.bitmap.clear
+plane.bitmap.fill_rect(0, 0, 1, 1, :fog)
+states << told_and_painted.call
+check("a plane with the game's empty picture, hidden and given another, given an empty one again, that one drawn on, then hidden, cleared and drawn on [visible to scripts, painted]",
+      states, [[true, false], [false, false], [true, false], [true, true], [false, false]])
+
+# A sprite with a picture made by a size, as Sprite_ShowKey's: drawn on, cleared, drawn on while a script
+# hides it, cleared again, its address asked as a script's own library does, cleared once more, given
+# a file's picture cleared before; and one freed, whose picture lives on.
+sprite = Sprite.new
+seen = lambda { [sprite.visible, sprite.mf_native_visible] }
+key = Bitmap.new(40, 40)
+steps = {
+  "fresh" => lambda { sprite.bitmap = key },
+  "drawn on" => lambda { key.fill_rect(0, 0, 4, 4, :key) },
+  "cleared" => lambda { key.clear },
+  "hidden" => lambda { sprite.visible = false },
+  "drawn on while hidden" => lambda { key.blt(0, 0, GAME_SKIN, Rect.new(0, 0, 4, 4)) },
+  "shown" => lambda { sprite.visible = true },
+  "cleared again" => lambda { key.clear },
+  "address asked" => lambda { key.object_id },
+  "cleared after that" => lambda { key.clear },
+  "a file's picture" => lambda { sprite.bitmap = Bitmap.new("Graphics/System/Window").tap(&:clear) },
+}
+followed = steps.map do |name, step|
+  step.call
+  [name, seen.call]
+end
+key = Bitmap.new(40, 40)
+sprite.bitmap = key
+listed = [key.instance_variable_get(:@mf_shown_by).count]
+sprite.dispose
+listed << key.instance_variable_get(:@mf_shown_by).count
+key.fill_rect(0, 0, 4, 4, :key)
+check("a sprite whose picture is made by a size, drawn on, cleared, hidden, its address asked [visible to scripts, painted], and the sprites its picture " \
+      "follows before and after one is freed",
+      [followed, listed],
+      [[["fresh", [true, false]], ["drawn on", [true, true]], ["cleared", [true, false]], ["hidden", [false, false]], ["drawn on while hidden", [false, false]],
+        ["shown", [true, true]], ["cleared again", [true, false]], ["address asked", [true, true]], ["cleared after that", [true, true]],
+        ["a file's picture", [true, true]]], [1, 0]])
+
+# A sprite dropped without being freed, whose id the game gives to a new window before its picture is drawn on.
+key = Bitmap.new(40, 40)
+(sprite = Sprite.new).bitmap = key
+window = Window.allocate
+window.define_singleton_method(:disposed?) { false }
+key.instance_variable_get(:@mf_shown_by).add(window)
+key.fill_rect(0, 0, 4, 4, :key)
+check("a picture drawn on although a window has the id of a sprite that showed it, and the sprite that still shows it is painted",
+      sprite.mf_native_visible, true)
 
 # The engine's texts at the UI factor of 1280x960: a letter is as wide as its kind in whole pixels, so
 # it does not grow with the font's size, a text starting with a W measures what that reaches left of
@@ -902,7 +972,7 @@ Bitmap.class_eval do
     Rect.new(0, 0, text.each_char.inject(text.start_with?("W") ? 2 : 0) { |sum, letter| sum + letter_width(letter) }, self.font.size)
   end
 
-  define_method(:mf_native_draw_text) do |x, y, _width, height, text, _align = 0|
+  define_method(:mf_engine_draw_text) do |x, y, _width, height, text, _align = 0|
     written << text
     lines << y + (height - self.font.size) / 2
     text.each_char do |letter|
@@ -912,7 +982,7 @@ Bitmap.class_eval do
     end
   end
 
-  define_method(:mf_native_blt) do |x, y, source, part, _opacity = 255|
+  define_method(:mf_engine_blt) do |x, y, source, part, _opacity = 255|
     copied << [self, x, part]
     part.height.times do |row|
       part.width.times do |column|
@@ -959,8 +1029,12 @@ look = { :color => Color.new(255, 255, 255, 255), :size => 18, :align => 0 }
 # A label of the interface: its letters stand where the font at the canvas' size puts them from the
 # text's start, built from copies as drawn whole.
 built = canvas_of.call
+label = Sprite.new
+label.bitmap = built.bitmap
+label_painted = [label.mf_native_visible]
 written.clear
 built.text(11, 5, 180, 24, line, look)
+label_painted << label.mf_native_visible
 whole_draws = written.grep(/#{line}/).size
 engine::LabelCache.clear
 engine::GlyphCache.on = false
@@ -974,6 +1048,8 @@ places = line.each_char.each_with_index.map { |letter, index| [letter, at + widt
 check("a text at the UI factor of 1280x960 built from copies of its letters [each letter and its column, as the font at the canvas' " \
       "size runs from the text's start; times it was drawn whole; the text drawn whole lands on the same pixels]",
       [starts.call(built.bitmap).map { |letter, x, _y| [letter, x] }, whole_draws, starts.call(whole.bitmap) == starts.call(built.bitmap)], [places, 0, true])
+
+check("a sprite with a clear picture on which the framework draws a text by copies of its letters [painted before, after]", label_painted, [false, true])
 
 # A text four pixels from the left at 800x600 with UI Size Small, where its start falls on half a pixel.
 layer.instance_variable_set(:@share, 0.625)
@@ -1116,8 +1192,8 @@ module HeldEngine
   CALLS = Hash.new(0)
 
   # Draws a text as the engine does, its ink told by its font too.
-  def mf_native_draw_text(*args)
-    CALLS[object_id] += 1
+  def mf_engine_draw_text(*args)
+    CALLS[mf_native_object_id] += 1
     x, y, width, height, text, align = in_values(args)
     shown = font
     ink = [shown.name, shown.size, shown.bold, shown.italic, shown.shadow, shown.outline, shown.color.to_a, shown.out_color.to_a]
@@ -1130,29 +1206,29 @@ module HeldEngine
   end
 
   # Copies a part of a picture, its see-through pixels left out.
-  def mf_native_blt(x, y, source, part, opacity = 255)
-    CALLS[object_id] += 1
+  def mf_engine_blt(x, y, source, part, opacity = 255)
+    CALLS[mf_native_object_id] += 1
     part.height.times { |row| part.width.times { |column| ink(x + column, y + row, source.read(part.x + column, part.y + row), opacity) } }
   end
 
   # Copies a part of a picture into a box.
-  def mf_native_stretch_blt(box, source, part, opacity = 255)
-    CALLS[object_id] += 1
+  def mf_engine_stretch_blt(box, source, part, opacity = 255)
+    CALLS[mf_native_object_id] += 1
     box.height.times do |row|
       box.width.times { |column| ink(box.x + column, box.y + row, source.read(part.x + column * part.width / box.width, part.y + row * part.height / box.height), opacity) }
     end
   end
 
   # Fills a box.
-  def mf_native_fill_rect(*args)
-    CALLS[object_id] += 1
+  def mf_engine_fill_rect(*args)
+    CALLS[mf_native_object_id] += 1
     x, y, width, height, value = in_values(args)
     height.times { |row| width.times { |column| put(x + column, y + row, value.to_a) } }
   end
 
   # Fills a box with a gradient.
-  def mf_native_gradient_fill_rect(*args)
-    CALLS[object_id] += 1
+  def mf_engine_gradient_fill_rect(*args)
+    CALLS[mf_native_object_id] += 1
     x, y, width, height, first, second, down = in_values(args)
     height.times { |row| width.times { |column| put(x + column, y + row, [first.to_a, second.to_a, down ? row : column]) } }
   end
@@ -1161,11 +1237,6 @@ module HeldEngine
   def mf_native_clear_rect(*args)
     x, y, width, height = in_values(args)
     height.times { |row| width.times { |column| put(x + column, y + row, :clear) } }
-  end
-
-  # Clears the picture.
-  def clear
-    @pixels.map! { :clear }
   end
 
   # Makes a copy with pixels and a font of its own.
@@ -1285,7 +1356,7 @@ readers = {
 read = readers.map do |name, reader|
   window = hidden_window.call
   plain_draws.call(window.contents)
-  waited = HeldEngine::CALLS[window.contents.object_id]
+  waited = HeldEngine::CALLS[window.contents.mf_native_object_id]
   [name, waited, pixels.call(reader.call(window)) == expected]
 end
 check("a hidden window's contents draw nothing until they are read, and whoever reads them gets the drawing [the reader, the calls that " \
@@ -1304,9 +1375,9 @@ check("a hidden window's drawing frees the copies it kept of a picture copied wh
 # A window redrawn five times while hidden, and one that draws without end.
 window = hidden_window.call
 5.times { window.contents.clear; plain_draws.call(window.contents) }
-unread = [HeldEngine::CALLS[window.contents.object_id], drawing.ops(window).size]
+unread = [HeldEngine::CALLS[window.contents.mf_native_object_id], drawing.ops(window).size, window.contents.mf_clear?]
 drawing.paint(window.contents)
-painted = [HeldEngine::CALLS[window.contents.object_id], pixels.call(window.contents) == expected]
+painted = [HeldEngine::CALLS[window.contents.mf_native_object_id], pixels.call(window.contents) == expected, window.contents.mf_clear?]
 endless = hidden_window.call
 most = 0
 (drawing::MOST_WAITING * 2 + 5).times do |turn|
@@ -1314,8 +1385,8 @@ most = 0
   most = [most, drawing.ops(endless).count { |op| op[drawing::WAITING] }].max
 end
 check("a window redrawn five times while hidden paints its last drawing alone, and one that draws without end keeps no more calls waiting than the most " \
-      "[calls that reached the engine and drawings recorded while hidden, calls that painted it and its pixels, the most that waited]",
-      [unread, painted, most], [[0, 2], [2, true], drawing::MOST_WAITING])
+      "[calls that reached the engine, drawings recorded and whether it is known clear while hidden, calls that painted it, its pixels and whether it is, the most that waited]",
+      [unread, painted, most], [[0, 2, true], [2, true, false], drawing::MOST_WAITING])
 
 # Two windows of a class that show without anyone having told: what waits is painted right before
 # the picture shows, and the log names their class once, apart from one whose scene is still being
@@ -1330,13 +1401,13 @@ closed.openness = 0
 other = Bitmap.new(1, 1)
 waiting = drawing.instance_variable_get(:@waiting)
 rest = waiting.dup
-waiting.replace(other.object_id => true).merge!(rest)
+waiting.replace(other.mf_native_object_id => true).merge!(rest)
 (shown + [kept, early, closed]).each { |each| plain_draws.call(each.contents) }
 shown.each { |each| hidden_windows.delete(each) }
 drawing.paint_shown
 check("windows that show with a drawing still waiting are painted right before the picture shows, named in the log once by their class, one whose scene is " \
       "still being made apart, while a hidden and a closed one go on waiting [the pixels as drawn at once, the calls that reached the hidden and the closed one, the lines in the log]",
-      [(shown + [early]).map { |each| pixels.call(each.contents) == expected }, [kept, closed].map { |each| HeldEngine::CALLS[each.contents.object_id] },
+      [(shown + [early]).map { |each| pixels.call(each.contents) == expected }, [kept, closed].map { |each| HeldEngine::CALLS[each.contents.mf_native_object_id] },
        [/only as it came on the screen/, /before its scene was made/].map { |line| told.grep(line).size }],
       [[true] * 3, [0, 0], [1, 1]])
 Mod_Framework::Log.define_singleton_method(:write) { |*_lines| nil }

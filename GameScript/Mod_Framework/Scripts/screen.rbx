@@ -2,7 +2,8 @@
 #  screen.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Set the canvas at a start at 640x480 too, for the strips the engine paints in
+#      Paulinchen  2026-12-24: Left the marking of the picture for an empty name to the bitmap itself
+#                            - Set the canvas at a start at 640x480 too, for the strips the engine paints in
 #                            - Marked the picture the game makes for an empty name as clear
 #                            - Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
 #      Paulinchen  2026-12-21: Kept the game's window where it is through the engine's resize_screen
@@ -321,19 +322,10 @@ module Mod_Framework
       return unless known?
 
       Mod_Framework.load_script("screen_classes")
-      mark_empty_pictures
       @classes = true
       log("changed the drawing classes for the screen's sizes and the map zoom")
     rescue Exception => e
       log("the screen stays at 640x480 and the wheel does not zoom the map: the drawing classes did not load: #{failure(e)}")
-    end
-
-    # Marks the picture the game's Cache makes for an empty name, such as the background of a map
-    # without one, as clear, see Bitmap#mf_clear?.
-    def self.mark_empty_pictures
-      return unless defined?(::Cache) && ::Cache.respond_to?(:empty_bitmap)
-
-      Hooks.around(::Cache.singleton_class, :empty_bitmap, TAG) { |_cache, _args, original| original.call.mf_clear! }
     end
 
     # Tells whether the screen's sizes and the map zoom work: the drawing classes loaded.
