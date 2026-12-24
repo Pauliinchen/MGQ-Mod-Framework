@@ -2,6 +2,7 @@
 #  game_menus.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Handed out one empty picture for every picture without a name
 #      Paulinchen  2026-12-11: Forgot a picture of the game's cache the game disposes, with or without the DLL, so another sprite may still show it
 #                            - Took the pictures of an animation out of the game's count once no sprite counts them
 #      Paulinchen  2026-12-02: Wrote the help of Quick Gear Previews in plain words
@@ -188,6 +189,9 @@ module Mod_Framework
           # @remarks The picture itself tells a copy of it apart, which takes the mark along.
           MARK = :@__mf_cached
 
+          # The empty picture's key in its mark, which the cache itself never holds.
+          EMPTY = :mf_empty
+
           # What forgot the pictures as the game disposed them, for the log.
           DISPOSED = "the game disposed pictures of the cache"
 
@@ -199,6 +203,9 @@ module Mod_Framework
           # The bytes of the pictures forgotten since the last collection, and GC.count then.
           @forgotten = 0
           @collections = nil
+
+          # The empty picture handed out last; nil before the first.
+          @empty = nil
 
           # Gives the game's cache the ownership of the pictures it hands out, with or without the
           # DLL, since the map kept behind the menus shares them either way.
@@ -212,6 +219,11 @@ module Mod_Framework
             if owner.method_defined?(:hue_changed_bitmap)
               Hooks.around(owner, :hue_changed_bitmap, "Mod Framework picture cache", nil, :lend => true) do |cache, args, original|
                 Mod_Framework::UI::Engine::GameMenus::PictureCache.hand_out(cache, [args[0], args[1]], original)
+              end
+            end
+            if owner.method_defined?(:empty_bitmap)
+              Hooks.around(owner, :empty_bitmap, "Mod Framework picture cache", nil, :lend => true) do |_cache, _args, original|
+                Mod_Framework::UI::Engine::GameMenus::PictureCache.empty(original)
               end
             end
             Hooks.around(::Bitmap, :dispose, "Mod Framework picture cache", nil, :lend => true) do |picture, _args, original|
@@ -245,6 +257,21 @@ module Mod_Framework
             picture = original.call
             own(cache, key, picture)
             picture
+          end
+
+          # Hands out the empty picture of everything without a picture, the same one while nothing
+          # drew on it.
+          #
+          # @remarks The game makes one for each such sprite and tileset sheet: hundreds on the world
+          #   map, and two sprite sets of one map would never show the same sheets.
+          # @param original [Hooks::Original] Makes one.
+          # @return [Bitmap] The empty picture.
+          def self.empty(original)
+            return @empty if @empty && !@empty.disposed? && @empty.respond_to?(:mf_clear?) && @empty.mf_clear?
+
+            @empty = original.call
+            @empty.instance_variable_set(MARK, [@empty, EMPTY])
+            @empty
           end
 
           # Marks a picture used, so it is forgotten last.

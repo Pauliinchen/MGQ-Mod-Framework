@@ -2,6 +2,7 @@
 #  game_menus_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered the empty picture the game's cache hands out
 #      Paulinchen  2026-12-11: Covered the pictures of the game's cache an animation and a copy dispose
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-11-09: Covered the cursor of a long item list as the wheel scrolls it
@@ -14,7 +15,8 @@
 # list with its cursor on the item it was on. The picture cache owns the pictures it hands out: an
 # animation played by two sprites and freed by both leaves its picture to the collector and none in
 # the game's count, a hue-changed picture freed by one sprite stays alive for another, and a copy of
-# a picture is freed as it is disposed.
+# a picture is freed as it is disposed. Everything without a picture shares one empty picture until
+# something draws on it.
 
 require_relative "support"
 require_relative "game_support"
@@ -304,6 +306,13 @@ module Cache
     @cache[[path, hue]]
   end
 
+  # Makes an empty picture.
+  #
+  # @return [Bitmap] The picture.
+  def self.empty_bitmap
+    Bitmap.new(32, 32)
+  end
+
   # Tells whether the cache holds a picture.
   #
   # @param key [Object] A picture's key.
@@ -399,4 +408,12 @@ in_game_folder do
   check("a hue-changed picture disposed by one holder stays alive for a sprite that shows it and leaves the cache, while a " \
         "copy of a picture of the cache is disposed and the picture stays [hued disposed, hued cached, copy, plain]",
         [hued.disposed?, Cache.include?(["Graphics/Animations/Ice", 120]) ? true : false, copy.disposed?, plain.disposed?], [false, false, true, false])
+
+  Bitmap.class_eval { attr_accessor :drawn; define_method(:mf_clear?) { !drawn } }
+  empty = Cache.empty_bitmap
+  Cache.empty_bitmap.dispose
+  shared = Cache.empty_bitmap.equal?(empty)
+  empty.drawn = true
+  check("everything without a picture shows one empty picture, which one holder cannot free, until something draws on it " \
+        "[shared, disposed, shared once drawn on]", [shared, empty.disposed?, Cache.empty_bitmap.equal?(empty)], [true, false, false])
 end
