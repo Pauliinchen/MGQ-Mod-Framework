@@ -2,38 +2,94 @@
 #  game_frame.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Stood in for the game's battle members, which made a list of the whole party every time
+#                            - Asked a character's sprite on the world map for its place once instead of four times
+#                            - Left out the steps of an event at rest that change nothing
+#                            - Put its code into the game's methods in place of wraps
 #      Paulinchen  2026-12-02: Created
 #
 #----------------------------------------------------------------
 
 module Mod_Framework
-  # Leaves out the work of the game's map frame that changes nothing yet makes objects, since in the
-  # game's Ruby every Float worked out is an object of its own and the garbage collection that frees
-  # them stops the game. The map, its characters and its events do what they did without it.
+  # Leaves out the work of the game's own frame that changes nothing or is done several times over,
+  # since the game runs it for every event, sprite and party member on every frame. The map, its
+  # characters and its events do what they did without it.
   #
-  # Its wraps install as the framework loads, before any mod, not at the game's run as the other
+  # Its code goes in as the framework loads, before any mod, not at the game's run as the other
   # hooks do: each stands in for one layer of the game's own scripts, which a mod's wrap above it
   # must keep calling.
   module GameFrame
-    # Who the hooks are registered by.
+    # Who the code is registered by.
     TAG = "Mod Framework game frame"
 
     # The name under which VXAce_SP1 keeps the game's own position update of a character's sprite.
     PLACE = :vxace_sp1_update_position
 
-    # The move types of an event that move it on its own: random, toward the player and custom.
-    MOVING = 1..3
+    # The methods an event at rest runs on every frame though they change nothing but its wait, each
+    # [class, method].
+    REST = [[:Game_CharacterBase, :update], [:Game_Character, :update], [:Game_CharacterBase, :update_stop], [:Game_Character, :update_stop]] +
+           [:update_animation, :update_anime_count, :moving?, :jumping?, :update_stop, :update_self_movement, :check_event_trigger_auto].map { |name| [:Game_Event, name] }
+
+    # How far a character's sprite reaches beside and above its place by the game's own look at it, as
+    # code: twice its picture's width and height, or two tiles for a tile.
+    REACH = [:@cw, :@ch].map { |side| "(@tile_id == 0 ? #{side} * 2 : 64)" }
 
     extend Logging
 
     # What starts this script's lines in the log.
     LOG_TAG = "game frame"
 
-    # Puts both fixes into the game where it has what they fix.
+    # Puts each part into the game where it has what the part stands in for.
     def self.install
       sprite_places
       event_moves
+      events_at_rest
+      sprites_in_sight
+      battle_members
     end
+
+    # Puts code before a game method into the method.
+    #
+    # @param path [Symbol] The game's class.
+    # @param name [Symbol] The method.
+    # @param effect [String] What the code does, for the log.
+    # @param code [String] The code.
+    # @param answers [Array<Array(Symbol, Symbol)>] The methods the code answers for, see Hooks.inline.
+    # @param needs [Symbol] A method of the class the code calls.
+    # @param after [String, nil] The code after the method, nil for none.
+    def self.stand_in(path, name, effect, code, answers = [], needs = name, after = nil)
+      owner = ::Object.const_get(path)
+      owner.instance_method(needs)
+      Hooks.inline(owner, name, TAG, :before => code, :after => after, :answers => answers.map { |each, method| [::Object.const_get(each), method] })
+      log(effect)
+    rescue NameError => e
+      log("left #{path}##{name} as the game has it: #{e.message}")
+    end
+    private_class_method :stand_in
+
+    # Writes the code that answers for a character's sprite that lies past an edge of the screen.
+    #
+    # @param x [String] The code of its place across.
+    # @param y [String] That of its place down, asked only where it lies on the screen across.
+    # @param room [Integer] How far past the edge it still counts as on the screen, beside its reach.
+    # @param answer [Boolean] What the code answers then.
+    # @return [String] The code.
+    def self.past_edge(x, y, room, answer)
+      [[x, "width"], [y, "height"]].each_with_index.map do |(place, side), index|
+        "place = #{place}\nreach = #{room} + #{REACH[index]}\nreturn #{answer} if place + reach < 0 || place - reach > ::Graphics.#{side}\n"
+      end.join
+    end
+    private_class_method :past_edge
+
+    # Writes the code that tells whether an event stays where it is by its own move, as the game asks
+    # past whether it is near the screen.
+    #
+    # @param waited [String] The code of how long it stood still.
+    # @return [String] The code.
+    def self.stays(waited)
+      "(@move_type == 0 || #{waited} <= stop_count_threshold)"
+    end
+    private_class_method :stays
 
     # Has a character's sprite work out where its animation moves only while an animation runs.
     #
@@ -41,14 +97,8 @@ module Mod_Framework
     # animation along, and the game's own update works it out again; without an animation the move
     # does nothing, so the update runs the game's own alone.
     def self.sprite_places
-      unless defined?(::Sprite_Character) && ::Sprite_Character.method_defined?(PLACE)
-        return log("the game has no #{PLACE}, so a character's sprite places itself as the game does")
-      end
-
-      Hooks.around(::Sprite_Character, :update_position, TAG, nil, :lend => true) do |sprite, _args, original|
-        sprite.animation? ? original.call : sprite.__send__(PLACE)
-      end
-      log("a character's sprite works out its animation's move only while an animation runs")
+      stand_in(:Sprite_Character, :update_position, "a character's sprite works out its animation's move only while an animation runs",
+               "return #{PLACE} unless animation?", [], PLACE)
     end
 
     # Has an event check its move type and wait before the game asks whether it is near the screen.
@@ -56,23 +106,44 @@ module Mod_Framework
     # The game asks every event standing still on every frame, at four Floats, though only an event
     # that moves on its own and waited long enough moves; both are its own conditions after that one.
     def self.event_moves
-      unless defined?(::Game_Event) && ::Game_Event.method_defined?(:update_self_movement)
-        return log("the game has no Game_Event#update_self_movement, so events move as the game has them")
-      end
-
-      Hooks.around(::Game_Event, :update_self_movement, TAG, nil, :lend => true) do |event, _args, original|
-        original.call if Mod_Framework::GameFrame.moves?(event)
-      end
-      log("an event asks whether it is near the screen only once it may move on its own")
+      stand_in(:Game_Event, :update_self_movement, "an event asks whether it is near the screen only once it may move on its own",
+               "return if #{stays('@stop_count')}")
     end
 
-    # Tells whether an event may move on its own now, by the game's conditions but the screen's: it
-    # moves on its own and waited past its threshold.
-    #
-    # @param event [Game_Event] The event.
-    # @return [Boolean] Whether it may.
-    def self.moves?(event)
-      MOVING === event.instance_variable_get(:@move_type) && event.instance_variable_get(:@stop_count) > event.stop_count_threshold
+    # Has an event that stands still, plays no animation, runs nothing of its own and may not move
+    # yet only wait one frame longer, which is all its update then does.
+    def self.events_at_rest
+      stand_in(:Game_Event, :update, "an event at rest only waits", <<-RUBY, REST)
+        if @interpreter.nil? && @trigger != 3 && !@move_route_forcing && !@step_anime && @pattern == @original_pattern &&
+           @jump_count == 0 && @real_x == @x && @real_y == @y &&
+           (@anime_count == 0 || @anime_count <= 18 - real_move_speed * 2) && #{stays('@stop_count + 1')} && instance_of?(::Game_Event)
+          @stop_count += 1 unless @locked
+          return
+        end
+      RUBY
+    end
+
+    # Has a character's sprite work out its place on the screen once as the world map asks whether it
+    # is in sight, where the game works each side of it out twice.
+    def self.sprites_in_sight
+      stand_in(:Sprite_Character, :is_visibility?, "a character's sprite works its place out once as the world map asks whether it is in sight",
+               past_edge("@character.screen_x", "@character.screen_y", 0, false) + "return true")
+    end
+
+    # Has the party look for its battle members only until it has as many as fight, where the game
+    # goes through every member each time.
+    def self.battle_members
+      stand_in(:Game_Party, :battle_members, "the party looks for its battle members only until it has them all", <<-RUBY, [[:Game_Party, :all_members]])
+        found = []
+        most = max_battle_members
+        actors.each do |id|
+          break if found.size >= most
+
+          actor = $game_actors[id]
+          found << actor if actor.exist?
+        end
+        return found
+      RUBY
     end
 
     install
