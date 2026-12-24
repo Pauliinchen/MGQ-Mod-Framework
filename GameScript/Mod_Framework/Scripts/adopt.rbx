@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-22: Told whether a view of the framework draws the game window an adoption lies on
+#                            - Filled a badge's pill on a game window's contents through the canvas' pill, soft at the real pixels
 #      Paulinchen  2026-12-21: Let a block place an adopted window where the player arranged it, and an adoption leave the classes built on its class
 #                            - Laid a window a view draws out at the box that draws it, so the player arranges that box
 #      Paulinchen  2026-12-11: Drew every badge as a pill in its color with its text on it, the primary color by default
@@ -926,7 +927,7 @@ module Mod_Framework
         # @param height [Integer] Its height.
         # @param color [Color] Its color.
         def self.fill_pill(bitmap, x, y, width, height, color)
-          Canvas.pill_insets(width, height).each_with_index { |inset, row| bitmap.fill_rect(x + inset, y + row, width - 2 * inset, 1, color) }
+          Canvas.fill_pill(bitmap, x, y, width, height, color)
         end
         private_class_method :fill_pill
 

@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-22: Told a part's id
+#                            - Told the room inside a part's edges and the share of it its border takes, and kept where its sides reach
+#                              until it lies anew
 #                            - Told whether a rectangle covers part of a place without making one
 #      Paulinchen  2026-12-12: Moved a component added again to the one it lies in, keeping its node
 #      Paulinchen  2026-12-11: Drew every component inside one anew once its theme changed
@@ -155,6 +157,10 @@ module Mod_Framework
 
         # @return [Rect, nil] Where it lies on the screen after the last layout, nil before it.
         attr_reader :rect
+
+        # @return [Array, nil] Where its sides reach at the real pixels as its canvas worked it out
+        #   last (Canvas#real_reach), kept until it or what holds it lies anew; nil before.
+        attr_accessor :real_reach_kept
 
         # @return [Array<Integer>, nil] Its scrolling as C# answered it: where it starts, how much shows
         #   and how much there is; nil for a component that does not scroll.
@@ -766,9 +772,16 @@ module Mod_Framework
         #
         # @return [Component] Itself.
         def redraw_within
+          @real_reach_kept = nil
           redraw_content
           @children.each { |child| child.redraw_within }
           self
+        end
+
+        # Forgets where its sides and those of every component inside it reach (real_reach_kept).
+        def forget_reach
+          @real_reach_kept = nil
+          @children.each { |child| child.forget_reach }
         end
 
         # Measures it again and lays it out anew on the next frame, after what measure answers changed.
@@ -858,6 +871,7 @@ module Mod_Framework
           surface = self.surface
           surface.invalidate(before) if before && surface && surface.respond_to?(:invalidate)
           @rect = Rect.new(*rect)
+          forget_reach
           redraw
         end
 
@@ -866,6 +880,7 @@ module Mod_Framework
         # @param cut [Array<Integer>] Top, right, bottom and left.
         def padding_cut=(cut)
           @padding_cut = cut.any? { |side| side != 0 } ? cut : nil
+          forget_reach
           redraw
         end
 
@@ -962,6 +977,15 @@ module Mod_Framework
         # Takes it out of where it lies: out of its parent, or closed as an open root.
         def leave
           @parent ? @parent.remove(self) : (open? && close)
+        end
+
+        # Tells the room inside its edges and the room of it its border takes, so the parts it holds
+        # meet its border's lines at the real pixels (Canvas#real_reach).
+        #
+        # @return [Array<Array<Integer>>] The border's room and the whole room, each top, right,
+        #   bottom and left.
+        def inside_room
+          [border_room, padding_sides]
         end
 
         private

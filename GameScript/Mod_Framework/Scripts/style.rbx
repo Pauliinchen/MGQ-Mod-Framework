@@ -2,6 +2,8 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Told the box inside a box's outline lines, for a window's back
+#      Paulinchen  2026-12-22: Drew a box's frame and outline one real pixel per line above scale 1
 #      Paulinchen  2026-12-14: Named the pixels a box's frame takes with a rim
 #                            - Added the band of the game's windows the framework draws, above the HUD parts
 #      Paulinchen  2026-12-11: Found an animated color darkened as a filled part that holds the keys
@@ -344,7 +346,7 @@ module Mod_Framework
             draw_line_box(bitmap, x, y, width, height, see_through(look.rim, opacity))
             inset = 1
           end
-          draw_line_box(bitmap, x + inset, y + inset, width - 2 * inset, height - 2 * inset, see_through(edge || look.edge, opacity))
+          draw_line_box(bitmap, x, y, width, height, see_through(edge || look.edge, opacity), inset)
         end
 
         # Tells a color drawn at an opacity: its alpha scaled by it.
@@ -366,7 +368,9 @@ module Mod_Framework
           colors(palette).rim.alpha.to_i > 0 ? RIM_FRAME : 1
         end
 
-        # Draws a rectangle's outline, one pixel thick, inside the rectangle.
+        # Draws a rectangle's outline, one line thick, inside the rectangle, some lines in from its
+        # edge; a line is a pixel of the bitmap, a real pixel above scale 1 (Bitmap#mf_outline), so a
+        # frame stays thin and boxes side by side keep touching.
         #
         # @param bitmap [Bitmap] The bitmap.
         # @param x [Integer] Its left.
@@ -374,13 +378,87 @@ module Mod_Framework
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param color [Color] The line's color.
-        def self.draw_line_box(bitmap, x, y, width, height, color)
-          return if width <= 0 || height <= 0
+        # @param inset [Integer] The lines it lies inside the rectangle's edge.
+        def self.draw_line_box(bitmap, x, y, width, height, color, inset = 0)
+          scaled = (bitmap.respond_to?(:mf_scale_value) ? bitmap.mf_scale_value : 1) != 1
+          line_boxes(bitmap, x, y, width, height, inset).each do |box|
+            scaled ? bitmap.mf_native_fill_rect(*(box + [color])) : bitmap.fill_rect(*(box + [color]))
+          end
+        end
 
-          bitmap.fill_rect(x, y, width, 1, color)
-          bitmap.fill_rect(x, y + height - 1, width, 1, color)
-          bitmap.fill_rect(x, y + 1, 1, height - 2, color)
-          bitmap.fill_rect(x + width - 1, y + 1, 1, height - 2, color)
+        # Tells the boxes of a rectangle's outline at a bitmap's own pixels, see draw_line_box: its
+        # top line, its bottom line and its two sides between them, each a pixel thick.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @param x [Integer] Its left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param inset [Integer] The lines it lies inside the rectangle's edge, each a pixel of the
+        #   bitmap's own.
+        # @return [Array<Array<Integer>>] Each box's x, y, width and height; none where nothing is left
+        #   inside.
+        def self.line_boxes(bitmap, x, y, width, height, inset = 0)
+          edges = line_edges(bitmap, x, y, width, height, inset)
+          return [] unless edges
+
+          left, top, right, right_width, bottom, bottom_height = edges
+          across = right + right_width - left
+          boxes = [[left, top, across, 1]]
+          boxes << [left, bottom, across, bottom_height] if bottom > top
+          return boxes if bottom - top <= 1
+
+          boxes << [left, top + 1, 1, bottom - top - 1]
+          boxes << [right, top + 1, right_width, bottom - top - 1] if right > left
+          boxes
+        end
+
+        # Tells the box inside some lines of a rectangle's outline at a bitmap's own pixels, the line
+        # at that depth included, see line_boxes.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @param x [Integer] Its left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param inset [Integer] The lines left out, each a pixel of the bitmap's own.
+        # @return [Array<Integer>, nil] The box's x, y, width and height; nil where nothing is left.
+        def self.inner_box(bitmap, x, y, width, height, inset)
+          edges = line_edges(bitmap, x, y, width, height, inset)
+          return nil unless edges
+
+          left, top, right, right_width, bottom, bottom_height = edges
+          [left, top, right + right_width - left, bottom + bottom_height - top]
+        end
+
+        # Tells the outline some lines inside a rectangle at a bitmap's own pixels: its left line's
+        # column, its top line's row, its right line's first column and width and its bottom line's
+        # first row and height (Bitmap#mf_outline above scale 1).
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @param x [Integer] Its left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param inset [Integer] The lines it lies inside the rectangle's edge.
+        # @return [Array<Integer>, nil] The six values; nil where nothing is left inside.
+        def self.line_edges(bitmap, x, y, width, height, inset)
+          return nil if width <= 0 || height <= 0
+
+          if (bitmap.respond_to?(:mf_scale_value) ? bitmap.mf_scale_value : 1) == 1
+            left, top, right, bottom = x, y, x + width - 1, y + height - 1
+            right_width = bottom_height = 1
+          else
+            left, top, right, right_width, bottom, bottom_height = bitmap.mf_outline(x, y, width, height)
+          end
+          if inset > 0
+            left += inset
+            top += inset
+            right -= inset
+            bottom -= inset
+            right_width = bottom_height = 1
+          end
+          right < left || bottom < top ? nil : [left, top, right, right_width, bottom, bottom_height]
         end
 
         # Draws a scrollbar: its track, and a thumb in the edge color as long as the share of the lines

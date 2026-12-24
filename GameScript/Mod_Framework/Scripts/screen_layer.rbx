@@ -2,6 +2,8 @@
 #  screen_layer.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Told whether something that changed has held still long enough to draw it at its best
+#                            - Noted where a moving box stands, rounded there once it held still
 #      Paulinchen  2026-12-21: Kept the game's window where it is through the engine's resize_screen
 #                            - Drew texts, icons and window contents at 640x480's pixels above it while HD Text is off
 #                            - Told the scale a window's contents take
@@ -51,6 +53,11 @@ module Mod_Framework
       # @remarks The engine makes a bitmap of any size its process has one free block of memory for,
       #   which the game without the 4 GB patch has about 100 MB of on the Field at 1920x1080.
       MOST_PIXELS = 4096 * 4096
+
+      # The frames something that changes, such as painted art swapped or zoomed on a sprite or a
+      # box moving, holds still before it draws at its best: a third of a second, faster than any
+      # picture a story changes by hand.
+      STEADY_FRAMES = 20
 
       # The keys of an anchor in pixels, which a change of the share or the zoom scales alike, see
       # Game.anchor_of.
@@ -815,6 +822,51 @@ module Mod_Framework
       # @return [Numeric] The smaller scale.
       def self.smaller_scale(scale)
         [scale / Math.sqrt(2), [scale, 1].min].max
+      end
+
+      # Tells whether something that last changed on a frame has held still STEADY_FRAMES since.
+      #
+      # @param since [Integer, nil] The frame it last changed on (UI::Engine::Key.frame), nil for
+      #   never.
+      # @return [Boolean] Whether it has.
+      def self.steady?(since)
+        since.nil? || Mod_Framework::UI::Engine::Key.frame - since >= STEADY_FRAMES
+      end
+
+      # Where a picture drawn at the real pixels stands, noted as it is placed, so it is rounded
+      # where it stands once it held still there (Layer.steady?) and by its own top left while it
+      # moves, the one rule of every box and window that moves.
+      class Standing
+        # Starts with no place noted.
+        def initialize
+          @x = nil
+          @y = nil
+          @moved = nil
+        end
+
+        # Notes a place and tells where to round the picture.
+        #
+        # @param x [Integer] Where its top left stands, in the game's pixels.
+        # @param y [Integer] Its top.
+        # @param shown [Boolean] Whether it showed drawn at the place it stood, so leaving it is a
+        #   move; a box placed before it ever showed takes its place at once.
+        # @return [Array<Integer>, nil] Its place once it held still there, nil while it moves.
+        def at(x, y, shown = true)
+          unless @x == x && @y == y
+            @moved = Mod_Framework::UI::Engine::Key.frame if shown && !@x.nil?
+            @x = x
+            @y = y
+          end
+          place
+        end
+
+        # Tells where to round the picture, from the place last noted.
+        #
+        # @return [Array<Integer>, nil] Its place once it held still there, nil while it moves or
+        #   before a place was noted.
+        def place
+          @x && Layer.steady?(@moved) ? [@x, @y] : nil
+        end
       end
 
       # Turns a length of the game's into the canvas' pixels.

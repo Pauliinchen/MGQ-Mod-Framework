@@ -2,6 +2,8 @@
 #  theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Painted the game's own window skin at the screen's scale above 1, and drew the pause sign and the
+#                              scroll arrows of a painted skin there as shapes
 #      Paulinchen  2026-12-12: Copied the parts a painted window skin keeps from the game's skin one by one
 #                            - Read the system text color through the one layout of the skin's palette
 #      Paulinchen  2026-12-11: Read a button's fill while it holds the keys and darkened the colors of an animated one in C#
@@ -999,13 +1001,14 @@ module Mod_Framework
 
         # Hands out the window skin of a palette's preset, painted once per preset and scale of the
         # screen's space that asks, so a game window and a framework window each wear one painted at
-        # their own scale; the game's own skin for the game's look.
+        # their own scale; for the game's look the game's own skin where that space draws skins at
+        # scale 1 or less, as at 640x480 or with HD Text off, else the game's skin painted at its scale.
         #
         # @param palette [Palette] The palette.
         # @return [Bitmap] The skin.
         def self.skin_for(palette)
           preset = palette.preset || current
-          return Cache.system(GAME_SKIN) if plain_game?(preset)
+          return Cache.system(GAME_SKIN) if plain_game?(preset) && Screen::Layer.bitmap_scale(SKIN_SIDE, SKIN_SIDE) <= 1
 
           skins = @skins[Screen::Layer.current_factor] ||= {}.compare_by_identity
           skin = skins[preset]
@@ -1028,7 +1031,10 @@ module Mod_Framework
 
         # Paints a window skin in a palette: the background opaque, since the window's back_opacity
         # carries its alpha, no pattern, the frame as a box's (Style.draw_frame) along the borders, and
-        # the cursor as a picked row in its frame; the parts of kept_parts are the game's own skin.
+        # the cursor as a picked row in its frame; the parts of kept_parts are the game's own skin,
+        # above scale 1 the pause sign and the arrows drawn from it (SkinShapes.signs). The game's own
+        # look, painted only above scale 1, takes its back, frame and cursor from the game's skin
+        # (SkinShapes.game_look), as a preset takes them from its colors.
         #
         # @remarks Each kept part is copied alone, since a stretch of the whole skin to another scale
         #   fills a part's first line with its neighbour's pixels, such as stray lines beside the pause sign.
@@ -1037,7 +1043,14 @@ module Mod_Framework
         def self.paint_skin(palette)
           skin = Bitmap.new(SKIN_SIDE, SKIN_SIDE)
           base = Cache.system(GAME_SKIN)
-          kept_parts.each { |part| Screen::SheetParts.blt(skin, part[0], part[1], base, Rect.new(*part)) }
+          drawn = (skin.respond_to?(:mf_scale_value) ? skin.mf_scale_value : 1) > 1
+          (drawn ? color_parts : kept_parts).each { |part| Screen::SheetParts.blt(skin, part[0], part[1], base, Rect.new(*part)) }
+          SkinShapes.signs(skin, base) if drawn
+          if plain_game?(palette.preset || current)
+            SkinShapes.game_look(skin, base)
+            return skin
+          end
+
           back = palette.back
           skin.fill_rect(*(SKIN_BACK + [Color.new(back.red, back.green, back.blue, 255)]))
           paint_frame(skin, palette)
@@ -1062,15 +1075,27 @@ module Mod_Framework
         end
 
         # Tells the parts of the game's window skin a painted skin keeps, each as x, y, width and
-        # height: the pause sign's frames, the scroll arrows and the text colors' squares.
+        # height: the signs (sign_parts) and the text colors' squares (color_parts).
         #
         # @return [Array<Array<Integer>>] The parts.
         def self.kept_parts
-          @kept_parts ||= begin
-            pause = Screen::DrawnWindow::PAUSE_SIZE
-            Screen::DrawnWindow::PAUSE.map { |x, y| [x, y, pause, pause] } + Screen::DrawnWindow::ARROWS.values +
-              (0...SKIN_COLOR_COUNT).map { |index| skin_color_spot(index) + [SKIN_COLOR_SIDE, SKIN_COLOR_SIDE] }
-          end
+          sign_parts + color_parts
+        end
+
+        # Tells the signs of the game's window skin, each as x, y, width and height: the pause sign's
+        # frames and the scroll arrows.
+        #
+        # @return [Array<Array<Integer>>] The parts.
+        def self.sign_parts
+          pause = Screen::DrawnWindow::PAUSE_SIZE
+          @sign_parts ||= Screen::DrawnWindow::PAUSE.map { |x, y| [x, y, pause, pause] } + Screen::DrawnWindow::ARROWS.values
+        end
+
+        # Tells the text colors' squares of the game's window skin, each as x, y, width and height.
+        #
+        # @return [Array<Array<Integer>>] The parts.
+        def self.color_parts
+          @color_parts ||= (0...SKIN_COLOR_COUNT).map { |index| skin_color_spot(index) + [SKIN_COLOR_SIDE, SKIN_COLOR_SIDE] }
         end
 
         # Tells where a window skin's palette keeps a text color, as the game's \C[n] reads it.
@@ -1127,7 +1152,7 @@ module Mod_Framework
           return if window.instance_variable_defined?(:@mf_worn) && window.instance_variable_get(:@mf_worn).equal?(preset)
 
           window.instance_variable_set(:@mf_worn, preset)
-          window.windowskin = preset ? skin_for(look) : Cache.system(GAME_SKIN)
+          window.windowskin = skin_for(preset ? look : palette(false))
         end
 
         # Puts the look to use as the game starts running and dresses every window from then on, with

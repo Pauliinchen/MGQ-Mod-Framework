@@ -3,9 +3,13 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-23: Took :preferred_side of :sides where that side lies clear or none does
+#                            - Grew a part drawn anew to the root's edge only on sides with no padding past its border
+#                            - Drew a part anew where its picture stands on the screen
+#                            - Copied a clipped part over the pixels its edges take, from a spare picture a pixel larger
 #      Paulinchen  2026-12-22: Followed a character at its left or right side too, turned to the other side with :flip where the screen has no room
 #                              or a root that stays put lies, and only where the other side has room
 #                            - Noted the side a root that follows took, for a root that draws toward its character
+#                            - Drew each component with its sides reaching the border lines around it at the real pixels
 #                            - Drew the line of a hud with :link from its box to its character
 #                            - Turned a root that follows to the other side with :flip where the others and the screen's edge would move it more than 40 px
 #                            - Drew a window's title_note: at the right end of its title row
@@ -1900,12 +1904,12 @@ module Mod_Framework
         # @param spot [Rect] The part on the picture.
         def paint_spot(surface, spot)
           picture = surface.bitmap
-          scale = picture.respond_to?(:mf_scale_value) ? picture.mf_scale_value : 1
-          room = scale == 1 ? 0 : (1.0 / scale).ceil
+          room = spare_room(picture)
           spot = UI.overlap(Rect.new(spot.x - room, spot.y - room, spot.width + 2 * room, spot.height + 2 * room), picture.rect)
           return if spot.width <= 0 || spot.height <= 0
           scratch = Scratch.bitmap(spot.width + room, spot.height + room)
-          area = Scratch.surface(scratch, surface.x + spot.x, surface.y + spot.y, surface.x, surface.y)
+          away_x, away_y = picture.mf_away || [0, 0]
+          area = Scratch.surface(scratch, surface.x + spot.x, surface.y + spot.y, surface.x - away_x, surface.y - away_y)
           paint_area(surface, area, Rect.new(area.x, area.y, spot.width + room, spot.height + room))
           picture.clear_rect(spot)
           return picture.blt(spot.x, spot.y, scratch, Rect.new(0, 0, spot.width, spot.height)) if room == 0
@@ -1922,7 +1926,10 @@ module Mod_Framework
         def paint_area(surface, target, area)
           paint_component(self, surface, target, area)
           owner = surface.respond_to?(:owner) ? surface.owner : nil
-          owner.draw_part(Canvas.new(owner, target)) if owner && owner.rect && reaches?(owner.rect, area)
+          if owner && owner.rect && reaches?(owner.rect, area)
+            canvas = Canvas.new(owner, target)
+            canvas.reaching { owner.draw_part(canvas) }
+          end
         end
 
         # Draws a component that lies on a picture and those it holds that do, where they reach into
@@ -1948,7 +1955,7 @@ module Mod_Framework
           box = nil if component.is_a?(BadgeMark)
           if place && component.surface.equal?(surface) && reaches?(place, area)
             begin
-              box && !inside?(place, box) ? draw_clipped(component, target, box) : component.draw_whole(Canvas.new(component, target))
+              box && !inside?(place, box) ? draw_clipped(component, target, box) : draw_reaching(component, target)
             rescue => e
               component.mod_log("drawing #{component.describe} failed: #{Logging.failure(e)} at #{Array(e.backtrace).first}") if Logging.first_time?(Tree, [:paint, component.class, e.class])
             end
@@ -1967,7 +1974,8 @@ module Mod_Framework
         end
 
         # Draws a component only where it lies inside a box: on a spare picture of that part, which is
-        # then copied where it lies.
+        # then copied over the pixels its edges take where it lies. A side on the box's edge keeps the room up to the root's edge
+        # that its fills reach into (Canvas#reaching).
         #
         # @param component [Component] The component.
         # @param target [#bitmap, #x, #y] Where it draws.
@@ -1976,10 +1984,53 @@ module Mod_Framework
           shown = UI.overlap(component.rect, box)
           return if shown.width <= 0 || shown.height <= 0
 
-          spare = Scratch.bitmap(shown.width, shown.height, Scratch::CLIP)
-          away_x, away_y = target.bitmap.mf_away || [0, 0]
-          component.draw_whole(Canvas.new(component, Scratch.surface(spare, shown.x, shown.y, target.x - away_x, target.y - away_y)))
-          target.bitmap.blt(shown.x - target.x, shown.y - target.y, spare, Rect.new(0, 0, shown.width, shown.height))
+          shown = reached_room(shown, component.rect, box)
+          picture = target.bitmap
+          room = spare_room(picture)
+          spare = Scratch.bitmap(shown.width + room, shown.height + room, Scratch::CLIP)
+          away_x, away_y = picture.mf_away || [0, 0]
+          draw_reaching(component, Scratch.surface(spare, shown.x, shown.y, target.x - away_x, target.y - away_y))
+          return picture.blt(shown.x - target.x, shown.y - target.y, spare, Rect.new(0, 0, shown.width, shown.height)) if room == 0
+
+          picture.mf_cover(shown.x - target.x, shown.y - target.y, shown.width, shown.height, spare)
+        end
+
+        # Tells the pixels a spare picture holds past a part drawn anew on it each way, so its copy
+        # covers every pixel the part's edges take on the picture (Bitmap#mf_cover).
+        #
+        # @remarks At a scale the part's edges can lie a pixel further apart on the picture than its
+        #   size there; copied by its own size, the part's middle or its side lost a column or row.
+        # @param picture [Bitmap] The picture the part is copied into.
+        # @return [Integer] The pixels, 0 at scale 1.
+        def spare_room(picture)
+          scale = picture.respond_to?(:mf_scale_value) ? picture.mf_scale_value : 1
+          scale == 1 ? 0 : (1.0 / scale).ceil
+        end
+
+        # Grows the part of a component drawn inside the root's content out to the root's edge on each
+        # side it reaches out at (Canvas.reached_sides), the sides Canvas#reaching moves.
+        #
+        # @param shown [Rect] The part drawn.
+        # @param place [Rect] The component's place.
+        # @param box [Rect] The root's content.
+        # @return [Rect] The part drawn with that room.
+        def reached_room(shown, place, box)
+          top, right, bottom, left = Canvas.reached_sides(self, place, box)
+          x = left ? @rect.x : shown.x
+          y = top ? @rect.y : shown.y
+          far_x = right ? @rect.x + @rect.width : shown.x + shown.width
+          far_y = bottom ? @rect.y + @rect.height : shown.y + shown.height
+          Rect.new(x, y, far_x - x, far_y - y)
+        end
+
+        # Draws a component whole on a picture, its sides reaching the border lines around it
+        # (Canvas#reaching).
+        #
+        # @param component [Component] The component.
+        # @param target [#bitmap, #x, #y] Where it draws.
+        def draw_reaching(component, target)
+          canvas = Canvas.new(component, target)
+          canvas.reaching { component.draw_whole(canvas) }
         end
 
         # Tells whether a place reaches into an area, with the room an outline may reach past it.

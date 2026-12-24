@@ -2,6 +2,9 @@
 #  layer_progress_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Covered two split bars filling their box from edge to edge, the second taking the odd pixel
+#                            - Stood in for the box a bitmap rounds at the real pixels, which a bar now takes its edges from
+#      Paulinchen  2026-12-22: Covered a bar's border one real pixel thick meeting its fill at a factor of 1.5
 #      Paulinchen  2026-12-21: Covered a bar's thickness rounded to the nearest real pixel
 #                            - Covered two bars split from one box touching each other with no seam wherever they lie
 #                            - Covered bars drawn on whole real pixels at a UI factor of 1.82, drawn whole or anew in part, and a bar
@@ -148,6 +151,17 @@ in_game_folder do
     $factor = 1.82
     Bitmap.send(:define_method, :mf_scale_value) { $factor }
     Bitmap.send(:define_method, :mf_cover) { |x, y, width, height, source| blt(x, y, source, Rect.new(0, 0, width, height)) }
+    Bitmap.send(:define_method, :mf_outline) do |x, y, width, height|
+      left, top, across, down = Mod_Framework::Screen::Layer.box(x, y, width, height, $factor)
+      [left, top, left + across - 1, 1, top + down - 1, 1]
+    end
+    Bitmap.send(:define_method, :mf_real_box) do |x, y, width, height|
+      layer = Mod_Framework::Screen::Layer
+      away_x, away_y = (respond_to?(:mf_away) && mf_away) || [0, 0]
+      left, top, across, down = layer.box(x + away_x, y + away_y, width, height, $factor)
+      [left - layer.real(away_x, $factor), top - layer.real(away_y, $factor), across, down]
+    end
+    Bitmap.send(:define_method, :mf_native_fill_rect) { |x, y, width, height, color| fill_rect(*[x, y, width, height].map { |each| each / $factor.to_f } + [color]) }
     real_boxes = lambda do |part, x, y, width, height|
       root.base_surface.bitmap.clear
       tree.rects[part.node] = [x, y, width, height]
@@ -170,8 +184,9 @@ in_game_folder do
           [true, true, true])
 
     # Two bars split from one box 4 px wide, as the HP and MP bars of a party frame, touch each other
-    # with no seam, equally thick, and the first touches what lies before the box, at ten places at
-    # each factor, also at 1.2, where each rounded in its own box would leave a gap.
+    # with no seam and fill the box from edge to edge, the second taking the pixel an even split
+    # leaves over, at ten places at each factor, also at 1.2, where each rounded in its own box would
+    # leave a gap.
     halves = [root.find(:camp_hp_half), root.find(:camp_mp_half)]
     split = [0.9, 1.2, 1.82].map do |factor|
       $factor = factor
@@ -181,13 +196,14 @@ in_game_folder do
           fill = root.base_surface.bitmap.fills.select { |each| each[4].map { |value| value.to_i } == color }.last
           Mod_Framework::Screen::Layer.box(fill[0], fill[1], fill[2], fill[3], factor)
         end
-        before = Mod_Framework::Screen::Layer.box(root.content_rect.x + x - root.base_surface.x, 0, 4, 1, factor)[0]
-        [second[0] - first[0] - first[2], first[2] == second[2], first[0] <= before]
+        near, _top, span = Mod_Framework::Screen::Layer.box(root.content_rect.x + x - root.base_surface.x, 0, 4, 1, factor)
+        [second[0] - first[0] - first[2], [0, 1].include?(second[2] - first[2]), first[0] == near, second[0] + second[2] == near + span]
       end.uniq
     end
     $factor = 1.82
-    check("two split bars at ten places at factors of 0.9, 1.2 and 1.82 [the gap between them, equally thick, touching what lies before]",
-          split, [[[0, true, true]]] * 3)
+    check("two split bars at ten places at factors of 0.9, 1.2 and 1.82 [the gap between them, the second as thick or a pixel " \
+          "thicker, starting on the box's near edge, ending on its far edge]",
+          split, [[[0, true, true, true]]] * 3)
 
     # Drawn anew on a spare picture of a part of the root's picture, which is copied in at the part's
     # rounded place, the MP bar's track lands on the same real pixels as drawn whole, wherever the
@@ -215,7 +231,7 @@ in_game_folder do
       fill[1] <= inner_top && fill[1] + fill[3] >= inner_bottom && fill[0] <= inner_left
     end
     check("the MP bar's fill reaches its border at four places at a factor of 1.5", meeting.uniq, [true])
-    [:mf_scale_value, :mf_cover].each { |name| Bitmap.send(:remove_method, name) }
+    [:mf_scale_value, :mf_cover, :mf_outline, :mf_native_fill_rect].each { |name| Bitmap.send(:remove_method, name) }
 
     # The HP bar's options are worked out once while its live values answer as before, and anew the
     # frame the HP changes.

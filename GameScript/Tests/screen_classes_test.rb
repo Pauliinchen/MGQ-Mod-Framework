@@ -2,6 +2,18 @@
 #  screen_classes_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
+#                            - Checked that a window whose skin Windows refuses works on without it, and that the collector takes a dropped one that waited
+#      Paulinchen  2026-12-23: Checked that split bars filling a frame meet its lines on all four sides, the last bar taking the odd pixel
+#                            - Checked that split bars reach the party frame's top and right lines, and a part inside padding stays off them
+#                            - Checked that a box's picture shows one-pixel lines where it stands, drawing anew only when it starts and stops moving
+#                            - Checked that a game window paints once where a scene first puts it, and once as it starts and stops moving
+#                            - Checked that a frame's piece a pixel short of its box keeps its outer line one pixel
+#                            - Checked that a clipped part with a text flush with a root's side lands where it is drawn whole
+#                            - Drew the box in the screen's corner on the root's picture itself, as a root draws it
+#      Paulinchen  2026-12-22: Checked that a party frame's face and bars meet its border line at 1280x960
+#                            - Checked that an icon flush with a reached side keeps its whole-pixel size
+#                            - Checked that the party frame drawn anew on a spare picture lands on the pixels it takes drawn whole
 #      Paulinchen  2026-12-21: Checked that a box drawn anew on a spare picture lands on the canvas columns it takes drawn whole
 #                            - Stood in for the engine's freeze, which the framework now wraps
 #      Paulinchen  2026-12-14: Checked that a Bar slot's key at the share of 640x480 starts where it starts at scale 1
@@ -21,8 +33,15 @@
 
 require_relative "support"
 
-# The game's rectangle.
+# The game's rectangle, whose values are whole numbers.
 Rect = Struct.new(:x, :y, :width, :height) do
+  # Makes a rectangle, each value cut to a whole number as the engine's.
+  #
+  # @param values [Array<Numeric>] Its left, top, width and height.
+  def initialize(*values)
+    super(*values.map(&:to_i))
+  end
+
   # Sets its values.
   #
   # @param x [Integer] Its left.
@@ -157,9 +176,11 @@ class Bitmap
   end
 end
 
-# The engine's sprite: its values in the engine's pixels, kept as set.
+# The engine's sprite: its values in the engine's pixels, kept as set, its place and its origin cut
+# to whole numbers.
 class Sprite
-  attr_accessor :bitmap, :x, :y, :z, :ox, :oy, :zoom_x, :zoom_y, :bush_depth, :wave_amp, :wave_length, :opacity, :visible, :src_rect
+  %w[x y ox oy].each { |name| class_eval("attr_reader :#{name}; def #{name}=(value); @#{name} = value.to_i; end") }
+  attr_accessor :bitmap, :z, :zoom_x, :zoom_y, :bush_depth, :wave_amp, :wave_length, :opacity, :visible, :src_rect
   attr_reader :viewport
 
   # Makes a sprite at the top left, showing nothing.
@@ -217,7 +238,16 @@ end
 
 load_scripts "logging", "hooks", "frame_times", "run", "settings", "screen", "screen_layer", "screen_window", "screen_classes", "theme"
 Mod_Framework::UI::Engine.const_set(:Component, Module.new).const_set(:OPAQUE, 255)
+RGSSError = Class.new(StandardError) unless defined?(RGSSError)
 Mod_Framework::UI.define_singleton_method(:freed?) { |_object| false }
+Mod_Framework::UI.define_singleton_method(:living) do |id, kind|
+  begin
+    object = ObjectSpace._id2ref(id)
+    object.is_a?(kind) ? object : nil
+  rescue RangeError
+    nil
+  end
+end
 load_scripts "roots_surfaces", "style"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 Mod_Framework::UI::Engine::Style.define_singleton_method(:draw_frame) { |*_args| nil }
@@ -249,9 +279,7 @@ layer.instance_variable_set(:@share, 0.9022556390977443)
 surface = layer.in_space(true) { Mod_Framework::UI::Engine::SpriteSurface.new }
 layer.in_space(true) { surface.place(559, 400, 150, 132, 0, nil) }
 picture = surface.bitmap
-drawn = layer.in_space(true) { Bitmap.new(150, 132) }
-drawn.fill_rect(0, 0, 150, 132, :box)
-picture.blt(0, 0, drawn, drawn.rect)
+picture.fill_rect(0, 0, 150, 132, :box)
 sprite = surface.instance_variable_get(:@sprite)
 shown = sprite.mf_native_src_rect
 right = sprite.mf_native_x + shown.width
@@ -301,3 +329,384 @@ anew = (322..330).map do |spot|
 end
 check("a box drawn anew on the spare picture of a part from nine places lands on the canvas columns it takes drawn whole",
       anew.uniq, [box_columns.call(whole)])
+
+# A party frame at the UI factor of 1280x960: a frame with a border of one line around a face at
+# its left and the bars at its right. The border keeps a game pixel of room, 1.8 real pixels; its
+# line is one real pixel, and the face and the bars reach it with no strip of the room between.
+layer.instance_variable_set(:@share, 1.8045112781954886)
+framed = layer.in_space(true) { Bitmap.new(80, 50) }
+at = Struct.new(:bitmap, :x, :y).new(framed, 0, 0)
+part = Struct.new(:rect, :parent, :surface, :inside_room, :content_rect, :real_reach_kept) do
+  def draws_enabled?
+    true
+  end
+
+  def palette
+    nil
+  end
+
+  def game_look?
+    false
+  end
+end
+frame_part = part.new(Rect.new(10, 10, 60, 30), nil, at, [[1, 1, 1, 1], [1, 1, 1, 1]], Rect.new(11, 11, 58, 28))
+face_part = part.new(Rect.new(11, 11, 28, 28), frame_part, at, [[0, 0, 0, 0], [0, 0, 0, 0]])
+bars_part = part.new(Rect.new(39, 11, 30, 28), frame_part, at, [[0, 0, 0, 0], [0, 0, 0, 0]])
+canvas_class = Mod_Framework::UI::Engine::Canvas
+[[frame_part, lambda { Mod_Framework::UI::Engine::Style.draw_line_box(framed, 10, 10, 60, 30, :line) }],
+ [face_part, lambda { framed.fill_rect(11, 11, 28, 28, :face) }],
+ [bars_part, lambda { framed.fill_rect(39, 11, 30, 28, :bars) }]].each do |drawn, paint|
+  canvas_class.new(drawn, at).reaching { paint.call }
+end
+middle = (25 * 1.8045112781954886).round
+across = (0...framed.mf_native_width).map { |x| framed.read(x, middle) }
+inside = across[across.index(:line)..across.rindex(:line)]
+down = (0...framed.mf_native_height).map { |y| framed.read(30, y) }
+check("a party frame's face and bars meet its border line at the UI factor of 1280x960 [line pixels at the left, at the right, " \
+      "pixels between the lines neither face nor bars, the column through the face from its line down]",
+      [inside.take_while { |each| each == :line }.size, inside.reverse.take_while { |each| each == :line }.size,
+       inside.count { |each| ![:line, :face, :bars].include?(each) }, down.drop_while { |each| each != :line }.chunk { |each| each }.map(&:first)],
+      [1, 1, 0, [:line, :face, :line, :clear]])
+
+# The same frame drawn anew on the spare picture of a part of it from x 20, as a repaint draws a
+# spot, lands on the pixels it takes drawn whole, with the reach each part kept from then.
+kept = [frame_part, face_part, bars_part].map(&:real_reach_kept)
+spare = layer.in_space(true) { Bitmap.new(40, 50) }
+spare.mf_away = [20, 0]
+spare_at = Struct.new(:bitmap, :x, :y).new(spare, 20, 0)
+[[frame_part, lambda { Mod_Framework::UI::Engine::Style.draw_line_box(spare, -10, 10, 60, 30, :line) }],
+ [face_part, lambda { spare.fill_rect(-9, 11, 28, 28, :face) }],
+ [bars_part, lambda { spare.fill_rect(19, 11, 30, 28, :bars) }]].each do |drawn, paint|
+  canvas_class.new(drawn, spare_at).reaching { paint.call }
+end
+from = layer.real(20, framed.mf_scale_value)
+check("the party frame drawn anew on a spare picture from x 20 lands on the pixels it takes drawn whole [differing pixels, " \
+      "reaches kept]",
+      [(0...spare.mf_native_height).to_a.product((0...spare.mf_native_width).to_a).count { |y, x| spare.read(x, y) != framed.read(from + x, y) },
+       [frame_part, face_part, bars_part].map(&:real_reach_kept).zip(kept).all? { |now, before| now.equal?(before) }],
+      [0, true])
+
+# An icon flush with the same frame's inner sides: the box it is drawn in reaches the line as a
+# fill would, but the icon is pixel art and keeps its whole-pixel size, as drawn outside the frame.
+# The kept parts of an enlarged picture: none kept here, so each part is stretched by the engine.
+Mod_Framework::UI::Engine::Scaled.const_set(:Copies, Class.new do
+  def initialize(*_args); end
+
+  def picture(*_args)
+    nil
+  end
+end)
+icon = Bitmap.new(24, 24)
+icon.fill_rect(0, 0, 24, 24, :icon)
+icon.mf_sharp!
+icon_columns = lambda do |bitmap|
+  row = (0...bitmap.mf_native_width).map { |x| bitmap.read(x, (20 * 1.8045112781954886).round) }
+  [row.index(:icon), row.count(:icon)]
+end
+reached = layer.in_space(true) { Bitmap.new(80, 50) }
+reached_at = Struct.new(:bitmap, :x, :y).new(reached, 0, 0)
+reached_frame = part.new(Rect.new(10, 10, 60, 30), nil, reached_at, [[1, 1, 1, 1], [1, 1, 1, 1]], Rect.new(11, 11, 58, 28))
+icon_part = part.new(Rect.new(11, 11, 24, 24), reached_frame, reached_at, [[0, 0, 0, 0], [0, 0, 0, 0]])
+canvas_class.new(icon_part, reached_at).reaching do
+  reached.fill_rect(11, 11, 24, 24, :face)
+  reached.stretch_blt(Rect.new(11, 11, 24, 24), icon, icon.rect)
+end
+alone = layer.in_space(true) { Bitmap.new(80, 50) }
+alone.stretch_blt(Rect.new(11, 11, 24, 24), icon, icon.rect)
+check("an icon flush with a reached side keeps its whole-pixel size [the fill's first column moved to the line, the icon's place " \
+      "and columns as drawn alone]",
+      [reached.mf_real_box(10, 10, 1, 1)[0] + 1, icon_columns.call(reached)],
+      [(0...reached.mf_native_width).find { |x| reached.read(x, 30) == :face }, icon_columns.call(alone)])
+
+# Two bars filling the same frame's inside, a box split in two as the party frame lays them, meet
+# its lines on all four sides with no strip between, the last bar taking the pixel an even split
+# leaves over; a part inside a frame that keeps padding past its border stays where its own box
+# rounds, off the line.
+barred = layer.in_space(true) { Bitmap.new(80, 50) }
+barred_at = Struct.new(:bitmap, :x, :y).new(barred, 0, 0)
+barred_frame = part.new(Rect.new(10, 10, 60, 30), nil, barred_at, [[1, 1, 1, 1], [1, 1, 1, 1]], Rect.new(11, 11, 58, 28))
+split_part = part.new(Rect.new(11, 11, 58, 28), barred_frame, barred_at, [[0, 0, 0, 0], [0, 0, 0, 0]])
+canvas_class.new(barred_frame, barred_at).reaching { Mod_Framework::UI::Engine::Style.draw_line_box(barred, 10, 10, 60, 30, :line) }
+bar_canvas = canvas_class.new(split_part, barred_at)
+bar_canvas.reaching do
+  [:hp, :mp].each_with_index do |color, place|
+    box = bar_canvas.send(:bar_box, 0, 0, 58, 28, 0, [place, 2])
+    barred.fill_rect(11 + box[0], 11 + box[1], box[2], box[3], color)
+  end
+end
+bar_column = (0...barred.mf_native_height).map { |y| barred.read((50 * 1.8045112781954886).round, y) }
+bar_runs = bar_column.drop_while { |each| each != :line }.chunk { |each| each }.map { |color, run| [color, run.size] }.take(4)
+across = lambda { |y| (0...barred.mf_native_width).map { |x| barred.read(x, (y * 1.8045112781954886).round) }.chunk { |each| each }.map(&:first) }
+padded = layer.in_space(true) { Bitmap.new(80, 50) }
+padded_at = Struct.new(:bitmap, :x, :y).new(padded, 0, 0)
+padded_frame = part.new(Rect.new(10, 10, 60, 30), nil, padded_at, [[1, 1, 1, 1], [3, 3, 3, 3]], Rect.new(13, 13, 54, 24))
+padded_part = part.new(Rect.new(13, 13, 54, 24), padded_frame, padded_at, [[0, 0, 0, 0], [0, 0, 0, 0]])
+canvas_class.new(padded_part, padded_at).reaching { padded.fill_rect(13, 13, 54, 24, :face) }
+hp_high, mp_high = bar_runs[1][1], bar_runs[2][1]
+check("split bars filling a frame meet its lines on all four sides, a part inside padding stays off the line [the column " \
+      "through the bars from the top line down, the rows through each bar, the last bar the thicker by the odd pixel or as " \
+      "thick, the padded part's first column]",
+      [bar_runs.map(&:first), across.call(15), across.call(35), [0, 1].include?(mp_high - hp_high),
+       (0...padded.mf_native_width).find { |x| padded.read(x, 40) == :face }],
+      [[:line, :hp, :mp, :line], [:clear, :line, :hp, :line, :clear], [:clear, :line, :mp, :line, :clear], true,
+       padded.mf_real_box(13, 13, 1, 1)[0]])
+
+# A box's picture at the UI factor of 1280x960 standing at each of nine places shows its right
+# line one real pixel thick; it rounded by its own top left and showed a spare pixel past it. A
+# root moving every other frame, as a slide moves it, draws anew whole once when it starts and once
+# when it held still at its new place, never while it moves.
+layer.instance_variable_set(:@factor, 1)
+layer.instance_variable_set(:@share, 1.8045112781954886)
+standing = layer.in_space(true) { Mod_Framework::UI::Engine::SpriteSurface.new }
+redraws = 0
+draw_standing = lambda do |x|
+  layer.in_space(true) { standing.place(x, 0, 40, 20, 0, nil) }
+  next unless standing.dirty
+
+  redraws += 1
+  picture = standing.bitmap
+  picture.mf_native_clear_rect(0, 0, picture.mf_native_width, picture.mf_native_height)
+  picture.fill_rect(0, 0, 40, 20, :box)
+  Mod_Framework::UI::Engine::Style.draw_line_box(picture, 0, 0, 40, 20, :line)
+  standing.dirty = false
+end
+right_lines = lambda do
+  sprite = standing.instance_variable_get(:@sprite)
+  shown = sprite.mf_native_src_rect
+  (shown.x...shown.x + shown.width).map { |x| standing.bitmap.read(x, 10) }.reverse.take_while { |each| each == :line }.size
+end
+lines_standing = (100..108).map do |x|
+  draw_standing.call(x)
+  Mod_Framework::Screen::Layer::STEADY_FRAMES.times { frame += 1; draw_standing.call(x) }
+  right_lines.call
+end
+redraws = 0
+40.times { |count| frame += 1; draw_standing.call(120 + count / 2) }
+moved = [redraws, standing.bitmap.mf_away]
+Mod_Framework::Screen::Layer::STEADY_FRAMES.times { frame += 1; draw_standing.call(139) }
+check("a box's picture at 1280x960 standing at nine places, and moving every other frame [right line pixels at each place, " \
+      "whole redraws while it moves, rounds by its own top left then, whole redraws once it stood, rounds where it stands then]",
+      [lines_standing.uniq, moved, redraws, standing.bitmap.mf_away], [[1], [1, nil], 2, [139, 0]])
+
+# A game window at the same factor, moved right after it was made as a scene places its windows,
+# paints its skin once, where it stands. Moved a pixel every other frame it paints anew whole once
+# as it starts, keeps its back and frame shown, and paints once more where it stands once it stood
+# still; its frame's sprites stay at its top, which the engine stacks it by.
+Tone = Struct.new(:red, :green, :blue, :gray) do
+  def set(*values)
+    values.each_with_index { |value, index| self[index] = value }
+  end
+end
+Sprite.send(:define_method, :tone) { @tone ||= Tone.new(0, 0, 0, 0) }
+Bitmap.send(:define_method, :clear) { @pixels.fill(:clear) }
+Mod_Framework::UI.const_set(:Game, Module.new).define_singleton_method(:current_scene) { :map }
+skin = Bitmap.new(128, 128)
+skin.fill_rect(0, 0, 128, 128, :skin)
+engine_window = Object.new
+{ :x => 100, :y => 50, :width => 200, :height => 120, :z => 100, :ox => 0, :oy => 0, :padding => 12, :padding_bottom => 12,
+  :opacity => 255, :back_opacity => 192, :contents_opacity => 255, :openness => 255, :active => true, :visible => true,
+  :arrows_visible => true, :pause => false, :windowskin => skin, :contents => nil, :viewport => nil, :cursor_rect => Rect.new(0, 0, 0, 0),
+  :tone => Tone.new(0, 0, 0, 0) }.each { |name, value| engine_window.define_singleton_method("mf_native_#{name}") { value } }
+engine_window.define_singleton_method(:mf_native_visible=) { |_value| }
+engine_window.define_singleton_method(:mf_ui?) { true }
+engine_window.define_singleton_method(:mf_share) { nil }
+drawn = Mod_Framework::Screen::DrawnWindow
+skins_painted = 0
+drawn.send(:alias_method, :test_draw_skin, :draw_skin)
+drawn.send(:define_method, :draw_skin) { skins_painted += 1; test_draw_skin }
+game_window = drawn.new(engine_window)
+game_window.y = 60
+frame += 1
+drawn.paint_waiting
+placed_first = [skins_painted, game_window.instance_variable_get(:@placed_at)]
+back_hidden = 0
+40.times do |count|
+  frame += 1
+  game_window.x = 100 + count / 2
+  drawn.paint_waiting
+  back_hidden += 1 unless game_window.instance_variable_get(:@back).visible
+end
+moving_window = [skins_painted, game_window.instance_variable_get(:@placed_at)]
+Mod_Framework::Screen::Layer::STEADY_FRAMES.times do
+  frame += 1
+  drawn.paint_waiting
+  back_hidden += 1 unless game_window.instance_variable_get(:@back).visible
+end
+frame_pieces = game_window.instance_variable_get(:@frames).select(&:visible)
+check("a game window at 1280x960 moved after it was made, then every other frame [skins painted and where it rounds at first, " \
+      "skins painted and where it rounds while it moves, skins painted once it stood, where it rounds then, frames its back hid, " \
+      "its frame sprites' tops]",
+      placed_first + moving_window + [skins_painted, game_window.instance_variable_get(:@placed_at), back_hidden, frame_pieces.map(&:y).uniq],
+      [1, [100, 60], 2, nil, 3, [119, 60], 0, [60]])
+
+# A game window made while Windows refuses the game more pictures: it shows its contents without its
+# skin, still moves, scrolls, takes a cursor, hides and closes, never touching the engine's window,
+# whose ox= closes the game then; it paints its skin at its next size once pictures are made again.
+refused = false
+Bitmap.send(:alias_method, :test_engine_initialize, :mf_native_initialize)
+Bitmap.send(:define_method, :mf_native_initialize) do |*args|
+  raise RGSSError, "failed to create bitmap" if refused
+
+  test_engine_initialize(*args)
+end
+bare = drawn.new(engine_window)
+bare.contents = layer.in_space(true) { Bitmap.new(176, 200) }
+looks = lambda do
+  [:@back, :@cursor, :@shown].map { |name| sprite = bare.instance_variable_get(name); sprite.visible && sprite.bitmap ? true : false } +
+    [bare.instance_variable_get(:@frames).count { |sprite| sprite.visible && sprite.bitmap },
+     bare.instance_variable_get(:@arrows)[:down].then { |sprite| sprite.visible && sprite.bitmap.equal?(skin) }]
+end
+refused = true
+drawn.paint_waiting
+unpainted_looks = looks.call
+bare.move(40, 30, 200, 120)
+bare.cursor_rect = Rect.new(0, 24, 80, 24)
+bare.oy = 24
+bare.visible = false
+bare.openness = 128
+drawn.paint_waiting
+bare.openness = 255
+bare.visible = true
+used = [bare.instance_variable_get(:@shown).then { |sprite| [sprite.x, sprite.y, sprite.src_rect.y] }, looks.call]
+refused = false
+bare.width = 180
+drawn.paint_waiting
+painted_again = looks.call
+bare.dispose
+check("a game window whose skin's pictures are refused [back, cursor, contents, frame pieces and the arrow down shown, its contents' left, its top, which stays the window's, and first " \
+      "row once it moved, scrolled, hid and showed again, what shows then, what shows at its next size, whether it was freed]",
+      [unpainted_looks, used, painted_again, bare.disposed?],
+      [[false, false, true, 0, true], [[52, 30, 24], [false, false, true, 0, true]], [true, true, true, 4, true], true])
+
+# Windows a scene drops without freeing them on a viewport that hides them, their skins never
+# painted, go with the collector; one the scene keeps paints once the viewport shows.
+hiding = Struct.new(:shows) { def mf_shows?(*_args) shows end }.new(false)
+Sprite.send(:attr_writer, :viewport)
+drop_windows = lambda { |count| count.times { drawn.new(engine_window).viewport = hiding } }
+kept_window = drawn.new(engine_window)
+kept_window.viewport = hiding
+drop_windows.call(50)
+GC.start
+drawn.paint_waiting
+left_waiting = drawn.instance_variable_get(:@waiting).size
+hiding.shows = true
+drawn.paint_waiting
+check("50 windows dropped and one kept on a hiding viewport [no more than a few wait after a collection, the kept one's back shows " \
+      "once the viewport does, windows waiting then]",
+      [left_waiting < 10, kept_window.instance_variable_get(:@back).visible, drawn.instance_variable_get(:@waiting).size], [true, true, 0])
+
+# A game window 180 pixels wide and 120 high, as the title's boxes, at the UI factor of a 1920x1440
+# fullscreen, where the pieces of its frame round to one pixel more or less by where they lie, and at
+# factor 1, standing at nine places. Its two lines run round it whole, each one real pixel thick on
+# all four sides, its back's pattern fills the inside with no strip left out, its cursor, also one
+# smaller than the skin's, has a line of one real pixel, and half open its frame's pictures still
+# meet and end with its back.
+Bitmap.send(:define_method, :mf_native_clear_rect) do |*args|
+  x, y, width, height = args[0].is_a?(Rect) ? [args[0].x, args[0].y, args[0].width, args[0].height] : args
+  mf_native_fill_rect(x, y, width, height, :clear)
+end
+# Lays a sprite's shown pixels over those of a picture of the canvas around a window, the see-through ones left out.
+lay = lambda do |shown, sprite, left, top|
+  from = sprite.mf_native_src_rect
+  from.height.times do |row|
+    from.width.times do |column|
+      pixel = sprite.bitmap.read(from.x + column, from.y + row)
+      shown[[sprite.mf_native_x - sprite.mf_native_ox + column - left, sprite.mf_native_y - sprite.mf_native_oy + row - top]] = pixel unless pixel == :clear
+    end
+  end
+end
+title_boxes = lambda do |factor|
+  layer.instance_variable_set(:@share, factor)
+  lined_skin = layer.in_space(true) { Bitmap.new(128, 128) }
+  [[[0, 0, 64, 64], [], :back], [[0, 64, 64, 64], [], :pattern], [[64, 0, 64, 64], [:rim, :edge], :clear], [[64, 64, 32, 32], [:cursor_line], :cursor]].each do |part, lines, inside|
+    left, top, width, height = layer.box(*(part + [factor]))
+    (lines + [inside]).each_with_index { |look, line| lined_skin.mf_native_fill_rect(left + line, top + line, width - 2 * line, height - 2 * line, look) }
+  end
+  (0...9).map do |step|
+    { :x => 265 + step, :y => 340 + step, :width => 180, :height => 120, :windowskin => lined_skin, :cursor_rect => Rect.new(0, 24, 156, 24) }.each do |name, value|
+      engine_window.define_singleton_method("mf_native_#{name}") { value }
+    end
+    box = drawn.new(engine_window)
+    drawn.paint_waiting
+    back, frames, cursor = [:@back, :@frames, :@cursor].map { |name| box.instance_variable_get(name) }
+    left, top, width, height = layer.box(265 + step, 340 + step, 180, 120, factor)
+    shown = {}
+    ([back] + frames).each { |sprite| lay.call(shown, sprite, left, top) }
+    wrong = (0...height).to_a.product((0...width).to_a).count do |row, column|
+      shown[[column, row]] != [:rim, :edge].fetch([column, row, width - 1 - column, height - 1 - row].min, :pattern)
+    end
+    past = shown.keys.count { |x, y| x < 0 || y < 0 || x >= width || y >= height }
+    cursors = [[156, 24], [16, 12]].map do |size|
+      box.cursor_rect = Rect.new(0, 24, *size)
+      picture = cursor.bitmap
+      across, down = cursor.mf_native_src_rect.width, cursor.mf_native_src_rect.height
+      (0...down).to_a.product((0...across).to_a).count do |row, column|
+        (picture.read(column, row) == :cursor_line) != ([column, row, across - 1 - column, down - 1 - row].min == 0)
+      end
+    end
+    box.openness = 128
+    rows = ([back] + frames).map { |sprite| [-sprite.mf_native_oy, sprite.mf_native_src_rect.height - sprite.mf_native_oy] }
+    apart = [rows[1][0] - rows[0][0], rows[3][0] - rows[1][1], rows[4][0] - rows[1][1], rows[2][0] - rows[3][1], rows[2][0] - rows[4][1], rows[0][1] - rows[2][1]]
+    [wrong, past, cursors, apart.uniq]
+  end.uniq
+end
+check("a title box at the UI factor of a 1920x1440 fullscreen and at factor 1, at nine places [pixels of its frame and back that are " \
+      "not its lines, one real pixel each, and its pattern; pixels past its box; pixels of a wide and of a small cursor that are not " \
+      "its line and its inside; the rows its frame's pictures and its back lie apart half open]",
+      [2.7067669172932334, 1].map(&title_boxes), [[[0, 0, [0, 0], [0]]]] * 2)
+layer.instance_variable_set(:@share, 1.8045112781954886)
+
+# A part with a text, flush with the right side of a root at the UI factor of 1280x960 that keeps
+# no padding past its border and cut at its left by a clip, drawn anew where the root's picture
+# stands: copied from its spare picture, it lands on the pixels it takes drawn on the picture
+# itself, no column of its text doubled or lost, at each of nine places.
+load_scripts "roots"
+# Stands in for the UI's overlap of two rectangles, which this test does not load.
+Mod_Framework::UI.define_singleton_method(:overlap) do |one, other|
+  left = [one.x, other.x].max
+  top = [one.y, other.y].max
+  Rect.new(left, top, [one.x + one.width, other.x + other.width].min - left, [one.y + one.height, other.y + other.height].min - top)
+end
+Bitmap.send(:define_method, :mf_native_draw_text) do |x, y, width, height, _text, _align = 0|
+  (0...width).each { |column| (0...height).each { |row| put(x + column, y + row, [:glyph, column]) } }
+end
+text_part = Struct.new(:rect, :parent, :surface, :inside_room, :content_rect, :real_reach_kept) do
+  def draws_enabled?
+    true
+  end
+
+  def palette
+    nil
+  end
+
+  def game_look?
+    false
+  end
+
+  def draw_whole(canvas)
+    picture = canvas.instance_variable_get(:@bitmap)
+    left = canvas.instance_variable_get(:@left)
+    top = canvas.instance_variable_get(:@top)
+    picture.fill_rect(left, top, rect.width, rect.height, :field)
+    picture.draw_text(left + 2, top + 2, rect.width - 4, 14, "Herbs")
+  end
+end
+clipped_rows = (100..108).map do |spot|
+  roots = Object.new.extend(Mod_Framework::UI::Engine::Root)
+  roots.instance_variable_set(:@rect, Rect.new(spot, 40, 120, 40))
+  roots.define_singleton_method(:inside_room) { [[1, 1, 1, 1], [1, 1, 1, 1]] }
+  root_picture = layer.in_space(true) { Bitmap.mf_by_edges(120, 40) }
+  root_picture.mf_away = [spot, 40]
+  root_at = Struct.new(:bitmap, :x, :y).new(root_picture, spot, 40)
+  whole_picture = layer.in_space(true) { Bitmap.mf_by_edges(120, 40) }
+  whole_picture.mf_away = [spot, 40]
+  whole_at = Struct.new(:bitmap, :x, :y).new(whole_picture, spot, 40)
+  holder = text_part.new(Rect.new(spot, 40, 120, 40), nil, root_at, [[1, 1, 1, 1], [1, 1, 1, 1]], Rect.new(spot + 1, 41, 118, 38))
+  shown_part = text_part.new(Rect.new(spot + 41, 41, 78, 20), holder, root_at, [[0, 0, 0, 0], [0, 0, 0, 0]])
+  layer.in_space(true) { roots.send(:draw_clipped, shown_part, root_at, Rect.new(spot + 51, 41, 68, 38)) }
+  canvas_class.new(shown_part, whole_at).reaching { shown_part.draw_whole(canvas_class.new(shown_part, whole_at)) }
+  from = root_picture.mf_real_box(51, 0, 1, 1)[0]
+  (0...root_picture.mf_native_height).to_a.product((from...root_picture.mf_native_width).to_a).count { |y, x| root_picture.read(x, y) != whole_picture.read(x, y) }
+end
+check("a clipped part with a text flush with a root's right side, drawn anew at nine places [pixels that differ from it drawn whole]",
+      clipped_rows.uniq, [0])

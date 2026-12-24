@@ -2,6 +2,7 @@
 #  layer_avatar_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Checked that a round avatar with an odd side draws its plate on its picture's rows inside its square
 #      Paulinchen  2026-11-09: Checked that a face in a square shrinks whole in one stretch
 #      Paulinchen  2026-11-07: Created
 #
@@ -99,6 +100,18 @@ in_game_folder do
     spans = ui::Engine::Avatar.rows(:circle, 48)
     inside = drawn.all? { |x, y| span = spans[y - (member.rect.y - member.surface.y)]; x - (member.rect.x - member.surface.x) >= span[0] }
     check("the sprite draws its 30 rows once, each inside the circle [rows, inside]", [drawn.size, inside], [30, true])
+
+    # A circle 47 pixels across, as a list cell cut at its edge gives, draws its plate inside its own
+    # square on the rows its picture is cut to, its middle half a pixel off the grid.
+    tree.rects[member.node] = [8, 108, 47, 47]
+    frame
+    Graphics.update
+    well = member.palette.drawn(member.palette.now(:well)).to_a
+    corner_x, corner_y = member.rect.x - member.surface.x, member.rect.y - member.surface.y
+    plate = member.surface.bitmap.fills.select { |_x, _y, _width, height, color| height == 1 && color.to_a == well }.last(47)
+    check("a circle 47 pixels across draws its plate on its picture's rows inside its square [left, row and width of each plate row]",
+          plate.map { |x, y, width| [x - corner_x, y - corner_y, width] }.sort_by { |each| each[1] },
+          ui::Engine::Avatar.rows(:circle, 47).each_with_index.map { |(left, width), row| [left, row, width] })
 
     # The player puts Alice in front: the box follows the new leader.
     $game_party.swap_order(0, 1)

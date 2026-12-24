@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-22: Drew a divider at half its opacity with :faint
+#                            - Drew a divider as a line of the canvas, one real pixel per pixel of its thickness above scale 1
 #      Paulinchen  2026-12-21: Drew a bar's box on whole real pixels, so bars of one size draw equally thick, and filled a bar from the bottom by :fill_from
 #                            - Drew a bar as one of the bars its box splits into by :split
 #      Paulinchen  2026-12-11: Measured a bar's fill inside its border as deep as the border draws, the theme's rim included
@@ -350,9 +351,9 @@ module Mod_Framework
           look = @options[:color] || :edge
           look = Style.see_through(canvas.color(look), Label::FAINT) if @options[:faint]
           if vertical?
-            canvas.fill(left, top, thickness, canvas.height - top - bottom, look)
+            canvas.line(left, top, canvas.height - top - bottom, :direction => :vertical, :color => look, :thick => thickness)
           else
-            canvas.fill(left, top, canvas.width - left - right, thickness, look)
+            canvas.line(left, top, canvas.width - left - right, :color => look, :thick => thickness)
           end
         end
 

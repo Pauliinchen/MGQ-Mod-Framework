@@ -2,7 +2,10 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Rounded a box's picture where it stands on the screen once it held still, drawn anew once there
+#                            - Left a box's picture shown cut at its left or top rounded by its own top left
 #      Paulinchen  2026-12-22: Added the elbow line from a box to a map character, edged dark on both sides
+#                            - Gave a window the game's own skin painted at its scale where it wears the game's look
 #      Paulinchen  2026-12-21: Told a spare picture where the picture it is copied into stands
 #                            - Told the spare picture itself where it lies on that picture, which every box drawn on it rounds by
 #      Paulinchen  2026-12-14: Made and showed a box's picture by the edges of its box on the canvas
@@ -449,9 +452,35 @@ module Mod_Framework
             source.set(shown_left - left, shown_top - top, shown_width, shown_height)
           end
           ViewportSprites.place(@sprite, shown_left, shown_top)
+          round_to_place(@sprite.x - source.x, @sprite.y - source.y, source.x == 0 && source.y == 0)
           @sprite.mf_fit_edges if @sprite.respond_to?(:mf_fit_edges)
         end
         private :show_part
+
+        # Has its picture round its boxes where its top left stands once it held still there
+        # (Screen::Layer::Standing), and by its own top left with the spare pixels past its far sides
+        # while it moves or shows cut at its left or top (Bitmap#mf_away); it draws anew whole each
+        # time that changes.
+        #
+        # @remarks A picture rounded by its own top left showed its far lines two real pixels thick
+        #   wherever its sprite showed the spare pixels; one cut at its left or top lands a real pixel
+        #   off its rounded place, where only the spare pixels keep its far lines in sight.
+        # @param x [Integer] Where its top left stands, in its sprite's pixels.
+        # @param y [Integer] Its top.
+        # @param whole [Boolean] Whether it shows from its top left.
+        def round_to_place(x, y, whole)
+          picture = @sprite.bitmap
+          return unless picture.respond_to?(:mf_by_edges?) && picture.mf_by_edges?
+
+          @standing ||= Screen::Layer::Standing.new
+          placed = @standing.at(x, y)
+          placed = nil unless whole
+          return if picture.mf_away == placed
+
+          picture.mf_away = placed
+          self.dirty = true
+        end
+        private :round_to_place
 
         # Draws it at an opacity where it is, as a root fading out does.
         #
@@ -934,7 +963,7 @@ module Mod_Framework
           # @return [Bitmap] The skin.
           def theme_skin
             preset = Theme.worn(ui_theme)
-            preset ? Theme.skin_for(Theme.palette(ui_theme)) : Cache.system(Theme::GAME_SKIN)
+            Theme.skin_for(Theme.palette(preset ? ui_theme : false))
           end
 
           # Paints a skin from the theme's: the background's square in the background's color, opaque,

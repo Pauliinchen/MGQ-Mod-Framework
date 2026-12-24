@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-22: Drew a bubble at the left or right of its character, its tail on the side it took, also where :flip turned it
+#                            - Rounded a themed bubble's corners in as many pieces as keep them round at the real pixels
+#                            - Laid a themed bubble's sides on whole real pixels, so its frame lines stay one pixel thick
 #                            - Gave a bubble with :sides its tail's room on each of them
 #                            - Told the tail's room a bubble keeps empty on a side, which its place there leaves out
 #                            - Pointed a bubble's tail at its character where the bubble moved along its side
@@ -334,9 +336,10 @@ module Mod_Framework
         # @param side [Symbol] The side of its character it lies on.
         def draw_themed(canvas, side)
           room = tail_room(side)
-          body = [room[3], [room[0], straddled].max, canvas.width - room[1], canvas.height - room[2]]
+          body = canvas.real_edges([room[3], [room[0], straddled].max, canvas.width - room[1], canvas.height - room[2]])
           tail = side == :middle ? nil : [TAIL_EDGES[side], THEME_TAIL, TAIL_BASE, tail_spot(side, canvas.width, canvas.height, followed_aim)]
-          canvas.framed_polygon(:back) { |inset| Canvas.rounded_box(body, CORNER, tail, inset) }
+          steps = canvas.quarter_steps(CORNER)
+          canvas.framed_polygon(:back) { |inset| Canvas.rounded_box(body, CORNER, tail, inset, steps) }
           draw_container(canvas)
         end
 

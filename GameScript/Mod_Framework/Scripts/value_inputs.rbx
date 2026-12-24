@@ -2,6 +2,8 @@
 #  value_inputs.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-22: Filled a star above scale 1 by its corners at the real pixels with soft edges
+#                            - Took a star's rows from the shared rows of a closed shape (Canvas.real_rows)
 #      Paulinchen  2026-12-11: Drew a radio's ring in the frame every part has and its dot in the on color, a toggle group's items on
 #                              in the secondary color by default, and a lit rating's or swatch's plate in the frame
 #                            - Greyed a toggle group's item that takes no input out whole, so an item on still shows it is on
@@ -205,33 +207,25 @@ module Mod_Framework
         # @return [Array<Array<Array<Integer>>>] The spans of each row, see Canvas#spans.
         def self.star(side)
           @stars[side] ||= begin
-            outer = side / 2.0
-            middle_y = outer + (outer - outer * Math.cos(Math::PI / 5)) / 2
-            corners = (0...10).map do |index|
-              angle = -Math::PI / 2 + index * Math::PI / 5
-              reach = index.even? ? outer : outer * INNER
-              [outer + reach * Math.cos(angle), middle_y + reach * Math.sin(angle)]
-            end
-            (0...side).map { |row| row_spans(corners, row + 0.5) }
+            rows = Array.new(side) { [] }
+            Canvas.real_rows([star_corners(side)]) { |left, row, width| rows[row] << [left, width] if row >= 0 && row < side }
+            rows
           end
         end
 
-        # Tells where a row crosses a closed shape, as spans of whole pixels.
+        # Tells the corners of a five-pointed star of a side in order, its tip at the top.
         #
-        # @param corners [Array<Array<Float>>] The shape's corners, in order.
-        # @param y [Float] The row's middle.
-        # @return [Array<Array<Integer>>] The spans, each [left, width].
-        def self.row_spans(corners, y)
-          crossings = []
-          corners.each_with_index do |(x1, y1), index|
-            x2, y2 = corners[(index + 1) % corners.size]
-            next if (y1 <= y) == (y2 <= y)
-
-            crossings << x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+        # @param side [Integer] The side of the square it fills.
+        # @return [Array<Array<Float>>] The corners, from the square's left and top.
+        def self.star_corners(side)
+          outer = side / 2.0
+          middle_y = outer + (outer - outer * Math.cos(Math::PI / 5)) / 2
+          (0...10).map do |index|
+            angle = -Math::PI / 2 + index * Math::PI / 5
+            reach = index.even? ? outer : outer * INNER
+            [outer + reach * Math.cos(angle), middle_y + reach * Math.sin(angle)]
           end
-          crossings.sort.each_slice(2).map { |from, to| [from.round, (to - from).round] }.select { |_left, width| width > 0 }
         end
-        private_class_method :row_spans
 
         # Tells the defaults of the options: no star filled of five, 24 pixels each.
         #
@@ -307,7 +301,7 @@ module Mod_Framework
           filled = @hover || value
           top = (canvas.height - side) / 2
           most.times do |index|
-            canvas.spans(PAD + index * (side + GAP), top, shape, index < filled ? (@options[:color] || :primary) : :edge)
+            canvas.spans(PAD + index * (side + GAP), top, shape, index < filled ? (@options[:color] || :primary) : :edge, Rating.star_corners(side))
           end
         end
 

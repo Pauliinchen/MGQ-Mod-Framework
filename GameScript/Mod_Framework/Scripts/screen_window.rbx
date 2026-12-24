@@ -2,6 +2,11 @@
 #  screen_window.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Drew the frame, the back's pattern and the cursor in pieces that meet with no gap and no overlap at every scale, also while the window moves
+#                            - Kept a window whose skin cannot be painted on its own sprites without that skin, in place of handing it to the engine
+#                            - Let the collector take a window the game dropped while its skin waited to be painted
+#      Paulinchen  2026-12-23: Drew the back over the window's box inside its outer lines, a real pixel each
+#                            - Rounded the back and the frame where the window stands once it held still, painted anew once there, its frame's sprites kept at its top
 #      Paulinchen  2026-12-14: Made and showed the back and the frame of a window by the edges of its box on the canvas
 #      Paulinchen  2026-12-10: Painted a window's skin only before a frame that shows it
 #      Paulinchen  2026-12-03: Left places out of the back where a part draws a back of its own
@@ -24,7 +29,7 @@ module Mod_Framework
       # tiled over it.
       BACK, PATTERN = [0, 0, 64, 64], [0, 64, 64, 64]
 
-      # How far the back keeps from the window's edge.
+      # The lines the back keeps from the window's edge, each a real pixel above scale 1.
       BACK_INSET = 2
 
       # Where the frame lies in the windowskin, its corner, and the middle of a side between the
@@ -57,15 +62,12 @@ module Mod_Framework
       # paints the skin it waits for.
       SHOWING = [:update, :transition, :fadein, :fadeout, :freeze, :snap_to_bitmap, :wait]
 
-      # The method of SHOWING that starts a frame of the running scene, before which a drawing whose
-      # scene ended paints too.
-      EACH_FRAME = :update
-
       # Who the hooks are registered by.
       TAG = "Mod Framework drawn windows"
 
-      # The open and visible drawings whose skin waits to be painted, oldest first; a hidden one joins
-      # once it shows again.
+      # The object ids of the open and visible drawings whose skin waits to be painted, oldest first; a
+      # hidden one joins once it shows again. Ids, so the list keeps no window alive that the game let
+      # go of without disposing it.
       @waiting = []
 
       # Paints the skin of every drawing that waits and shows, before each method of SHOWING, as the
@@ -76,8 +78,7 @@ module Mod_Framework
         SHOWING.each do |name|
           next unless ::Graphics.respond_to?(name)
 
-          frame = name == EACH_FRAME
-          Hooks.before(::Graphics.singleton_class, name, TAG) { Mod_Framework::Screen::DrawnWindow.paint_waiting(frame) }
+          Hooks.before(::Graphics.singleton_class, name, TAG) { Mod_Framework::Screen::DrawnWindow.paint_waiting }
         end
       end
 
@@ -85,20 +86,15 @@ module Mod_Framework
       #
       # @param drawing [DrawnWindow] The drawing.
       def self.wait(drawing)
-        @waiting << drawing
+        @waiting << drawing.object_id
       end
 
-      # Paints the skin of each waiting drawing that shows, and before a frame of the running scene
-      # also of each one whose scene ended; a drawing that hid leaves the list unpainted.
-      #
-      # @remarks A drawing out of its viewport's view waits no longer than its scene and a hidden one
-      #   not at all, so the list never keeps a window the game let go of without disposing it.
-      # @param frame [Boolean] Whether it runs before a frame of the running scene.
-      def self.paint_waiting(frame)
+      # Paints the skin of each waiting drawing that shows; one that hid or that the collector took
+      # leaves the list unpainted.
+      def self.paint_waiting
         return if @waiting.empty?
 
-        scene = frame ? UI::Game.current_scene : nil
-        @waiting.delete_if { |drawing| drawing.settle(frame, scene) }
+        @waiting.delete_if { |id| (drawing = UI.living(id, self)).nil? || drawing.settle }
       end
 
       # The window's values, as Window's accessors read and set them.
@@ -129,6 +125,7 @@ module Mod_Framework
         @frames = []
         @frame_boxes = []
         @arrows = {}
+        @standing = Layer::Standing.new
         make_sprites
         @back.tone.set(tone.red, tone.green, tone.blue, tone.gray)
         repaint
@@ -310,7 +307,11 @@ module Mod_Framework
       #
       # @param _rect [LinkedRect] The cursor's box.
       def mf_rect_changed(_rect)
-        draw_cursor unless @unpainted
+        begin
+          draw_cursor unless @unpainted
+        rescue StandardError => error
+          go_without([@cursor], error)
+        end
         place
       end
 
@@ -329,40 +330,68 @@ module Mod_Framework
         @viewport.nil? || @viewport.mf_shows?(@ui, @share, @x, @y, @width, @height)
       end
 
-      # Paints the skin when the window shows or its scene ended, and tells whether the drawing
-      # leaves the waiting list: painted, disposed, or hidden until it shows again.
+      # Paints the skin when the window shows, also once a window that moved held still
+      # (round_when_still), and tells whether the drawing leaves the waiting list: painted and not
+      # waiting to hold still, disposed, hidden until it shows again, or no longer listed, as a
+      # drawing made at the address of a collected one that waited.
       #
-      # @param frame [Boolean] Whether a frame of the running scene follows.
-      # @param scene [Scene_Base, nil] The scene that runs now, read only before such a frame.
       # @return [Boolean] Whether it leaves the list.
-      def settle(frame, scene)
-        return true if @disposed
-        return paint if shown? || (frame && !@waiting_scene.equal?(scene))
+      def settle
+        return true if @disposed || !@listed
+
+        round_when_still
+        return paint if @unpainted && shown?
         return false if @visible && @openness > 0
 
         @listed = false
         true
       end
 
-      # Paints the skin's parts, the back alone when only its holes changed, and places them; a
-      # failure leaves the window to the engine.
+      # Paints the skin's parts, the back alone when only its holes changed, and places them: rounded
+      # where the window stands once it held still there, else by the window's own top left (see
+      # round_to_place); a failure leaves the window without its skin (go_without).
       #
-      # @return [Boolean] Always true, since the drawing waits no more either way.
+      # @return [Boolean] Whether the drawing waits no more, not even to hold still.
       def paint
         part = @unpainted
+        placed = rounds? ? @standing.place : nil
+        part = :skin unless placed == @placed_at
+        @placed_at = placed
         @unpainted = nil
-        @listed = false
+        @listed = @round_waiting
         part == :back ? draw_back : draw_skin
         draw_cursor
         place
-        true
+        !@listed
       rescue StandardError => error
-        Screen.log("could not paint the skin of a #{@window.class.name}, so the engine draws it: #{Screen.failure(error)}")
-        @window.mf_draw_with_engine
-        true
+        go_without([@back, @cursor] + @frames, error)
+        place
+        !@listed
       end
 
       private
+
+      # Leaves the window without parts of its skin that could not be painted: its contents, arrows
+      # and pause sign show on, and its next new skin or size paints them again.
+      #
+      # @remarks Never the engine's window in their place: once Windows refuses the game more pictures
+      #   its cursor holds none, and its ox=, oy= and padding= then close the game in RGSS301.dll.
+      # @param parts [Array<Sprite>] The parts' sprites.
+      # @param error [StandardError] What went wrong.
+      def go_without(parts, error)
+        Screen.log_once([:unpainted_skin, @window.class.name],
+                        "could not paint the skin of a #{@window.class.name}, which shows without it: #{Screen.failure(error)}")
+        parts.each { |sprite| drop_picture(sprite) }
+      end
+
+      # Frees the picture of one of the skin's sprites, which then shows none.
+      #
+      # @param sprite [Sprite] The sprite.
+      def drop_picture(sprite)
+        bitmap = sprite.bitmap
+        sprite.bitmap = nil
+        bitmap.dispose if bitmap && !bitmap.disposed?
+      end
 
       # Has the skin's parts painted before the window next shows, see DrawnWindow.paint_waiting.
       #
@@ -372,12 +401,52 @@ module Mod_Framework
         list
       end
 
-      # Puts the drawing on the waiting list while its skin waits and it is open and visible.
+      # Notes where the window stands (Layer::Standing): a shown window that leaves the place its
+      # skin was rounded at paints it anew by its own top left and waits to hold still;
+      # a window rounded elsewhere than it stands paints anew there.
+      def round_to_place
+        return unless rounds?
+
+        placed = @standing.at(@x, @y, !@unpainted && shown?)
+        return if placed == @placed_at
+
+        @round_waiting = placed.nil?
+        repaint
+      end
+
+      # Paints the skin anew where the window stands once a window that moved held still there.
+      def round_when_still
+        return unless @round_waiting && @standing.place
+
+        @round_waiting = false
+        repaint
+      end
+
+      # Tells whether the skin's pictures are rounded where the window stands, which only a scale
+      # above or below 1 needs.
+      #
+      # @return [Boolean] Whether they are.
+      def rounds?
+        Layer.factor_of(@ui, false, @share) != 1
+      end
+
+      # Tells where a picture of the skin is rounded: where the window stands, or by the window's own
+      # top left while it moves, so the skin's pictures meet either way.
+      #
+      # @param x [Integer] The picture's left in the window.
+      # @param y [Integer] Its top.
+      # @return [Array<Integer>] Its place.
+      def rounded_at(x, y)
+        left, top = @placed_at || [0, 0]
+        [left + x, top + y]
+      end
+
+      # Puts the drawing on the waiting list while its skin waits, or it waits to hold still, and it
+      # is open and visible.
       def list
-        return if @listed || !@unpainted || !@visible || @openness <= 0
+        return if @listed || !(@unpainted || @round_waiting) || !@visible || @openness <= 0
 
         @listed = true
-        @waiting_scene = UI::Game.current_scene
         DrawnWindow.wait(self)
       end
 
@@ -413,14 +482,13 @@ module Mod_Framework
       def canvas_of(sprite, width, height, by_edges)
         bitmap = sprite.bitmap
         if width <= 0 || height <= 0
-          sprite.bitmap = nil
-          bitmap.dispose if bitmap && !bitmap.disposed?
+          drop_picture(sprite)
           return nil
         end
 
         if bitmap.nil? || bitmap.width < width || bitmap.height < height || bitmap.mf_scale_value != Layer.factor_of(@ui, false, @share) ||
            (by_edges && (bitmap.width != width || bitmap.height != height))
-          bitmap.dispose if bitmap
+          drop_picture(sprite)
           bitmap = Layer.in_space_of(@window) { by_edges ? Bitmap.mf_by_edges(width, height) : Bitmap.new(width, height) }
           sprite.bitmap = bitmap
         else
@@ -430,29 +498,60 @@ module Mod_Framework
         bitmap
       end
 
-      # Draws the back and the frame for the window's size and skin.
+      # Gives the arrows and the pause sign the skin itself, then draws the back and the frame for the
+      # window's size, whose new pictures may be refused.
       def draw_skin
+        (@arrows.values + [@sign]).each { |sprite| sprite.bitmap = skin? ? @windowskin : nil }
         draw_back
         draw_frame
-        @arrows.each_value { |sprite| sprite.bitmap = skin? ? @windowskin : nil }
-        @sign.bitmap = skin? ? @windowskin : nil
       end
 
-      # Draws the back: the skin's square stretched, the pattern tiled over it, the holes left out.
+      # Draws the back over the window's box, BACK_INSET lines inside its edge (Style.inner_box): the
+      # skin's square stretched, the pattern tiled from its corner, the holes left out.
       def draw_back
-        width = @width - 2 * BACK_INSET
-        height = @height - 2 * BACK_INSET
-        bitmap = canvas_of(@back, width, height, true)
+        bitmap = canvas_of(@back, @width, @height, true)
         return unless bitmap && skin?
 
-        bitmap.stretch_blt(Rect.new(0, 0, width, height), @windowskin, Rect.new(*BACK))
+        bitmap.mf_away = rounded_at(0, 0)
+        inner = UI::Engine::Style.inner_box(bitmap, 0, 0, @width, @height, BACK_INSET)
+        return unless inner
+
+        bitmap.mf_enlarged_blt(inner, @windowskin, Layer.rect(Rect.new(*BACK), @windowskin.mf_scale_value), 255)
+        tile_back(bitmap, inner)
+        clear_around(bitmap, inner)
+        @holes.each { |left, top, hole_width, hole_height| bitmap.clear_rect(left, top, hole_width, hole_height) }
+      end
+
+      # Clears a picture around a box, up to its edges.
+      #
+      # @param bitmap [Bitmap] The picture.
+      # @param inner [Array<Integer>] The box at the picture's own pixels.
+      def clear_around(bitmap, inner)
+        left, top, width, height = inner
+        across = bitmap.mf_native_width
+        [[0, 0, across, top], [0, top + height, across, bitmap.mf_native_height - top - height],
+         [0, top, left, height], [left + width, top, across - left - width, height]].each { |box| bitmap.mf_native_clear_rect(*box) }
+      end
+
+      # Tiles the skin's pattern over the back from its box's corner, each tile whole; the rest of the
+      # picture around the box is cleared after.
+      #
+      # @param bitmap [Bitmap] The back's picture.
+      # @param inner [Array<Integer>] The back's box at the picture's own pixels.
+      def tile_back(bitmap, inner)
         x0, y0, side = PATTERN[0], PATTERN[1], PATTERN[2]
-        0.step(width - 1, side) do |x|
-          0.step(height - 1, side) do |y|
-            bitmap.blt(x, y, @windowskin, Rect.new(x0, y0, [side, width - x].min, [side, height - y].min))
+        left, top = bitmap.mf_game_spot(inner[0], inner[1])
+        right, bottom = bitmap.mf_game_spot(inner[0] + inner[2], inner[1] + inner[3])
+        part = Rect.new(x0, y0, side, side)
+        x = left
+        while x < right
+          y = top
+          while y < bottom
+            bitmap.mf_piece_blt(x, y, @windowskin, part)
+            y += side
           end
+          x += side
         end
-        @holes.each { |left, top, hole_width, hole_height| bitmap.clear_rect(left - BACK_INSET, top - BACK_INSET, hole_width, hole_height) }
       end
 
       # Draws the frame into its pictures, each piece of the skin into the pictures it lies in.
@@ -464,10 +563,11 @@ module Mod_Framework
           bitmap = box ? canvas_of(sprite, box[2], box[3], true) : canvas_of(sprite, 0, 0, true)
           next unless bitmap
 
+          bitmap.mf_away = rounded_at(box[0], box[1])
           pieces.each do |x, y, source|
             next if x >= box[0] + box[2] || y >= box[1] + box[3] || x + source.width <= box[0] || y + source.height <= box[1]
 
-            bitmap.blt(x - box[0], y - box[1], @windowskin, source)
+            bitmap.mf_piece_blt(x - box[0], y - box[1], @windowskin, source)
           end
         end
       end
@@ -512,7 +612,11 @@ module Mod_Framework
         pieces << [0, bottom, Rect.new(left, far_y, corner, corner)] << [right, bottom, Rect.new(far_x, far_y, corner, corner)]
       end
 
-      # Draws the cursor for its box: the skin's cursor with its border kept and the rest stretched.
+      # Draws the cursor for its box: the skin's cursor with its border kept and the rest stretched, in
+      # one piece from a skin at the picture's own scale (Bitmap#mf_piece_blt).
+      #
+      # @remarks A border of 4 pixels rounds to more real pixels at one edge than at another, so
+      #   copied apart from the rest it drew its line twice.
       def draw_cursor
         width = @cursor_rect.width
         height = @cursor_rect.height
@@ -524,6 +628,9 @@ module Mod_Framework
         @cursor_skin = @windowskin
         bitmap = canvas_of(@cursor, width, height, false)
         return unless bitmap && skin?
+        if bitmap.mf_scale_value != 1 && bitmap.mf_scale_value == @windowskin.mf_scale_value
+          return bitmap.mf_piece_blt(0, 0, @windowskin, Rect.new(*CURSOR), width, height)
+        end
 
         left, top, side = CURSOR[0], CURSOR[1], CURSOR[2]
         border = CURSOR_BORDER
@@ -557,6 +664,7 @@ module Mod_Framework
       def place
         return if @disposed
 
+        round_to_place
         list
         open = @openness == 255
         zoom = @openness / 255.0
@@ -564,10 +672,10 @@ module Mod_Framework
         @back.visible = @visible && @openness > 0 && !@unpainted
         if @back.visible
           @back.zoom_y = zoom
-          put(@back, @x + BACK_INSET, @y + squeeze + BACK_INSET * zoom, zoom)
+          put(@back, @x, @y + squeeze, zoom)
         end
         place_frame(zoom, squeeze)
-        ([@back] + @frames).each { |sprite| sprite.mf_fit_edges if sprite.visible }
+        ([@back] + @frames).each { |sprite| sprite.mf_fit_rounded if sprite.visible }
         place_contents(open)
         place_cursor(open)
         place_arrows(open)
@@ -575,8 +683,9 @@ module Mod_Framework
         shade
       end
 
-      # Places the frame's pictures at their boxes, each sprite at the window's left and top with its
-      # origin moved to its box.
+      # Places the frame's pictures at their boxes, each sprite at the window's top with its origin
+      # moved to the real rows its picture was rounded at: while the window is rounded where it stands
+      # at its box's left, else at the window's left with its origin moved to its box.
       #
       # @param zoom [Float] The vertical zoom while the window opens.
       # @param squeeze [Float] How far the opening window's top lies below its own.
@@ -587,8 +696,10 @@ module Mod_Framework
           next unless sprite.visible
 
           sprite.zoom_y = zoom
-          sprite.ox = -box[0]
-          put(sprite, @x, @y + squeeze + box[1] * zoom, zoom)
+          sprite.ox = @placed_at ? 0 : -box[0]
+          sprite.x = @placed_at ? @x + box[0] : @x
+          sprite.y = @y
+          sprite.mf_hang(rounded_at(0, 0)[1], box[1], squeeze / zoom)
         end
       end
 

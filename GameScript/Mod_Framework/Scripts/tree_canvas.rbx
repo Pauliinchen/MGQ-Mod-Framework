@@ -2,7 +2,19 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-22: Drew a closed shape in the frame every part has, and told the corners of a box with rounded corners and a tail
+#      Paulinchen  2026-12-23: Drew a round spot and a ring at scale 1 from one set of circle rows, a spot with an odd side inside its own square
+#                            - Filled a split bar box from edge to edge, the last bar taking the pixel an even split leaves over
+#                            - Took a bar's edges from the bitmap's own box at the real pixels, so bars reach the border lines too
+#                            - Reached a border line only on sides with no padding past it, by one rule the roots share
+#      Paulinchen  2026-12-22: Filled shapes nested from the outside in, and stacks of them side by side, in one pass, so none leaves a seam
+#                            - Cut a closed shape to one side of a straight line
+#                            - Moved a box's edges onto whole real pixels, for the straight sides of a closed shape
+#                            - Drew a part's sides that lie on the inside of the part around it up to that part's border lines,
+#                              a real pixel each, so no strip of the border's room shows between them
+#                            - Drew a closed shape in the frame every part has, and told the corners of a box with rounded corners and a tail
+#                            - Filled round spots, rings, pills and closed shapes above scale 1 at the real pixels with soft edges, through the DLL,
+#                              in plain and in animated colors
+#                            - Drew frames, borders, outlines and lines one real pixel per line above scale 1
 #                            - Drew a text slanted with :italic
 #                            - Drew a hexagon in the frame through the closed shape's drawing
 #      Paulinchen  2026-12-21: Rounded a bar's thickness to the nearest whole real pixel
@@ -399,6 +411,11 @@ module Mod_Framework
         # How a text lines up, as Bitmap#draw_text takes it, by name.
         ALIGNS = { :left => 0, :start => 0, :center => 1, :right => 2, :end => 2 }
 
+        # How each side of a part reaches the part around it (reached_edges): its place among the
+        # sides of a padding (top, right, bottom, left), its place among the edges of a box (left,
+        # top, right, bottom), and the way into the part, +1 or -1.
+        REACH_SIDES = [[3, 0, 1], [0, 1, 1], [1, 2, -1], [2, 3, -1]].map(&:freeze).freeze
+
         # The least share of its width a squeezed text is drawn at, which still reads easily; a text
         # wider than that is cut instead.
         SQUEEZE = 0.85
@@ -422,6 +439,16 @@ module Mod_Framework
         # The fewest pixels a border of the theme leaves inside a part; a part too thin for that with
         # the rim, such as a bar 4 pixels high, draws its border without the rim.
         INSIDE_LEAST = 2
+
+        # Fills shapes with soft edges, ShapeFill.Topic.
+        SHAPE_TOPIC = "ui.shape.fill"
+
+        # The parts of a real pixel the corners of a shape cross to the DLL in, since the bridge
+        # takes whole numbers.
+        SHAPE_PARTS = 256
+
+        # The most a straight piece of a round edge strays from its circle, in real pixels.
+        ROUND_ERROR = 0.1
 
         # @return [Bitmap] The picture drawn on.
         attr_reader :bitmap
@@ -451,6 +478,8 @@ module Mod_Framework
           @left = rect.x - surface.x
           @top = rect.y - surface.y
           @away = @bitmap.mf_away || [0, 0]
+          @home_x = surface.x - @away[0]
+          @home_y = surface.y - @away[1]
           @width = rect.width
           @height = rect.height
           @colors = component.palette
@@ -458,6 +487,96 @@ module Mod_Framework
           @enabled = enabled
           @game_look = component.game_look?
           @plain_px = @game_look ? UI.game_font_px : nil
+        end
+
+        # Draws the component through a block, the boxes it fills reaching as far as real_reach tells.
+        #
+        # @yield Draws the component.
+        def reaching
+          reach = real_scale > 1 && @bitmap.respond_to?(:mf_reaching) ? real_reach : nil
+          reach ? @bitmap.mf_reaching(reach) { yield } : yield
+        end
+
+        # Tells where the component's box ends at the picture's own pixels while it fills it: its own
+        # edges, except that a side lying on the inside of the part around it, where that part keeps
+        # no padding past its border, starts where that part's border lines end, each a real pixel, as
+        # far as that part itself reaches; nil where no side moves. Kept on the component until it
+        # lies anew.
+        #
+        # @remarks The layout keeps a border's room in whole game pixels; above scale 1 its one real
+        #   pixel of line left the rest of that room as a strip between the line and what the part
+        #   holds.
+        # @return [Array<Numeric>, nil] Its left, top, right and bottom in the game's pixels of the
+        #   picture the canvas' picture is copied into (Bitmap#mf_away), then the same edges at that
+        #   picture's own pixels.
+        def real_reach
+          return nil unless @component.respond_to?(:inside_room) && @component.rect
+
+          reached(@component)[1]
+        end
+
+        # Tells the edges a component reaches at the picture's own pixels and its reach, see
+        # real_reach, kept on the component (Component#real_reach_kept) for the scale and the place
+        # of the picture they were worked out on, the one the canvas' picture is copied into.
+        #
+        # @param component [Component] The component.
+        # @return [Array] Its left, top, right and bottom, and its reach or nil.
+        def reached(component)
+          scale = real_scale
+          kept = component.real_reach_kept
+          return kept[3] if kept && kept[0] == scale && kept[1] == @home_x && kept[2] == @home_y
+
+          edges = reached_edges(component)
+          rect = component.rect
+          left = rect.x - @home_x
+          top = rect.y - @home_y
+          reach = edges == real_edges_of(component) ? nil : [left, top, left + rect.width, top + rect.height] + edges
+          component.real_reach_kept = [scale, @home_x, @home_y, [edges, reach]]
+          [edges, reach]
+        end
+
+        # Tells the sides a part reaches out to the border lines of the part holding it: those it lies
+        # on the inside's edge at, where the holder keeps no padding past its border.
+        #
+        # @param holder [Component] The part holding it.
+        # @param place [Rect] The part's place.
+        # @param inner [Rect] The holder's inside the part lies in.
+        # @return [Array<Boolean>] Whether it reaches out at its top, right, bottom and left.
+        def self.reached_sides(holder, place, inner)
+          border, room = holder.inside_room
+          [place.y == inner.y, place.x + place.width == inner.x + inner.width, place.y + place.height == inner.y + inner.height,
+           place.x == inner.x].each_with_index.map { |flush, side| flush && room[side] == border[side] }
+        end
+
+        # Works out the edges a component reaches at the picture's own pixels, see real_reach.
+        #
+        # @param component [Component] The component.
+        # @return [Array<Integer>] Its left, top, right and bottom.
+        def reached_edges(component)
+          edges = real_edges_of(component)
+          parent = component.parent
+          return edges unless parent && parent.respond_to?(:inside_room) && parent.rect && parent.surface.equal?(component.surface)
+
+          around = reached(parent)[0]
+          border = parent.inside_room[0]
+          sides = Canvas.reached_sides(parent, component.rect, parent.content_rect)
+          REACH_SIDES.each do |side, place, way|
+            next unless sides[side]
+
+            edges[place] = around[place] + way * border[side]
+          end
+          edges
+        end
+
+        # Tells a component's own edges at the own pixels of the picture the canvas' picture is copied
+        # into, as its boxes round to them (Layer.box).
+        #
+        # @param component [Component] The component.
+        # @return [Array<Integer>] Its left, top, right and bottom.
+        def real_edges_of(component)
+          rect = component.rect
+          left, top, across, down = Screen::Layer.box(rect.x - @home_x, rect.y - @home_y, rect.width, rect.height, real_scale)
+          [left, top, left + across, top + down]
         end
 
         # Tells whether the component takes input, so it draws greyed out when it does not.
@@ -656,8 +775,7 @@ module Mod_Framework
             Style.draw_box(@bitmap, @left + x, @top + y, width, height, @palette, opacity)
             Style.draw_frame(@bitmap, @left + x, @top + y, width, height, edge, @palette, opacity) if edge
           end
-          inset = Style.frame_width(@palette) - 1
-          moving_outline(x + inset, y + inset, width - 2 * inset, height - 2 * inset, moving_edge) if moving_edge
+          moving_outline(x, y, width, height, moving_edge, Style.frame_width(@palette) - 1) if moving_edge
         end
 
         # Draws a box's frame in the theme's look without filling it, its edge in a color of its own
@@ -671,8 +789,7 @@ module Mod_Framework
         def frame(x, y, width, height, edge = nil)
           moving = animated(edge, x, y, width, height)
           Style.draw_frame(@bitmap, @left + x, @top + y, width, height, edge && !moving ? color(edge) : nil, @palette)
-          inset = Style.frame_width(@palette) - 1
-          moving_outline(x + inset, y + inset, width - 2 * inset, height - 2 * inset, moving) if moving
+          moving_outline(x, y, width, height, moving, Style.frame_width(@palette) - 1) if moving
         end
 
         # Draws a box's frame in the component's own colors, not greyed while it takes no input, as a
@@ -742,14 +859,10 @@ module Mod_Framework
           return theme_border(x, y, width, height, thick, options[:opacity]) if look == :theme
 
           thick.times do |ring|
-            inner_width = width - 2 * ring
-            inner_height = height - 2 * ring
-            break if inner_width <= 0 || inner_height <= 0
-
             if options[:opacity]
-              Style.draw_line_box(@bitmap, @left + x + ring, @top + y + ring, inner_width, inner_height, Style.see_through(color(look), options[:opacity]))
+              Style.draw_line_box(@bitmap, @left + x, @top + y, width, height, Style.see_through(color(look), options[:opacity]), ring)
             else
-              outline(x + ring, y + ring, inner_width, inner_height, look)
+              outline(x, y, width, height, look, ring)
             end
           end
         end
@@ -766,19 +879,20 @@ module Mod_Framework
           Rect.new(@left + x, @top + y, width, height)
         end
 
-        # Draws the frame of a rectangle one pixel thick, in the theme's edge color unless told
-        # otherwise, without filling it.
+        # Draws the frame of a rectangle one line thick, in the theme's edge color unless told
+        # otherwise, without filling it; a line is a pixel of the picture, a real pixel above scale 1.
         #
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param look [Color, Symbol, Integer] The color, see color.
-        def outline(x, y, width, height, look = :edge)
+        # @param inset [Integer] The lines it lies inside the rectangle's edge.
+        def outline(x, y, width, height, look = :edge, inset = 0)
           moving = animated(look, x, y, width, height)
-          return moving_outline(x, y, width, height, moving) if moving
+          return moving_outline(x, y, width, height, moving, inset) if moving
 
-          Style.draw_line_box(@bitmap, @left + x, @top + y, width, height, color(look))
+          Style.draw_line_box(@bitmap, @left + x, @top + y, width, height, color(look), inset)
         end
 
         # Draws a pill, a box whose ends are half circles, as MudBlazor draws a chip: filled, ringed
@@ -794,9 +908,15 @@ module Mod_Framework
         def pill(x, y, width, height, options = {})
           return themed_pill(x, y, width, height, options[:fill]) if options[:edge] == :theme
 
-          edge = options[:edge] == :shade ? darker(color(options[:fill])) : options[:edge]
+          fill = options[:fill]
+          edge = options[:edge] == :shade ? darker(color(fill)) : options[:edge]
           ring = edge ? options[:thick] || 1 : 0
-          pill_rows(x + ring, y + ring, width - 2 * ring, height - 2 * ring, options[:fill], 0) if options[:fill]
+          unless real_scale == 1
+            layers = edge ? [[edge, 0], [fill, ring]] : [[fill, 0]]
+            return real_layers(x, y, width, height, layers.map { |look, inset| [look, pill_corners(x, y, width, height, inset)] })
+          end
+
+          pill_rows(x + ring, y + ring, width - 2 * ring, height - 2 * ring, fill, 0) if fill
           pill_rows(x, y, width, height, edge, ring) if edge
         end
 
@@ -839,9 +959,25 @@ module Mod_Framework
         # @param fill [Color, Symbol, Integer, nil] The fill, see color; nil for none.
         def themed_pill(x, y, width, height, fill)
           deep = Style.frame_width(@palette)
+          unless real_scale == 1
+            layers = framed_looks(fill).map { |look, inset| [look, pill_corners(x, y, width, height, inset)] }
+            return real_layers(x, y, width, height, layers)
+          end
+
           pill_rows(x + deep, y + deep, width - 2 * deep, height - 2 * deep, fill, 0) if fill
           pill_rows(x, y, width, height, :rim, 1) if deep > 1
-          pill_rows(x + deep - 1, y + deep - 1, width - 2 * (deep - 1), height - 2 * (deep - 1), :edge, 1)
+          pill_rows(x + deep - 1, y + deep - 1, width - 2 * deep + 2, height - 2 * deep + 2, :edge, 1)
+        end
+
+        # Tells the looks of a shape in the frame every part has from the outside in, each with the
+        # lines it lies inside the shape's outer edge: the rim where it shows, the edge, the fill.
+        #
+        # @param fill [Color, Symbol, Integer, nil] The fill, see color; nil for none, a hole.
+        # @return [Array<Array>] Each look and its lines.
+        def framed_looks(fill)
+          deep = Style.frame_width(@palette)
+          looks = deep > 1 ? [[:rim, 0]] : []
+          looks + [[:edge, deep - 1], [fill, deep]]
         end
 
         # Draws a round spot in the frame every part has, as Style.draw_frame draws a box's: the rim its
@@ -852,10 +988,15 @@ module Mod_Framework
         # @param radius [Integer] Its radius.
         # @param fill [Color, Symbol, Integer] The fill, see color.
         def framed_disc(x, y, radius, fill)
-          deep = Style.frame_width(@palette)
-          disc(x, y, radius, :rim) if deep > 1
-          disc(x, y, radius - deep + 1, :edge)
-          disc(x, y, radius - deep, fill)
+          scale = real_scale
+          if scale == 1
+            framed_looks(fill).each { |look, inset| disc(x, y, radius - inset, look) if look }
+            return
+          end
+
+          middle = @bitmap.mf_real_spot(@left + x, @top + y)
+          layers = framed_looks(fill).map { |look, inset| [look, Canvas.circle(middle[0], middle[1], radius * scale - inset)] }
+          real_layers(x - radius, y - radius, 2 * radius, 2 * radius, layers)
         end
 
         # Draws a hexagon with flat sides at its top and bottom in the frame every part has, as
@@ -874,13 +1015,17 @@ module Mod_Framework
         # its outer pixel where the rim shows and the edge within it, filled inside both.
         #
         # @param fill [Color, Symbol, Integer] The fill, see color.
-        # @yieldparam inset [Integer] The pixels the shape lies inside its outer edge.
+        # @yieldparam inset [Numeric] The pixels of the component the shape lies inside its outer
+        #   edge, a line a real pixel above scale 1.
         # @yieldreturn [Array<Array<Float>>] Its corners in order at that inset.
         def framed_polygon(fill)
-          deep = Style.frame_width(@palette)
-          polygon(yield(0), :rim) if deep > 1
-          polygon(yield(deep - 1), :edge)
-          polygon(yield(deep), fill)
+          line = line_px
+          if real_scale == 1
+            framed_looks(fill).each { |look, inset| polygon(yield(inset), look) if look }
+            return
+          end
+
+          real_layers(0, 0, @width, @height, framed_looks(fill).map { |look, inset| [look, real_corners(yield(inset * line))] })
         end
 
         # Draws a check box: a square in the field's color in the frame every part has, its middle
@@ -901,38 +1046,51 @@ module Mod_Framework
           fill(x + inset, y + side / 2 - 1, side - 2 * inset, 2, mark || ON_COLOR)
         end
 
-        # Fills a round spot, such as the knob of a slider, row by row of the screen's real pixels.
+        # Fills a round spot, such as the knob of a slider: row by row at scale 1 (Canvas.circle_rows),
+        # its square on whole pixels, the radius rounded where its middle is a whole pixel and its
+        # side would not be; above scale 1 at the real pixels with soft edges (Canvas.fill_layers).
         #
-        # @param x [Integer] Its middle's left in the component.
-        # @param y [Integer] Its middle's top.
-        # @param radius [Integer] Its radius.
+        # @param x [Numeric] Its middle's left in the component.
+        # @param y [Numeric] Its middle's top.
+        # @param radius [Numeric] Its radius.
         # @param fill [Color, Symbol, Integer] The color, see color.
         def disc(x, y, radius, fill)
           drawn = color(fill)
           scale = real_scale
-          unit = scale == 1 ? 1 : 1.0 / scale
-          reach = (radius * scale).round
-          (-reach...reach).each do |row|
-            middle = row + 0.5
-            half = Math.sqrt([reach * reach - middle * middle, 0].max).round
-            @bitmap.fill_rect(@left + x - half * unit, @top + y + row * unit, 2 * half * unit, unit, drawn) if half > 0
+          unless scale == 1
+            middle = @bitmap.mf_real_spot(@left + x, @top + y)
+            return real_layers(x - radius, y - radius, 2 * radius, 2 * radius, [[fill, Canvas.circle(middle[0], middle[1], radius * scale)]])
+          end
+
+          radius = radius.round unless [x - radius, y - radius, 2 * radius].all? { |value| value % 1 == 0 }
+          left = (x - radius).floor
+          top = (y - radius).floor
+          Canvas.circle_rows((2 * radius).round).each_with_index do |(from, width), row|
+            @bitmap.fill_rect(@left + left + from, @top + top + row, width, 1, drawn) if width > 0
           end
         end
 
-        # Fills a shape given as its rows: each row a list of spans, each [left, width].
+        # Fills a shape given as its rows: each row a list of spans, each [left, width]; above scale
+        # 1 its outline instead, at the real pixels with soft edges (Canvas.fill_layers).
         #
         # @param x [Integer] The shape's left in the component.
         # @param y [Integer] Its top.
         # @param rows [Array<Array<Array<Integer>>>] The spans of each row, from its top.
         # @param fill [Color, Symbol, Integer] The color, see color.
-        def spans(x, y, rows, fill)
+        # @param corners [Array<Array<Float>>, nil] Its outline's corners in order from its left and
+        #   top; nil to fill the rows at every scale.
+        def spans(x, y, rows, fill, corners = nil)
           drawn = color(fill)
+          return polygon(corners.map { |left, top| [x + left, y + top] }, fill) if corners && real_scale != 1
+
           rows.each_with_index do |row, place|
             row.each { |left, width| @bitmap.fill_rect(@left + x + left, @top + y + place, width, 1, drawn) }
           end
         end
 
-        # Draws a ring, such as a dial's, its rows as spans of whole pixels.
+        # Draws a ring, such as a dial's: its rows as spans of whole pixels at scale 1, the outer and
+        # the inner circle's rows (Canvas.circle_rows), above it at the real pixels with soft edges
+        # (Canvas.fill_layers).
         #
         # @param x [Integer] Its middle's left in the component.
         # @param y [Integer] Its middle's top.
@@ -943,48 +1101,289 @@ module Mod_Framework
         def ring(x, y, radius, thick, fill, options = {})
           drawn = fill_color(plain_color(fill), options)
           inner = radius - thick
-          (-radius...radius).each do |row|
-            middle = row + 0.5
-            outer_half = Math.sqrt([radius * radius - middle * middle, 0].max).round
-            inner_half = middle.abs < inner ? Math.sqrt(inner * inner - middle * middle).round : 0
-            next if outer_half <= inner_half
+          scale = real_scale
+          unless scale == 1
+            middle_x, middle_y = @bitmap.mf_real_spot(@left + x, @top + y)
+            layers = [[drawn, Canvas.circle(middle_x, middle_y, radius * scale)]]
+            layers << [nil, Canvas.circle(middle_x, middle_y, inner * scale)] if inner > 0
+            return Canvas.fill_layers(@bitmap, layers)
+          end
 
-            if inner_half > 0
-              @bitmap.fill_rect(@left + x - outer_half, @top + y + row, outer_half - inner_half, 1, drawn)
-              @bitmap.fill_rect(@left + x + inner_half, @top + y + row, outer_half - inner_half, 1, drawn)
-            else
-              @bitmap.fill_rect(@left + x - outer_half, @top + y + row, 2 * outer_half, 1, drawn)
+          holes = inner > 0 ? Canvas.circle_rows(2 * inner) : []
+          left = @left + x - radius
+          top = @top + y - radius
+          Canvas.circle_rows(2 * radius).each_with_index do |(from, width), row|
+            hole = row >= thick ? holes[row - thick] : nil
+            if hole && hole[1] > 0
+              hole_from = thick + hole[0]
+              next if hole_from <= from
+
+              @bitmap.fill_rect(left + from, top + row, hole_from - from, 1, drawn)
+              @bitmap.fill_rect(left + hole_from + hole[1], top + row, hole_from - from, 1, drawn)
+            elsif width > 0
+              @bitmap.fill_rect(left + from, top + row, width, 1, drawn)
             end
           end
         end
 
-        # Fills a closed shape given by its corners, such as a thick line, an arrow head or a hexagon,
-        # row by row of the screen's real pixels, so its edges stay sharp at every size.
+        # Fills a closed shape given by its corners, such as a thick line, an arrow head or a hexagon:
+        # row by row at scale 1, above it at the real pixels with soft edges (Canvas.fill_layers).
         #
         # @param corners [Array<Array<Float>>] The corners in order, each [x, y] in the component.
         # @param fill [Color, Symbol, Integer] The color, see color.
         def polygon(corners, fill)
-          drawn = color(fill)
-          scale = real_scale
-          unit = scale == 1 ? 1 : 1.0 / scale
-          tops = corners.map { |corner| corner[1] * scale }
-          (tops.min.floor...tops.max.ceil).each do |row|
-            middle = (row + 0.5) * unit
-            crossings = []
-            corners.each_with_index do |(x1, y1), index|
-              x2, y2 = corners[(index + 1) % corners.size]
-              next if (y1 <= middle) == (y2 <= middle)
+          return real_layers(0, 0, @width, @height, [[fill, real_corners(corners)]]) unless real_scale == 1
 
-              crossings << x1 + (middle - y1) * (x2 - x1) / (y2 - y1)
+          drawn = color(fill)
+          Canvas.real_rows([corners]) { |left, row, width| @bitmap.fill_rect(@left + left, @top + row, width, 1, drawn) }
+        end
+
+        # Fills shapes nested from the outside in at the real pixels with soft edges, see
+        # Canvas.fill_layers, one in an animated color in its bands (real_stops); where the DLL cannot
+        # fill them, in whole real pixels, an animated one's rows painted in its bands.
+        #
+        # @param x [Integer] The left of the box they lie in, in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param layers [Array<Array>] Each shape's look (see color; nil for a hole) and its outline's
+        #   corners in the picture's own pixels, nil where it is empty; the outermost first.
+        def real_layers(x, y, width, height, layers)
+          looks = layers.select { |_, corners| corners }.map do |look, corners|
+            [look && (animated(look, x, y, width, height) || color(look)), corners]
+          end
+          return if looks.empty?
+
+          soft = looks.map { |look, corners| [look.nil? || look.is_a?(Color) ? look : real_stops(look, x, width), corners] }
+          return if Canvas.soft_filled?(@bitmap, [soft])
+
+          Canvas.hard_layers(looks) do |look, left, row, across|
+            look.is_a?(Color) ? @bitmap.mf_native_fill_rect(left, row, across, 1, look) : paint_real(left, row, across, 1, look)
+          end
+        end
+
+        # Tells corners in the component at the picture's own pixels.
+        #
+        # @param corners [Array<Array<Float>>] The corners, each [x, y] in the component.
+        # @return [Array<Array<Float>>] The same corners in the picture's own pixels.
+        def real_corners(corners)
+          corners.map { |left, top| @bitmap.mf_real_spot(@left + left, @top + top) }
+        end
+
+        # Moves a box's edges onto the whole real pixels a drawn box's edges take (mf_real_box), so the
+        # straight sides of a closed shape in it, and the lines along them, lie on whole pixels.
+        #
+        # @param box [Array<Numeric>] Its left, top, right and bottom in the component.
+        # @return [Array<Numeric>] The same box, its edges on whole real pixels above scale 1.
+        def real_edges(box)
+          return box if real_scale == 1
+
+          left, top, right, bottom = box
+          x, y, across, down = @bitmap.mf_real_box(@left + left, @top + top, right - left, bottom - top)
+          first = @bitmap.mf_game_spot(x, y)
+          last = @bitmap.mf_game_spot(x + across, y + down)
+          [first[0] - @left, first[1] - @top, last[0] - @left, last[1] - @top]
+        end
+
+        # Tells the outline of a pill some lines inside a box at the picture's own pixels.
+        #
+        # @param x [Integer] The box's left in the component.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param inset [Integer] The lines, each a real pixel, the pill lies inside the box.
+        # @return [Array<Array<Float>>, nil] The corners in order, nil where nothing is left inside.
+        def pill_corners(x, y, width, height, inset)
+          left, top, across, down = @bitmap.mf_real_box(@left + x, @top + y, width, height)
+          return nil if across <= 2 * inset || down <= 2 * inset
+
+          Canvas.pill_outline(left + inset, top + inset, across - 2 * inset, down - 2 * inset)
+        end
+
+        # Fills shapes nested from the outside in on a bitmap at its own pixels, each over the ones
+        # before as a painter lays them, a shape of no color cutting a hole down to what lay under them
+        # all: in one pass with soft edges through the DLL (ShapeFill), each pixel taking each color by
+        # the share of it the shape covers, else in whole pixels (hard_layers), as where the DLL cannot
+        # reach the game's pixels.
+        #
+        # @remarks Filling the shapes one after another left a hairline of what lay under them where two
+        #   met, as each soft edge let it through by half.
+        # @param bitmap [Bitmap] The bitmap.
+        # @param layers [Array<Array>] Each shape's color (nil for a hole) and its outline's corners in
+        #   order in the bitmap's own pixels; the outermost first.
+        def self.fill_layers(bitmap, layers)
+          fill_stacks(bitmap, [layers])
+        end
+
+        # Fills stacks of shapes side by side on a bitmap at its own pixels, each stack nested from
+        # the outside in as fill_layers fills it, in one pass so stacks that meet leave no seam either,
+        # such as the lit and the shaded half of a bevelled frame.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @param stacks [Array<Array<Array>>] The stacks, each its shapes as fill_layers takes them;
+        #   no two stacks overlap.
+        def self.fill_stacks(bitmap, stacks)
+          stacks = stacks.reject { |layers| layers.empty? }
+          return if stacks.empty? || soft_filled?(bitmap, stacks)
+
+          stacks.each { |layers| hard_layers(layers) { |color, left, row, width| bitmap.mf_native_fill_rect(left, row, width, 1, color) } }
+        end
+
+        # Has the DLL fill stacks of shapes on a bitmap's own pixels with soft edges.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @param stacks [Array<Array<Array>>] The stacks, see fill_stacks; a shape's look may also be
+        #   colors along x, each [x, color] in the bitmap's own pixels from the left (real_stops).
+        # @return [Boolean] Whether the DLL filled them.
+        def self.soft_filled?(bitmap, stacks)
+          return false unless Mod_Framework.available?
+
+          channels = lambda { |color| [color.red.to_i, color.green.to_i, color.blue.to_i, color.alpha.to_i] }
+          request = stacks.map do |layers|
+            layers.map do |look, corners|
+              sent = look.is_a?(Array) ? look.map { |x, color| [(x * SHAPE_PARTS).round] + channels.call(color) } : look && channels.call(look)
+              [sent, [corners.flat_map { |x, y| [(x * SHAPE_PARTS).round, (y * SHAPE_PARTS).round] }]]
+            end
+          end
+          Mod_Framework.bridge.call(SHAPE_TOPIC, [bitmap.object_id * 2, bitmap.mf_native_width, bitmap.mf_native_height, SHAPE_PARTS, request]) == true
+        end
+
+        # Tells the whole pixels of shapes nested from the outside in, painted in their order: each
+        # shape with a color its rows (real_rows), less the first hole inside it.
+        #
+        # @param layers [Array<Array>] Each shape's look (nil for a hole) and its outline's corners in
+        #   order; the outermost first.
+        # @yieldparam look [Object] A shape's look.
+        # @yieldparam left [Integer] A span's left.
+        # @yieldparam row [Integer] Its row.
+        # @yieldparam width [Integer] Its width.
+        def self.hard_layers(layers)
+          layers.each_with_index do |(look, corners), index|
+            next unless look
+
+            hole = layers[index + 1..-1].find { |each, _| each.nil? }
+            real_rows(hole ? [corners, hole[1]] : [corners]) { |left, row, width| yield look, left, row, width }
+          end
+        end
+
+        # Tells the spans of whole pixels shapes fill row by row, each pixel whose middle lies inside
+        # an odd count of their outlines.
+        #
+        # @param outlines [Array<Array<Array<Float>>>] Each outline's corners in order.
+        # @yieldparam left [Integer] A span's left.
+        # @yieldparam row [Integer] Its row.
+        # @yieldparam width [Integer] Its width.
+        def self.real_rows(outlines)
+          tops = outlines.flatten(1).map { |corner| corner[1] }
+          (tops.min.floor...tops.max.ceil).each do |row|
+            middle = row + 0.5
+            crossings = []
+            outlines.each do |corners|
+              corners.each_with_index do |(x1, y1), index|
+                x2, y2 = corners[(index + 1) % corners.size]
+                next if (y1 <= middle) == (y2 <= middle)
+
+                crossings << x1 + (middle - y1) * (x2 - x1) / (y2 - y1)
+              end
             end
             crossings.sort.each_slice(2) do |from, to|
               next unless to
 
-              left = (from * scale).round
-              width = (to * scale).round - left
-              @bitmap.fill_rect(@left + left * unit, @top + row * unit, width * unit, unit, drawn) if width > 0
+              left = from.round
+              width = to.round - left
+              yield left, row, width if width > 0
             end
           end
+        end
+
+        # Tells the rows of a circle filling a square, in whole pixels, each as near its edge as a
+        # pixel can lie.
+        #
+        # @param side [Integer] The square's side.
+        # @return [Array<Array<Integer>>] Each row's left in the square and its width.
+        def self.circle_rows(side)
+          radius = side / 2.0
+          Array.new(side) do |row|
+            middle = row + 0.5 - radius
+            left = (radius - Math.sqrt([radius * radius - middle * middle, 0].max)).round
+            [left, side - 2 * left]
+          end
+        end
+
+        # Tells the corners of a circle in order, as many as keep its edge round at its size.
+        #
+        # @param x [Numeric] Its middle's left.
+        # @param y [Numeric] Its middle's top.
+        # @param radius [Numeric] Its radius.
+        # @return [Array<Array<Float>>] The corners.
+        def self.circle(x, y, radius)
+          round_corners(x, y, radius, [arc_steps(radius, 360), 3].max)
+        end
+
+        # Tells how many straight pieces an arc takes so none strays more than ROUND_ERROR from it.
+        #
+        # @param radius [Numeric] Its radius.
+        # @param degrees [Numeric] The degrees it spans.
+        # @return [Integer] The pieces, at least 1.
+        def self.arc_steps(radius, degrees)
+          return 1 if radius <= 0
+
+          piece = 2 * Math.acos([1 - ROUND_ERROR / radius.to_f, -1.0].max)
+          [(degrees * Math::PI / 180 / piece).ceil, 1].max
+        end
+
+        # Tells the corners of a pill filling a box, its ends half circles as high as it, or as wide
+        # where it is narrower than high.
+        #
+        # @param left [Numeric] The box's left.
+        # @param top [Numeric] Its top.
+        # @param width [Numeric] Its width.
+        # @param height [Numeric] Its height.
+        # @return [Array<Array<Float>>] The corners in order.
+        def self.pill_outline(left, top, width, height)
+          radius = [width, height].min / 2.0
+          rounded_box([left, top, left + width, top + height], radius, nil, 0, arc_steps(radius, 90))
+        end
+
+        # Fills a pill on a bitmap: row by row at scale 1, above it at the real pixels with soft
+        # edges, the shape a pill of Canvas draws.
+        #
+        # @param bitmap [Bitmap] The bitmap.
+        # @param x [Integer] Its left.
+        # @param y [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param color [Color] Its color.
+        def self.fill_pill(bitmap, x, y, width, height, color)
+          unless (bitmap.respond_to?(:mf_scale_value) ? bitmap.mf_scale_value : 1) == 1
+            return fill_layers(bitmap, [[color, pill_outline(*bitmap.mf_real_box(x, y, width, height))]])
+          end
+
+          pill_insets(width, height).each_with_index { |inset, row| bitmap.fill_rect(x + inset, y + row, width - 2 * inset, 1, color) }
+        end
+
+        # Cuts a closed shape to the side of a straight line it keeps: the spots where a * x + b * y
+        # is at most c.
+        #
+        # @param corners [Array<Array<Float>>] The shape's corners in order; it has no dent.
+        # @param a [Numeric] The line's factor of x.
+        # @param b [Numeric] Its factor of y.
+        # @param c [Numeric] Its bound.
+        # @return [Array<Array<Float>>] The corners of what is kept, in the same order; none where
+        #   nothing is.
+        def self.clip(corners, a, b, c)
+          kept = []
+          corners.each_with_index do |corner, index|
+            following = corners[(index + 1) % corners.size]
+            here = a * corner[0] + b * corner[1] - c
+            there = a * following[0] + b * following[1] - c
+            kept << corner if here <= 0
+            next unless (here <= 0) != (there <= 0)
+
+            share = here / (here - there)
+            kept << [corner[0] + (following[0] - corner[0]) * share, corner[1] + (following[1] - corner[1]) * share]
+          end
+          kept
         end
 
         # Tells the corners of a shape of equal sides round a middle, the first straight right of it,
@@ -1009,8 +1408,9 @@ module Mod_Framework
         #   half its base and where along the edge it leaves, nil or left out for the middle; nil for
         #   none.
         # @param inset [Numeric] The pixels the shape lies inside the box's edge.
+        # @param steps [Integer] The straight pieces of each corner, see quarter_steps.
         # @return [Array<Array<Float>>] The corners in order.
-        def self.rounded_box(box, radius, tail, inset = 0)
+        def self.rounded_box(box, radius, tail, inset = 0, steps = QUARTER_STEPS)
           left, top, right, bottom = box[0] + inset, box[1] + inset, box[2] - inset, box[3] - inset
           radius = [radius - inset, 0].max
           edge, length, half, along = tail
@@ -1019,17 +1419,17 @@ module Mod_Framework
           down = along || (top + bottom) / 2.0
           corners = []
           corners.concat(tail_corners([across, top], [0, -1], length, half)) if edge == :top
-          corners.concat(quarter(right - radius, top + radius, radius, -90))
+          corners.concat(quarter(right - radius, top + radius, radius, -90, steps))
           corners.concat(tail_corners([right, down], [1, 0], length, half)) if edge == :right
-          corners.concat(quarter(right - radius, bottom - radius, radius, 0))
+          corners.concat(quarter(right - radius, bottom - radius, radius, 0, steps))
           corners.concat(tail_corners([across, bottom], [0, 1], length, half)) if edge == :bottom
-          corners.concat(quarter(left + radius, bottom - radius, radius, 90))
+          corners.concat(quarter(left + radius, bottom - radius, radius, 90, steps))
           corners.concat(tail_corners([left, down], [-1, 0], length, half)) if edge == :left
-          corners.concat(quarter(left + radius, top + radius, radius, 180))
+          corners.concat(quarter(left + radius, top + radius, radius, 180, steps))
           corners
         end
 
-        # The steps of a rounded corner's quarter circle.
+        # The steps of a rounded corner's quarter circle at scale 1.
         QUARTER_STEPS = 4
 
         # Tells the corners of a quarter circle going round clockwise.
@@ -1038,10 +1438,11 @@ module Mod_Framework
         # @param y [Numeric] Its middle's top.
         # @param radius [Numeric] Its radius.
         # @param from [Integer] The degrees it starts at, 0 straight right of its middle.
+        # @param steps [Integer] Its straight pieces.
         # @return [Array<Array<Float>>] The corners.
-        def self.quarter(x, y, radius, from)
-          (0..QUARTER_STEPS).map do |step|
-            angle = (from + 90.0 * step / QUARTER_STEPS) * Math::PI / 180
+        def self.quarter(x, y, radius, from, steps = QUARTER_STEPS)
+          (0..steps).map do |step|
+            angle = (from + 90.0 * step / steps) * Math::PI / 180
             [x + radius * Math.cos(angle), y + radius * Math.sin(angle)]
           end
         end
@@ -1092,18 +1493,47 @@ module Mod_Framework
           @bitmap.respond_to?(:mf_scale_value) ? @bitmap.mf_scale_value : 1
         end
 
-        # Draws a line one pixel thick, in the theme's edge color unless told otherwise.
+        # Tells the component's pixels a line takes, one real pixel: 1 at scale 1, less above it.
+        #
+        # @return [Numeric] The pixels.
+        def line_px
+          scale = real_scale
+          scale == 1 ? 1 : 1.0 / scale
+        end
+
+        # Tells the straight pieces a rounded corner of a radius takes at the picture's scale: few at
+        # scale 1, as many as keep it round at the real pixels above it.
+        #
+        # @param radius [Numeric] The corner's radius in the component's pixels.
+        # @return [Integer] The pieces.
+        def quarter_steps(radius)
+          scale = real_scale
+          scale == 1 ? QUARTER_STEPS : Canvas.arc_steps(radius * scale, 90)
+        end
+
+        # Draws a line, one line thick unless told otherwise, in the theme's edge color unless told
+        # otherwise; a line is a pixel of the picture, a real pixel above scale 1, on the first real
+        # pixels of its box.
         #
         # @param x [Integer] Its start's left in the component.
         # @param y [Integer] Its start's top.
         # @param length [Integer] Its length.
-        # @param options [Hash] :direction (:horizontal or :vertical), :color.
+        # @param options [Hash] :direction (:horizontal or :vertical), :color, :thick (its lines, 1
+        #   by default).
         def line(x, y, length, options = {})
-          width, height = options[:direction] == :vertical ? [1, length] : [length, 1]
+          thick = options[:thick] || 1
+          vertical = options[:direction] == :vertical
+          width, height = vertical ? [thick, length] : [length, thick]
           moving = animated(options[:color], x, y, width, height)
-          return paint(x, y, width, height, moving) if moving
+          drawn = moving ? nil : color(options[:color] || :edge)
+          return paint(x, y, width, height, moving) if moving && real_scale == 1
+          return @bitmap.fill_rect(@left + x, @top + y, width, height, drawn) if real_scale == 1
 
-          @bitmap.fill_rect(@left + x, @top + y, width, height, color(options[:color] || :edge))
+          left, top, real_width, real_height = @bitmap.mf_box(@left + x, @top + y, width, height)
+          vertical ? real_width = thick : real_height = thick
+          return paint_real(left, top, real_width, real_height, moving) if moving
+
+          @bitmap.mf_native_fill_rect(left, top, real_width, real_height, drawn)
         end
 
         # Draws a gauge: its well, the part a rate fills inside its border and its border.
@@ -1154,19 +1584,19 @@ module Mod_Framework
         # Lays a bar's box onto the screen's real pixels once: its thickness (the shorter side) its own
         # length rounded to the nearest whole real pixel, so bars of one size draw equally thick
         # wherever they lie, ending on the real pixel of the box's far edge, and its length from edge to
-        # edge on their nearest real pixels, so it lines up with the boxes beside it and under it.
+        # edge on their nearest real pixels, so it lines up with the boxes beside it and under it; the
+        # bars a box splits into fill it from edge to edge instead (bar_span).
         #
         # @remarks A box filled by its edges (Screen::Layer.box) takes a pixel more or less by where
         #   it lies, so two bars 2 px high at a UI factor of 1.82 would draw 3 and 4 real pixels high.
         #   The thickness can reach a real pixel past the box, which a part drawn anew clears with the
-        #   margin Roots#paint_spot redraws around it. The inset is rounded down, since the border drawn
-        #   over it afterwards is rounded by its edges, so the fill reaches under the border instead of
-        #   leaving a line of the well.
+        #   margin Roots#paint_spot redraws around it.
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
-        # @param inset [Integer] The pixels it shrinks by on every side, such as its border's.
+        # @param inset [Integer] The lines it shrinks by on every side, such as its border's, each a
+        #   real pixel above scale 1.
         # @param split [Array<Integer>, nil] The bar's place among the bars the box splits into, see bar_span.
         # @return [Array<Numeric>] Its left, top, width and height in the component's pixels, which
         #   land on whole real pixels.
@@ -1174,44 +1604,53 @@ module Mod_Framework
           scale = real_scale
           return [x + inset, y + inset, width - 2 * inset, height - 2 * inset] if scale == 1 && split.nil?
 
-          edge = (inset * scale).floor
-          left, wide = bar_span(@left + x, width, width <= height, scale, @away[0], split)
-          top, high = bar_span(@top + y, height, height < width, scale, @away[1], split)
-          left += edge
-          top += edge
-          wide -= 2 * edge
-          high -= 2 * edge
+          box = scale == 1 ? [@left + x, @top + y, width, height] : @bitmap.mf_real_box(@left + x, @top + y, width, height)
+          left, wide = bar_span(box[0], box[2], width, width <= height, scale, split)
+          top, high = bar_span(box[1], box[3], height, height < width, scale, split)
+          left += inset
+          top += inset
+          wide -= 2 * inset
+          high -= 2 * inset
           [left / scale.to_f - @left, top / scale.to_f - @top, wide / scale.to_f, high / scale.to_f]
         end
 
-        # Tells where a side of a bar's box lies in real pixels: across the bar its own length rounded
-        # to the nearest whole real pixel, ending on its far edge's real pixel, along it from edge to
-        # edge, each edge rounded where it lies on the picture the drawing ends up on. A box split into
-        # bars lays them side by side across it, each as thick as its share rounded, together ending on
-        # the far edge, or starting on the near edge where that would leave a pixel free there, so they
-        # touch each other and what lies before the box.
+        # Tells where a side of a bar's box lies in real pixels, from the side's span among the
+        # bitmap's own pixels (Bitmap#mf_real_box): along the bar the span itself, across it the bar's
+        # own length rounded to the nearest whole real pixel, ending on the span's far edge. A box split
+        # into bars lays them side by side across the whole span, equally thick but for the last, which
+        # takes the pixels an even split leaves over, so they touch each other and both sides of the box.
         #
-        # @remarks A part drawn anew draws on a spare picture copied in at its own rounded place, so
-        #   edges rounded on the spare landed a pixel off the same bar drawn whole. Bars rounded each
-        #   in its own box left a gap of 0 to 2 real pixels between them by where they lay.
-        # @param start [Numeric] The side's start in the picture drawn on.
-        # @param length [Numeric] Its length.
+        # @remarks Bars rounded each in its own box left a gap of 0 to 2 real pixels between them by
+        #   where they lay.
+        # @param near [Integer] The span's start in real pixels.
+        # @param span [Integer] Its length in real pixels.
+        # @param length [Numeric] The side's length in the game's pixels.
         # @param across [Boolean] Whether it is the bar's thickness.
         # @param scale [Numeric] The real pixels per pixel.
-        # @param away [Numeric] How far the picture drawn on lies from the one it ends up on.
         # @param split [Array<Integer>, nil] The bar's place among the bars the box splits into and
         #   their count, such as [1, 2], or nil for a box of one bar.
         # @return [Array<Integer>] Its start and its length in real pixels, at least one.
-        def bar_span(start, length, across, scale, away, split = nil)
-          origin = (away * scale).round
-          far = ((away + start + length) * scale).round - origin
-          near = ((away + start) * scale).round - origin
-          return [near, [far - near, 1].max] unless across
+        def bar_span(near, span, length, across, scale, split = nil)
+          return [near, [span, 1].max] unless across
 
           place, count = split || [0, 1]
-          thick = [(length.to_f / count * scale).round, 1].max
-          first = count > 1 && count * thick < far - near ? near : far - count * thick
-          [first + place * thick, thick]
+          return split_span(near, span, place, count) if count > 1
+
+          thick = [(length * scale).round, 1].max
+          [near + span - thick, thick]
+        end
+
+        # Tells where one of the bars a span splits into lies across it: equally thick, the last
+        # taking the pixels left over, together filling the span from edge to edge.
+        #
+        # @param near [Integer] The span's start in real pixels.
+        # @param span [Integer] Its length in real pixels.
+        # @param place [Integer] The bar's place among the bars, from 0.
+        # @param count [Integer] How many bars it splits into.
+        # @return [Array<Integer>] Its start and its length in real pixels, at least one.
+        def split_span(near, span, place, count)
+          thick = [span / count, 1].max
+          [near + place * thick, place == count - 1 ? [span - place * thick, 1].max : thick]
         end
 
         # Tells the part of a bar's inside a rate fills, whole real pixels long, never past the inside.
@@ -1506,20 +1945,17 @@ module Mod_Framework
         def paint(x, y, width, height, moving, options = {})
           return if width <= 0 || height <= 0
 
-          first = [x, 0].max.to_i / Colors::BAND
-          last = [x + width - 1, 0].max.to_i / Colors::BAND
-          colors = moving.colors(last + 2)
-          colors = Theme.focused(colors) if moving.darkened
-          colors = colors.map { |each| fill_color(moving.lift > 0 ? mixed(each, WHITE, moving.lift / 100.0) : each, options) }
+          first, last = bands(x, width)
+          colors = band_colors(moving, last, options)
           values = colors[first..last + 1].map { |each| [each.red.to_i, each.green.to_i, each.blue.to_i, each.alpha.to_i] }
           return @bitmap.fill_rect(@left + x, @top + y, width, height, colors[first]) if values.uniq.size == 1
 
           (first..last).each do |band|
             start = band * Colors::BAND
-            from = [start, x].max
+            from = band == first ? x : start
             to = [start + Colors::BAND, x + width].min
-            near = mixed(colors[band], colors[band + 1], (from - start).to_f / Colors::BAND)
-            far = mixed(colors[band], colors[band + 1], (to - start).to_f / Colors::BAND)
+            near = mixed(colors[band], colors[band + 1], [from - start, 0].max.to_f / Colors::BAND)
+            far = mixed(colors[band], colors[band + 1], [to - start, 0].max.to_f / Colors::BAND)
             if @bitmap.respond_to?(:gradient_fill_rect)
               @bitmap.gradient_fill_rect(@left + from, @top + y, to - from, height, near, far)
             else
@@ -1528,18 +1964,67 @@ module Mod_Framework
           end
         end
 
-        # Draws the frame of a rectangle one pixel thick in an animated color, see paint.
+        # Tells the first and the last band of an animated color an area across lies in, see paint.
+        #
+        # @param x [Numeric] The area's left in the component.
+        # @param width [Numeric] Its width.
+        # @return [Array<Integer>] The first band and the last.
+        def bands(x, width)
+          [[x, 0].max.to_i / Colors::BAND, [x + width - 1, 0].max.to_i / Colors::BAND]
+        end
+
+        # Tells the colors of an animated color's bands from the component's left up to the one after
+        # a band, as paint fills them.
+        #
+        # @param moving [Animated] The color.
+        # @param last [Integer] The last band.
+        # @param options [Hash] :under and :opacity, see fill.
+        # @return [Array<Color>] The colors.
+        def band_colors(moving, last, options)
+          colors = moving.colors(last + 2)
+          colors = Theme.focused(colors) if moving.darkened
+          colors.map { |each| fill_color(moving.lift > 0 ? mixed(each, WHITE, moving.lift / 100.0) : each, options) }
+        end
+
+        # Tells an animated color across an area as the colors along x a shape's fill runs between
+        # (Canvas.soft_filled?): each band's color at its left, at the picture's own pixels.
+        #
+        # @param moving [Animated] The color.
+        # @param x [Numeric] The area's left in the component.
+        # @param width [Numeric] Its width.
+        # @return [Array<Array>] Each [x, color], from the left.
+        def real_stops(moving, x, width)
+          first, last = bands(x, width)
+          colors = band_colors(moving, last, {})
+          (first..last + 1).map { |band| [@bitmap.mf_real_spot(@left + band * Colors::BAND, @top)[0], colors[band]] }
+        end
+
+        # Draws the frame of a rectangle one line thick in an animated color, on the pixels a frame in
+        # a plain color takes (Style.line_boxes), see paint.
         #
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
         # @param height [Integer] Its height.
         # @param moving [Animated] The color.
-        def moving_outline(x, y, width, height, moving)
-          paint(x, y, width, 1, moving)
-          paint(x, y + height - 1, width, 1, moving)
-          paint(x, y + 1, 1, height - 2, moving)
-          paint(x + width - 1, y + 1, 1, height - 2, moving)
+        # @param inset [Integer] The lines it lies inside the rectangle's edge.
+        def moving_outline(x, y, width, height, moving, inset = 0)
+          Style.line_boxes(@bitmap, @left + x, @top + y, width, height, inset).each do |left, top, across, down|
+            paint_real(left, top, across, down, moving)
+          end
+        end
+
+        # Paints a box of the picture's own pixels in an animated color, see paint.
+        #
+        # @param left [Integer] The box's left in the picture's own pixels.
+        # @param top [Integer] Its top.
+        # @param width [Integer] Its width.
+        # @param height [Integer] Its height.
+        # @param moving [Animated] The color.
+        def paint_real(left, top, width, height, moving)
+          x, y = real_scale == 1 ? [left, top] : @bitmap.mf_game_spot(left, top)
+          line = line_px
+          paint(x - @left, y - @top, width * line, height * line, moving)
         end
 
         # Paints a pill row by row in a color, leaving out the pill a ring's pixels inside it.
@@ -1670,9 +2155,7 @@ module Mod_Framework
             start = Style.frame_width(@palette)
           end
           edge = Style.see_through(Style.colors(@palette).edge, opacity)
-          (start...theme_px(thick, side)).each do |deep|
-            Style.draw_line_box(@bitmap, @left + x + deep, @top + y + deep, width - 2 * deep, height - 2 * deep, edge)
-          end
+          (start...theme_px(thick, side)).each { |deep| Style.draw_line_box(@bitmap, @left + x, @top + y, width, height, edge, deep) }
         end
 
         # Fills a rectangle in a color that thins from its alpha to nothing over its last pixels toward

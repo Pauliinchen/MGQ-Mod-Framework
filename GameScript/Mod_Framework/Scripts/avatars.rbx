@@ -2,6 +2,9 @@
 #  avatars.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-23: Cut a round picture by the canvas' circle rows, which its plate takes too
+#                            - Drew a round plate through the shared disc at every scale
+#      Paulinchen  2026-12-22: Filled a round plate above scale 1 at the real pixels with soft edges
 #      Paulinchen  2026-11-09: Kept the picture scaled at any factor with the part that draws it, by the picture's name
 #                            - Scaled the picture to its square at any factor with :auto_scale, its pixels sharp or smooth, the square following the width it gets
 #                            - Showed a face from a face file in a hue, and shrank a face in a square in one smooth stretch
@@ -82,14 +85,7 @@ module Mod_Framework
         # @param side [Integer] The square's side.
         # @return [Array<Array<Integer>>] Each row's left and width.
         def self.rows(shape, side)
-          return Array.new(side) { [0, side] } unless shape == :circle
-
-          radius = side / 2.0
-          Array.new(side) do |row|
-            middle = row + 0.5 - radius
-            left = (radius - Math.sqrt([radius * radius - middle * middle, 0].max)).round
-            [left, side - 2 * left]
-          end
+          shape == :circle ? Canvas.circle_rows(side) : Array.new(side) { [0, side] }
         end
 
         # Draws a character's avatar in the middle of a box: its plate in its shape, a square of the
@@ -117,7 +113,11 @@ module Mod_Framework
           top = y + (height - side) / 2
           shape = UI.choice(shape, SHAPES, :circle, "shape").to_sym
           rows = Avatar.rows(shape, side)
-          canvas.spans(left, top, rows.map { |span| [span] }, plate) if plate
+          if plate && shape == :circle
+            canvas.disc(left + side / 2.0, top + side / 2.0, side / 2.0, plate)
+          elsif plate
+            canvas.spans(left, top, rows.map { |span| [span] }, plate)
+          end
           sprite = UI.choice(image, IMAGES, :face, "image").to_sym == :sprite
           found = picture(actor, sprite, hue)
           return unless found

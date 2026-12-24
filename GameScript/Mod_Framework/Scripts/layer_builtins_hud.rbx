@@ -96,7 +96,7 @@ module Mod_Framework
                                          :fill_from => { :values => [:left, :bottom], :default => :left,
                                                          :doc => "where its fill starts: :left fills it rightward, :bottom upward, such as a narrow bar beside a face" },
                                          :split => { :type => :array,
-                                                     :doc => "[its place, the bars] such as [1, 2]: its size holds that many equally thick bars side by side across it, and it draws the one at its place (0 first), " \
+                                                     :doc => "[its place, the bars] such as [1, 2]: its size holds that many bars side by side across it, filling it from edge to edge, the last a screen pixel thicker where they cannot split evenly, and it draws the one at its place (0 first), " \
                                                              "laid out together so they touch with no seam wherever the screen's pixels fall; give each bar the same size in a layered stack, " \
                                                              "such as the HP and MP bars of a party frame" },
                                          :indeterminate => { :type => :bool, :default => false,

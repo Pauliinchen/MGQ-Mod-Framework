@@ -2,7 +2,15 @@
 #  screen_classes.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
+#      Paulinchen  2026-12-24: Laid every piece of a window's skin over the pixels its box covers, so two pieces meet with no gap and no overlap
+#                            - Showed a window's back and frame up to the edges of the box they were rounded at, also at the bottom
+#                            - Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
+#                            - No longer left a window whose skin could not be painted to the engine
+#      Paulinchen  2026-12-23: Rounded a picture made by edges where it stands once told, without spare pixels
+#                            - Held art swapped or zoomed still by the layer's one rule of holding still
+#                            - Laid a window frame's piece that falls a pixel short of or past a far end as a nine-slice, its two ends whole
+#      Paulinchen  2026-12-22: Told where a spot and the lines of a box's outline lie among a bitmap's own pixels
+#                            - Drew the sides of a part's boxes on its own sides as far as the part reaches while it draws
 #      Paulinchen  2026-12-21: Kept the game's window where it is as the game's scripts resize the screen
 #                            - Rounded the edges a spare picture draws where they lie on the picture it is copied into
 #                            - Drew the freeze and the transitions above 640x480 over the whole canvas, through a picture too
@@ -530,7 +538,9 @@ class Bitmap
   alias_method :mf_native_dispose, :dispose unless method_defined?(:mf_native_dispose)
 
   # Where the bitmap's top left lies on the picture it is copied into, in the game's pixels: x and
-  # y for the spare picture of a part drawn anew (see Engine::Scratch), nil for any other.
+  # y for the spare picture of a part drawn anew (see Engine::Scratch), and for a picture made by
+  # edges where its sprite stands still on the screen, or a window's skin counted from the window's
+  # own top left while it moves, which then keeps no spare pixels (see mf_far_sides); nil for any other.
   #
   # @remarks A box rounds its edges to the canvas' pixels where it lies, so a part drawn anew on a
   #   spare picture rounded from the spare's top left and landed a pixel off the same part drawn
@@ -636,6 +646,80 @@ class Bitmap
     @mf_by_edges ? true : false
   end
 
+  # Tells where a spot of the game's pixels lies among the bitmap's own pixels, unrounded, on the
+  # grid its boxes round their edges to (mf_edges).
+  #
+  # @param x [Numeric] The spot's x.
+  # @param y [Numeric] Its y.
+  # @return [Array<Numeric>] Its x and y among the bitmap's own pixels.
+  def mf_real_spot(x, y)
+    return [x, y] unless @scale
+
+    layer = Mod_Framework::Screen::Layer
+    away_x, away_y = @mf_away || [0, 0]
+    [(x + away_x) * @scale - layer.real(away_x, @scale), (y + away_y) * @scale - layer.real(away_y, @scale)]
+  end
+
+  # Turns a box a shape fills into the bitmap's own pixels by its edges where it lies on the picture
+  # the bitmap is copied into (mf_filled_edges), without the spare pixels past a far side mf_box adds.
+  #
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Integer>] x, y, width and height.
+  def mf_real_box(x, y, width, height)
+    mf_filled_edges(x, y, width, height)
+  end
+
+  # Draws through a block with the sides of the boxes a part fills reaching other edges at the
+  # bitmap's own pixels (mf_filled_edges), as Canvas#reaching asks while the part draws.
+  #
+  # @param reach [Array<Numeric>] The box's left, top, right and bottom in the game's pixels of the
+  #   picture the bitmap is copied into (mf_away), then the edges they reach at that picture's own
+  #   pixels.
+  # @yield Draws the part.
+  def mf_reaching(reach)
+    before = @mf_reach
+    @mf_reach = reach
+    yield
+  ensure
+    @mf_reach = before
+  end
+
+  # Tells where a spot of the bitmap's own pixels lies in the game's pixels, as mf_real_spot turned
+  # back.
+  #
+  # @param x [Numeric] The spot's x among the bitmap's own pixels.
+  # @param y [Numeric] Its y.
+  # @return [Array<Numeric>] Its x and y in the game's pixels.
+  def mf_game_spot(x, y)
+    return [x, y] unless @scale
+
+    layer = Mod_Framework::Screen::Layer
+    away_x, away_y = @mf_away || [0, 0]
+    [(x + layer.real(away_x, @scale)) / @scale.to_f - away_x, (y + layer.real(away_y, @scale)) / @scale.to_f - away_y]
+  end
+
+  # Tells the bitmap's own pixels the outline of a box takes, one of them thick: its left and top
+  # line on the box's first column and row, its right and bottom line on its last. Along a far side
+  # with spare pixels past it (mf_far_sides) a line runs from the last column or row every place of
+  # the bitmap on the canvas shows through the spare ones, so it never drops out of sight.
+  #
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Integer>] The left line's column, the top line's row, the right line's first
+  #   column and width, and the bottom line's first row and height.
+  def mf_outline(x, y, width, height)
+    left, top, across, down = mf_box(x, y, width, height)
+    right_far, bottom_far = mf_far_sides(x, y, width, height)
+    right = right_far ? [(@logical_width * @scale).floor - 1, left].max : left + across - 1
+    bottom = bottom_far ? [(@logical_height * @scale).floor - 1, top].max : top + down - 1
+    [left, top, right, left + across - right, bottom, top + down - bottom]
+  end
+
   # Turns a box into the canvas' pixels by its edges (Layer.box), up to the bitmap's spare pixels
   # past a far side it reaches, see mf_far_sides.
   #
@@ -645,11 +729,24 @@ class Bitmap
   # @param height [Numeric] Its height.
   # @return [Array<Integer>] x, y, width and height.
   def mf_box(x, y, width, height)
-    box = mf_edges(x, y, width, height)
+    box = mf_filled_edges(x, y, width, height)
     right, bottom = mf_far_sides(x, y, width, height)
     box[2] = mf_native_width - box[0] if right
     box[3] = mf_native_height - box[1] if bottom
     box
+  end
+
+  # Tells which far sides of a bitmap made by edges a box reaches where what draws there fills the
+  # spare pixels past them (mf_spare_sides): none once the bitmap knows where it stands (mf_away),
+  # since its edges then lie where its sprite shows them.
+  #
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Boolean>] Whether it reaches the right side, and whether the bottom side.
+  def mf_far_sides(x, y, width, height)
+    @mf_away ? [false, false] : mf_spare_sides(x, y, width, height)
   end
 
   # Tells which far sides of a bitmap made by edges a box reaches where the bitmap holds spare
@@ -660,7 +757,7 @@ class Bitmap
   # @param width [Numeric] Its width.
   # @param height [Numeric] Its height.
   # @return [Array<Boolean>] Whether it reaches the right side, and whether the bottom side.
-  def mf_far_sides(x, y, width, height)
+  def mf_spare_sides(x, y, width, height)
     return [false, false] unless @mf_by_edges
 
     box = Mod_Framework::Screen::Layer.box(x, y, width, height, @scale)
@@ -770,6 +867,26 @@ class Bitmap
       mf_enlarged_blt(to_box, source, Rect.new(*from_box), opacity)
     end
     mf_fill_spare(x, y, source_rect.width, source_rect.height, to_box)
+  end
+
+  # Copies a piece of a window's skin into a box as a nine-slice (mf_sliced_blt), over the pixels the
+  # box covers by its edges (mf_edges), so pieces side by side meet; a piece of a skin at another
+  # scale is copied by blt, which stretches it into the same pixels.
+  #
+  # @remarks A piece copied at its own rounded size left a line of what lay under it between two
+  #   pieces, or lay a pixel over the next one, wherever its box rounded to another size.
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param source [Bitmap] The skin copied from.
+  # @param source_rect [Rect] The piece copied.
+  # @param width [Numeric] The box's width, the piece's by default; another only from a skin at the
+  #   bitmap's own scale.
+  # @param height [Numeric] Its height.
+  def mf_piece_blt(x, y, source, source_rect, width = source_rect.width, height = source_rect.height)
+    return blt(x, y, source, source_rect) unless @scale && source.mf_scale_value == @scale
+
+    box = mf_edges(x, y, width, height)
+    mf_sliced_blt(box, source, Mod_Framework::Screen::Layer.box(source_rect.x, source_rect.y, source_rect.width, source_rect.height, @scale))
   end
 
   # Copies another bitmap from its top left over the canvas' pixels a box covers by its edges, the
@@ -942,12 +1059,59 @@ class Bitmap
   # @return [Array<Integer>] x, y, width and height.
   def mf_edges(x, y, width, height)
     layer = Mod_Framework::Screen::Layer
-    return layer.box(x, y, width, height, @scale) unless @mf_away
+    if @mf_away
+      away_x, away_y = @mf_away
+      box = layer.box(x + away_x, y + away_y, width, height, @scale)
+      box[0] -= layer.real(away_x, @scale)
+      box[1] -= layer.real(away_y, @scale)
+    else
+      box = layer.box(x, y, width, height, @scale)
+    end
+    box
+  end
 
-    away_x, away_y = @mf_away
-    box = layer.box(x + away_x, y + away_y, width, height, @scale)
-    box[0] -= layer.real(away_x, @scale)
-    box[1] -= layer.real(away_y, @scale)
+  # Turns a box drawn to fill it, by a color, a shape or art scaled to it, into the canvas' pixels
+  # by its edges (mf_edges), its sides reaching as far as the part drawing asks (mf_reaching).
+  #
+  # @remarks Whole-pixel art and text keep their size, as a box they fill would not.
+  # @param x [Numeric] The box's left.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Integer>] x, y, width and height.
+  def mf_filled_edges(x, y, width, height)
+    box = mf_edges(x, y, width, height)
+    @mf_reach ? mf_reached(box, x, y, width, height) : box
+  end
+
+  # Moves the edges of a box at the bitmap's own pixels that lie on the sides of the part drawing
+  # (mf_reaching) to the edges those sides reach.
+  #
+  # @param box [Array<Integer>] x, y, width and height at the bitmap's own pixels.
+  # @param x [Numeric] The box's left in the game's pixels.
+  # @param y [Numeric] Its top.
+  # @param width [Numeric] Its width.
+  # @param height [Numeric] Its height.
+  # @return [Array<Integer>] The box.
+  def mf_reached(box, x, y, width, height)
+    left, top, right, bottom, real_left, real_top, real_right, real_bottom = @mf_reach
+    shift_x = shift_y = 0
+    if @mf_away
+      away_x, away_y = @mf_away
+      layer = Mod_Framework::Screen::Layer
+      x += away_x
+      y += away_y
+      shift_x = layer.real(away_x, @scale)
+      shift_y = layer.real(away_y, @scale)
+    end
+    far_x = box[0] + box[2]
+    far_y = box[1] + box[3]
+    box[0] = real_left - shift_x if x == left
+    box[1] = real_top - shift_y if y == top
+    far_x = real_right - shift_x if x + width == right
+    far_y = real_bottom - shift_y if y + height == bottom
+    box[2] = far_x - box[0]
+    box[3] = far_y - box[1]
     box
   end
 
@@ -986,6 +1150,47 @@ class Bitmap
       across = mf_native_width - left
     end
     mf_repeat_line(Rect.new(left, top + down, across, mf_native_height - top - down), Rect.new(left, top + down - 1, across, 1)) if bottom
+  end
+
+  # Copies a part of a bitmap of the same scale into a box: at its own size where the box has it, else
+  # as a nine-slice lays a side, its near and far halves whole at the box's two ends and its middle
+  # column or row stretched or cut between them.
+  #
+  # @param box [Array<Integer>] The box in the bitmap's own pixels: x, y, width and height.
+  # @param source [Bitmap] The bitmap copied from.
+  # @param part [Array<Integer>] The part copied, in the source's own pixels.
+  def mf_sliced_blt(box, source, part)
+    mf_slices(part[0], part[2], box[0], box[2]).each do |from_x, wide, to_x, to_wide|
+      mf_slices(part[1], part[3], box[1], box[3]).each do |from_y, high, to_y, to_high|
+        piece = Rect.new(from_x, from_y, wide, high)
+        if wide == to_wide && high == to_high
+          mf_native_blt(to_x, to_y, source, piece)
+        else
+          mf_native_stretch_blt(Rect.new(to_x, to_y, to_wide, to_high), source, piece)
+        end
+      end
+    end
+  end
+
+  # Splits a span copied into a span of another length: its near half and its far half at the two
+  # ends, whole where they have room, else cut in the middle, its middle line stretched over the
+  # room between.
+  #
+  # @param from [Integer] The copied span's start.
+  # @param length [Integer] Its length.
+  # @param to [Integer] Where it goes.
+  # @param target [Integer] The length it takes there.
+  # @return [Array<Array<Integer>>] The slices, each the copied start and length and where it goes
+  #   and its length there.
+  def mf_slices(from, length, to, target)
+    return [[from, length, to, target]] if target == length
+
+    far = ([length, target].min + 1) / 2
+    near = [length, target].min - far
+    middle = target - near - far
+    slices = [[from, near, to, near], [from + length - far, far, to + target - far, far]]
+    slices << [from + near, 1, to + near, middle] if middle > 0
+    slices.select { |slice| slice[1] > 0 && slice[3] > 0 }
   end
 
   # Puts a line of the canvas' pixels over spare pixels beside it, in place of what they held.
@@ -1198,14 +1403,14 @@ class Sprite
 
   # Shows a picture made by edges (Bitmap.mf_by_edges) up to the right and the bottom edge of its
   # box on the canvas, each the edge's place scaled and rounded, where the part it shows reaches a
-  # far side of the picture (Bitmap#mf_far_sides); shown as large as the part scaled, the box stopped a pixel short
+  # far side of the picture (Bitmap#mf_spare_sides); shown as large as the part scaled, the box stopped a pixel short
   # of the screen's edge or of a box beside it at some places. Its owner calls it once it is placed.
   def mf_fit_edges
     picture = bitmap
     return unless @logical && picture && picture.mf_by_edges? && picture.mf_scale_value == @mf_factor
 
     source = @logical_src_rect
-    right_side, bottom_side = picture.mf_far_sides(source.x, source.y, source.width, source.height)
+    right_side, bottom_side = picture.mf_spare_sides(source.x, source.y, source.width, source.height)
     return unless right_side || bottom_side
 
     native = mf_native_src_rect
@@ -1232,6 +1437,35 @@ class Sprite
   def mf_exact_oy=(value)
     @logical_oy = value
     self.mf_native_oy = Mod_Framework::Screen::Layer.real(value, @bitmap_scale)
+  end
+
+  # Shows as much of a picture made by edges as its box takes where the picture was rounded
+  # (Bitmap#mf_away), for a picture drawn there whole.
+  #
+  # @remarks Sized by where the sprite stands instead, a window's bottom line dropped out of sight at
+  #   some places.
+  def mf_fit_rounded
+    picture = bitmap
+    return unless @logical && picture && @mf_factor != 1 && picture.mf_scale_value == @mf_factor
+
+    width, height = picture.mf_real_box(0, 0, picture.width, picture.height)[2, 2]
+    shown = mf_native_src_rect
+    self.mf_native_src_rect = Rect.new(0, 0, width, height) unless shown.width == width && shown.height == height
+  end
+
+  # Moves the origin so the picture lies as many real rows below the sprite as its box was rounded
+  # below the top of the boxes it belongs to, such as a window's bottom below the window.
+  #
+  # @param top [Integer] The row those boxes were rounded at, in the game's pixels.
+  # @param offset [Integer] The box's top from there.
+  # @param lead [Numeric] How far below the sprite they start, such as in a window that opens, in the
+  #   bitmap's pixels before its zoom.
+  def mf_hang(top, offset, lead)
+    self.mf_exact_oy = -(offset + lead)
+    return unless @bitmap_scale == @mf_factor
+
+    layer = Mod_Framework::Screen::Layer
+    self.mf_native_oy = layer.real(top, @mf_factor) - layer.real(top + offset, @mf_factor) - layer.real(lead, @mf_factor)
   end
 
   # Tells the source box, which callers change in place.
@@ -1625,26 +1859,6 @@ class Window
   # @return [Mod_Framework::Screen::DrawnWindow] Its drawing.
   def mf_draw_with_sprites
     @mf_drawn ||= Mod_Framework::Screen::DrawnWindow.new(self)
-  end
-
-  # Leaves the window to the engine again with the values its drawing held, and frees the drawing,
-  # such as after its skin could not be painted; its back keeps no places out from then on.
-  def mf_draw_with_engine
-    drawn = @mf_drawn
-    return unless drawn
-
-    @mf_drawn = nil
-    @mf_holes_failed = true
-    (MF_VALUES - [:cursor_rect, :tone, :visible]).each { |name| send("mf_native_#{name}=", drawn.send(name)) }
-    box = drawn.cursor_rect
-    mf_native_cursor_rect.set(box.x, box.y, box.width, box.height)
-    tone = drawn.tone
-    mf_native_tone.set(tone.red, tone.green, tone.blue, tone.gray)
-    self.mf_native_visible = drawn.visible
-  rescue StandardError => error
-    Mod_Framework::Screen.log("could not leave a #{self.class.name} to the engine: #{Mod_Framework::Screen.failure(error)}")
-  ensure
-    drawn.dispose if drawn
   end
 
   # Tells the factor of the window's space, which draws it with sprites wherever it is not 1, such
