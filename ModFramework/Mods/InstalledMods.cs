@@ -2,6 +2,8 @@
 //  InstalledMods.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Listed each folder once per scan and handed out how each mod of the website stands
+//                            - Carried the stamp of each mod's scripts
 //      Paulinchen  2026-11-18: Took each mod's tag and requirements from its own code instead of the website
 //      Paulinchen  2026-11-11: Matched a mod in Patch by the name of any version of a website's mod and told whether it
 //                              has an update, a copy installed in part too, whose version stays unknown
@@ -29,15 +31,17 @@ namespace MGQParadox.ModFramework.Mods;
 internal static class InstalledMods
 {
     /// <summary>
-    /// Finds the mods.
+    /// Finds the mods in one check of the files.
     /// </summary>
     /// <param name="gameFolder">The game's folder.</param>
     /// <param name="known">The mods of the website, see <see cref="ModMerge.Merge"/>.</param>
-    /// <returns>The mods by their names.</returns>
-    public static IReadOnlyList<InstalledMod> Scan(string gameFolder, IReadOnlyList<BrowsedMod> known)
+    /// <returns>The mods by their names, and how each mod of the website stands, see <see cref="ModScan.Detect"/>.</returns>
+    public static (IReadOnlyList<InstalledMod> Mods, IReadOnlyDictionary<string, ModState> States) Scan(string gameFolder, IReadOnlyList<BrowsedMod> known)
     {
         var game = Path.GetFullPath(gameFolder);
-        return Of(PatchFolder.ModNames(game), known, ModScan.Detect(known, game, logged: false), name => ModCode.Read(game, name));
+        var folders = new FolderListing();
+        var states = ModScan.Detect(known, game, logged: false, folders);
+        return (Of(PatchFolder.ModNames(game, folders), known, states, name => ModCode.Read(game, name, folders)), states);
     }
 
     /// <summary>
@@ -81,7 +85,7 @@ internal static class InstalledMods
     {
         var whole = state is { Installed: { } installed, Repair: false } && Same(installed.Name, name) ? installed : null;
         var version = whole ?? match?.Known[0];
-        return new InstalledMod(name, match, whole?.Version ?? InstalledMod.Unknown, code.Requires, version?.Notes, state?.Status == ModStatus.Update, code.Tag);
+        return new InstalledMod(name, match, whole?.Version ?? InstalledMod.Unknown, code.Requires, version?.Notes, state?.Status == ModStatus.Update, code.Tag, code.Scripts);
     }
 
     /// <summary>
@@ -103,7 +107,8 @@ internal static class InstalledMods
 /// <param name="Notes">What its version tells beside its files, such as the mods it does not work with; <see langword="null"/> for a mod neither source knows.</param>
 /// <param name="Update">Whether the website offers an update of it, see <see cref="ModStatus.Update"/>.</param>
 /// <param name="Tag">The tag its code states, see <see cref="ModTag"/>; <see langword="null"/> for none, which makes it Regular.</param>
-internal sealed record InstalledMod(string Name, BrowsedMod? Known, string Version, IReadOnlyList<ModRequirement> Requires, VersionNotes? Notes = null, bool Update = false, string? Tag = null)
+/// <param name="Scripts">The stamp of its scripts, see <see cref="ModDeclaration"/>.</param>
+internal sealed record InstalledMod(string Name, BrowsedMod? Known, string Version, IReadOnlyList<ModRequirement> Requires, VersionNotes? Notes = null, bool Update = false, string? Tag = null, string Scripts = "")
 {
     /// <summary>
     /// The version of a changed copy and of a mod the website does not know.

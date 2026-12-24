@@ -2,6 +2,7 @@
 #  options.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Sorted the mods of the rows by the installed mods its caller asked for
 #      Paulinchen  2026-12-11: Told whether a row of add among the game's own rows steps its value, so Settings shows its arrows
 #      Paulinchen  2026-12-02: Left the rows of a tab of their own out of the rows and the mods listed by mod
 #                            - Listed the mods of Options > Mods in the order they load, as the Mod List shows them
@@ -349,15 +350,15 @@ module Mod_Framework
     # @remarks At the title the remembered rows come in the order the settings keep them, not in
     #   the order the mods load.
     # @param rows [Array<Hash>] The rows, those of Options > Mods by default.
+    # @param listed [Array<Hash>] The installed mods, asked now by default, see Mods.listed.
     # @return [Array<String>] The mods' names, such as ["Mod Framework", "Level Cap"].
-    def self.mods(rows = self.rows)
+    def self.mods(rows = self.rows, listed = Mods.listed)
       groups = grouped(rows)
       names = groups.map { |name, _members| name }
       framework = GROUP[/\[(.+)\]/, 1]
       own = names.select { |name| name == framework || name.start_with?("#{framework} ") }
       own += names.select { |name| name.casecmp(UI_ADDITIONS).zero? }
       own += names.select { |name| name == GLOBAL }
-      listed = Mods.listed
       others = groups.reject { |name, _members| own.include?(name) }.each_with_index.sort_by do |(_name, members), first|
         [members.map { |row| Mods.place_in(listed, row[:mod]) }.compact.min || listed.size, first]
       end

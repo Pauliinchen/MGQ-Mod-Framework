@@ -2,6 +2,7 @@
 #  mods_browser.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Asked the DLL once as the browser opens, for each refresh and as it closes
 #      Paulinchen  2026-12-20: Read whether a change of the mods was written and named the mods of a question through Mods
 #      Paulinchen  2026-12-11: Marked an update in the info color through one map of the statuses' colors, the filters picked in the secondary color and the player's upvote in the tertiary color
 #      Paulinchen  2026-11-18: Asked Restart now or Later as the browser closes with a change that waits for the game to start again,
@@ -92,11 +93,11 @@ module Mod_Framework
     #
     # @param fetch [Boolean] Whether to fetch the lists again first; the answer comes from the
     #   cache at once, and mods.fetched tells once the fetch ended.
-    # @param query [Hash, nil] {"order", "search", "picks", "find"}, see ModsTopics.BrowseTopic;
-    #   nil for every mod by name.
+    # @param query [Hash, nil] {"order", "search", "picks", "find", "state"}, see
+    #   ModsTopics.BrowseTopic; nil for every mod by name.
     # @return [Hash, nil] {"fetching", "pictures", "site", "collections_kept", "total",
     #   "collections_total", "picks", "filters", "mods", "updates", "collections"}, and "found" for
-    #   a "find"; nil without the DLL.
+    #   a "find" and "state" for a "state"; nil without the DLL.
     def self.browsed(fetch = false, query = nil)
       return nil unless Mod_Framework.available?
 
@@ -113,7 +114,7 @@ module Mod_Framework
     #   mods that are on beside the collection's and those they need; nil without the DLL.
     def self.collection_on(id)
       @on_names = nil
-      Mod_Framework.available? ? Mod_Framework.bridge.call(COLLECTION_ON_TOPIC, "id" => id) : nil
+      Mod_Framework.available? ? told(Mod_Framework.bridge.call(COLLECTION_ON_TOPIC, "id" => id)) : nil
     end
 
     # Tells which game runs, as the website's "works with" names it, by the words of the title's
@@ -649,18 +650,20 @@ module Mod_Framework
         mod["status"] == AVAILABLE || mod["status"] == OTHER_PLATFORM
       end
 
-      # Reads the mods as the browser opens, fetching them again behind.
+      # Reads the mods as the browser opens, fetching them again behind, with the installed mods and
+      # the mod asked for in the same check of the files.
       def setup
         Browser.current = self
         @answer = nil
-        Mods.know_restart_lines
-        take(Mods.browsed(true, Browser.query(search)))
+        ask(true, mod ? { "state" => true, "find" => mod.to_s } : { "state" => true })
+        state = Mods.told(@answer.delete("state")) || {}
+        Mods.know_restart_lines(Array(state["mods"]))
       end
 
       # Opens the page of the mod asked for once the browser shows, with the focus on its first
       # button, as a pick of its card opens it.
       def mounted
-        show_mod(mod) if mod
+        show_mod(mod, @answer["found"]) if mod
       end
 
       # Forgets the browser once it left the screen, with its page and its change box; a change that
@@ -690,8 +693,9 @@ module Mod_Framework
       # Opens a mod's page on the Mods tab, clearing the picks and the search that hide it.
       #
       # @param key [String] The mod's id, or a name a requirement names it by.
-      def show_mod(key)
-        found = found_mod(key)
+      # @param named [String, nil] The id of the mod it names, nil for none.
+      def show_mod(key, named = named_mod(key))
+        found = shown_mod(named)
         return UI.buzz("#{ID} finds no mod #{key}") unless found
 
         self.shown_tab = MODS_TAB
@@ -788,7 +792,7 @@ module Mod_Framework
       #
       # @param entry [Hash] The collection's mod.
       def show_in_mods(entry)
-        found = entry["id"] ? found_mod(entry["id"]) : nil
+        found = entry["id"] ? shown_mod(named_mod(entry["id"])) : nil
         return UI.buzz("#{ID}: #{entry['name']} is not listed") unless found
 
         UI.confirm_sound
@@ -904,12 +908,7 @@ module Mod_Framework
       #
       # @return [Hash] See Mods.browsed.
       def browsed
-        query = Browser.query(search)
-        key = [Browser.serial, Marshal.dump(query)]
-        return @answer if @answer && @asked == key
-
-        @asked = key
-        take(Mods.browsed(false, query))
+        @answer && @asked == question ? @answer : ask(false)
       end
 
       # Tells the badge of how a mod stands.
@@ -979,11 +978,22 @@ module Mod_Framework
 
       private
 
-      # Takes what the DLL lists, kept until the next ask.
+      # Tells what the browser asks the DLL now, which changes with the picks, the search and what the
+      # DLL holds.
       #
-      # @param answer [Hash, nil] See Mods.browsed.
-      # @return [Hash] It, or what was kept when the DLL answered nothing.
-      def take(answer)
+      # @return [Array] The question, compared with the one asked last.
+      def question
+        [Browser.serial, Marshal.dump(Browser.query(search))]
+      end
+
+      # Asks the DLL what it lists, kept until the question changes.
+      #
+      # @param fetch [Boolean] Whether to fetch the lists again first.
+      # @param more [Hash] What it asks beside the order, the search and the picks, see Mods.browsed.
+      # @return [Hash] The answer, or what was kept when the DLL answered nothing.
+      def ask(fetch, more = {})
+        @asked = question
+        answer = Mods.browsed(fetch, Browser.query(search).merge(more))
         @answer = answer if answer.is_a?(Hash)
         @answer ||= {}
       end
@@ -1227,8 +1237,8 @@ module Mod_Framework
       # Fetches the lists again, as Refresh does.
       def refresh_lists
         Mods.log("#{ID}: fetches the lists again")
-        take(Mods.browsed(true, Browser.query(search)))
         Browser.bump
+        ask(true)
       end
 
       # Opens the page of a mod or a collection of the tab shown, a dialog over the cards; a mod's
@@ -1299,18 +1309,26 @@ module Mod_Framework
         say(TEXTS[REFUSALS[why.to_s] || :refused_other], :error)
       end
 
-      # Finds a mod to show, clearing the picks of the filters and the search when they hide it.
+      # Finds the mod of the lists a name means.
       #
       # @param key [String] The mod's id, or a name a requirement names it by.
       # @return [String, nil] The mod's id, nil for none.
-      def found_mod(key)
+      def named_mod(key)
         answer = Mods.browsed(false, "find" => key.to_s)
-        found = answer.is_a?(Hash) ? answer["found"] : nil
-        return found if found.nil? || mod_by_id(found)
+        answer.is_a?(Hash) ? answer["found"] : nil
+      end
+
+      # Has a mod show among the others, clearing the picks of the filters and the search when they
+      # hide it.
+      #
+      # @param id [String, nil] The mod's id.
+      # @return [String, nil] It, unchanged.
+      def shown_mod(id)
+        return id if id.nil? || mod_by_id(id)
 
         Browser.clear_picks
         self.search = ""
-        found
+        id
       end
 
       # Finds mods by their ids among every mod the lists have, whatever the picks of the filters
@@ -1592,23 +1610,14 @@ module Mod_Framework
         ask_restart_now(format(turned_off.size == 1 ? TEXTS[:restart_turned_off] : TEXTS[:restart_turned_off_more], what))
       end
 
-      # Follows the browser's close: the pictures are let go, the title's commands and its Mods box
-      # follow the mods installed and turned on, and a change that waits for the game to start
-      # again, which the browser did not ask about, asks whether to start it now. F12 changes
-      # nothing.
+      # Follows the browser's close: the pictures are let go and the title follows the mods installed
+      # and turned on, see Screen.left. F12 changes nothing.
       #
       # @param why [Symbol, String] Why it closed.
       def closed(why)
         Mods.log("closed #{ID} (#{why})")
-        mods.map { |each| each["picture"] }.compact.map { |file| file.to_s }.uniq.each { |file| UI.release_picture(file) }
-        return if why == :reset
-
-        state = Mods.state || {}
-        first = Screen.first_tags || {}
-        retagged = first.select { |name, tag| (Array(state["mods"]).find { |each| each["name"] == name } || {})["tag"] != tag }.keys
-        Loader.follow_changes(Array(state["mods"]).select { |each| each["on"] && each["tag"] }.map { |each| each["name"] }, retagged)
-        Title.show_badges
-        Mods.ask_restart_on_leave(ID.to_s)
+        Array(@answer["mods"]).map { |each| each["picture"] }.compact.map { |file| file.to_s }.uniq.each { |file| UI.release_picture(file) }
+        Screen.left(ID.to_s) unless why == :reset
       end
     end
 

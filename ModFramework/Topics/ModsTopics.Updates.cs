@@ -2,6 +2,8 @@
 //  ModsTopics.Updates.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Listed the updates of one check of the files for the installed mods too
+//                            - Left the title's fetch of old lists to the topic of the installed mods
 //      Paulinchen  2026-11-07: Removed the update the helper installed once the game closed, which the install does now
 //                            - Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-11-06: Removed the relay's catalog and the GitHub releases as sources of mods; the website is the only one
@@ -29,10 +31,8 @@ namespace MGQParadox.ModFramework.Topics;
 internal sealed partial class ModsTopics
 {
     /// <summary>
-    /// The topic that lists the updates: nil, or {"fetch" => true} to fetch the lists again once the
-    /// last fetch ended <see cref="FetchAgainAfter"/> ago, answers {"fetching", "site",
-    /// "updates" => [{"id", "name", "folder", "installed", "latest", "framework"}, ...]}, the
-    /// framework first, then by name.
+    /// The topic that lists the updates: nil answers {"fetching", "site", "updates" => [{"id",
+    /// "name", "folder", "installed", "latest", "framework"}, ...]}, the framework first, then by name.
     /// </summary>
     public const string UpdatesTopic = "mods.updates";
 
@@ -55,44 +55,37 @@ internal sealed partial class ModsTopics
     /// <param name="context">The context.</param>
     private void RegisterUpdates(BridgeContext context)
     {
-        context.Register(UpdatesTopic, (_, request) => Updates(request.IsNil ? new RubyHash() : request.AsHash()));
+        context.Register(UpdatesTopic, (_, _) => Updates());
         context.Register(RequireTopic, (_, request) => Require(request.AsHash()));
     }
 
     /// <summary>
     /// Lists the installed mods whose lists offer a newer version, the framework included.
     /// </summary>
-    /// <param name="request">Whether to fetch the lists again, see <see cref="UpdatesTopic"/>.</param>
-    /// <returns>The updates.</returns>
-    /// <exception cref="RubyValueException">A part of the request has another kind.</exception>
-    internal RubyHash Updates(RubyHash request)
+    /// <returns>The updates, see <see cref="UpdatesTopic"/>.</returns>
+    private RubyHash Updates()
     {
-        if (request.TryGetValue("fetch", out var fetch) && !fetch.IsNil && fetch.AsBool() && _fetch.AgainAfter(_game, FetchAgainAfter))
-        {
-            Log.Write("fetching the mod lists again for their updates");
-        }
-
         _fetch.Start(_game);
-        var (_, known, site, _) = Known();
-        var updates = ModUpdates.Find(known, ModScan.Detect(known, _game, logged: false));
-
-        return new RubyHash
-        {
-            { "fetching", _fetch.Running },
-            { "site", site },
-            {
-                "updates", new RubyArray(updates.Select(update => (RubyValue)new RubyHash
-                {
-                    { "id", update.Mod.Id },
-                    { "name", update.Mod.Name },
-                    { "folder", update.Mod.Folder },
-                    { "installed", update.Installed },
-                    { "latest", update.Mod.Latest },
-                    { "framework", ModUpdates.IsFramework(update.Mod) },
-                }))
-            },
-        };
+        var known = Known();
+        return new RubyHash { { "fetching", _fetch.Running }, { "site", known.Site }, { "updates", UpdatesOf(known.Mods, ModScan.Detect(known.Mods, _game, logged: false)) } };
     }
+
+    /// <summary>
+    /// Writes the updates as the scripts read them.
+    /// </summary>
+    /// <param name="known">The mods of the website.</param>
+    /// <param name="states">How each stands, see <see cref="ModScan.Detect"/>.</param>
+    /// <returns>See <see cref="UpdatesTopic"/>.</returns>
+    private static RubyArray UpdatesOf(IReadOnlyList<BrowsedMod> known, IReadOnlyDictionary<string, ModState> states) =>
+        new(ModUpdates.Find(known, states).Select(update => (RubyValue)new RubyHash
+        {
+            { "id", update.Mod.Id },
+            { "name", update.Mod.Name },
+            { "folder", update.Mod.Folder },
+            { "installed", update.Installed },
+            { "latest", update.Mod.Latest },
+            { "framework", ModUpdates.IsFramework(update.Mod) },
+        }));
 
     /// <summary>
     /// Tells how a version a mod needs stands; while the lists are being fetched, one they cannot

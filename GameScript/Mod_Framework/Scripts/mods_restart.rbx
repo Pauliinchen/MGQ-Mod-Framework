@@ -2,6 +2,7 @@
 #  mods_restart.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told the lines of the restart bar from the mods the closing screen asked for
 #      Paulinchen  2026-11-18: Went back to the title without starting the game again, and asked Restart now or Later as the
 #                              Mod List or the mod browser closes with a change that waits for it
 #                            - Removed restart_needed?, since no way back to the title starts the game again
@@ -101,8 +102,10 @@ module Mod_Framework
 
     # Notes the restart bar's lines as known, as the Mod List or the mod browser opens or the player
     # answers a restart question, so leaving asks only about a change made since.
-    def self.know_restart_lines
-      @known_lines = current_restart_lines
+    #
+    # @param mods [Array<Hash>] The installed mods, see Mods.listed.
+    def self.know_restart_lines(mods = listed)
+      @known_lines = restart_lines(mods)
     end
 
     # Asks whether to start the game again now, Later lit first, as the Mod List or the mod browser
@@ -110,28 +113,20 @@ module Mod_Framework
     # they last answered: Restart now starts it again, Later leaves the change to the restart bar.
     #
     # @param who [String] The screen that closes, for the log.
+    # @param mods [Array<Hash>] The installed mods as the screen closes, see Mods.listed.
     # @return [Boolean] Whether it asked.
-    def self.ask_restart_on_leave(who)
-      lines = current_restart_lines
+    def self.ask_restart_on_leave(who, mods)
+      lines = restart_lines(mods)
       return false if (lines - @known_lines).empty?
 
       log("#{who} closed with #{lines.size == 1 ? 'a change' : "#{lines.size} changes"} that wait for the game to start again: #{lines.join(' ')}")
       question = format(RESTART_QUESTION[:question], restart_text(lines))
       UI.confirm(question, :yes => RESTART_QUESTION[:restart_now], :no => RESTART_QUESTION[:later]) do |yes|
-        Mod_Framework::Mods.know_restart_lines
+        Mod_Framework::Mods.know_restart_lines(mods)
         yes ? Mod_Framework::Mods.restart("the player restarted as #{who} closed") : Mod_Framework::Mods.log("the player starts the game again later")
       end
       true
     end
-
-    # Lists the restart bar's lines for the installed mods as the DLL tells them now.
-    #
-    # @return [Array<String>] The lines, see restart_lines.
-    def self.current_restart_lines
-      state = Mod_Framework.available? ? Mods.state : nil
-      restart_lines(Array(state.is_a?(Hash) ? state["mods"] : nil))
-    end
-    private_class_method :current_restart_lines
 
     # Tells whether a mod is turned off but runs until the game starts again, see running?; never
     # the framework's own row.

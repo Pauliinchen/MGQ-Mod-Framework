@@ -2,6 +2,7 @@
 #  mods_screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Asked for the state of the mods once as the screen opens and once as it closes
 #      Paulinchen  2026-12-20: Turned a mod off and found it by name through Mods, which the crash guard shares
 #                            - Read whether a change was written through Mods
 #                            - Read a mod's version and whether it is a changed copy through Mods
@@ -107,7 +108,22 @@ module Mod_Framework
         @descriptions = {}
         UI.confirm_sound unless quiet
         log("opened #{ID}")
-        UI.open(ModsScreen)
+        UI.open(ModsScreen, :told => state)
+      end
+
+      # Follows the close of the Mod List or the mod browser: the title's commands and its Mods box
+      # follow the mods turned on and off, a mod whose website tag changed while the game ran keeps
+      # its new tag for the next start, and a change that waits for the game to start again and that
+      # the player does not know of asks whether to start it now.
+      #
+      # @param who [String] The screen that closes, for the log.
+      def self.left(who)
+        state = Mods.state || {}
+        mods = Array(state["mods"])
+        tags = Hash[mods.map { |mod| [mod["name"], mod["tag"]] }]
+        Loader.follow_changes(state, (first_tags || {}).select { |name, tag| tags[name] != tag }.keys)
+        Title.show_badges(state)
+        Mods.ask_restart_on_leave(who, mods)
       end
 
       # Takes a description whose fetch ended, its summary in its place when the fetch failed, and
@@ -206,8 +222,11 @@ module Mod_Framework
       # The name a requirement gives the framework by.
       FRAMEWORK_NAME = "Mod_Framework"
 
+      # The state of the mods its opener asked for, see Mods.state; nil to ask as it opens.
+      param :told, nil
+
       # The installed mods as the DLL last told them, see Mods.state.
-      state(:listed) { Mods.state || {} }
+      state(:listed) { told || Mods.state || {} }
 
       # The name of the mod under the list's cursor: the first mod under the framework's row as it
       # opens, which can be turned off at once.
@@ -226,7 +245,7 @@ module Mod_Framework
       # Notes the restart bar's lines as the screen opens, so its close asks only about a change made
       # here.
       def setup
-        Mods.know_restart_lines
+        Mods.know_restart_lines(Array(listed["mods"]))
       end
 
       # Describes the menu: the list beside the mod's side, the key help, the notice line and the
@@ -616,20 +635,11 @@ module Mod_Framework
           "version" => Mod_Framework::VERSION, "place" => Mod_Framework::FOLDER, "needs" => [], "needed_by" => [] }
       end
 
-      # Follows the screen's close: the title's commands and its Mods box follow the mods turned on
-      # and off; a mod whose website tag changed while the game ran keeps its new tag for the next
-      # start; a change made here that waits for the game to start again asks whether to start it
-      # now. F12 changes nothing.
+      # Follows the screen's close, see Screen.left; F12 changes nothing.
       #
       # @param why [Symbol, String] Why it closed.
       def closed(why)
-        return if why == :reset
-
-        mods = Array(listed["mods"])
-        retagged = (Screen.first_tags || {}).select { |name, tag| (mods.find { |mod| mod["name"] == name } || {})["tag"] != tag }.keys
-        Loader.follow_changes(mods.select { |mod| mod["on"] }.map { |mod| mod["name"] }, retagged)
-        Title.show_badges
-        Mods.ask_restart_on_leave(Screen::ID.to_s)
+        Screen.left(Screen::ID.to_s) unless why == :reset
       end
     end
 

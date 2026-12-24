@@ -2,6 +2,7 @@
 //  ModsTopics.Browse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Checked the files once per browse and told the installed mods with it when asked
 //      Paulinchen  2026-12-21: Left the mods part of the framework now out of the mods an install brings
 //      Paulinchen  2026-11-11: Told the version of a mod installed in part as unknown, as the Mods List does
 //                            - Kept a mod of a collection installed in part an update whatever version the collection names
@@ -56,7 +57,7 @@ internal sealed partial class ModsTopics
     /// word, whatever the case, see <see cref="ModBrowse.Matches"/>),
     /// "picks" => {"categories", "keywords", "languages", "games" => [value, ...], "platform" (see
     /// <see cref="ModBrowse.PlatformPicks"/>; the one the game runs on without one)}, "find" => a mod's id or a name a
-    /// requirement names it by} answers
+    /// requirement names it by, "state" => true to tell the installed mods too} answers
     /// {"fetching", "pictures" (whether images are being cached), "site" and
     /// "collections_kept" (whether the cache holds each list), "total" (every mod the lists have),
     /// "collections_total" (every collection the cache holds),
@@ -66,7 +67,8 @@ internal sealed partial class ModsTopics
     /// game runs on), "platforms" => [value, ...]}, "mods" => [mod, ...] (those the picks let
     /// and the search let through), "updates" => [mod, ...] (every mod an update waits for,
     /// whatever the picks, but the mods installed by hand), "collections" => [collection, ...] (those the search lets through),
-    /// "found" (with "find" only: the id of the mod it names among every mod of the lists, whatever the picks and the search, or nil)}. The mods come in the order asked, whatever they stand
+    /// "found" (with "find" only: the id of the mod it names among every mod of the lists, whatever the picks and the search, or nil),
+    /// "state" (with "state" only: what <see cref="StateTopic"/> answers, from the same check of the files)}. The mods come in the order asked, whatever they stand
     /// as in the game folder: {"id", "name", "author", "source", "page", "summary",
     /// "tag", "by_hand" (whether the player installs and updates it by hand from its page on the
     /// website, see <see cref="BrowsedMod.ByHand"/>), "brings" => [id, ...] (the mods of the website an install also needs, as
@@ -292,8 +294,8 @@ internal sealed partial class ModsTopics
         }
 
         var snapshot = Current();
-        var (stamp, known, site, elsewhere) = Known();
-        var states = ModScan.Detect(known, _game, logged: false);
+        var (stamp, known, site, elsewhere) = snapshot.Known;
+        var states = snapshot.States;
         var collections = Collections();
         var picks = PicksOf(request);
         var search = TextOf(request, "search") ?? string.Empty;
@@ -334,6 +336,11 @@ internal sealed partial class ModsTopics
             answer.Add("found", FoundOf(find, known, elsewhere));
         }
 
+        if (request.TryGetValue("state", out var state) && !state.IsNil && state.AsBool())
+        {
+            answer.Add("state", StateOf(snapshot));
+        }
+
         return answer;
     }
 
@@ -367,7 +374,7 @@ internal sealed partial class ModsTopics
     {
         var id = TextOf(request, "id") ?? string.Empty;
         var snapshot = Current();
-        var known = Known().Mods;
+        var known = snapshot.Known.Mods;
         var collection = id.StartsWith(CollectionPrefix, StringComparison.Ordinal) ? Collections()?.FirstOrDefault(each => each.Slug == id[CollectionPrefix.Length..]) : null;
         var members = (collection?.Mods ?? [])
             .Where(entry => entry.Available)

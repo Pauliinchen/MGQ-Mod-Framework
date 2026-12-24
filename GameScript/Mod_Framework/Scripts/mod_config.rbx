@@ -2,7 +2,8 @@
 #  mod_config.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Called a group named Hotkeys Keybinds in the list of the mods, its help and a row's name
+#      Paulinchen  2026-12-24: Asked for the installed mods once as the Mods tab opens
+#                            - Called a group named Hotkeys Keybinds in the list of the mods, its help and a row's name
 #      Paulinchen  2026-12-10: Let a fresh Up on the first mod of the Mods tab go back to the tab row
 #      Paulinchen  2026-12-03: Drew the Mods tab in the look and the rows of the game's rows window, its cancel giving the tabs the keys back
 #      Paulinchen  2026-12-02: Left the rows of another tab to Options, which leaves them out of every list by mod
@@ -325,8 +326,11 @@ module Mod_Framework
     # The game's help window, nil for none.
     param :help_window, nil
 
+    # The installed mods as the window opened, whose order the list of the mods takes.
+    state(:listed) { Mods.listed }
+
     # The name of the mod under the cursor of the list of the mods.
-    state(:picked) { ModOptions.mods.first }
+    state(:picked) { ModOptions.mods(listed).first }
 
     # Whether the rows of the mod have the focus.
     state :inside, false
@@ -340,7 +344,7 @@ module Mod_Framework
     # Describes the window: the list of the mods beside the rows of the mod picked, at the title
     # with the note under the list, wrapped to its width; both lists in the look of the game's rows.
     def render
-      mods = ModOptions.mods
+      mods = ModOptions.mods(listed)
       shown = mods.include?(picked) ? picked : mods.first
       entered = SettingsScreen.entered?
       window nil, id: ModConfig::ID, cover: over, movable: false, theme: :game, frame: SettingsScreen.framed?(over), captures: entered, inert: !entered,
@@ -362,10 +366,10 @@ module Mod_Framework
     # Lists the mods that have options that show now, as Options > Mods lists them; a group of key
     # rows alone, whose hotkeys are on the Keybinds page, or of rows of the Display tab is none.
     #
-    # @param rows [Array<Hash>] The rows, those of rows by default.
+    # @param listed [Array<Hash>] The installed mods, asked now by default, see Mods.listed.
     # @return [Array<String>] The mods' names.
-    def self.mods(rows = self.rows)
-      Options.mods(rows.select { |row| listed?(row) })
+    def self.mods(listed = Mods.listed)
+      Options.mods(rows.select { |row| listed?(row) }, listed)
     end
 
     # Lists the rows of Options > Mods, at the title with the remembered rows of the mods that are

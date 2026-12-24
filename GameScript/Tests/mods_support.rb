@@ -2,6 +2,8 @@
 #  mods_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Told the plan and the updates with the state, and the state with the browser's mods, and noted each check
+#                              of the mods' files
 #      Paulinchen  2026-11-11: Answered the turn of a collection on and a mod found by a name, and gave each mod the needs its install brings
 #      Paulinchen  2026-11-07: Removed the answer of the update through the helper
 #                            - Took in the last request of a topic from the browser's test
@@ -99,9 +101,20 @@ end
 # @return [FakeBridge] It.
 def with_mods_topics(fake)
   $requests = []
-  state = lambda { |extra| { "mods" => $mods, "fetching" => false, "site" => true, "ini" => true }.merge(extra) }
-  fake.answer("mods.state") { |_request| state.call("fetching" => $fetching ? true : false) }
-  fake.answer("mods.plan") { |_request| { "load" => $mods.select { |mod| mod["on"] }.map { |mod| [mod["name"], mod["tag"], mod["place"], mod["version"]] }, "warnings" => [] } }
+  $checks = []
+  plan = lambda { { "load" => $mods.select { |mod| mod["on"] }.map { |mod| [mod["name"], mod["tag"], mod["place"], mod["version"]] }, "warnings" => [] } }
+  updates = lambda do
+    $mods.select { |mod| mod["update"] }.map do |mod|
+      { "id" => mod["id"], "name" => mod["title"], "folder" => mod["name"], "installed" => mod["version"], "latest" => mod["latest"], "framework" => false }
+    end
+  end
+  state = lambda { |extra| { "mods" => $mods, "fetching" => $fetching ? true : false, "site" => true, "ini" => true, "updates" => updates.call, "plan" => plan.call }.merge(extra) }
+  fake.answer("mods.state") do |request|
+    $checks << "mods.state"
+    $requests << ["mods.state", request] if request
+    state.call({})
+  end
+  fake.answer("mods.plan") { |_request| $checks << "mods.plan"; plan.call }
   fake.answer("mods.set") do |request|
     $requests << ["mods.set", request]
     next state.call("written" => false, "refused" => request.values.map { |part| [Array(part).flatten.first, $refuse] }) if $refuse
@@ -117,8 +130,10 @@ def with_mods_topics(fake)
   end
   fake.answer("mods.restart") { |request| $requests << ["mods.restart", request]; { "started" => true, "refused" => nil } }
   fake.answer("mods.browse") do |request|
+    $checks << "mods.browse"
     $requests << ["mods.browse", request] if request
     answer = $browsed || fresh_browsed
+    answer = answer.merge("state" => state.call({})) if request && request["state"]
     next answer unless request && request["find"]
 
     answer.merge("found" => (answer["mods"].find { |mod| mod["id"] == request["find"] } || {})["id"])
@@ -138,14 +153,22 @@ def with_mods_topics(fake)
     { "on" => $ratings_on != false }
   end
   fake.answer("mods.updates") do |request|
+    $checks << "mods.updates"
     $requests << ["mods.updates", request] if request
-    updates = $mods.select { |mod| mod["update"] }.map do |mod|
-      { "id" => mod["id"], "name" => mod["title"], "folder" => mod["name"], "installed" => mod["version"], "latest" => mod["latest"], "framework" => false }
-    end
-    { "fetching" => $fetching ? true : false, "site" => true, "updates" => updates }
+    { "fetching" => $fetching ? true : false, "site" => true, "updates" => updates.call }
   end
   fake.answer("mods.require") { |request| $requests << ["mods.require", request]; ($required || {})[request["name"]] }
   fake
+end
+
+# Lists the topics asked in a block whose answer checks the mods' files.
+#
+# @yield Runs what asks.
+# @return [Array<String>] The topics in their order, such as ["mods.state"].
+def checks_in
+  before = $checks.size
+  yield
+  $checks[before..-1]
 end
 
 # Tells how many questions the question box asked since the game started.

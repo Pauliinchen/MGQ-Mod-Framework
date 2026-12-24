@@ -2,6 +2,8 @@
 //  ModCode.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Kept what each script states until its length or write time changes
+//                            - Told the stamp of a mod's scripts
 //      Paulinchen  2026-11-18: Created
 //
 //----------------------------------------------------------------
@@ -57,6 +59,11 @@ internal static class ModCode
     private static readonly string[] Skipped = [PatchFolder.FrameworkEntry, PatchFolder.Name + PatchFolder.Script];
 
     /// <summary>
+    /// The extension of a mod's scripts only the mod loads, as the loader's Ruby part names it too.
+    /// </summary>
+    private const string Part = ".rbx";
+
+    /// <summary>
     /// The lines about a mod's code already logged, so each is logged once.
     /// </summary>
     private static readonly HashSet<string> Logged = new(StringComparer.Ordinal);
@@ -70,16 +77,19 @@ internal static class ModCode
     /// </remarks>
     /// <param name="gameFolder">The game's folder.</param>
     /// <param name="name">The mod's name in Patch.</param>
-    /// <returns>Its tag and requirements; none for a mod that states neither.</returns>
-    public static ModDeclaration Read(string gameFolder, string name)
+    /// <param name="folders">The folders of the check it is part of; <see langword="null"/> for a check of its own.</param>
+    /// <returns>Its tag and requirements, none for a mod that states neither, and the stamp of its scripts.</returns>
+    public static ModDeclaration Read(string gameFolder, string name, FolderListing? folders = null)
     {
+        folders ??= new FolderListing();
+        var patch = PatchFolder.PathOf(gameFolder, folders);
         string? tag = null;
         IReadOnlyList<ModRequirement>? requires = null;
 
-        foreach (var (file, text) in ScriptsOf(gameFolder, name))
+        foreach (var (file, code) in ScriptsOf(patch, name, folders))
         {
-            tag ??= TagIn(text, file, name);
-            requires ??= RequiresIn(text, file, name);
+            tag ??= TagIn(code, file, name);
+            requires ??= RequiresIn(code, file, name);
 
             if (tag != null && requires != null)
             {
@@ -87,26 +97,35 @@ internal static class ModCode
             }
         }
 
-        return new ModDeclaration(tag is { Length: > 0 } ? tag : null, requires ?? []);
+        return new ModDeclaration(tag is { Length: > 0 } ? tag : null, requires ?? [], StampOf(patch, name, folders));
+    }
+
+    /// <summary>
+    /// Finds the lines of a script that state a tag and requirements.
+    /// </summary>
+    /// <param name="text">The script.</param>
+    /// <returns>What they state, unread.</returns>
+    private static ScriptCode CodeIn(string text)
+    {
+        var tag = TagLine.Match(text);
+        var requires = RequiresLine.Match(text);
+        return new ScriptCode(tag.Success ? tag.Groups["value"].Value.Trim() : null, requires.Success, requires.Groups["list"].Success ? requires.Groups["items"].Value : null);
     }
 
     /// <summary>
     /// Reads the tag a script states.
     /// </summary>
-    /// <param name="text">The script.</param>
+    /// <param name="code">What the script states.</param>
     /// <param name="file">Its path in Patch, for the log.</param>
     /// <param name="name">The mod's name, for the log.</param>
     /// <returns>The tag as spelled in <see cref="ModTag"/>; empty for one that cannot be read; <see langword="null"/> when the script states none.</returns>
-    private static string? TagIn(string text, string file, string name)
+    private static string? TagIn(ScriptCode code, string file, string name)
     {
-        var line = TagLine.Match(text);
-
-        if (!line.Success)
+        if (code.Tag is not { } value)
         {
             return null;
         }
 
-        var value = line.Groups["value"].Value.Trim();
         var tag = TagValue.Match(value) is { Success: true } read ? ModTag.Parse(read.Groups["tag"].Value) : null;
 
         if (tag == null)
@@ -120,23 +139,20 @@ internal static class ModCode
     /// <summary>
     /// Reads the requirements a script states.
     /// </summary>
-    /// <param name="text">The script.</param>
+    /// <param name="code">What the script states.</param>
     /// <param name="file">Its path in Patch, for the log.</param>
     /// <param name="name">The mod's name, for the log.</param>
     /// <returns>The requirements, each a mod's name without a version; none for a list that cannot be read; <see langword="null"/> when the script states none.</returns>
-    private static IReadOnlyList<ModRequirement>? RequiresIn(string text, string file, string name)
+    private static IReadOnlyList<ModRequirement>? RequiresIn(ScriptCode code, string file, string name)
     {
-        var line = RequiresLine.Match(text);
-
-        if (!line.Success)
+        if (!code.Requires)
         {
             return null;
         }
 
-        var items = line.Groups["list"].Success
-            ? Comment.Replace(line.Groups["items"].Value, string.Empty).Split(',').Select(item => item.Trim()).Where(item => item.Length > 0).ToList()
+        var names = code.Required is { } items
+            ? Comment.Replace(items, string.Empty).Split(',').Select(item => item.Trim()).Where(item => item.Length > 0).Select(item => RequiredName.Match(item)).ToList()
             : null;
-        var names = items?.Select(item => RequiredName.Match(item)).ToList();
 
         if (names == null || !names.TrueForAll(match => match.Success))
         {
@@ -148,30 +164,34 @@ internal static class ModCode
     }
 
     /// <summary>
-    /// Reads the scripts a mod's tag and requirements are read from, one by one.
+    /// Reads the scripts a mod's tag and requirements are read from, one by one, each again only when
+    /// it is new or its length or write time changed.
     /// </summary>
-    /// <param name="gameFolder">The game's folder.</param>
+    /// <param name="patch">The Patch folder's full path.</param>
     /// <param name="name">The mod's name in Patch.</param>
-    /// <returns>Each script's path in Patch with forward slashes and its text; none that cannot be read.</returns>
-    private static IEnumerable<(string File, string Text)> ScriptsOf(string gameFolder, string name)
+    /// <param name="folders">The folders of the check.</param>
+    /// <returns>Each script's path in Patch with forward slashes and what it states; none that cannot be read.</returns>
+    private static IEnumerable<(string File, ScriptCode Code)> ScriptsOf(string patch, string name, FolderListing folders)
     {
-        var patch = PatchFolder.PathOf(gameFolder);
-
-        foreach (var file in FilesOf(patch, name))
+        foreach (var file in FilesOf(patch, name, folders))
         {
-            string text;
+            var kept = FileMemo.Of(file);
 
-            try
+            if (kept.Code == null)
             {
-                text = File.ReadAllText(file);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                LogOnce($"could not read {Relative(patch, file)} for its tag and requirements: {ex.Message}");
-                continue;
+                try
+                {
+                    kept = kept with { Code = CodeIn(File.ReadAllText(file.FullName)) };
+                    FileMemo.Keep(file, kept);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    LogOnce($"could not read {Relative(patch, file)} for its tag and requirements: {ex.Message}");
+                    continue;
+                }
             }
 
-            yield return (Relative(patch, file), text);
+            yield return (Relative(patch, file), kept.Code);
         }
     }
 
@@ -185,39 +205,39 @@ internal static class ModCode
     /// </remarks>
     /// <param name="patch">The Patch folder's full path.</param>
     /// <param name="name">The mod's name in Patch.</param>
-    /// <returns>The scripts' full paths; none when they cannot be listed.</returns>
-    private static List<string> FilesOf(string patch, string name)
+    /// <param name="folders">The folders of the check.</param>
+    /// <returns>The scripts.</returns>
+    private static IEnumerable<FileInfo> FilesOf(string patch, string name, FolderListing folders) =>
+        folders.FileAt(folders.Resolve(patch, name + PatchFolder.Script)) is { } script
+            ? [script]
+            : folders.FilesBelow(folders.Resolve(patch, name))
+                .Where(file => file.Name.EndsWith(PatchFolder.Script, StringComparison.OrdinalIgnoreCase) && !Skipped.Contains(file.Name, StringComparer.OrdinalIgnoreCase))
+                .OrderBy(file => Relative(patch, file), StringComparer.Ordinal);
+
+    /// <summary>
+    /// Stamps a mod's scripts, its parts too, by their lengths and write times.
+    /// </summary>
+    /// <param name="patch">The Patch folder's full path.</param>
+    /// <param name="name">The mod's name in Patch.</param>
+    /// <param name="folders">The folders of the check.</param>
+    /// <returns>A text that changes as a script of the mod comes, goes or changes.</returns>
+    private static string StampOf(string patch, string name, FolderListing folders)
     {
-        var script = PatchFolder.Resolve(patch, name + PatchFolder.Script);
-        var folder = PatchFolder.Resolve(patch, name);
-
-        try
-        {
-            if (File.Exists(script))
-            {
-                return [script];
-            }
-
-            return !Directory.Exists(folder) ? [] : Directory.EnumerateFiles(folder, "*" + PatchFolder.Script, new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-                .Where(file => file.EndsWith(PatchFolder.Script, StringComparison.OrdinalIgnoreCase) && !Skipped.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase))
-                .OrderBy(file => Relative(patch, file), StringComparer.Ordinal)
-                .ToList();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LogOnce($"could not list the scripts of {name}: {ex.Message}");
-            return [];
-        }
+        var below = folders.FilesBelow(folders.Resolve(patch, name))
+            .Where(file => file.Name.EndsWith(PatchFolder.Script, StringComparison.OrdinalIgnoreCase) || file.Name.EndsWith(Part, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(file => file.FullName, StringComparer.Ordinal);
+        IEnumerable<FileInfo> files = folders.FileAt(folders.Resolve(patch, name + PatchFolder.Script)) is { } script ? below.Prepend(script) : below;
+        return string.Join('|', files.Select(file => $"{file.Name}:{file.Length}:{file.LastWriteTimeUtc.Ticks}"));
     }
 
     /// <summary>
     /// Names a file by its path in Patch.
     /// </summary>
     /// <param name="patch">The Patch folder's full path.</param>
-    /// <param name="file">The file's full path.</param>
+    /// <param name="file">The file.</param>
     /// <returns>Such as <c>Patch/Camp_Notes/notes.rb</c>.</returns>
-    private static string Relative(string patch, string file) =>
-        PatchFolder.Name + "/" + Path.GetRelativePath(patch, file).Replace('\\', '/');
+    private static string Relative(string patch, FileInfo file) =>
+        PatchFolder.Name + "/" + Path.GetRelativePath(patch, file.FullName).Replace('\\', '/');
 
     /// <summary>
     /// Logs a line once per game session.
@@ -242,4 +262,13 @@ internal static class ModCode
 /// </summary>
 /// <param name="Tag">Its tag, see <see cref="ModTag"/>; <see langword="null"/> for none, which makes it Regular.</param>
 /// <param name="Requires">The mods it needs, each by name without a version.</param>
-internal sealed record ModDeclaration(string? Tag, IReadOnlyList<ModRequirement> Requires);
+/// <param name="Scripts">The stamp of its scripts, which changes as one of them comes, goes or changes.</param>
+internal sealed record ModDeclaration(string? Tag, IReadOnlyList<ModRequirement> Requires, string Scripts = "");
+
+/// <summary>
+/// What a script states in its lines, unread.
+/// </summary>
+/// <param name="Tag">The value of its tag; <see langword="null"/> when it states none.</param>
+/// <param name="Requires">Whether it states requirements.</param>
+/// <param name="Required">The items of their list; <see langword="null"/> when they are no list.</param>
+internal sealed record ScriptCode(string? Tag, bool Requires, string? Required);

@@ -2,6 +2,9 @@
 //  ModsTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Told the updates and the plan with the installed mods, so one check of the files answers a whole page
+//                            - Stamped the mods of the plan
+//                            - Fetched lists grown old again with the installed mods, as the title asks for them
 //      Paulinchen  2026-12-21: Removed the released old scripts of the mods part of the framework now before the plan and told them with it
 //                            - Listed the mods part of the framework now with the installed mods
 //      Paulinchen  2026-11-12: Started the game again with the engine's options the running game was started with
@@ -58,10 +61,12 @@ namespace MGQParadox.ModFramework.Topics;
 internal sealed partial class ModsTopics
 {
     /// <summary>
-    /// The topic that lists the installed mods: nil answers {"mods" => [mod, ...], "fetching" =>
+    /// The topic that lists the installed mods: nil, or {"fetch" => true} to fetch the lists again
+    /// once the last fetch ended <see cref="FetchAgainAfter"/> ago, answers {"mods" => [mod, ...], "fetching" =>
     /// true or false, "site" => whether the cache holds the website's list, "ini" => whether
-    /// Mods.ini can be read, "parts" => [name, ...] of the mods that are part of the framework now},
-    /// the mods in the order they load. Each mod is {"name", "title",
+    /// Mods.ini can be read, "parts" => [name, ...] of the mods that are part of the framework now,
+    /// "updates" => [update, ...] as <see cref="UpdatesTopic"/> lists them, "plan" => what
+    /// <see cref="PlanTopic"/> answers}, the mods in the order they load. Each mod is {"name", "title",
     /// "author", "summary", "source", "page", "place", "tag", "tag_from", "on", "version", "latest",
     /// "update", "id", "requires" => [[name, version], ...], "needs" => [[name, version, state,
     /// installed version, mod], ...], "needed_by" => [title, ...], "warnings" => [[kind, name,
@@ -80,7 +85,8 @@ internal sealed partial class ModsTopics
     /// names of the mods that are on which it needs]], ...] of the mods that are on, in the order
     /// they load, "warnings" => [[mod, kind, name, version], ...] of the mods that are on,
     /// "folded" => [[file, removed, version], ...] of the old scripts of mods that are part of the
-    /// framework now, as <see cref="FoldedMods.Clear"/> found them at the first plan}.
+    /// framework now, as <see cref="FoldedMods.Clear"/> found them at the first plan, "stamp" => a
+    /// text that tells the mods that are on and their scripts apart, see <see cref="ModPlan.StampOf"/>}.
     /// </summary>
     public const string PlanTopic = "mods.plan";
 
@@ -206,10 +212,9 @@ internal sealed partial class ModsTopics
     private InstallProgress _told = InstallProgress.None;
 
     /// <summary>
-    /// The mods of the cache, made once per change of its files, and the website's mods without a
-    /// package for the platform the game runs on.
+    /// The mods of the cache, made once per change of its file.
     /// </summary>
-    private (string Stamp, IReadOnlyList<BrowsedMod> Mods, bool Site, IReadOnlyList<SiteMod> Elsewhere)? _known;
+    private KnownMods? _known;
 
     /// <summary>
     /// The fetch whose end was posted last, counted as <see cref="ModFetch.Rounds"/>.
@@ -259,7 +264,7 @@ internal sealed partial class ModsTopics
     /// <param name="context">The context.</param>
     internal void RegisterOn(BridgeContext context)
     {
-        context.Register(StateTopic, (_, _) => StateOf(Current()));
+        context.Register(StateTopic, (_, request) => State(request.IsNil ? new RubyHash() : request.AsHash()));
         context.Register(PlanTopic, (_, _) => LoadOf(Current().Plan));
         context.Register(SetTopic, (_, request) => Set(request.AsHash()));
         context.Register(RestartTopic, (_, request) => Restart(request.AsHash()));
@@ -558,6 +563,22 @@ internal sealed partial class ModsTopics
     }
 
     /// <summary>
+    /// Lists the installed mods.
+    /// </summary>
+    /// <param name="request">Whether to fetch the lists again once they are old, see <see cref="StateTopic"/>.</param>
+    /// <returns>See <see cref="StateTopic"/>.</returns>
+    /// <exception cref="RubyValueException">A part of the request has another kind.</exception>
+    private RubyHash State(RubyHash request)
+    {
+        if (request.TryGetValue("fetch", out var fetch) && !fetch.IsNil && fetch.AsBool() && _fetch.AgainAfter(_game, FetchAgainAfter))
+        {
+            Log.Write("fetching the mod lists again for their updates");
+        }
+
+        return StateOf(Current());
+    }
+
+    /// <summary>
     /// Plans the mods from the cache, Mods.ini and the game folder, and keeps the plan's lines in
     /// Mods.ini, so a mod new to it gets its line.
     /// </summary>
@@ -566,9 +587,9 @@ internal sealed partial class ModsTopics
     {
         _fetch.Start(_game);
         _folded ??= FoldedMods.Clear(_game, Folded);
-        var (_, known, site, _) = Known();
+        var known = Known();
         var ini = ModsIni.Load(_game);
-        var installed = InstalledMods.Scan(_game, known);
+        var (installed, states) = InstalledMods.Scan(_game, known.Mods);
         var plan = ModPlan.Build(installed, ini?.ToList() ?? [], _framework);
 
         if (ini != null)
@@ -580,7 +601,7 @@ internal sealed partial class ModsTopics
             Log.Write("Mods.ini cannot be read, so every mod counts as on and nothing is written");
         }
 
-        return new Snapshot(installed, plan, site, ini != null);
+        return new Snapshot(installed, plan, known, states, ini != null);
     }
 
     /// <summary>
@@ -657,7 +678,7 @@ internal sealed partial class ModsTopics
         }
 
         var folded = new RubyArray((_folded ?? []).Select(script => (RubyValue)new RubyArray { script.File, script.Removed, script.Version }));
-        return new RubyHash { { "load", load }, { "warnings", warnings }, { "folded", folded } };
+        return new RubyHash { { "load", load }, { "warnings", warnings }, { "folded", folded }, { "stamp", ModPlan.StampOf(plan) } };
     }
 
     /// <summary>
@@ -702,8 +723,10 @@ internal sealed partial class ModsTopics
 
         return new RubyHash
         {
-            { "mods", mods }, { "fetching", _fetch.Running }, { "site", snapshot.Site }, { "ini", snapshot.IniReadable },
+            { "mods", mods }, { "fetching", _fetch.Running }, { "site", snapshot.Known.Site }, { "ini", snapshot.IniReadable },
             { "parts", new RubyArray(Folded.Select(mod => (RubyValue)mod.Name)) },
+            { "updates", UpdatesOf(snapshot.Known.Mods, snapshot.States) },
+            { "plan", LoadOf(plan) },
         };
     }
 
@@ -731,20 +754,18 @@ internal sealed partial class ModsTopics
     /// <summary>
     /// Makes the mods of the cache, again only once its file changed.
     /// </summary>
-    /// <returns>The mods, whether the cache holds the website's list, and the website's mods without a package for the platform the game runs on.</returns>
-    private (string Stamp, IReadOnlyList<BrowsedMod> Mods, bool Site, IReadOnlyList<SiteMod> Elsewhere) Known()
+    /// <returns>The mods.</returns>
+    private KnownMods Known()
     {
         var stamp = StampOf(Path.Combine(_game, ModCache.Folder, ModCache.SiteFile));
 
-        if (_known is { } known && known.Stamp == stamp)
+        if (_known?.Stamp == stamp)
         {
-            return known;
+            return _known;
         }
 
         var site = ModCache.LoadSite(_game);
-        var made = (stamp, ModMerge.Merge(site), site != null, ModMerge.OnOtherPlatforms(site));
-        _known = made;
-        return made;
+        return _known = new KnownMods(stamp, ModMerge.Merge(site), site != null, ModMerge.OnOtherPlatforms(site));
     }
 
     /// <summary>
@@ -837,6 +858,16 @@ internal sealed partial class ModsTopics
 /// </summary>
 /// <param name="Installed">The installed mods.</param>
 /// <param name="Plan">Their plan.</param>
-/// <param name="Site">Whether the cache holds the website's list.</param>
+/// <param name="Known">The mods of the website they were checked against.</param>
+/// <param name="States">How each mod of the website stands in the game folder, see <see cref="ModScan.Detect"/>.</param>
 /// <param name="IniReadable">Whether Mods.ini could be read, or is missing.</param>
-internal sealed record Snapshot(IReadOnlyList<InstalledMod> Installed, PlanResult Plan, bool Site, bool IniReadable);
+internal sealed record Snapshot(IReadOnlyList<InstalledMod> Installed, PlanResult Plan, KnownMods Known, IReadOnlyDictionary<string, ModState> States, bool IniReadable);
+
+/// <summary>
+/// The mods of the cache's list of the website.
+/// </summary>
+/// <param name="Stamp">The stamp of the list's file they were made from.</param>
+/// <param name="Mods">The mods with a package for the platform the game runs on.</param>
+/// <param name="Site">Whether the cache holds the list.</param>
+/// <param name="Elsewhere">The mods without one.</param>
+internal sealed record KnownMods(string Stamp, IReadOnlyList<BrowsedMod> Mods, bool Site, IReadOnlyList<SiteMod> Elsewhere);

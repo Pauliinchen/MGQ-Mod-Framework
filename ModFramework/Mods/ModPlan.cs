@@ -2,6 +2,7 @@
 //  ModPlan.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Stamped the mods of a plan that are on
 //      Paulinchen  2026-12-21: Counted a mod that is part of the framework now as the framework for every need
 //      Paulinchen  2026-11-18: Took each mod's tag from its own code, else Regular, and wrote no tag into Mods.ini
 //      Paulinchen  2026-11-11: Kept a mod off or on whose update renamed it, from the line of its older name
@@ -24,6 +25,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using MGQParadox.ModFramework.Runtime;
 
 namespace MGQParadox.ModFramework.Mods;
@@ -116,6 +118,18 @@ internal static class ModPlan
         var written = ordered.Select(mod => new KeyValuePair<string, ModsIniEntry>(mod.Mod.Name, new ModsIniEntry(mod.On))).ToList();
         written.AddRange(ini.Where(line => !managed.Exists(mod => string.Equals(mod.Mod.Name, line.Key, StringComparison.OrdinalIgnoreCase)) && written.TrueForAll(kept => !string.Equals(kept.Key, line.Key, StringComparison.OrdinalIgnoreCase))));
         return new PlanResult(planned, written);
+    }
+
+    /// <summary>
+    /// Stamps the mods of a plan that are on: their names, tags and versions in the order they load
+    /// and their scripts, see <see cref="ModDeclaration"/>.
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>A short text that differs once another mod is on, one changed or the order did.</returns>
+    public static string StampOf(PlanResult plan)
+    {
+        var mods = plan.Mods.Where(planned => planned.On).Select(planned => $"{planned.Mod.Name}\t{planned.Tag}\t{planned.Mod.Version}\t{planned.Mod.Scripts}");
+        return ModHash.Of(string.Empty, Encoding.UTF8.GetBytes(string.Join('\n', mods)));
     }
 
     /// <summary>

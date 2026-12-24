@@ -2,6 +2,8 @@
 //  ModScanTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Covered the files changed, added, removed and renamed between two checks
+//                            - Read the installed mods from the scan, which tells how they stand too
 //      Paulinchen  2026-11-11: Dropped the check of a mod's own places, which the merge covers for a path through ..
 //      Paulinchen  2026-11-09: Covered a release folder extracted into Patch, whose scripts lie in its own Patch folder
 //      Paulinchen  2026-11-07: Covered a path through .. as no mod's own
@@ -12,7 +14,9 @@
 //
 //----------------------------------------------------------------
 
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using MGQParadox.ModFramework.Mods;
@@ -50,7 +54,7 @@ public sealed class ModScanTests
         var known = ModMerge.Merge(
             [ModMergeTests.SiteScript("level-cap", "Level Cap", "Level_Cap.rb", "1.5.2", ModMergeTests.Script)]);
 
-        var mods = InstalledMods.Scan(game.Path, known);
+        var mods = InstalledMods.Scan(game.Path, known).Mods;
 
         Assert.Equal(
             [
@@ -60,6 +64,48 @@ public sealed class ModScanTests
                 ("Party_Sheet", null, "?"),
             ],
             mods.Select(mod => (mod.Name, mod.Known?.Id, mod.Version)));
+    }
+
+    /// <summary>
+    /// Asserts that a second check sees what happened to the files since the first: one changed to
+    /// the same length, one added, one removed and one whose name is spelled in another case; and that
+    /// a file written just before a check is read again by the next even with the same write time.
+    /// </summary>
+    [Fact]
+    public void DetectTwice_SeesEveryFileChangedBetween()
+    {
+        using var game = new TempFolder();
+        string[] names = ["Changed", "Added", "Removed", "Renamed", "Fresh"];
+        var mods = ModMerge.Merge([.. names.Select(name => ModMergeTests.SiteScript(name.ToLowerInvariant(), name, name + ".rb", "1.5.2", ModMergeTests.Script))]);
+        var old = DateTime.UtcNow.AddDays(-1);
+        var now = DateTime.UtcNow;
+
+        void Put(string name, byte[] script, DateTime written)
+        {
+            game.Put($"Patch/{name}.rb", script);
+            File.SetLastWriteTimeUtc(Path.Combine(game.Path, "Patch", name + ".rb"), written);
+        }
+
+        string[] Statuses()
+        {
+            var states = ModScan.Detect(mods, game.Path);
+            return [.. names.Select(name => states["site:" + name.ToLowerInvariant()].Status)];
+        }
+
+        Put("Changed", ModMergeTests.Script, old);
+        Put("Removed", ModMergeTests.Script, old);
+        Put("Renamed", ModMergeTests.Script, old);
+        Put("Fresh", ModMergeTests.Script, now);
+        var before = Statuses();
+
+        Put("Changed", ModMergeTests.OldScript, old.AddMinutes(1));
+        Put("Added", ModMergeTests.Script, old);
+        File.Delete(Path.Combine(game.Path, "Patch", "Removed.rb"));
+        File.Move(Path.Combine(game.Path, "Patch", "Renamed.rb"), Path.Combine(game.Path, "Patch", "RENAMED.RB"));
+        Put("Fresh", ModMergeTests.OldScript, now);
+
+        Assert.Equal([ModStatus.Current, ModStatus.Available, ModStatus.Current, ModStatus.Current, ModStatus.Current], before);
+        Assert.Equal([ModStatus.Changed, ModStatus.Current, ModStatus.Available, ModStatus.Current, ModStatus.Changed], Statuses());
     }
 
     /// <summary>

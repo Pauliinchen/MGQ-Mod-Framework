@@ -2,6 +2,7 @@
 #  mod_config_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered how often the Mods tab checks the mods' files as it opens
 #      Paulinchen  2026-12-11: Checked that a row of values on the Display tab shows its arrows, which a click steps, and that a
 #                              mod's line of Left and Right leaves its help
 #      Paulinchen  2026-12-03: Checked that the lit tab shows its rows at once and confirm gives them the keys
@@ -121,13 +122,16 @@ def game_with(tabs)
   end
 end
 
-# Makes the DLL of a booted game that sorts the rows by mod.
+# Makes the DLL of a booted game that sorts the rows by mod and has no mods to list, the checks of
+# their files counted in $checks.
 #
 # @param tree [FakeTree] The tree.
 # @return [Object] The DLL.
 def options_dll(tree)
   dll = tree_dll(tree)
   dll.answer("options.groups") { |names| grouped_names(names) }
+  $checks = 0
+  dll.answer("mods.state") { |_request| $checks += 1; { "mods" => [] } }
   dll
 end
 
@@ -199,8 +203,10 @@ in_game_folder do
     scene.config_window.call_handler(:cancel)
     check("General gives the game's list the keys on its first row, and cancel there gives them back to the tab row",
           [general, [tabs.active, scene.config_window.active]], [[false, true, 0], [true, false]])
+    $checks = 0
     tabs.call_handler(:mod_settings)
     tell(tree, [])
+    check("the Mods tab checks the mods' files once as it opens", $checks, 1)
     window = tree.last("window")
     hidden = Mod_Framework::UI::Engine::GameWindows::Hidden
     check("the Mods tab opens the framework's window exactly over the game's list, which hides and waits with the tab row",

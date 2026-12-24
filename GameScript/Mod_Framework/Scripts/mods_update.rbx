@@ -2,6 +2,7 @@
 #  mods_update.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Asked for the state of the mods once for the updates and the title's Mods box
 #      Paulinchen  2026-11-08: Told the player to install a needed version of a mod by hand from its page
 #      Paulinchen  2026-11-07: Installed a needed update and started the game again once it was in, without the helper
 #                            - Removed the way by hand through Update.bat
@@ -28,8 +29,8 @@ module Mod_Framework
     # @return [Array<Hash>] Each {"id", "name", "folder", "installed", "latest", "framework"}; none
     #   without the DLL.
     def self.updates
-      answer = Updates.ask(false)
-      answer ? Array(answer["updates"]) : []
+      answer = Mod_Framework.available? ? Mod_Framework.bridge.call(UPDATES_TOPIC) : nil
+      answer.is_a?(Hash) ? Array(answer["updates"]) : []
     end
 
     # Runs a block whenever the check finds updates other than the ones it told last: as the game
@@ -121,17 +122,6 @@ module Mod_Framework
       # What starts this script's lines in the log.
       LOG_TAG = "mods updates"
 
-      # Asks the DLL for the updates.
-      #
-      # @param fetch [Boolean] Whether to fetch the lists again once they are old.
-      # @return [Hash, nil] {"fetching", "site", "updates"}; nil without the DLL.
-      def self.ask(fetch)
-        return nil unless Mod_Framework.available?
-
-        answer = Mod_Framework.bridge.call(UPDATES_TOPIC, fetch ? { "fetch" => true } : nil)
-        answer.is_a?(Hash) ? answer : nil
-      end
-
       # Keeps a block told of new updates, see Mods.on_updates.
       #
       # @param entry [Array] The tag, the block and its log.
@@ -142,14 +132,23 @@ module Mod_Framework
       # Checks the updates and tells new ones, unless the lists are being fetched.
       #
       # @param fetch [Boolean] Whether to fetch the lists again once they are old.
+      # @return [Hash, nil] The state of the mods it asked for, see Mods.state.
       def self.check(fetch)
-        answer = ask(fetch)
-        tell(Array(answer["updates"])) if answer && !answer["fetching"]
+        state = Mods.state(fetch)
+        tell(Array(state["updates"])) if state.is_a?(Hash) && !state["fetching"]
+        state
       end
 
-      # Follows the end of a fetch: tells new updates and settles the needs that waited.
+      # Follows the start of a title: checks the updates and opens the title's Mods box.
+      def self.title_started
+        state = check(true)
+        Title.open_box(state) if Title.installed?
+      end
+
+      # Follows the end of a fetch: tells new updates, has the title's Mods box draw its badges anew
+      # and settles the needs that waited.
       def self.fetched
-        check(false)
+        Title.show_badges(check(false))
         waiting = @waiting
         @waiting = []
         waiting.each { |name, version, options, done| require(name, version, options.merge(:fetched => true), done) }
@@ -359,11 +358,12 @@ module Mod_Framework
         result
       end
 
-      # Checks the updates at each title, fetching the lists again once they are old.
+      # Checks the updates at each title, fetching the lists again once they are old, and opens the
+      # title's Mods box.
       def self.install
         return unless defined?(::Scene_Base) && ::Scene_Base.method_defined?(:post_start)
 
-        Hooks.after(::Scene_Base, :post_start, LOG_TAG) { Mod_Framework::Mods::Updates.check(true) if defined?(::Scene_Title) && is_a?(::Scene_Title) }
+        Hooks.after(::Scene_Base, :post_start, LOG_TAG) { Mod_Framework::Mods::Updates.title_started if defined?(::Scene_Title) && is_a?(::Scene_Title) }
       rescue => e
         log("the check at the title could not be added: #{Logging.failure(e)}")
       end

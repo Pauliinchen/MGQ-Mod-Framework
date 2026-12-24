@@ -2,6 +2,7 @@
 //  ModsTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Covered the plan, the updates and the browser's state told by one check, and the stamp of the mods
 //      Paulinchen  2026-12-21: Covered the Equipment Window as part of the framework, its changed copy kept and its released script removed
 //                            - Expected the Equipment Window among the parts of the framework the list of installed mods names
 //      Paulinchen  2026-11-18: Gave Level Cap and the mods of a collection the tag and the requirements in their own code
@@ -455,6 +456,30 @@ public void Needs_ListsWhatInstallsTurnsOnOrComesFromItsAuthor()
 
         Assert.Equal((true, false), (opened["opened"].AsBool(), elsewhere["opened"].AsBool()));
         Assert.Equal(["https://mgqonline.org/mods/level-cap"], _opened);
+    }
+
+    /// <summary>
+    /// Asserts that the state tells the plan and the updates as their own topics do and the browser
+    /// tells the state, so a page asks once, and that the plan's stamp stays while the mods do and
+    /// changes with a script of a mod that is on, also one only the mod loads itself.
+    /// </summary>
+    [Fact]
+    public void State_TellsThePlanTheUpdatesAndTheModsStamp()
+    {
+        StoreNewerList("https://mgqonline.org/mods/level-cap");
+
+        var state = _ui.Value(ModsTopics.StateTopic).AsHash();
+        var plan = _ui.Value(ModsTopics.PlanTopic).AsHash();
+        var browsed = _ui.Value(ModsTopics.BrowseTopic, new RubyHash { { "state", true } }).AsHash();
+
+        Assert.Equal(plan["load"], state["plan"].AsHash()["load"]);
+        Assert.Equal(plan["stamp"], state["plan"].AsHash()["stamp"]);
+        Assert.Equal(_ui.Value(ModsTopics.UpdatesTopic).AsHash()["updates"], state["updates"]);
+        Assert.Equal(state["mods"], browsed["state"].AsHash()["mods"]);
+
+        _game.Put("Patch/Own/Parts/heavy.rbx", Newer);
+
+        Assert.NotEqual(plan["stamp"], _ui.Value(ModsTopics.PlanTopic).AsHash()["stamp"]);
     }
 
     /// <summary>

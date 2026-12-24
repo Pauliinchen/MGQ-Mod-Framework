@@ -2,6 +2,7 @@
 //  ModPlanTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Read the installed mods from the scan, which tells how they stand too
 //      Paulinchen  2026-11-18: Covered the tag and the requirements each mod states in its own code, a mod stating none as Regular
 //      Paulinchen  2026-11-06: Covered the website as the only source of mods
 //                            - Left out the retagged mark of Mods.ini lines, which no release wrote
@@ -77,7 +78,7 @@ public sealed class ModPlanTests
         game.Put("Patch/Lonely.rb", Code("module Lonely\n  MOD_REQUIRES = [\n    \"Gone_Mod\", # never installed\n  ]\nend\n"));
         game.Put("Patch/Online/core.rb", Code("module Online\n  MOD_TAG = :title\nend\n"));
 
-        var plan = ModPlan.Build(InstalledMods.Scan(game.Path, []), Lines(("Plain", "on Title"), ("Rarity", "off Regular")), "0.1.0");
+        var plan = ModPlan.Build(InstalledMods.Scan(game.Path, []).Mods, Lines(("Plain", "on Title"), ("Rarity", "off Regular")), "0.1.0");
 
         Assert.Equal(
             [

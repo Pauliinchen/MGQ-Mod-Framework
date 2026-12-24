@@ -2,6 +2,7 @@
 #  mods_update_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered how often a title and the end of a fetch check the mods' files
 #      Paulinchen  2026-11-07: Checked that a needed update installs, then starts the game again, and tells a failed install
 #                            - Removed the way by hand through Update.bat
 #                            - Took a mod of no name as the example of a need
@@ -67,8 +68,17 @@ in_game_folder do
     check("on_updates hears of the updates again once they change", told.last, ["Discord 2.0", "Level Cap 1.1"])
     Object.class_eval("class Scene_Base; def post_start; end; end; class Scene_Title < Scene_Base; end")
     mods::Updates.install
-    Scene_Title.new.post_start
-    check("each title asks for the lists again", $requests.last, ["mods.updates", { "fetch" => true }])
+    started = checks_in do
+      Scene_Title.new.post_start
+      frame
+    end
+    check("each title checks the mods' files once for the updates and its Mods box, asking for the lists again",
+          [started, $requests.last, Mod_Framework::UI::Engine::Layer.tops.last.id], [["mods.state"], ["mods.state", { "fetch" => true }], "mf_title_mods"])
+    fetched = checks_in do
+      $dll.post("mods.fetched", "site" => true)
+      2.times { frame }
+    end
+    check("so does the end of a fetch", fetched, ["mods.state"])
     # A need the installed version meets, then one the lists meet, declined.
     results = []
     $required["level-cap"] = need("current")

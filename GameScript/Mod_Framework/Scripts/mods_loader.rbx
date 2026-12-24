@@ -2,6 +2,7 @@
 #  mods_loader.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Followed the mods turned on and off from the state the closing screen asked for
 #      Paulinchen  2026-12-21: Told the player once that the old copy of a mod part of the framework now was removed
 #      Paulinchen  2026-12-15: Told mods whether the player is in the game as they enter it and as the title comes back
 #                            - Kept every hook's wrap in its method while mods load
@@ -1277,18 +1278,18 @@ module Mod_Framework
       # player came back to after entering, such as by cancelling a mod's own choice at New Game,
       # counts as entered, so every change there waits for the game to start again.
       #
-      # @param on [Array<String>] The names of the managed mods that are on.
+      # @param state [Hash] The state of the mods as the screen closes, see Mods.state.
       # @param retagged [Array<String>] The names of the mods retagged in this game session.
-      def self.follow_changes(on, retagged)
+      def self.follow_changes(state, retagged)
         return log("the mods turned on and off wait for the game to start again, since the title counts as entered") if @entered
 
-        title_mods = pending(Mods.plan, ["Title"]).reject { |name, _tag, _place| retagged.include?(name) }
+        title_mods = pending(Mods.plan(state), ["Title"]).reject { |name, _tag, _place| retagged.include?(name) }
         unless title_mods.empty?
           loaded = []
           set_up_runs { loaded = load_boot_mods(title_mods) }
           log("turned on at the title, loaded #{described(loaded)}")
         end
-        keys = on.map { |name| name.downcase }
+        keys = Array(state["mods"]).select { |mod| mod["on"] }.map { |mod| mod["name"].downcase }
         changed = false
         @title_commands.each do |entry|
           next if entry[:mod].nil?

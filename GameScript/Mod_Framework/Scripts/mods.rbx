@@ -2,6 +2,7 @@
 #  mods.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Took the plan and the names of the mods that are on from a state asked before
 #      Paulinchen  2026-12-21: Named the mod of a backtrace's file and the mod nearest its raise for every caller
 #                            - Counted the Equipment Window, part of the framework now, as no mod in Patch
 #      Paulinchen  2026-12-20: Turned a mod off for every caller, asking first when other mods need it
@@ -108,10 +109,23 @@ module Mod_Framework
     # "summary", "source", "page", "place", "tag", "tag_from", "on", "version", "latest", "update",
     # "id", "requires", "needs", "needed_by" and "warnings" (see ModsTopics.StateTopic).
     #
-    # @return [Hash, nil] {"mods", "fetching", "site", "ini", "parts"}, "parts" the names of the mods
-    #   that are part of the framework now, such as "Equipment_Window"; nil without the DLL.
-    def self.state
-      Mod_Framework.available? ? Mod_Framework.bridge.call(STATE_TOPIC) : nil
+    # @remarks Each call checks the files of the mods, so a page asks once per opening or redraw and
+    #   hands the answer on.
+    # @param fetch [Boolean] Whether to fetch the website's lists again once they are old.
+    # @return [Hash, nil] {"mods", "fetching", "site", "ini", "parts", "updates", "plan"}, "parts" the
+    #   names of the mods that are part of the framework now, such as "Equipment_Window", "updates"
+    #   as updates lists them, "plan" as plan tells it; nil without the DLL.
+    def self.state(fetch = false)
+      Mod_Framework.available? ? told(Mod_Framework.bridge.call(STATE_TOPIC, fetch ? { "fetch" => true } : nil)) : nil
+    end
+
+    # Notes the names of the mods that are on from a state the DLL told, for on_names.
+    #
+    # @param state [Object] What the DLL answered.
+    # @return [Object] It, unchanged.
+    def self.told(state)
+      @on_names = state["mods"].select { |mod| mod["on"] }.map { |mod| mod["name"].to_s } if state.is_a?(Hash) && state["mods"].is_a?(Array)
+      state
     end
 
     # Lists the installed mods in the order they load, as the Mod List shows them.
@@ -133,11 +147,16 @@ module Mod_Framework
 
     # Plans the loading of the mods that are on.
     #
+    # @param state [Hash, nil] The state of the mods asked just before, which tells the plan too; nil
+    #   to ask now.
     # @return [Hash] {"load" => [[name, tag, place, version], ...] in the order they load,
-    #   "warnings" => [[mod, kind, name, version], ...]}; without the DLL from Mods.ini, with no
-    #   versions and no warnings.
-    def self.plan
-      planned = Mod_Framework.available? ? Mod_Framework.bridge.call(PLAN_TOPIC) : nil
+    #   "warnings" => [[mod, kind, name, version], ...], "stamp" => a text that tells the mods that
+    #   are on and their scripts apart}; without the DLL from Mods.ini, with no versions, no warnings
+    #   and no stamp.
+    def self.plan(state = nil)
+      planned = if state then state["plan"]
+                elsif Mod_Framework.available? then Mod_Framework.bridge.call(PLAN_TOPIC)
+                end
       @planned = planned || plan_from_ini
     end
 
@@ -154,7 +173,7 @@ module Mod_Framework
     # @return [Hash, nil] The state after them with "written" and "refused"; nil without the DLL.
     def self.set(changes)
       @on_names = nil
-      Mod_Framework.available? ? Mod_Framework.bridge.call(SET_TOPIC, changes) : nil
+      Mod_Framework.available? ? told(Mod_Framework.bridge.call(SET_TOPIC, changes)) : nil
     end
 
     # Tells whether Mods.ini kept a change.
@@ -243,20 +262,13 @@ module Mod_Framework
       mod["id"] && mod["version"] == "?" ? true : false
     end
 
-    # Lists the names of the installed mods that are on, read once and again after the player
-    # turned mods on or off or removed one; without the DLL those of the plan last asked.
+    # Lists the names of the installed mods that are on, as the state asked last tells them, asked
+    # again after the player removed one; without the DLL those of the plan last asked.
     #
     # @return [Array<String>] The names, such as "Level_Cap".
     def self.on_names
-      return @on_names if @on_names
-
-      listed = state
-      names = if listed.is_a?(Hash)
-                Array(listed["mods"]).select { |mod| mod["on"] }.map { |mod| mod["name"].to_s }
-              else
-                Array((@planned || {})["load"]).map { |entry| entry[0].to_s }
-              end
-      @on_names = names
+      state unless @on_names
+      @on_names ||= Array((@planned || {})["load"]).map { |entry| entry[0].to_s }
     end
 
     # Forgets the names of the mods that are on, so on_names reads them anew.

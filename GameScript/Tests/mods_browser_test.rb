@@ -2,6 +2,7 @@
 #  mods_browser_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered how often a search checks the mods' files
 #      Paulinchen  2026-12-11: Expected an upvote in the tertiary color
 #      Paulinchen  2026-11-11: Had the DLL turn the collection on and tell the other mods that are on and the needs an install brings
 #      Paulinchen  2026-11-08: Covered a Data mod, whose page has no Install and which a collection's install leaves out
@@ -148,9 +149,10 @@ in_game_folder do
     # The search: the DLL is asked with what was typed and the cards show what it lets through.
     search = window.find(:mf_browser_search)
     $browsed = $browsed.merge("mods" => [$browsed["mods"][2]])
-    tell(tree, [[search.node, "focus"], [search.node, "change", "map"]])
-    check("typing asks the DLL for the search and shows what it lets through, with how many of all",
-          [last_request("mods.browse")["search"], shown_names(window), window.find(:mf_browser_bar).children[0].children[1].text], ["map", ["Map Display"], "1 of 4"])
+    searched = checks_in { tell(tree, [[search.node, "focus"], [search.node, "change", "map"]]) }
+    check("typing asks the DLL once for the search and shows what it lets through, with how many of all",
+          [searched, last_request("mods.browse")["search"], shown_names(window), window.find(:mf_browser_bar).children[0].children[1].text],
+          [["mods.browse"], "map", ["Map Display"], "1 of 4"])
     tell(tree, [[search.node, "cancelled"], [search.node, "rest"]])
     $browsed = $browsed.merge("mods" => fresh_browsed["mods"])
     $browsed["mods"].find { |mod| mod["name"] == "Invasions" }.merge!("upvotes" => 3, "vote" => nil, "rate" => nil)

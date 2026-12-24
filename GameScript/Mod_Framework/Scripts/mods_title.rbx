@@ -2,6 +2,7 @@
 #  mods_title.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Drew the Mods box from one state of the mods, the one just asked where a screen closed or the title opens it
 #      Paulinchen  2026-12-11: Counted the updates on Browser in the color of an update, the info color
 #      Paulinchen  2026-12-02: Kept Browser and Mods, the Mod List, in the Mods box, now that Settings holds the rest
 #      Paulinchen  2026-11-18: Joined the Mods box to the title's commands the framework draws, beside their window
@@ -67,6 +68,9 @@ module Mod_Framework
       # How often what the box shows changed, which renders it again.
       @serial = 0
 
+      # The state of the mods asked just before the box draws, nil for the box to ask itself.
+      @handed = nil
+
       # Whether the box comes onto the title.
       @installed = false
 
@@ -75,33 +79,33 @@ module Mod_Framework
       # What starts this script's lines in the log.
       LOG_TAG = "mods title"
 
-      # Has the Mods box come onto every title, once, as the framework boots with the DLL and its
-      # list of mods, which the screens need; without them no box comes.
+      # Has the Mods box come onto every title, see Updates.title_started, once, as the framework
+      # boots with the DLL and its list of mods, which the screens need; without them no box comes.
+      # The title's commands stay around their middle as mods add commands to them.
       def self.install
         return if @installed || !defined?(::Window_TitleCommand) || !screens?
 
         @installed = true
-        Mod_Framework.bridge.on(FETCHED_TOPIC) { |_event| Mod_Framework::Mods::Title.show_badges }
-        Run.on_start(LOG_TAG, :dll => true) { Mod_Framework::Mods::Title.follow_titles }
+        Run.on_start(LOG_TAG, :dll => true) { UI::Engine::Adopt.adopt(::Window_TitleCommand, :keep_center => true) }
       rescue => e
         log("the title's Mods box could not be added: #{Logging.failure(e)}")
       end
 
-      # Opens the box at each title once the title has started, and keeps the title's commands
-      # around their middle as mods add commands to them.
-      def self.follow_titles
-        return unless defined?(::Scene_Base) && ::Scene_Base.method_defined?(:post_start)
-
-        UI::Engine::Adopt.adopt(::Window_TitleCommand, :keep_center => true)
-        Hooks.after(::Scene_Base, :post_start, LOG_TAG) { Mod_Framework::Mods::Title.open_box if defined?(::Scene_Title) && is_a?(::Scene_Title) }
+      # Tells whether the box comes onto the title.
+      #
+      # @return [Boolean] Whether it does.
+      def self.installed?
+        @installed
       end
 
       # Opens the box beside the title's commands, which closes with the title's scene.
       #
+      # @param state [Hash, nil] The state of the mods, asked now by default, see Mods.state.
       # @return [Object, nil] Its handle, nil when it did not open.
-      def self.open_box
-        return nil unless screens?
+      def self.open_box(state = Mods.state)
+        return nil unless state.is_a?(Hash)
 
+        @handed = state
         handle = UI.open(TitleModsBox)
         log(handle ? "opened #{ID} beside the title's commands" : "#{ID} did not open")
         handle
@@ -119,7 +123,11 @@ module Mod_Framework
 
       # Has the box draw its commands anew with their badges, such as once the fetch ended or a
       # screen it opened closed.
-      def self.show_badges
+      #
+      # @param state [Hash, nil] The state of the mods asked just before, see Mods.state; nil for the
+      #   box to ask as it draws.
+      def self.show_badges(state = nil)
+        @handed = state
         @serial += 1
       end
 
@@ -139,26 +147,10 @@ module Mod_Framework
 
       # Counts the updates for Browser's badge, once the website was fetched.
       #
+      # @param state [Hash, nil] The installed mods, see Mods.state.
       # @return [Integer] The count; 0 while the fetch runs.
-      def self.update_count
-        updates_of(Updates.ask(false)).size
-      end
-
-      # Tells whether Mods shows its dot.
-      #
-      # @return [Boolean] Whether a mod has trouble, see trouble_of.
-      def self.trouble?
-        trouble_of(Mods.state) ? true : false
-      end
-
-      # Takes the updates, once the website was fetched.
-      #
-      # @param answer [Hash, nil] The updates, see Updates.ask.
-      # @return [Array<Hash>] The updates; none while the fetch runs.
-      def self.updates_of(answer)
-        return [] unless answer.is_a?(Hash) && !answer["fetching"]
-
-        Array(answer["updates"])
+      def self.update_count(state)
+        state.is_a?(Hash) && !state["fetching"] ? Array(state["updates"]).size : 0
       end
 
       # Names the first mod that is on and failed to load, misses a requirement or does not work
@@ -197,8 +189,10 @@ module Mod_Framework
       #
       # @return [Array<Hash>] Each command {:id, :text, :disabled, :badge, :badge_color, :open}.
       def self.commands
-        [{ :id => :mods_browser, :text => TEXTS[:browser], :disabled => !browser?, :badge => update_count, :badge_color => ModBrowser::STATUS_COLORS[ModBrowser::UPDATE], :open => lambda { Mod_Framework::Mods::Title.open_browser } },
-         { :id => :mods_list, :text => TEXTS[:list], :badge => trouble?, :badge_color => :warning, :open => lambda { Mod_Framework::Mods::Title.open_mods } }]
+        state = @handed || Mods.state
+        @handed = nil
+        [{ :id => :mods_browser, :text => TEXTS[:browser], :disabled => !browser?, :badge => update_count(state), :badge_color => ModBrowser::STATUS_COLORS[ModBrowser::UPDATE], :open => lambda { Mod_Framework::Mods::Title.open_browser } },
+         { :id => :mods_list, :text => TEXTS[:list], :badge => trouble_of(state) ? true : false, :badge_color => :warning, :open => lambda { Mod_Framework::Mods::Title.open_mods } }]
       end
 
       # Tells a command's row: its text, its icon, whether it can be picked, and its badge.
@@ -282,7 +276,7 @@ module Mod_Framework
 
       # Describes the box.
       def render
-        commands = Title.commands
+        commands = memo(Title.serial) { Title.commands }
         width = Title.width_of(Loader.box_rows(commands))
         window nil, id: Title::ID, beside: Title.commands_window, side: :left, join: true, theme: :game, width: width do
           stack spacing: 0 do

@@ -2,6 +2,7 @@
 #  mods_title_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered how often the Mods box, the Mod List and the browser check the mods' files
 #      Paulinchen  2026-12-02: Read Browser and Mods alone in the Mods box and the title command Settings opening Settings
 #      Paulinchen  2026-11-15: Read Keybinds in the Mods box and opened the Keybinds window from it
 #      Paulinchen  2026-11-07: Took a Title mod of no name as the example
@@ -93,8 +94,11 @@ in_game_folder do
     focus_asked = lambda { (tree.changes.reverse.find { |change| change.key?("focus_in") } || {})["focus_in"] }
 
     # The box as the title shows it, before and after the fetch.
-    handle = mods::Title.open_box
-    step.call([])
+    handle = nil
+    opened = checks_in do
+      handle = mods::Title.open_box
+      step.call([])
+    end
     box = ui::Engine::Layer.tops.last.root.engine
     list = nodes_of(tree, "list").last
     rows = lambda { ui::Engine::Tree.component(list).rows }
@@ -110,22 +114,28 @@ in_game_folder do
     # Mods opens the Mod List, which hides the box and the commands; closing it gives the
     # box the keys back and shows the dot of a mod that now misses a requirement.
     tree.post("states", list => ui::Engine::Tree::FOCUSED)
-    step.call([[list, "change", 1], [list, "submit", 1]])
+    opened += checks_in { step.call([[list, "change", 1], [list, "submit", 1]]) }
     screen = open_screen.call
     check("Mods opens the Mod List over the hidden box and commands",
           [screen.id, title.visible, tree.nodes[box.node][:props]["visible"]], ["mf_mods", false, false])
     $mods.find { |mod| mod["name"] == "Map_Display" }["needs"] = [["Level Cap", "2.0", "missing", "", ""]]
-    screen.root.engine.close(:script)
-    2.times { step.call([]) }
+    closed = checks_in do
+      screen.root.engine.close(:script)
+      2.times { step.call([]) }
+    end
     check("closing it shows both again, asks the box to take the keys and puts the dot on Mods",
           [title.visible, tree.nodes[box.node][:props]["visible"], focus_asked.call, rows.call[1][:badge]], [true, true, box.node, true])
 
     # Browser opens the mod browser.
-    step.call([[list, "change", 0], [list, "submit", 0]])
+    opened += checks_in { step.call([[list, "change", 0], [list, "submit", 0]]) }
     browser = mods::Browser.current
     check("Browser opens the mod browser on the UI layer, which hides the commands", [browser.is_a?(mods::ModBrowser), title.visible], [true, false])
-    browser.close
-    2.times { step.call([]) }
+    closed += checks_in do
+      browser.close
+      2.times { step.call([]) }
+    end
+    check("the box, the Mod List and the browser each check the mods' files once as they open and once as they close",
+          [opened, closed], [%w[mods.state mods.state mods.browse], %w[mods.state mods.state]])
 
     # A mod's own row in the box, renamed by another mod's patch, runs its block; it leaves once its
     # :if is false.
@@ -143,7 +153,7 @@ in_game_folder do
 
     # A mod's command on the title's commands comes through a patch, before Shutdown, once its mod
     # is on.
-    mods::Loader.follow_changes(["Core_Lib", "Online_Arena"], [])
+    mods::Loader.follow_changes(mods.state, [])
     title.refresh
     arena = title.symbols.index(:mods_online_arena_arena)
     check("a Title mod's command stands on the title's commands before Shutdown once its mod is on", arena && title.symbols[arena + 1], :mf_settings)

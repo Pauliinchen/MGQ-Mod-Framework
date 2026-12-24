@@ -2,6 +2,7 @@
 //  PatchFolder.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Found the paths and the mods in a listing that lists each folder once per check
 //      Paulinchen  2026-12-21: Counted the mods that are part of the framework now as no mods in Patch
 //      Paulinchen  2026-11-11: Refused only paths that leave Patch and the loader and framework files for any mod but the
 //                              framework, instead of keeping each mod to its own script and folder
@@ -82,27 +83,18 @@ internal static class PatchFolder
     /// Builds the Patch folder's full path, as the game folder spells it.
     /// </summary>
     /// <param name="gameFolder">The game folder.</param>
+    /// <param name="folders">The folders of the check it is part of; <see langword="null"/> to list them now.</param>
     /// <returns>The full path.</returns>
-    public static string PathOf(string gameFolder) => Resolve(Path.GetFullPath(gameFolder), Name);
+    public static string PathOf(string gameFolder, FolderListing? folders = null) => (folders ?? new FolderListing()).Resolve(Path.GetFullPath(gameFolder), Name);
 
     /// <summary>
-    /// Builds the full path of a path inside a folder, each part spelled as the folder spells it
-    /// already, ignoring case; a part not there yet keeps its own spelling.
+    /// Builds the full path of a path inside a folder as the folder spells it now, see
+    /// <see cref="FolderListing.Resolve"/>.
     /// </summary>
     /// <param name="folder">The folder's full path.</param>
     /// <param name="relative">The path inside it, with either slash.</param>
     /// <returns>The full path.</returns>
-    public static string Resolve(string folder, string relative)
-    {
-        var path = folder;
-
-        foreach (var part in relative.Split('/', '\\').Where(part => part.Length > 0))
-        {
-            path = Path.Combine(path, SpelledIn(path, part));
-        }
-
-        return path;
-    }
+    public static string Resolve(string folder, string relative) => new FolderListing().Resolve(folder, relative);
 
     /// <summary>
     /// Tells whether a name is one a mod takes: one file's or folder's name that Windows keeps as it
@@ -219,38 +211,22 @@ internal static class PatchFolder
     /// <see cref="RowsOf"/> restates this rule over a package's list of files, so the two change together.
     /// </remarks>
     /// <param name="gameFolder">The game folder.</param>
+    /// <param name="folders">The folders of the check it is part of; <see langword="null"/> for a check of its own.</param>
     /// <returns>The names, sorted; a name that is no mod's is left out, logged when it would be one.</returns>
-    public static List<string> ModNames(string gameFolder)
+    public static List<string> ModNames(string gameFolder, FolderListing? folders = null)
     {
-        var patch = PathOf(gameFolder);
+        folders ??= new FolderListing();
+        var patch = PathOf(gameFolder, folders);
+        var scripts = folders.FilesIn(patch).Where(file => IsScript(file.Name)).Select(file => file.Name[..^Script.Length]);
+        var holding = folders.FoldersIn(patch).Where(folder => HoldsOwnScript(folder, folders)).Select(folder => folder.Name);
+        var names = scripts.Concat(holding).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
-        try
+        foreach (var name in names.Where(name => !IsName(name) && !NotMods.Contains(name, StringComparer.OrdinalIgnoreCase)))
         {
-            if (!Directory.Exists(patch))
-            {
-                return [];
-            }
-
-            var scripts = Directory.EnumerateFiles(patch).Select(Path.GetFileName).OfType<string>()
-                .Where(file => file.EndsWith(Script, StringComparison.OrdinalIgnoreCase))
-                .Select(file => file[..^Script.Length]);
-            var folders = Directory.EnumerateDirectories(patch)
-                .Where(HoldsOwnScript)
-                .Select(Path.GetFileName).OfType<string>();
-            var names = scripts.Concat(folders).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
-
-            foreach (var name in names.Where(name => !IsName(name) && !NotMods.Contains(name, StringComparer.OrdinalIgnoreCase)))
-            {
-                Log.Write($"Patch/{name} is left out of the mods: rename it without \"=\" and trailing dots or spaces");
-            }
-
-            return names.Where(IsName).ToList();
+            Log.Write($"Patch/{name} is left out of the mods: rename it without \"=\" and trailing dots or spaces");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Write($"could not list the mods in Patch: {ex.Message}");
-            return [];
-        }
+
+        return names.Where(IsName).ToList();
     }
 
     /// <summary>
@@ -261,17 +237,14 @@ internal static class PatchFolder
     /// A release zip extracted into Patch leaves its scripts in such a Patch folder, where they belong
     /// to no mod and the loader names them in a message instead.
     /// </remarks>
-    /// <param name="folder">The folder's full path.</param>
+    /// <param name="folder">The folder.</param>
+    /// <param name="folders">The folders of the check.</param>
     /// <returns>Whether it does.</returns>
-    private static bool HoldsOwnScript(string folder)
+    private static bool HoldsOwnScript(DirectoryInfo folder, FolderListing folders)
     {
-        var below = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-        var inside = new EnumerationOptions { IgnoreInaccessible = true };
+        var misplaced = Path.Combine(folder.FullName, Name) + Path.DirectorySeparatorChar;
 
-        return Directory.EnumerateFiles(folder, "*" + Script, inside).Any(IsScript)
-            || Directory.EnumerateDirectories(folder, "*", inside)
-                .Where(sub => !Same(Path.GetFileName(sub), Name))
-                .Any(sub => Directory.EnumerateFiles(sub, "*" + Script, below).Any(IsScript));
+        return folders.FilesBelow(folder.FullName).Any(file => IsScript(file.Name) && !file.FullName.StartsWith(misplaced, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -280,30 +253,6 @@ internal static class PatchFolder
     /// <param name="file">The file's path.</param>
     /// <returns>Whether it ends in <see cref="Script"/>, whatever its case.</returns>
     private static bool IsScript(string file) => file.EndsWith(Script, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Finds how a folder spells an entry, ignoring case.
-    /// </summary>
-    /// <param name="folder">The folder's full path.</param>
-    /// <param name="name">The entry's name.</param>
-    /// <returns>The name as the folder spells it: the name itself when the folder holds it so or holds no such entry.</returns>
-    private static string SpelledIn(string folder, string name)
-    {
-        try
-        {
-            if (!Directory.Exists(folder))
-            {
-                return name;
-            }
-
-            var found = Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).OfType<string>().Where(entry => Same(entry, name)).ToList();
-            return found.Contains(name, StringComparer.Ordinal) ? name : found.FirstOrDefault() ?? name;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return name;
-        }
-    }
 
     /// <summary>
     /// Tells whether two names are one, as the game finds files.

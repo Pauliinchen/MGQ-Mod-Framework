@@ -2,6 +2,7 @@
 //  ModScan.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Listed each folder once per check and kept the hashes of the files with the rest read from them
 //      Paulinchen  2026-11-11: Left another mod's script that an older package carried out of the signs that a mod is installed
 //                            - Read a whole copy beside files only other versions list as an update in part
 //                            - Read a copy that misses files of a version or holds files of older ones as an update in part
@@ -19,7 +20,6 @@
 //----------------------------------------------------------------
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -34,24 +34,17 @@ namespace MGQParadox.ModFramework.Mods;
 internal static class ModScan
 {
     /// <summary>
-    /// The hashes of each file read, by its full path, kept until its length or write time changes.
-    /// </summary>
-    /// <remarks>
-    /// A file rewritten with the same length within the write time's resolution, two seconds on FAT and exFAT, keeps its
-    /// old hashes; every write by an install or a removal goes through the bytes instead.
-    /// </remarks>
-    private static readonly ConcurrentDictionary<string, KeptHashes> Memo = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
     /// Tells how each mod stands in the Patch folder.
     /// </summary>
     /// <param name="mods">The mods.</param>
     /// <param name="gameFolder">The game's folder.</param>
     /// <param name="logged">Whether each mod's state is logged, as the mod browser does.</param>
+    /// <param name="folders">The folders of the check it is part of; <see langword="null"/> for a check of its own.</param>
     /// <returns>Each mod's state by its id.</returns>
-    public static IReadOnlyDictionary<string, ModState> Detect(IReadOnlyList<BrowsedMod> mods, string gameFolder, bool logged = true)
+    public static IReadOnlyDictionary<string, ModState> Detect(IReadOnlyList<BrowsedMod> mods, string gameFolder, bool logged = true, FolderListing? folders = null)
     {
-        var patch = PatchFolder.PathOf(gameFolder);
+        folders ??= new FolderListing();
+        var patch = PatchFolder.PathOf(gameFolder, folders);
         var read = new Dictionary<string, (bool Exists, FileHashes? Hashes)>(StringComparer.OrdinalIgnoreCase);
         var states = new Dictionary<string, ModState>(StringComparer.Ordinal);
 
@@ -59,7 +52,7 @@ internal static class ModScan
         {
             if (!read.TryGetValue(path, out var file))
             {
-                read[path] = file = HashesOf(patch, path);
+                read[path] = file = HashesOf(folders, patch, path);
             }
 
             return file;
@@ -289,34 +282,34 @@ internal static class ModScan
     /// Hashes a file inside the Patch folder, found whatever the case of its name, reading it again
     /// only when it is new or its length or write time changed.
     /// </summary>
+    /// <param name="folders">The folders of the check.</param>
     /// <param name="patch">The Patch folder's full path.</param>
     /// <param name="path">The path inside it.</param>
     /// <returns>Whether it exists, and its hashes; none for a file missing, outside Patch or that cannot be read.</returns>
-    private static (bool Exists, FileHashes? Hashes) HashesOf(string patch, string path)
+    private static (bool Exists, FileHashes? Hashes) HashesOf(FolderListing folders, string patch, string path)
     {
-        if (FolderGuard.Inside(patch, PatchFolder.Resolve(patch, path)) is not { } full)
+        if (FolderGuard.Inside(patch, folders.Resolve(patch, path)) is not { } full)
         {
+            return (false, null);
+        }
+
+        if (folders.FileAt(full) is not { } file)
+        {
+            FileMemo.Forget(full);
             return (false, null);
         }
 
         try
         {
-            var info = new FileInfo(full);
+            var kept = FileMemo.Of(file);
 
-            if (!info.Exists)
+            if (kept.Hashes == null)
             {
-                Memo.TryRemove(full, out _);
-                return (false, null);
+                kept = kept with { Hashes = ModHash.Hashes(path, File.ReadAllBytes(full)) };
+                FileMemo.Keep(file, kept);
             }
 
-            if (Memo.TryGetValue(full, out var kept) && kept.Length == info.Length && kept.Written == info.LastWriteTimeUtc)
-            {
-                return (true, kept.Hashes);
-            }
-
-            var hashes = ModHash.Hashes(path, File.ReadAllBytes(full));
-            Memo[full] = new KeptHashes(info.Length, info.LastWriteTimeUtc, hashes);
-            return (true, hashes);
+            return (true, kept.Hashes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -324,12 +317,4 @@ internal static class ModScan
             return (true, null);
         }
     }
-
-    /// <summary>
-    /// The hashes of a file as it was when it was read.
-    /// </summary>
-    /// <param name="Length">Its length then.</param>
-    /// <param name="Written">Its write time then, in UTC.</param>
-    /// <param name="Hashes">Its hashes.</param>
-    private sealed record KeptHashes(long Length, DateTime Written, FileHashes Hashes);
 }

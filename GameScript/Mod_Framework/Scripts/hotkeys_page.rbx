@@ -2,7 +2,8 @@
 #  hotkeys_page.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Took the title of a group from Hotkeys, which knows the word its name ends with
+#      Paulinchen  2026-12-24: Asked for the installed mods once as the page opens
+#                            - Took the title of a group from Hotkeys, which knows the word its name ends with
 #      Paulinchen  2026-12-10: Let a fresh Up on the first row of the Keybinds tab go back to the tab row
 #      Paulinchen  2026-12-03: Drew the Keybinds tab in the look and the rows of the game's rows window, its cancel giving the tabs the keys back
 #      Paulinchen  2026-12-02: Titled the keybinds of a mod the website does not know by the group of its rows, not its file
@@ -70,11 +71,14 @@ module Mod_Framework
     # Whether a fresh Up on its first row takes cancel, see options_list's up_cancels:.
     param :up_cancels, false
 
+    # The installed mods as the page opened, whose titles and order the headings take.
+    state(:listed) { Mods.listed }
+
     # Describes the list.
     def render
-      options_list rows: -> { HotkeysPage.rows(title) }, hold_keys: true, id: ROWS_ID, help_line: help_below && help_window.nil?,
+      options_list rows: -> { HotkeysPage.rows(title, listed) }, hold_keys: true, id: ROWS_ID, help_line: help_below && help_window.nil?,
                    help_window: help_window, game_rows: game_rows, up_cancels: up_cancels, width: :fill, align_self: :stretch,
-                   on_enter: -> { HotkeysPage.opened(where, title) }
+                   on_enter: -> { HotkeysPage.opened(where, HotkeysPage.rows(title, listed)) }
     end
 
     # Lists the page's rows: Layout and Reset Keybinds where the player picks a layout, the game
@@ -83,8 +87,9 @@ module Mod_Framework
     #
     # @param title [Boolean] Whether it shows at the title, with the remembered hotkeys of the
     #   Regular mods that are on.
+    # @param listed [Array<Hash>] The installed mods, asked now by default, see Mods.listed.
     # @return [Array<Hash>] The rows, as an options_list's rows: take them.
-    def self.rows(title)
+    def self.rows(title, listed = Mods.listed)
       source = title ? Hotkeys.rows_with_remembered.select { |row| Options.title_row?(row) } : Options.rows
       keys = source.select { |row| Options.key_row?(row) && Options.shown?(row) }
       game, others = keys.partition { |row| row[:action] && GameHotkeys.use(row[:action]) }
@@ -92,7 +97,7 @@ module Mod_Framework
       rows = UI::Engine::Controls.supported? ? [layout_row(title), reset_row(title)] : []
       rows += screens(game)
       rows += [heading(TEXTS[:framework])] + framework unless framework.empty?
-      blocks(mods).each { |named, members| rows += [heading(named)] + members }
+      blocks(mods, listed).each { |named, members| rows += [heading(named)] + members }
       title ? rows + [{ :note => TEXTS[:note] }] : rows
     end
 
@@ -135,9 +140,9 @@ module Mod_Framework
     # Logs that the page got the focus, with its hotkeys and how many are off their default.
     #
     # @param where [String] Where it shows.
-    # @param title [Boolean] Whether it shows at the title.
-    def self.opened(where, title)
-      keys = rows(title).select { |row| Options.key_row?(row) }
+    # @param rows [Array<Hash>] The page's rows, see rows.
+    def self.opened(where, rows)
+      keys = rows.select { |row| Options.key_row?(row) }
       moved = keys.count { |row| row[:default_label].respond_to?(:call) && Options.value_text(row) != Options.text(row[:default_label]) }
       log("opened in #{where} (#{UI::Engine::Controls.name}): #{UI.counted(keys.size, 'hotkey')}, #{moved} bound")
     end
@@ -200,9 +205,9 @@ module Mod_Framework
     #
     # @remarks The Mod List names a mod the website does not know by its file, such as "Party_Sheet".
     # @param rows [Array<Hash>] The mods' key rows in their order.
+    # @param mods [Array<Hash>] The installed mods, see Mods.listed.
     # @return [Array<Array>] Each title with its rows, [[title, [row, ...]], ...].
-    def self.blocks(rows)
-      mods = Mods.listed
+    def self.blocks(rows, mods)
       blocks = []
       rows.each do |row|
         place = Mods.place_in(mods, row[:mod])

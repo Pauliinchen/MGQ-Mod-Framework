@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Expected the Message log's keybind before the quickslots'
+#                            - Covered how often the Keybinds tab checks the mods' files as it opens
 #      Paulinchen  2026-12-21: Pressed H and G, as UI Additions' quickslots hold the digits, and expected its keybinds after the mods'
 #      Paulinchen  2026-12-11: Bound Level Cap's Open under its heading, as the game's Menu has an Open row too
 #      Paulinchen  2026-12-03: Entered the page from its lit tab, read its help in the game's help window and gave the tabs the keys back by cancel
@@ -219,7 +220,8 @@ in_game_folder do
       tell(tree, [[list.node, "focus"]])
       [window, list]
     end
-    window, list = open.call
+    window = list = nil
+    check("the Keybinds tab checks the mods' files once as it opens", checks_in { window, list = open.call }, ["mods.state"])
     shown = list.rows.map { |row| row[:heading] ? [:heading, row[:heading]] : row[:text] }
     framework = shown.index([:heading, "Mod Framework"])
     check("the Keybinds tab opens the page on Layout, Reset Keybinds next, the game's jobs under Game Window, Movement and Menu by their names alone, Dialogue last, then the framework's hotkeys under its title",
