@@ -83,10 +83,13 @@ lines, one where the game's help holds one, as on Save and Load, more where its 
 more, and keeps the tallest height it needed until the screen closes, so the windows under it stay
 put; a list shows the game's rows. A window that draws nothing and has no cursor hides, unless it lies beside one that draws, such
 as the sockets of Gem Equip before a piece of gear is picked, whose room keeps the gems right of
-them where the game puts them; a smaller window the game
-opens over a larger one, such as a question, Equip Info, the translation's Detailed Info or the cap
-message, lies in a frame above the others where the game puts it, flush with an edge or in the
-middle as it is there. A window counts only where its viewport shows it, so the windows the game
+them where the game puts them; a window the game opens over another, smaller than it or drawn
+above it, such as a question, Equip Info, the translation's Detailed Info, the cap message or the
+Shop's "Who will equip this?", lies in a frame above the others where the game puts it, flush with
+an edge or in the middle as it is there. One in the middle lies in the room under the help,
+never covering it, and the window keeps the height of the windows it shows: the frame is never
+taller than that room, its list shows the whole rows that fit, as the game's own lists do, and
+scrolls the rest, and the frame lies in the middle of the room. A window counts only where its viewport shows it, so the windows the game
 narrows beside the target list lie beside it, not over it. The game's key help line shows at the foot and takes no room while the game
 shows none. The window keeps the tallest height it had while the same windows show, so it neither
 shrinks nor moves as the game hides its key help line, as while Ability's Ability Set box shows: the

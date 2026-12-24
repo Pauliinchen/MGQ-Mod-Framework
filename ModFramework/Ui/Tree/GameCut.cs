@@ -2,6 +2,7 @@
 //  GameCut.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-12: Laid a box over the middle in the room the helps leave, so it never covers a help
 //      Paulinchen  2026-12-11: Left out the gap under a band whose parts are joined to the part under them
 //      Paulinchen  2026-12-02: Grew the arrangement under a part over the others flush with the bottom by its padding
 //      Paulinchen  2026-11-20: Created
@@ -22,7 +23,8 @@ namespace MGQParadox.ModFramework.Ui.Tree;
 /// <param name="Height">Its height.</param>
 /// <param name="Over">Whether it lies over the other parts instead of among them.</param>
 /// <param name="Joined">Whether it has no gap to the part under it.</param>
-internal readonly record struct GamePlace(int X, int Y, int Width, int Height, bool Over, bool Joined = false);
+/// <param name="Help">Whether it is a help, which a part over the middle never covers.</param>
+internal readonly record struct GamePlace(int X, int Y, int Width, int Height, bool Over, bool Joined = false, bool Help = false);
 
 /// <summary>
 /// Lays the parts of a game screen out as the game lays its windows out: their places on the
@@ -74,20 +76,24 @@ internal static class GameCut
     }
 
     /// <summary>
-    /// Lays out the parts that lie over the others: each where OnArt puts it along both axes, and
-    /// one whose top lies on the foot of an earlier one beside it joined under that one, as the game
-    /// joins its Equip Info's name to its page.
+    /// Lays out the parts that lie over the others: each where OnArt puts it along both axes, a box
+    /// over the middle in the room the helps leave (RoomDown), and one whose top
+    /// lies on the foot of an earlier one beside it joined under that one, as the game joins its
+    /// Equip Info's name to its page.
     /// </summary>
     /// <param name="places">Each part's place on the game's screen.</param>
     /// <param name="sizes">Each part's size.</param>
     /// <param name="room">The arrangement's size.</param>
+    /// <param name="helps">The room the helps leave down the arrangement, see LeftByHelps.</param>
     /// <param name="spots">Each part's offset from the arrangement's corner, written.</param>
-    public static void LayOver(IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes, (int Width, int Height) room, (int X, int Y)[] spots)
+    public static void LayOver(IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes, (int Width, int Height) room, (int Top, int Height) helps,
+                               (int X, int Y)[] spots)
     {
         for (int index = 0; index < places.Count; index++)
         {
             GamePlace place = places[index];
-            int y = OnArt(place.Y, place.Height, GameHeight, sizes[index].Height, room.Height);
+            (int top, int down) = RoomDown(place, helps, room.Height);
+            int y = top + OnArt(place.Y, place.Height, GameHeight, sizes[index].Height, down);
             for (int above = 0; above < index; above++)
             {
                 GamePlace other = places[above];
@@ -101,6 +107,71 @@ internal static class GameCut
             spots[index] = (OnArt(place.X, place.Width, GameWidth, sizes[index].Width, room.Width), y);
         }
     }
+
+    /// <summary>
+    /// Tells the room down the arrangement a part over the others lies in: for a box over the
+    /// middle (OverMiddle), the room the helps leave, else the arrangement's whole height.
+    /// </summary>
+    /// <param name="place">Its place on the game's screen.</param>
+    /// <param name="helps">The room the helps leave, see LeftByHelps.</param>
+    /// <param name="height">The arrangement's height.</param>
+    /// <returns>The room's top and its height.</returns>
+    public static (int Top, int Height) RoomDown(GamePlace place, (int Top, int Height) helps, int height) =>
+        OverMiddle(place) ? helps : (0, height);
+
+    /// <summary>
+    /// Tells whether a part is a box over the middle: over the others and in the middle of the
+    /// game's screen down, which a box as high as that screen is too.
+    /// </summary>
+    /// <remarks>
+    /// The game sizes "Who will equip this?" for a large party to the whole height of its screen.
+    /// </remarks>
+    /// <param name="place">Its place on the game's screen.</param>
+    /// <returns>Whether it is one.</returns>
+    public static bool OverMiddle(GamePlace place) =>
+        place.Over && InMiddle(place.Y, place.Height, GameHeight);
+
+    /// <summary>
+    /// Tells the room the helps among the others leave down the arrangement: under those in the
+    /// upper half of the game's screen and over those in its lower half, a gap apart from them.
+    /// </summary>
+    /// <param name="among">Each part among the others: its place, and its top and height in the arrangement.</param>
+    /// <param name="gap">The pixels between two bands.</param>
+    /// <param name="height">The arrangement's height.</param>
+    /// <returns>The room's top and its height.</returns>
+    public static (int Top, int Height) LeftByHelps(IReadOnlyList<(GamePlace Place, int Top, int Height)> among, int gap, int height)
+    {
+        int top = 0;
+        int bottom = height;
+        foreach ((GamePlace place, int laidTop, int laidHeight) in among)
+        {
+            if (!place.Help)
+            {
+                continue;
+            }
+
+            if (place.Y * 2 + place.Height < GameHeight)
+            {
+                top = Math.Max(top, laidTop + laidHeight + (place.Joined ? 0 : gap));
+            }
+            else
+            {
+                bottom = Math.Min(bottom, laidTop - gap);
+            }
+        }
+
+        return (top, Math.Max(bottom - top, 0));
+    }
+
+    /// <summary>
+    /// Tells the size a box over the middle takes: its own, no larger than its room, so it never
+    /// reaches past the window it lies in.
+    /// </summary>
+    /// <param name="size">Its own size.</param>
+    /// <param name="room">The room it lies in.</param>
+    /// <returns>The size.</returns>
+    public static (int Width, int Height) Within((int Width, int Height) size, (int Width, int Height) room) =>
+        (Math.Min(size.Width, room.Width), Math.Min(size.Height, room.Height));
 
     /// <summary>
     /// Tells how far the arrangement grows under the parts among the others for a part that lies over

@@ -23,7 +23,11 @@ In a component of [Redraw scene](redraw_scene.md), `game_window:` names the wind
 `rows_shown:` size the game's window to the part, so its columns, its pages, Q and W and its scroll
 match what the part shows. `height:` sizes it in place of `rows_shown:` where the window's rows
 grow with its height, such as the game's party list, which always pages by four. Without them the
-part takes the window's own size, such as the gold's. A list sized by `rows_shown:`, or one with more
+part takes the window's own size, such as the gold's. With `grow:` the part takes the height its
+stack gives it and the window that height, so a list shows the rows that fit and scrolls the rest,
+as a box over the middle of a [screen frame](redraw_scene.md) does in a window lower than the box;
+with `whole_rows:` too, that height holds whole rows of the list only, under what the window draws
+above them, such as the box's title. A list sized by `rows_shown:`, or one with more
 rows than show, keeps room for its scrollbar beside its rows, so the values the game draws at the
 rows' right end, such as an ability's AP cost, stay clear of it: `width:` then holds the rows and
 the scrollbar, and the rows are drawn that much narrower. A window that hides its scroll arrows
@@ -235,6 +239,7 @@ Written `contents ...`.
 |---|---|---|---|---|
 | `rows_shown:` | a whole number |  |  | how many rows of the window show; the window is sized to them, so its pages and its scroll match; with game_windows:, how many of the windows the scene shows draw, the first of them, such as the autosave alone |
 | `trim:` | true, false | `false` |  | the window narrows to what all its rows draw, also those out of sight, its texts by their own width, for a window that draws at fixed places, such as the game's Config rows |
+| `whole_rows:` | true, false | `false` |  | the part shows whole rows of the window's list only, or of the list the window holds, under what the window draws above them, such as a box's title; with grow: the window takes the height that leaves, so its list shows those rows and scrolls the rest |
 | `trim_left:` | true, false | `false` |  | the part starts at the window's leftmost drawing, for a window that draws a short text at a place it reckons from the screen's width, such as the page line under the game's lists of pages side by side; with trim: the part is as wide as what the window draws |
 | `trim_bottom:` | true, false | `false` |  | the part ends under the window's lowest drawing, for a window whose pages draw more or less, such as an ability's details, the windows it holds counted with inner:; height: sizes the window for its longest page |
 | `inner:` | true, false | `false` |  | the windows without a frame the game window holds that lie inside it draw too while they show, where they lie, such as the question and the Yes and No of the game's question box; the pointer works the one with the cursor |

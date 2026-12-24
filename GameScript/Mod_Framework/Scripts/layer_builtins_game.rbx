@@ -2,6 +2,8 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Sized the window of a contents part that grows to the height it got, so it shows the rows that fit
+#                            - Added whole_rows: to contents, the window's list in whole rows only
 #      Paulinchen  2026-12-11: Added steps: to contents, the value arrows of the rows whose help names Left and Right
 #      Paulinchen  2026-12-02: Left the windows of game_windows: out that draw nothing and show no cursor
 #      Paulinchen  2026-11-19: Added roll: to contents, a rolling window's contents rolled over a height of the part's own
@@ -106,6 +108,9 @@ module Mod_Framework
                                                          :doc => "how many rows of the window show; the window is sized to them, so its pages and its scroll match; with game_windows:, how many of the windows the scene shows draw, the first of them, such as the autosave alone" },
                                          :trim => { :type => :bool, :default => false,
                                                     :doc => "the window narrows to what all its rows draw, also those out of sight, its texts by their own width, for a window that draws at fixed places, such as the game's Config rows" },
+                                         :whole_rows => { :type => :bool, :default => false,
+                                                          :doc => "the part shows whole rows of the window's list only, or of the list the window holds, under what the window draws above them, such as a box's title; " \
+                                                                  "with grow: the window takes the height that leaves, so its list shows those rows and scrolls the rest" },
                                          :trim_left => { :type => :bool, :default => false,
                                                          :doc => "the part starts at the window's leftmost drawing, for a window that draws a short text at a place it reckons from the screen's width, " \
                                                                  "such as the page line under the game's lists of pages side by side; with trim: the part is as wide as what the window draws" },
@@ -141,8 +146,10 @@ module Mod_Framework
                               # 99 save files reading their saves.
                               sized = params[:game_windows] ? GamePanes.followed(params).select { |window| GamePanes.in_sight?(window) } : [params[:game_window]]
                               rows = params[:game_windows] ? nil : params[:rows_shown]
+                              height = params[:height].is_a?(Integer) ? params[:height] : nil
+                              height ||= part.engine.given_height unless params[:game_windows]
                               sized.each do |window|
-                                GameDrawing.fit(window, params[:width].is_a?(Integer) ? params[:width] : nil, params[:height].is_a?(Integer) ? params[:height] : nil,
+                                GameDrawing.fit(window, params[:width].is_a?(Integer) ? params[:width] : nil, height,
                                                 rows, params[:trim] == true, GameDrawing.bar_room(window, params))
                               end
                             end,
@@ -154,6 +161,7 @@ module Mod_Framework
                                                              :pages => params[:pages] == true, :scroll => params[:scroll].to_i, :roll => params[:roll],
                                                              :area => windows.map { |each| [each.width, each.height] },
                                                              :bar => window ? GameDrawing.bar_room(window, params) : 0,
+                                                             :whole_rows => window && params[:whole_rows] == true ? GameDrawing.rows_of(window) : nil,
                                                              :left => window && params[:trim_left] == true ? GameDrawing.drawn_left(window) : 0,
                                                              :bottom => window && params[:trim_bottom] == true ? GameDrawing.drawn_bottom(window, params[:inner] == true) : nil,
                                                              :steps => window && params[:steps] == true && window.respond_to?(:item_max) ? GamePanes.step_rows(window) : nil,

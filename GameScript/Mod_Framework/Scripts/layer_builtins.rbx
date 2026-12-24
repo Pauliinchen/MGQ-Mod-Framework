@@ -2,6 +2,7 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Gave stack game: places of helps, which a part over the middle never covers
 #      Paulinchen  2026-12-11: Gave a text steps:, the game lists whose help leaves out the line of Left and Right while they have the cursor,
 #                              a list row arrows:, and drew the values options_list game_rows: steps between their arrows
 #                            - Let a window and a dialog sit beside a map character with beside:
@@ -1108,9 +1109,10 @@ module Mod_Framework
                                                                "such as a key help over the corner of a list or a question over the middle of a screen" },
                                          :game => { :type => :array,
                                                     :doc => "the places on the game's 640x480 screen of the game windows its parts draw, one per part in order, each [x, y, width, height], [x, y, width, height, true] for one that lies over the others, " \
-                                                            "or [x, y, width, height, :joined] for one with no gap to the part under it, such as a help right on the tabs: " \
+                                                            "[x, y, width, height, :joined] for one with no gap to the part under it, [x, y, width, height, :help] for a help, both for a help right on the tabs: " \
                                                             "the places are cut into bands and columns along lines no window crosses and each part takes its own size there, so a part that hides closes its gap; " \
-                                                            "one over the others keeps its place as the game lines it up, flush with an edge or in the middle, the stack growing by its padding under one flush with the bottom edge, so what it holds lines up with theirs" },
+                                                            "one over the others keeps its place as the game lines it up, flush with an edge or in the middle, the stack growing by its padding under one flush with the bottom edge, so what it holds lines up with theirs; " \
+                                                            "one in the middle or as high as the game's screen lies in the room the helps leave, no larger than it, never makes the stack larger while parts lie among the others, and shows whole rows only where what it holds asks (contents whole_rows:)" },
                                          :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its parts, 4 px a unit, also half a unit such as 2.5" },
                                          :justify => { :values => [:start, :center, :end, :space_between], :default => :start, :doc => "where its parts sit along it when room is left" },
                                          :wrap => { :type => :bool, :default => false, :doc => "a row goes on in a new line when full" },

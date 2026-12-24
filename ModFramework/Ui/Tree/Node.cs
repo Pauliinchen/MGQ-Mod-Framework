@@ -2,6 +2,7 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-12: Added the game place of a help and the room above the whole rows of a part that is no list
 //      Paulinchen  2026-12-11: Added the text that scrolls its lines by itself, where it is in its loop, and a move of its lines that
 //                              lays nothing out again
 //                            - Added the root a component lies in
@@ -326,6 +327,12 @@ internal sealed class Node
     /// Container::JOINED in the scripts.
     /// </summary>
     public const string JoinedMark = "joined";
+
+    /// <summary>
+    /// What marks the place of a child of a game arrangement that is a help, Container::HELP in the
+    /// scripts.
+    /// </summary>
+    public const string HelpMark = "help";
 
     /// <summary>
     /// Where its scrolling starts, see <see cref="ScrollTop"/>.
@@ -720,8 +727,14 @@ internal sealed class Node
     /// </summary>
     public int? MaxShare { get; private set; }
 
-    /// <summary>Gets whether a list shows only whole rows, as many as its place holds.</summary>
+    /// <summary>
+    /// Gets whether it shows only whole rows of RowHeight under RowsTop: a list as many as its place
+    /// holds, any other part where a game arrangement cuts a box over the others to its room.
+    /// </summary>
     public bool WholeRows { get; private set; }
+
+    /// <summary>Gets the pixels of its inside above its whole rows, such as a box's title over its list.</summary>
+    public int RowsTop { get; private set; }
 
     /// <summary>
     /// Gets the component cancel moves the focus to while it or anything it holds has the focus,
@@ -1508,6 +1521,7 @@ internal sealed class Node
             case "cancel_guard": GuardsCancel = value.AsBool(); break;
             case "leave_told": TellsLeave = value.AsBool(); break;
             case "whole_rows": WholeRows = value.AsBool(); break;
+            case "rows_top": RowsTop = Whole(name, value); break;
             case "steady": (Steady, SteadyHeight) = (value.AsBool(), 0); break;
             case "max_share": MaxShare = value.IsNil ? null : System.Math.Min(Whole(name, value), 100); break;
             case "cancel_to": CancelTo = value.IsNil ? null : value.AsInt(); break;
@@ -1914,14 +1928,29 @@ internal sealed class Node
     /// <summary>
     /// Reads the place of a window a child of a game arrangement draws.
     /// </summary>
-    /// <param name="value">[x, y, width, height], [x, y, width, height, true] for a window over the others or [x, y, width, height, "joined"] for one with no gap to the part under it.</param>
+    /// <param name="value">[x, y, width, height] and its marks: true for a window over the others, "joined" for one with no gap to the part under it, "help" for a help.</param>
     /// <returns>The place.</returns>
     private static GamePlace GamePlaceFrom(RubyValue value)
     {
         RubyArray place = value.AsArray();
-        RubyValue mark = place.Count > 4 ? place[4] : RubyNil.Value;
-        bool joined = mark is RubyString && mark.AsText() == JoinedMark;
-        return new GamePlace(place[0].AsInt(), place[1].AsInt(), place[2].AsInt(), place[3].AsInt(), !mark.IsNil && !joined && mark.AsBool(), joined);
+        bool over = false;
+        bool joined = false;
+        bool help = false;
+        for (int index = 4; index < place.Count; index++)
+        {
+            RubyValue mark = place[index];
+            if (mark is RubyString)
+            {
+                joined |= mark.AsText() == JoinedMark;
+                help |= mark.AsText() == HelpMark;
+            }
+            else
+            {
+                over |= !mark.IsNil && mark.AsBool();
+            }
+        }
+
+        return new GamePlace(place[0].AsInt(), place[1].AsInt(), place[2].AsInt(), place[3].AsInt(), over, joined, help);
     }
 
     /// <summary>

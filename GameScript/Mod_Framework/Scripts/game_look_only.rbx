@@ -2,6 +2,7 @@
 #  game_look_only.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Let the framework redraw a window of the open scene as the scene's own code
 #      Paulinchen  2026-12-02: Lent the wraps of the party's readers and the game's frame methods their originals
 #                            - Counted the refusal buzz by the framework frames instead of the game frame count
 #                            - Followed the game's characters through a wrap that makes no object per call
@@ -218,6 +219,18 @@ module Mod_Framework
         # @return [Boolean] Whether it does.
         def self.inside?
           @view && @inside && @frames == 0 ? true : false
+        end
+
+        # Runs a block that has a window of the scene running draw itself anew as that scene's own
+        # code, also inside a frame method, so the window reads the characters the open scene lists.
+        #
+        # @return [Object] What the block answers.
+        def self.as_scene
+          frames = @frames
+          @frames = 0
+          yield
+        ensure
+          @frames = frames
         end
 
         # Tells whether a character is one the open scene lists.

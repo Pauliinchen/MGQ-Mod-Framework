@@ -2,6 +2,8 @@
 //  Flow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-12: Laid a box over the middle of a game arrangement in the room its helps leave, in whole rows where it is cut
+//                            - Left the size of a box over the middle out of a game arrangement's while parts lie among the others
 //      Paulinchen  2026-12-11: Scrolled the lines of a text that scrolls inside its room
 //      Paulinchen  2026-12-02: Kept a steady root as high as its tallest content
 //                            - Grew a game arrangement under a part over it flush with the bottom, see GameCut.GrowthUnder
@@ -313,10 +315,9 @@ internal sealed class Flow
     public void Arrange(Node node, LayoutRect rect)
     {
         rect = node.Margin.Inside(rect);
-        if (node.Kind == NodeKind.List && node.WholeRows && node.Padding.Inside(rect).Height >= node.RowHeight)
+        if (node.Kind == NodeKind.List && node.WholeRows)
         {
-            int rows = node.Padding.Inside(rect).Height / node.RowHeight;
-            rect = rect with { Height = rows * node.RowHeight + node.Padding.Vertical };
+            rect = rect with { Height = WholeRowsHeight(node, rect.Height) };
         }
 
         node.Rect = rect;
@@ -420,8 +421,13 @@ internal sealed class Flow
     /// <summary>
     /// Lays out the children of a game arrangement, see GameCut: those among the others by the cut
     /// of their places, each at its own size, a steady one as high as its tallest content so far,
-    /// and those over them by how the game lines them up.
+    /// and those over them by how the game lines them up, a box over the middle no larger than the
+    /// room the helps leave (BoxSize).
     /// </summary>
+    /// <remarks>
+    /// A box over the others reached past the window it lies in once it was taller than the
+    /// window's room, as "Who will equip this?" for a large party.
+    /// </remarks>
     /// <param name="node">The arrangement.</param>
     /// <param name="shown">Its children shown.</param>
     /// <param name="area">Its content's place.</param>
@@ -436,41 +442,58 @@ internal sealed class Flow
         }
 
         var spots = new (int X, int Y)[shown.Count];
-        GameLay(node, shown, spots);
+        var among = new List<(GamePlace Place, int Top, int Height)>();
+        GameLay(node, shown, spots, among);
+        (int Top, int Height) helps = GameCut.LeftByHelps(among, node.Gap, area.Height);
         var over = shown.FindAll(child => node.GamePlaceOf(child).Over);
         var overSpots = new (int X, int Y)[over.Count];
-        GameCut.LayOver(over.ConvertAll(node.GamePlaceOf), over.ConvertAll(GameSize), (area.Width, area.Height), overSpots);
+        List<(int Width, int Height)> overSizes = over.ConvertAll(child => BoxSize(node, child, (area.Width, helps.Height)));
+        GameCut.LayOver(over.ConvertAll(node.GamePlaceOf), overSizes, (area.Width, area.Height), helps, overSpots);
         for (int index = 0; index < shown.Count; index++)
         {
             Node child = shown[index];
             int at = over.IndexOf(child);
             (int x, int y) = at >= 0 ? overSpots[at] : spots[index];
-            (int width, int height) = GameSize(child);
+            (int width, int height) = at >= 0 ? overSizes[at] : GameSize(child);
             Arrange(child, new LayoutRect(area.X + x, area.Y + y, width, height));
         }
     }
 
     /// <summary>
     /// Lays out the children of a game arrangement that lie among the others and tells the size of
-    /// all of them, those over them counted, which make it no smaller than themselves, and one flush
-    /// with the bottom taller by GameCut.GrowthUnder.
+    /// all of them, those over them counted, which make it no smaller than themselves, a box over the
+    /// middle only while none lies among them, and one flush with the bottom taller by
+    /// GameCut.GrowthUnder.
     /// </summary>
+    /// <remarks>
+    /// A box over the windows grew the window under it, which then changed its height with the rows
+    /// of the box, as "Who will equip this?" with a larger party.
+    /// </remarks>
     /// <param name="node">The arrangement.</param>
     /// <param name="shown">Its children shown.</param>
     /// <param name="spots">Each shown child's offset, written for those among the others; null for none.</param>
+    /// <param name="laidAmong">Gets the place, top and height of each child among the others; null for none.</param>
     /// <returns>The size.</returns>
-    private (int Width, int Height) GameLay(Node node, List<Node> shown, (int X, int Y)[]? spots)
+    private (int Width, int Height) GameLay(Node node, List<Node> shown, (int X, int Y)[]? spots,
+                                            List<(GamePlace Place, int Top, int Height)>? laidAmong = null)
     {
         var places = new List<GamePlace>();
         var sizes = new List<(int Width, int Height)>();
         var among = new List<int>();
         int width = 0;
         int height = 0;
+        (int Width, int Height) boxes = (0, 0);
         int under = 0;
         for (int index = 0; index < shown.Count; index++)
         {
             GamePlace place = node.GamePlaceOf(shown[index]);
             (int childWidth, int childHeight) = GameSize(shown[index]);
+            if (GameCut.OverMiddle(place))
+            {
+                boxes = (Math.Max(boxes.Width, childWidth), Math.Max(boxes.Height, childHeight));
+                continue;
+            }
+
             if (place.Over)
             {
                 width = Math.Max(width, childWidth);
@@ -486,12 +509,18 @@ internal sealed class Flow
 
         var laid = new (int X, int Y)[places.Count];
         (int allWidth, int allHeight) = GameCut.Lay(places, sizes, node.Gap, laid);
-        for (int index = 0; spots is not null && index < among.Count; index++)
+        for (int index = 0; index < among.Count; index++)
         {
-            spots[among[index]] = laid[index];
+            if (spots is not null)
+            {
+                spots[among[index]] = laid[index];
+            }
+
+            laidAmong?.Add((places[index], laid[index].Y, sizes[index].Height));
         }
 
-        return (Math.Max(width, allWidth), Math.Max(height, allHeight + under));
+        (allWidth, allHeight) = places.Count > 0 ? (allWidth, allHeight + under) : (boxes.Width, Math.Max(boxes.Height, under));
+        return (Math.Max(width, allWidth), Math.Max(height, allHeight));
     }
 
     /// <summary>
@@ -503,6 +532,64 @@ internal sealed class Flow
     {
         int width = Natural(child).Width;
         return (width, HeightFor(child, width));
+    }
+
+    /// <summary>
+    /// Tells the size a child over the others of a game arrangement takes: a box over the middle
+    /// no larger than its room, and cut to it showing whole rows only (TakenHeight); any other its own.
+    /// </summary>
+    /// <param name="node">The arrangement.</param>
+    /// <param name="child">The child.</param>
+    /// <param name="room">The room a box over the middle lies in, the helps' room down.</param>
+    /// <returns>Its width and height, its margin included.</returns>
+    private (int Width, int Height) BoxSize(Node node, Node child, (int Width, int Height) room)
+    {
+        (int Width, int Height) own = GameSize(child);
+        if (!GameCut.OverMiddle(node.GamePlaceOf(child)))
+        {
+            return own;
+        }
+
+        (int width, int height) = GameCut.Within(own, room);
+        return (width, height < own.Height ? TakenHeight(child, height) : height);
+    }
+
+    /// <summary>
+    /// Tells the height a part takes of a height it gets: one that shows whole rows only, as many as
+    /// fit; one whose only part shown grows down into it, what that part takes; else all of it.
+    /// </summary>
+    /// <param name="node">The part.</param>
+    /// <param name="height">The height it gets, its margin included.</param>
+    /// <returns>The height it takes, its margin included.</returns>
+    private int TakenHeight(Node node, int height)
+    {
+        int own = height - node.Margin.Vertical;
+        if (node.WholeRows)
+        {
+            return height - own + WholeRowsHeight(node, own);
+        }
+
+        List<Node> shown = Shown(node);
+        if (node.Layout != FlowLayout.Column || shown.Count != 1 || shown[0].Grow <= 0)
+        {
+            return height;
+        }
+
+        int inside = own - node.Padding.Vertical;
+        return height - inside + TakenHeight(shown[0], inside);
+    }
+
+    /// <summary>
+    /// Tells the height of a part that shows whole rows only: its rows, as many as fit under the
+    /// room above them, and its padding; all of the height while not one row fits.
+    /// </summary>
+    /// <param name="node">The part.</param>
+    /// <param name="height">The height it gets, inside its margin.</param>
+    /// <returns>The height.</returns>
+    private static int WholeRowsHeight(Node node, int height)
+    {
+        int rows = height - node.Padding.Vertical - node.RowsTop;
+        return rows < node.RowHeight ? height : height - rows % node.RowHeight;
     }
 
     /// <summary>

@@ -3,7 +3,13 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Kept what a window without a refresh drew as a part gives it another size
+#                            - Sized a window of a look-only scene for its part with the characters of that scene, not the player's own
 #      Paulinchen  2026-12-12: Told the height of a window around an inside, which fit and the screen frame share
+#                            - Measured a contents part that grows at the height the game gave its window, and told the height it got
+#                            - Sized a game window in its own space, so a window that centres itself reads the game's screen
+#                            - Told where the game put a window that fit sized, before its refresh moved it
+#                            - Told C# the whole rows of a contents part's list, under what its window draws above them
+#                            - Shared a window's bottom padding, the one its height is sized by and where a window it holds draws
 #      Paulinchen  2026-12-11: Drew a list's value arrows around the value of each row of a game list that steps, for a click on them
 #                            - Kept the picked plate on the cursor of a game window that is not active
 #                            - Took the room beside a list's rows for its scrollbar from the list
@@ -941,7 +947,7 @@ module Mod_Framework
           contents = window.contents
           return false if window.respond_to?(:page_row_max) || !arrows?(window) || window.openness < 255 || contents.nil? || contents.disposed?
 
-          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
+          bottom = bottom_padding(window)
           contents.height - window.oy > window.height - window.padding - bottom
         end
 
@@ -1049,18 +1055,30 @@ module Mod_Framework
           return unless window.is_a?(::Window_Base) && !window.disposed?
           return give_back(window) unless GamePanes.shown?(window)
 
+          # The game's code reads Graphics in the UI's space as the UI's screen, so a window that
+          # centres itself as it draws, such as the Shop's "Who will equip this?", moved off the middle.
+          Screen::Layer.in_space_of(window) { LookOnly.as_scene { resize(window, width, height, rows, trim, room) } }
+        end
+
+        # Sizes a window for fit, in its own space, and notes how far its refresh moved it.
+        #
+        # @param window [Window_Base] The window, shown.
+        # @param width [Integer, nil] The part's width, nil to keep the window's.
+        # @param height [Integer, nil] The part's height, nil to keep the window's or size it by rows.
+        # @param rows [Integer, nil] The rows the part shows, nil to keep the window's height.
+        # @param trim [Boolean] Whether the window narrows to what it draws, once it drew.
+        # @param room [Integer] The room the part keeps beside the window for its scrollbar.
+        def self.resize(window, width, height, rows, trim, room)
           draw_rows_out_of_sight(window) if trim
           drawn = trim ? drawn_width(window) : 0
           width -= room if width && drawn == 0
           width = drawn if drawn > 0
           wanted_width = width ? width + 2 * window.padding : window.width
-          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
-          # A list works its bottom padding out of its height, so sizing by that padding would chase it.
-          settled = window.respond_to?(:update_padding_bottom, true) ? window.padding : bottom
+          bottom = bottom_padding(window)
           wanted_height = if height
-                            height + window.padding + settled
+                            outer_height(window, height)
                           elsif rows && window.respond_to?(:page_row_max) && window.page_row_max != rows
-                            rows * window.item_height + window.padding + settled
+                            outer_height(window, rows * window.item_height)
                           else
                             window.height
                           end
@@ -1070,7 +1088,10 @@ module Mod_Framework
           log("#{window.class} sized to #{wanted_width}x#{wanted_height} for the part that draws it, from #{window.width}x#{window.height}" \
               "#{drawn_fitted ? ', as the game drew it at that size' : ''}")
           size = [window.width, window.height]
-          window.instance_variable_set(:@mf_game_size, size) unless window.instance_variable_get(:@mf_fitted) == size
+          fitted = window.instance_variable_get(:@mf_fitted) == size
+          shift = fitted && window.instance_variable_get(:@mf_fit_shift) || [0, 0]
+          before = GamePanes.screen_place(window)
+          window.instance_variable_set(:@mf_game_size, size) unless fitted
           note_fitted(window, window.instance_variable_get(:@mf_game_size), [wanted_width, wanted_height]) unless trim
           inside = [window.width - 2 * window.padding, window.height - window.padding - bottom]
           window.width = wanted_width
@@ -1089,7 +1110,10 @@ module Mod_Framework
           # A help that tells the window's pages, such as Scene Recollection's page line, would else
           # count the rows of the old height until the cursor moves.
           window.call_update_help if window.respond_to?(:call_update_help)
+          after = GamePanes.screen_place(window)
+          window.instance_variable_set(:@mf_fit_shift, [shift[0] + after[0] - before[0], shift[1] + after[1] - before[1]])
         end
+        private_class_method :resize
 
         # Tells whether the game drew a window presize sized at a size as it was made and has drawn
         # nothing on it since; else draws a window presize sized anew at its own size.
@@ -1112,8 +1136,8 @@ module Mod_Framework
         end
         private_class_method :drawn_at?
 
-        # Gives a hidden window the size the game gave it back, unless the game sized it since, and
-        # sizes it to its part again once it shows.
+        # Gives a hidden window the size the game gave it back, and its place where fit's refresh
+        # moved it, unless the game sized it since, and sizes it to its part again once it shows.
         #
         # @remarks The game may reckon with a hidden window's size, as the Gem screen moves its sockets
         #   by the height of its list of gems before it shows the list; at a bigger screen the list
@@ -1123,7 +1147,9 @@ module Mod_Framework
           size = window.instance_variable_get(:@mf_game_size)
           return unless size && window.instance_variable_get(:@mf_fitted) == [window.width, window.height] && size != [window.width, window.height]
 
+          shift = window.instance_variable_get(:@mf_fit_shift)
           window.width, window.height = size
+          window.move(window.x - shift[0], window.y - shift[1], *size) if shift && shift != [0, 0]
           window.instance_variable_set(:@mf_fitted, nil)
           log("#{window.class} hidden, so it has the game's size #{size[0]}x#{size[1]} again")
         end
@@ -1137,6 +1163,73 @@ module Mod_Framework
         def self.game_size(window)
           size = [window.width, window.height]
           window.instance_variable_get(:@mf_fitted) == size && window.instance_variable_get(:@mf_game_size) || size
+        end
+
+        # Tells where the game put a window on its screen: where it lies, less how far its refresh
+        # moved it as fit sized it for its part, unless the game sized it since.
+        #
+        # @remarks A window that centres itself for its height, such as the Shop's "Who will equip
+        #   this?", lay off the middle at the size the game gave it, and so lay off the middle of
+        #   the screen frame.
+        # @param window [Window_Base] The window.
+        # @return [Array<Integer>] Its left and its top.
+        def self.game_place(window)
+          place = GamePanes.screen_place(window)
+          shift = window.instance_variable_get(:@mf_fitted) == [window.width, window.height] && window.instance_variable_get(:@mf_fit_shift)
+          shift ? [place[0] - shift[0], place[1] - shift[1]] : place
+        end
+
+        # Tells the bottom padding a window's height is sized by: a list's top padding, as a list
+        # works its bottom padding out of its height and sizing by that would chase it; else its own.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer] The padding.
+        def self.settled_bottom(window)
+          window.respond_to?(:update_padding_bottom, true) ? window.padding : bottom_padding(window)
+        end
+
+        # Tells the height of a window whose inside has a height: that, its top padding and the
+        # bottom padding its height is sized by.
+        #
+        # @param window [Window_Base] The window.
+        # @param inside [Integer] The height of its inside.
+        # @return [Integer] The window's height.
+        def self.outer_height(window, inside)
+          inside + window.padding + settled_bottom(window)
+        end
+
+        # Tells a window's bottom padding: a list's own, else its padding.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Integer] The padding.
+        def self.bottom_padding(window)
+          window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
+        end
+
+        # Tells how far a window another window holds draws from the other's inside, its scroll
+        # counted.
+        #
+        # @param main [Window_Base] The window that holds it.
+        # @param window [Window_Base] The window it holds.
+        # @return [Array<Integer>] How far right and down its contents start.
+        def self.held_offset(main, window)
+          left, top = GamePanes.screen_place(main)
+          x, y = GamePanes.screen_place(window)
+          [x + window.padding - window.ox - left - main.padding, y + window.padding - window.oy - top - main.padding]
+        end
+
+        # Tells where a window's list shows its rows: how far below the window's inside they start,
+        # as under the title of a box, and the height of a row; the window itself where it is a list,
+        # else the list it holds.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array<Integer>, nil] [the pixels above the rows, a row's height], nil for a window
+        #   without a list.
+        def self.rows_of(window)
+          list = window.is_a?(::Window_Selectable) ? window : GamePanes.held(window).find { |each| each.is_a?(::Window_Selectable) }
+          return nil unless list
+
+          [held_offset(window, list)[1] + list.oy, list.item_height]
         end
 
         # Measures how a game list window draws its rows, for a list that draws its rows the same
@@ -1273,7 +1366,7 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:window => nil, :windows => nil, :inner => false, :pages => false, :scroll => 0, :roll => nil, :drawn => nil, :area => nil, :sight => nil, :most => nil, :bar => 0, :bottom => nil, :left => 0,
-                      :fills => true, :steps => nil)
+                      :fills => true, :steps => nil, :whole_rows => nil)
         end
 
         # Tells which properties of C#'s tree each option sets: another size measures anew, so do
@@ -1281,14 +1374,27 @@ module Mod_Framework
         #
         # @return [Hash{Symbol => Array<String>}] The properties by option.
         def self.node_keys
-          super.merge(:area => ["measured"], :sight => ["measured"], :pages => ["measured"], :scroll => ["measured"], :roll => ["measured"], :bar => ["measured"], :bottom => ["measured"], :left => ["measured"])
+          super.merge(:area => ["measured"], :sight => ["measured"], :pages => ["measured"], :scroll => ["measured"], :roll => ["measured"], :bar => ["measured"], :bottom => ["measured"], :left => ["measured"],
+                      :whole_rows => ["whole_rows", "rows_top", "row_height"])
         end
 
-        options :window, :windows, :inner, :pages, :scroll, :roll, :drawn, :area, :sight, :most, :bar, :bottom, :left, :fills, :steps
+        options :window, :windows, :inner, :pages, :scroll, :roll, :drawn, :area, :sight, :most, :bar, :bottom, :left, :fills, :steps, :whole_rows
 
-        # Tells its size: the inside of the game window and the room for its scrollbar, ending under
-        # its lowest drawing where it asks, as high as :roll where it rolls; for a list of windows
-        # those the game shows, one under another.
+        # Tells the properties C#'s tree lays it out by: where it shows its window's list in whole
+        # rows only, the room above them and a row's height (GameDrawing.rows_of).
+        #
+        # @return [Hash{String => Object}] The properties.
+        def node_props
+          props = super
+          rows = @options[:whole_rows]
+          props["whole_rows"] = rows ? true : false
+          props.update("rows_top" => rows[0], "row_height" => rows[1]) if rows
+          props
+        end
+
+        # Tells its size: the inside of the game window, at the height the game gave it where the part
+        # grows, and the room for its scrollbar, ending under its lowest drawing where it asks, as
+        # high as :roll where it rolls; for a list of windows those the game shows, one under another.
         #
         # @return [Array<Integer>] Its width and height.
         def measure
@@ -1297,10 +1403,37 @@ module Mod_Framework
           window = live_window
           return [0, 0] unless window
 
-          width, height = inside(window)
+          width, height = grows? ? inside(window, GameDrawing.game_size(window)[1], GameDrawing.settled_bottom(window)) : inside(window)
           height = [height, @options[:bottom]].min if @options[:bottom]
           height = @options[:roll] if @options[:roll]
           [width - @options[:left] + @options[:bar], height]
+        end
+
+        # Tells the height C# gave a part that grows, which its window's inside takes, so the window
+        # shows the rows that fit there and scrolls the rest, as a box the screen frame keeps inside
+        # its window.
+        #
+        # @return [Integer, nil] The height, nil before it has a place or where it does not grow.
+        def given_height
+          @rect.height if @rect && grows? && live_window
+        end
+
+        # Tells whether it takes the room its stack gives it, grow: above 0.
+        #
+        # @return [Boolean] Whether it does.
+        def grows?
+          @options[:grow].to_i > 0
+        end
+
+        # Takes the place C# gave it; where it grows and its height changed, the part that draws it
+        # follows the window again, which then takes that height (given_height).
+        #
+        # @param rect [Array<Integer>] Its left, top, width and height on the screen.
+        def placed(rect)
+          before = @rect
+          super
+          window = live_window
+          Serials.bump_id(GamePanes::SERIAL, window.object_id) if window && grows? && !(before && before.height == @rect.height)
         end
 
         # Draws it again on the next frame, with the engine's down arrow under it while it shows or
@@ -1335,12 +1468,12 @@ module Mod_Framework
           # A held window that draws nothing but its cursor, such as a lit row of the slot's prizes,
           # has its plate under the window's drawing, which it lights.
           marks, drawers = held.partition { |each| GameDrawing.ops(each).empty? }
-          marks.each { |each| draw_plates(canvas, each, *(held_offset(window, each) + [canvas.height])) }
+          marks.each { |each| draw_plates(canvas, each, *(GameDrawing.held_offset(window, each) + [canvas.height])) }
           dx = -window.ox - @options[:left]
           dy = @options[:roll] ? rolled_top(window, canvas.height) : -window.oy
           draw_window(canvas, window, dx, dy)
           draw_steps(canvas, window, dx, dy)
-          drawers.each { |each| draw_window(canvas, each, *held_offset(window, each)) }
+          drawers.each { |each| draw_window(canvas, each, *GameDrawing.held_offset(window, each)) }
           draw_pause(canvas, window) if GameDrawing.pause_step(window)
           @more_shown = GameDrawing.more_below?(window)
           draw_more(canvas, window) if @more_shown
@@ -1362,7 +1495,7 @@ module Mod_Framework
           inner = content_rect
           return nil unless main && inner && window.respond_to?(:item_rect) && window.respond_to?(:top_row)
 
-          dx, dy = window.equal?(main) ? [-window.ox - @options[:left], -window.oy] : held_offset(main, window)
+          dx, dy = window.equal?(main) ? [-window.ox - @options[:left], -window.oy] : GameDrawing.held_offset(main, window)
           left = x - inner.x - dx
           top = y - inner.y - dy
           first, last = GameMouse.shown_rows(window)
@@ -1434,21 +1567,11 @@ module Mod_Framework
         # Tells the inside of a window, inside its padding.
         #
         # @param window [Window_Base] The window.
+        # @param height [Integer] Its height, its own by default.
+        # @param bottom [Integer] Its bottom padding, its own by default.
         # @return [Array<Integer>] The width and the height.
-        def inside(window)
-          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
-          [[window.width - 2 * window.padding, 0].max, [window.height - window.padding - bottom, 0].max]
-        end
-
-        # Tells how far a window the followed window holds draws from the followed window's inside.
-        #
-        # @param main [Window_Base] The followed window.
-        # @param window [Window_Base] The window it holds.
-        # @return [Array<Integer>] How far right and down its contents start.
-        def held_offset(main, window)
-          left, top = GamePanes.screen_place(main)
-          x, y = GamePanes.screen_place(window)
-          [x + window.padding - window.ox - left - main.padding, y + window.padding - window.oy - top - main.padding]
+        def inside(window, height = window.height, bottom = GameDrawing.bottom_padding(window))
+          [[window.width - 2 * window.padding, 0].max, [height - window.padding - bottom, 0].max]
         end
 
         # Draws a window's cursor plate and what it drew, moved by an offset.
@@ -1535,7 +1658,7 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Integer] The pixels.
         def arrow_below(window)
-          bottom = window.respond_to?(:padding_bottom) ? window.padding_bottom : window.padding
+          bottom = GameDrawing.bottom_padding(window)
           [bottom - Screen::DrawnWindow::ARROW_MARGIN - MORE_ARROW.height, 0].max
         end
 

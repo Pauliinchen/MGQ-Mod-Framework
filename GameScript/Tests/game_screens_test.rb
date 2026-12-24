@@ -9,6 +9,8 @@
 #                            - Checked that Warp's question lies framed over the places after a world of one place shrank them
 #                            - Checked that a menu command and a tab whose badge a patch gives as a block show its count in the screen frame
 #                            - Checked that the panes reorder with every part keeping its node once the game keeps a window in a list
+#                            - Checked that a box larger than the windows under it lies in a frame, its window taking the lower height its room gives
+#                            - Checked that the box asks C# for whole rows of its list and the help's place is marked as a help
 #                            - Checked that the window takes back the height it had with the items once the target list hides
 #      Paulinchen  2026-12-02: Checked that a box over the middle lies in a frame at the padding of a paper
 #                            - Checked that a menu screen no call tunes opens in the screen frame
@@ -46,8 +48,13 @@
 # the panes reorder once the game keeps a window in a list, every part keeping its node; a list
 # holding a hidden window inside it keeps the width the frame gives it;
 # the target list shows alone while the game picks a target; a box over the middle lies in a frame
-# at the padding of a paper; a menu screen no call tunes, such as
-# Equip, opens in the frame with no options; and under Old Look the game's windows
+# at the padding of a paper, also one larger than the windows under it, whose window takes the
+# lower height its room gives, so its rows scroll, the box asking for whole rows of its list in the
+# room the marked help leaves; a menu screen no call tunes, such as
+# Equip, opens in the frame with no options; a menu command whose badge a patch gives as a block
+# shows its count there, on a list and on a tab bar; Warp's bar of worlds takes at least the width
+# of the game's window, wider where its tabs need it; Warp's question lies framed over its places
+# also once a world of one place shrank them to one row; and under Old Look the game's windows
 # draw as before, unrecorded.
 
 require_relative "scene_views_support"
@@ -407,6 +414,33 @@ in_game_folder do
           [true, [8, 8, 8, 8]])
     box.dispose
     scene.instance_variable_set(:@set_box_window, nil)
+    4.times { frame }
+
+    # A box the game draws above the others in the middle, larger than each window under it, as
+    # "Who will equip this?" for a large party: it lies in a frame too, and once the window's room
+    # gives its list less height than the game's window has, the window takes that height, so its
+    # rows that fit show and the rest scroll.
+    Object.class_eval <<-RUBY
+      class Window_LongBox < Window_Selectable
+        def initialize; super(170, 40, 300, 400); self.z = 200; create_contents; refresh; select(0); activate; end
+        def item_max; 30; end
+        def draw_item(index); rect = item_rect(index); draw_text(rect.x, rect.y, rect.width, rect.height, "Member \#{index + 1}"); end
+      end
+    RUBY
+    long = Window_LongBox.new
+    scene.instance_variable_set(:@long_box_window, long)
+    4.times { frame }
+    rows = window.find(:mf_window_long_box)
+    tree.rects[rows.node] = [182, 52, 276, 200]
+    4.times { frame }
+    asked = tree.nodes[rows.node][:props].values_at("whole_rows", "rows_top", "row_height")
+    marks = tree.nodes[rows.parent.parent.node][:props]["game_places"].map { |place| place[4..-1] }
+    check("a box the game draws above the others in the middle lies in a frame also where it is larger than each window under them, " \
+          "and its window takes the lower height its room gives, so of its 30 rows those that fit show and the rest scroll; it asks C# for whole rows of its list, " \
+          "which starts at its top, in the room the help leaves, whose place is marked [framed, the rows it shows, whole rows asked, the help marked]",
+          [rows.parent.is_a?(ui::Engine::Box), long.page_row_max, asked, marks.include?(["help"])], [true, 8, [true, 0, 24], true])
+    long.dispose
+    scene.instance_variable_set(:@long_box_window, nil)
     4.times { frame }
     scene.terminate
     2.times { frame }

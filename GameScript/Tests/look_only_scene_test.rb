@@ -2,6 +2,7 @@
 #  look_only_scene_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Checked that the party list the framework redraws in a frame method lists the shown characters
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Stepped the framework frames with every game frame, as in the game
 #      Paulinchen  2026-11-16: Dropped the owner's companions, which nothing gives any more
@@ -219,6 +220,8 @@ $game_party = Game_Party.new([1, 2, 3])
 $game_party.menu_actor = $game_actors[2]
 $game_player = Game_Player.new
 Mod_Framework::Hooks.after(Graphics.singleton_class, :update, "A mod's HUD") { $hud << [$game_actors[2].name, $game_party.members.size] }
+# The framework drawing the party list anew at the size of the part that draws it.
+Mod_Framework::Hooks.after(Graphics.singleton_class, :update, "The framework's part") { $redrawn = Mod_Framework::UI::Engine::LookOnly.as_scene { Window_PartyMember.new.rows } }
 
 granberia = Game_Actor.new(5, "Granberia (Tester B)")
 alice = Game_Actor.new(2, "Alice (Tester B)")
@@ -233,7 +236,7 @@ $steps = [
   end,
   lambda do |edit|
     check("the Party Formation lists the three characters as the party, with no empty row", edit.party_window.rows, ["Granberia (Tester B)", "Alice (Tester B)", "Tamamo (Tester B)"])
-    check("a HUD reads the player's own party meanwhile", $hud.last, ["Alice", 3])
+    check("a HUD reads the player's own party meanwhile, the party list the framework redraws the shown one", [$hud.last, $redrawn], [["Alice", 3], edit.party_window.rows])
     check("the key help names only what works", edit.show_key_text, ["A:Status", "S:Sort"])
     edit.party_window.index = 1
     edit.move_member

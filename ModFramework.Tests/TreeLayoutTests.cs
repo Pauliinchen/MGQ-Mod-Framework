@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-12: Checked that a steady help moved among the panes keeps its tallest height
+//                            - Checked that a box over the middle of a game arrangement lies in the room under the help in whole rows
 //      Paulinchen  2026-12-11: Checked that a help joined to the tabs keeps two lines right on them, a longer help scrolling by itself
 //      Paulinchen  2026-12-02: Checked that a steady window takes the height of the next level of a screen sent ahead without a layout
 //                            - Checked that a steady window keeps its height as its key help hides, a box lying in the middle of it
@@ -361,6 +362,39 @@ public sealed class TreeLayoutTests
         Assert.Equal([0, 304, 150, 24], Rect(report, 14));
         Assert.Equal([154, 0, 456, 456], Rect(report, 15));
         Assert.Equal([215, 198, 180, 60], Rect(report, 16));
+    }
+
+    /// <summary>
+    /// Asserts that a box a game arrangement lays over the middle of the others lies in the room
+    /// under the help, as "Who will equip this?" in the Shop: the window keeps the height of the
+    /// windows under the box; a box for a large party is never taller than that room and shows its
+    /// title and whole rows of its list only, in the middle of the room; one for a small party lies
+    /// in the middle of the room at its own height.
+    /// </summary>
+    [Fact]
+    public void GameArrangement_KeepsABoxOverTheMiddleInTheRoomUnderTheHelp()
+    {
+        var places = new RubyArray
+        {
+            new RubyArray { 0, 0, 640, 72, TreeNode.HelpMark }, new RubyArray { 0, 120, 304, 360 }, new RubyArray { 304, 120, 336, 360 },
+            new RubyArray { 128, 0, 384, 480, true },
+        };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "game"), ("game_places", places), ("gap", 4), ("grow", 1)),
+            Node(12, 11, "custom", Measured(616, 72)),
+            Node(13, 11, "custom", Measured(296, 300)),
+            Node(14, 11, "custom", Measured(328, 300)),
+            Node(15, 11, "box", ("padding", 8)),
+            Node(16, 15, "custom", Measured(360, 390), ("grow", 1), ("whole_rows", true), ("row_height", 24), ("rows_top", 30))));
+
+        Assert.Equal([0, 0, 628, 376], Rect(report, 10));
+        Assert.Equal([126, 83, 376, 286], Rect(report, 15));
+        Assert.Equal([134, 91, 360, 30 + 10 * 24], Rect(report, 16));
+
+        report = _tree.Frame(Set(16, "measured", Pair(360, 30 + 5 * 24)));
+        Assert.Equal([126, 143, 376, 166], Rect(report, 15));
+        Assert.False(report["rects"].AsHash().ContainsKey(10));
     }
 
     /// <summary>

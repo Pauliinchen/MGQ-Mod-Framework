@@ -2,6 +2,7 @@
 #  containers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-12: Added the mark of a game arrangement's help
 #      Paulinchen  2026-12-11: Framed a container clicked or entered in the frame every part has, in place of the title color
 #                            - Marked a container entered with the focus by the focus line, as a field with the focus, and one clicked by the cursor's plate, as a button
 #                            - Told C# the game places joined to the part under them
@@ -58,6 +59,10 @@ module Mod_Framework
         # What marks the place of a game arrangement's child that has no gap to the part under it,
         # Node.JoinedMark in C#.
         JOINED = :joined
+
+        # What marks the place of a game arrangement's child that is a help, which a part over the
+        # middle never covers, Node.HelpMark in C#.
+        HELP = :help
 
         # The options every container takes, with their defaults.
         DEFAULTS = { :layout => :column, :gap => Style::GAP, :justify => :start, :wrap => false, :columns => nil, :clickable => false, :enter => false,

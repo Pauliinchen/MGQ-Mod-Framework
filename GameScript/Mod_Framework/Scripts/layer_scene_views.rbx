@@ -12,6 +12,9 @@
 #                            - Showed a command's badge given as a block in the screen frame, and a command's icon and badge on its tab
 #                            - Greyed a command the game takes as disabled, its enabled nil, in the screen frame as the game does
 #                            - Gave the screen frame back the height it had while the same windows showed before, as after Equip Info
+#                            - Laid a window the game draws above another over the others, also where it is the larger
+#                            - Kept a box over the others to the window's room, its window showing the rows that fit
+#                            - Laid a box over the middle under the help, in whole rows of its list, where the game put the window
 #      Paulinchen  2026-12-11: Started the lines of a help that full_help: names at the top of its room again
 #                            - Gave the screen frame steps:, the lists whose rows show their value arrows where their help names
 #                              Left and Right, which line their help leaves out while such a list has the cursor
@@ -1510,8 +1513,9 @@ module Mod_Framework
         end
         private_class_method :kept
 
-        # Tells where a window or the windows of a list in sight lie on the game's screen, at the size
-        # the game gave them, not the one their parts sized them to.
+        # Tells where a window or the windows of a list in sight lie on the game's screen, at the place
+        # and the size the game gave them, not the ones their parts sized them to, as high as the
+        # room the call keeps for them where that is higher, no further down than the game's screen.
         #
         # @remarks A window sized wider for its part, such as Reinforcement's gear, would else
         #   overlap the window beside it and lie over it at the next render; Warp's places, which the
@@ -1522,11 +1526,13 @@ module Mod_Framework
         def self.place_of(window, room)
           windows = Array(window).select { |each| GamePanes.in_sight?(each) }
           windows = Array(window).first(1) if windows.empty?
-          left = windows.map { |each| GamePanes.screen_left(each) }.min
-          top = windows.map { |each| GamePanes.screen_top(each) }.min
-          right = windows.map { |each| GamePanes.screen_left(each) + GameDrawing.game_size(each)[0] }.max
-          bottom = windows.map { |each| GamePanes.screen_top(each) + GameDrawing.game_size(each)[1] }.max
-          [left, top, right - left, bottom - top]
+          places = windows.map { |each| GameDrawing.game_place(each) + GameDrawing.game_size(each) }
+          left = places.map { |place| place[0] }.min
+          top = places.map { |place| place[1] }.min
+          right = places.map { |place| place[0] + place[2] }.max
+          bottom = places.map { |place| place[1] + place[3] }.max
+          height = room ? [bottom - top, [GameDrawing.outer_height(windows[0], room), Screen::LOGICAL_HEIGHT - top].min].max : bottom - top
+          [left, top, right - left, height]
         end
         private_class_method :place_of
 
@@ -1607,17 +1613,16 @@ module Mod_Framework
         end
         private_class_method :kept_room?
 
-        # Tells whether a pane lies over another: they overlap by more than SLACK both ways and it is
-        # the smaller.
+        # Tells whether two panes overlap by more than SLACK both ways.
         #
         # @param pane [Pane] The pane.
         # @param other [Pane] The other.
-        # @return [Boolean] Whether it does.
-        def self.over?(pane, other)
+        # @return [Boolean] Whether they do.
+        def self.overlap?(pane, other)
           across, down = crossing(pane, other)
-          !pane.equal?(other) && across > SLACK && down > SLACK && pane.place[2] * pane.place[3] < other.place[2] * other.place[3]
+          !pane.equal?(other) && across > SLACK && down > SLACK
         end
-        private_class_method :over?
+        private_class_method :overlap?
 
         # Tells how far the parts of two panes the game shows overlap across and down, less than 0
         # where they lie apart.
@@ -1651,19 +1656,44 @@ module Mod_Framework
         end
         private_class_method :sight
 
-        # Tells whether the game opened a pane over another: it lies over it and came later or lies
-        # higher, as a question over a list, not a row of commands the game lays over a list's top
-        # before it.
+        # Tells whether the game opened a pane over another: they overlap and it is the smaller and
+        # came later or lies higher, as a question over a list, not a row of commands the game lays
+        # over a list's top before it; or it lies higher and the other is not such a pane over it.
         #
+        # @remarks A box larger than each window under it, such as "Who will equip this?" over the
+        #   Shop's amount and status, else lay among them, without its frame.
         # @param panes [Array<Pane>] The panes, in the order the scene made them.
         # @param pane [Pane] The pane.
         # @param other [Pane] The other.
         # @return [Boolean] Whether it did.
         def self.opened_over?(panes, pane, other)
-          later = panes.index { |each| each.equal?(pane) } > panes.index { |each| each.equal?(other) }
-          over?(pane, other) && (later || Array(pane.window).first.z > Array(other.window).first.z)
+          return false unless overlap?(pane, other)
+
+          smaller_on_top?(panes, pane, other) || (higher?(pane, other) && !smaller_on_top?(panes, other, pane))
         end
         private_class_method :opened_over?
+
+        # Tells whether a pane is the smaller of two and came later or lies higher.
+        #
+        # @param panes [Array<Pane>] The panes, in the order the scene made them.
+        # @param pane [Pane] The pane.
+        # @param other [Pane] The other.
+        # @return [Boolean] Whether it is.
+        def self.smaller_on_top?(panes, pane, other)
+          later = panes.index { |each| each.equal?(pane) } > panes.index { |each| each.equal?(other) }
+          pane.place[2] * pane.place[3] < other.place[2] * other.place[3] && (later || higher?(pane, other))
+        end
+        private_class_method :smaller_on_top?
+
+        # Tells whether the game draws a pane's window at a higher z than another's.
+        #
+        # @param pane [Pane] The pane.
+        # @param other [Pane] The other.
+        # @return [Boolean] Whether it does.
+        def self.higher?(pane, other)
+          Array(pane.window).first.z > Array(other.window).first.z
+        end
+        private_class_method :higher?
 
         # Tells the id of the frame of a scene no call gives one.
         #
@@ -1753,16 +1783,17 @@ module Mod_Framework
           end
         end
 
-        # Tells a pane's place for stack game:, marked over the others or, for a help that full_help:
-        # names, joined to the part under it.
+        # Tells a pane's place for stack game:, marked over the others, or a help, which a box over
+        # the middle never covers, also joined to the part under it where full_help: names it.
         #
         # @param pane [Pane] The pane.
         # @param tune [Hash] The call's options.
         # @return [Array] The place.
         def game_place(pane, tune)
           return pane.place + [true] if pane.over
+          return pane.place if pane.window.is_a?(Array) || ScreenFrame.part(pane.window) != :text
 
-          Array(tune[:full_help]).include?(pane.name) ? pane.place + [Container::JOINED] : pane.place
+          Array(tune[:full_help]).include?(pane.name) ? pane.place + [Container::HELP, Container::JOINED] : pane.place + [Container::HELP]
         end
 
         # Describes a pane in the room the call keeps for it, height: of its window's name.
@@ -1825,7 +1856,9 @@ module Mod_Framework
 
         # Tells the params of the contents part of a pane: the patch's press:, its active: a window's
         # name in the scene, the windows it keeps inside it, the call's width, trim, rows and steps; a
-        # part that ends under its lowest drawing keeps the height of its tallest page.
+        # part that ends under its lowest drawing keeps the height of its tallest page; a part over
+        # the others grows in whole rows, so it gives way to its frame, which is never larger than
+        # its room, and its window shows the rows that fit.
         #
         # @param pane [Pane] The pane.
         # @param tune [Hash] The call's options.
@@ -1843,6 +1876,7 @@ module Mod_Framework
           params[:trim_left] = true if trim == :left
           params.update(:trim_bottom => true, :steady => true) if trim == :bottom
           params[:steps] = true if Array(tune[:steps]).include?(pane.name)
+          params.update(:grow => 1, :whole_rows => true) if pane.over
           params
         end
 
