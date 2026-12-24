@@ -2,7 +2,8 @@
 #  layer_placement.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Put a window with layer: :dialogs in the dialogs' band
+#      Paulinchen  2026-12-24: Began a hud with at: :game_window at the parts it shows, as large as they are
+#                            - Put a window with layer: :dialogs in the dialogs' band
 #      Paulinchen  2026-12-23: Placed a bubble that stands at at: as a hud, at its own depth among the bubbles
 #      Paulinchen  2026-12-22: Kept no place of a root with save_place: false
 #      Paulinchen  2026-12-21: Told where the game's screen puts a game window a view lays in the band so its box lands at a place
@@ -230,30 +231,63 @@ module Mod_Framework
         # @remarks The framework's screen is taller than the game's where the framework draws at a
         #   smaller share than the game's screens, as at UI Size Large.
         # @param part [Layer::Part] The part.
-        # @return [Array<Integer>] Its left and its top inside the hud, which lies at the screen's
-        #   corner, or at the corner of the viewport its replaced window lies in, see game_window_root.
+        # @return [Array<Integer>] Its left and its top inside the hud, see game_window_root.
         def self.game_window_spot(part)
-          window = drawn_window(part.node)
-          return [0, 0] unless GamePanes.live?(window)
-
           hud = part.parent
+          left, top = window_spot(part.node, hud)
+          at = hud.options[:at]
+          [left - at[0], top - at[1]]
+        end
+
+        # Tells where a part of a hud with at: :game_window lies on the framework's screen, see
+        # game_window_spot.
+        #
+        # @param node [Node] The part's node.
+        # @param hud [Layer::Part] The hud's part.
+        # @param corner [Array<Integer>, nil] Where one that draws no window lies, nil to work it out
+        #   (game_window_room).
+        # @return [Array<Integer>] Its left and its top.
+        def self.window_spot(node, hud, corner = nil)
+          window = node.type.is_a?(Symbol) ? drawn_window(node) : nil
+          return corner || game_window_room(hud)[0, 2] unless GamePanes.live?(window)
+
           left, top = GamePanes.screen_place(window)
           right, down = shift_in_screen(window, replaced_window(hud) || window, hud.node.params[:box], top)
-          cut = viewport_box(hud)
-          cut ? [left + right - cut[0], top + down - cut[1]] : [left + right, top + down]
+          [left + right, top + down]
         end
+        private_class_method :window_spot
 
-        # Tells where a hud with at: :game_window lies: on the rectangle of the viewport its replaced
-        # window lies in, so what its parts draw is cut to it, as the game's viewport cuts its windows;
-        # else at the screen's corner.
+        # Tells where a hud with at: :game_window lies: from the corner of the parts it shows, as large
+        # as they are, inside its room (game_window_room), so what they draw is cut to it.
         #
+        # @remarks The engine paints every pixel of a root's picture, so one that began at the screen's
+        #   corner took the time of the empty room before its parts.
         # @param part [Layer::Part] The hud's part.
+        # @param params [Hash] Its params.
         # @return [Hash] The engine options.
-        def self.game_window_root(part)
-          cut = viewport_box(part)
-          cut ? { :at => cut[0, 2], :width => cut[2], :height => cut[3] } : { :at => [0, 0] }
+        def self.game_window_root(part, params)
+          room = game_window_room(part)
+          shown = part.node.children.select { |child| child.respond_to?(:params) && child.params[:visible] != false }
+          spots = shown.map { |child| window_spot(child, part, room[0, 2]) }
+          own = params[:max_size] || []
+          at, most = [0, 1].map do |side|
+            start = [[spots.map { |spot| spot[side] }.min || room[side], room[side + 2] - 1].min, room[side]].max
+            [start, [room[side + 2] - start, own[side]].compact.min]
+          end.transpose
+          { :at => at, :max_size => most }
         end
         private_class_method :game_window_root
+
+        # Tells the room of a hud with at: :game_window: the rectangle of the viewport its replaced window
+        # lies in, as the game's viewport cuts its windows, else the framework's screen.
+        #
+        # @param hud [Layer::Part] The hud's part.
+        # @return [Array<Integer>] Its left, top, right and bottom.
+        def self.game_window_room(hud)
+          cut = viewport_box(hud)
+          cut ? [cut[0], cut[1], cut[0] + cut[2], cut[1] + cut[3]] : [0, 0] + Screen::Layer.screen(true, Screen::Layer.share)
+        end
+        private_class_method :game_window_room
 
         # Tells the part of the game's screen the viewport the replaced window of a hud with at:
         # :game_window lies in shows, in the framework's pixels and moved as the window is.
@@ -610,7 +644,7 @@ module Mod_Framework
         # @return [Hash] The engine options.
         def self.spot(part, params)
           return { :at => [0, 0] } if part.node.type == :hud && params[:follow]
-          return game_window_root(part) if part.node.type == :hud && params[:at] == Builtins::GAME_WINDOW_PLACE
+          return game_window_root(part, params) if part.node.type == :hud && params[:at] == Builtins::GAME_WINDOW_PLACE
 
           column = part.node.type == :hud && params[:column] ? column_place(part, params[:column]) : nil
           return { :column => column, :movable => false, :resizable => false } if column

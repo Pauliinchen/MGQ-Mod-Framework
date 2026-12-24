@@ -264,7 +264,8 @@ end
 In a component of [Replace window](replace_window.md#the-games-message-and-the-boxes-it-keeps),
 `at: :game_window` lays each part directly in the hud where the game places the window that part
 draws, such as the message's name box joined to its corner, moved into the band the game's windows
-take in the middle of the screen. The hud has no frame of its own, does not move with Alt and shows over a CG, as the game's
+take in the middle of the screen. The hud begins at the parts it shows and is as large as they are. It
+has no frame of its own, does not move with Alt and shows over a CG, as the game's
 windows do, such as the message over a story picture or in the novel. It lies over every hud of
 `layer: :hud`, whatever its `z:`, as the game's windows lie over the HUD parts; so does a component
 of Replace window, and a hud whose parts draw a game window. A window whose top or bottom

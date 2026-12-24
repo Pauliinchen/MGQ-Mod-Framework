@@ -2,7 +2,8 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept what lies on a viewport in a Screen::IdList
+#      Paulinchen  2026-12-24: Rounded a box that shows nothing yet at its new place at once
+#                            - Kept what lies on a viewport in a Screen::IdList
 #                            - Put what is made or put on a viewport freed before onto the hidden one, logged with the script line and its mod
 #      Paulinchen  2026-12-23: Rounded a box's picture where it stands on the screen once it held still, drawn anew once there
 #                            - Left a box's picture shown cut at its left or top rounded by its own top left
@@ -535,7 +536,7 @@ module Mod_Framework
           return unless picture.respond_to?(:mf_by_edges?) && picture.mf_by_edges?
 
           @standing ||= Screen::Layer::Standing.new
-          placed = @standing.at(x, y)
+          placed = @standing.at(x, y, @sprite.visible && !picture.mf_clear?)
           placed = nil unless whole
           return if picture.mf_away == placed
 

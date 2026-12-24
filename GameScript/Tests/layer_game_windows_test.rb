@@ -2,7 +2,8 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a new formation list draws its patched rows once, and those of a mod loaded later too
+#      Paulinchen  2026-12-24: Checked that a hud with at: :game_window begins at the parts it shows, and only its place changes as they move
+#                            - Checked that a new formation list draws its patched rows once, and those of a mod loaded later too
 #                            - Checked that the framework's view of a window draws its frame and background as see-through as the window
 #      Paulinchen  2026-12-21: Loaded the framework's Equipment Window of UI Additions
 #      Paulinchen  2026-12-14: Checked that the component drawn in a game window's place lies in the band of the game's windows, over the HUD parts
@@ -46,7 +47,8 @@
 # Equipment Window by its ids and the game's menu by its class, and the Equipment Window's hotkey
 # help names the keys of the part in focus; mods give the rows of the battle
 # status, the menu status and the party edit looks, the party edit's class defined after its patch,
-# and the formation's swapped characters keep theirs; a mod lays out the Party Formation as a frame
+# and the formation's swapped characters keep theirs; a mod draws the map name's window and one beside it
+# where the game places them; a mod lays out the Party Formation as a frame
 # with the key help at its pane's corner and the sort line hidden with its key.
 
 require_relative "game_lists_support"
@@ -1038,5 +1040,55 @@ in_game_folder do
           [[0, 0, 180, 360], [0, 360, 640, 120], false, false, ["A:Status S:Sort", [640, 480]], 1])
     check("the companion list of the player's own formation draws Luka, whom the party holds, as the game draws a disabled name, not in the framework's grey",
           colors_drawn(own.wait, 2)["Luka"], [255, 255, 255, 255])
+  end
+end
+
+# A mod draws the map name's window and a second one beside it, each where the game places it.
+CORNER_VIEW = <<-'RUBY'
+  module Corner_View
+    class View < Mod_Framework::UI::Component
+      param :game_window
+
+      def render
+        hud at: :game_window, id: :corner_view do
+          [game_window.window, $beside].each_with_index do |window, index|
+            paper id: :"corner_#{index}", visible: window.visible do
+              contents game_window: window
+            end
+          end
+        end
+      end
+    end
+
+    Mod_Framework::UI.replace_window Window_MapName, View
+  end
+RUBY
+
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => lambda { define_game_lists; define_menu_windows }) do
+    load_mod("Patch/Corner_View.rb", CORNER_VIEW)
+    $beside = Window_Base.new(260, 90, 100, 48)
+    name_window = Window_MapName.new
+    name_window.contents_opacity = 255
+    name_window.x, name_window.y = 200, 150
+    placed = lambda do
+      name_window.update
+      frame
+      name_window.refresh
+      frame
+      root = tree.nodes[Mod_Framework::UI::Engine::Layer.tops.last.root.engine.node]
+      [root[:props]["at"], root[:props]["max"], root[:children].map { |child| tree.nodes[child][:props]["at"] }]
+    end
+    both = placed.call
+    name_window.x += 30
+    $beside.x += 30
+    moved = placed.call
+    $beside.visible = false
+    alone = placed.call
+    check("a hud with at: :game_window whose two windows lie away from the screen's corner, both moved, then the second hidden [where it begins, the most " \
+          "it takes, where its parts lie in it]",
+          [both, moved, [alone[0], alone[1], alone[2][0]]],
+          [[[200, 90], [440, 390], [[0, 60], [60, 0]]], [[230, 90], [410, 390], [[0, 60], [60, 0]]], [[230, 150], [410, 330], [0, 0]]])
   end
 end
