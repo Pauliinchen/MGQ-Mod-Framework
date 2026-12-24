@@ -42,7 +42,7 @@ unit_frame picture: :party_leader, name: leader.name, hp: [leader.hp, leader.mhp
 ```
 
 Each bar runs between its two colors from left to right inside its `border:`, such as a darker shade
-of its left color, as the Leader HUD frames its bars, and the bars stand a small gap apart.
+of its left color, as the frame's own HP and MP bars have it, and the bars stand a small gap apart.
 
 ### One look at every step
 

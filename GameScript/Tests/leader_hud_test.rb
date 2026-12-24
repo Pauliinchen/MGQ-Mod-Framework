@@ -2,6 +2,7 @@
 #  leader_hud_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Covered the borders of the bars, each a darker shade of its own bar
 #      Paulinchen  2026-12-21: Created
 #
 #----------------------------------------------------------------
@@ -136,6 +137,9 @@ in_game_folder do
           [["UI_Additions/lh_leader_hud", "top_left", true], 8])
     texts = root.call.base_surface.bitmap.texts.map { |text| text[2] }
     bars = hud_parts(root.call).select { |part| part.respond_to?(:rate) }
+    check("every bar is framed in a darker shade of its own color [HP, MP, base, job, race]",
+          bars.map { |bar| (edge = bar.instance_variable_get(:@options)[:border]) && [edge.red, edge.green, edge.blue].map { |part| part.to_i } },
+          [[120, 16, 16], [24, 64, 136], [160, 120, 32], [32, 120, 56], [104, 56, 152]])
     check("it shows the leader's face, name, level and HP, and the level bars half done, full at the highest level and just begun",
           [picture.call, texts & ["Alice", "Lv 30", "189 / 252"], bars.last(3).map { |bar| bar.rate.round(2) }],
           [:face, ["Alice", "Lv 30", "189 / 252"], [0.5, 1.0, 0.0]])

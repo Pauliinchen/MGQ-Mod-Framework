@@ -2,6 +2,7 @@
 #  layer_builtins_hud.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Framed a unit frame's HP and MP bars in a darker shade of their own color, as the Leader HUD its level bars
 #      Paulinchen  2026-12-23: Gave a bubble line_room:, the rows its text's lines leave round their letters, which the cut round its pin may reach into
 #                            - Let a bubble stand at at: in place of following a character, moved with Alt, and stay where it was with stay:
 #                            - Gave a bubble pin:, a map pin holding a picture in place of its tail
@@ -224,9 +225,13 @@ module Mod_Framework
         # The steps of a bar's value, so a bar of any max fills smoothly.
         UNIT_FRAME_RESOLUTION = 1000
 
-        # The colors of a unit frame's HP and MP bars, each from its left end to its right end, which
-        # the Leader HUD of UI Additions names.
-        UNIT_FRAME_BARS = { :hp => [:lh_hp_left, :lh_hp_right], :mp => [:lh_mp_left, :lh_mp_right] }
+        # The colors of a unit frame's HP and MP bars, each from its left end to its right end, by the
+        # names the Leader HUD of UI Additions gives them.
+        UNIT_FRAME_BARS = { :hp => [[:lh_hp_left, [150, 20, 20]], [:lh_hp_right, [230, 60, 50]]],
+                            :mp => [[:lh_mp_left, [30, 80, 170]], [:lh_mp_right, [70, 150, 240]]] }
+
+        # The share of a bar's left color its border takes, a little darker than the fill.
+        UNIT_FRAME_BORDER_SHARE = 0.8
 
         # What a unit frame draws at each width and look asked so far, by [width, look].
         @unit_frames = {}
@@ -271,6 +276,14 @@ module Mod_Framework
           size = unit_frame_bar_size(facts["bar_text"])
           bar = facts["large"] ? UI.line_height_of(size ? PROGRESS_SIZES[size][1] : facts["bar_text"]) : facts["bar"]
           UI.line_height_of(facts["name"]) + 2 * facts["row_gap"] + 2 * bar
+        end
+
+        # Tells the color of the border of a unit frame's bar, UNIT_FRAME_BORDER_SHARE of its left color.
+        #
+        # @param left [Array<Integer>] The bar's left color, red, green and blue.
+        # @return [Array<Integer>] The border's.
+        def self.unit_frame_border(left)
+          left.map { |part| (part * UNIT_FRAME_BORDER_SHARE).round }
         end
 
         # Reads a value of a unit frame that may be a lambda.
@@ -355,7 +368,9 @@ module Mod_Framework
             now, most = pair.call
             most.to_f > 0 ? [[now.to_f / most.to_f, 0.0].max, 1.0].min : 0.0
           end
-          bar = { :value => lambda { (share.call * UNIT_FRAME_RESOLUTION).round }, :max => UNIT_FRAME_RESOLUTION, :colors => UNIT_FRAME_BARS[kind], :key => kind }
+          left, right = UNIT_FRAME_BARS[kind]
+          bar = { :value => lambda { (share.call * UNIT_FRAME_RESOLUTION).round }, :max => UNIT_FRAME_RESOLUTION, :colors => [left[0], right[0]],
+                  :border => unit_frame_border(left[1]), :key => kind }
           if large
             size = unit_frame_bar_size(facts["bar_text"])
             bar.update(size ? { :size => size } : { :font_size => facts["bar_text"] })

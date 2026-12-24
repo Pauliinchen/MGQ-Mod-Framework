@@ -2,6 +2,7 @@
 #  additions_leader_hud.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Left the colors of the HP and MP bars and the shade of the borders to the unit frame
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions from MGQ Online, drawn as a unit frame beside the boxes of other zones
 #                            - Read the leader's look, name, HP and MP without making an object while they stay
 #      Paulinchen  2026-12-15: Asked where the HUD, the party box and a box that takes its steps lie through their handles
@@ -62,13 +63,6 @@ module Mod_Framework
       LEVELS = [[:base, [:lh_base_left, [200, 150, 40]], [:lh_base_right, [255, 220, 110]]],
                 [:class, [:lh_job_left, [40, 150, 70]], [:lh_job_right, [110, 220, 120]]],
                 [:tribe, [:lh_race_left, [130, 70, 190]], [:lh_race_right, [200, 140, 255]]]]
-
-      # The share of a level bar's left color its border takes, a little darker than the fill.
-      BORDER_SHARE = 0.8
-
-      # The colors the HUD names for the HP and MP bars of every unit frame, each from its left end to
-      # its right end.
-      BAR_COLORS = [[:lh_hp_left, [150, 20, 20]], [:lh_hp_right, [230, 60, 50]], [:lh_mp_left, [30, 80, 170]], [:lh_mp_right, [70, 150, 240]]]
 
       # The name the HUD writes without a leader.
       NO_NAME = "".freeze
@@ -183,7 +177,7 @@ module Mod_Framework
       # Names the colors of the unit frame's bars and of the level bars, and shows the HUD at the start
       # of each map scene, once the game runs.
       def self.install
-        (BAR_COLORS + LEVELS.map { |_kind, left, right| [left, right] }.flatten(1)).each { |name, value| UI.color(name, value) }
+        (UI::Engine::Builtins::UNIT_FRAME_BARS.values + LEVELS.map { |_kind, left, right| [left, right] }).flatten(1).each { |name, value| UI.color(name, value) }
         Hooks.after(::Scene_Map, :start, LOG_TAG) { Mod_Framework::Additions::LeaderHud.keep } if defined?(::Scene_Map)
       end
 
@@ -217,13 +211,13 @@ module Mod_Framework
           leader && leader.base_level.to_i
         end
 
-        # Describes the bars of the leader's levels, each framed in BORDER_SHARE of its left color.
+        # Describes the bars of the leader's levels, each framed as the unit frame's HP and MP bars.
         #
         # @return [Array<Hash>] Each { value:, colors:, border: }.
         def level_bars
           LEVELS.map do |kind, left, right|
             { :value => lambda { (leader = LeaderHud.leader) ? UI::Game.level_progress(leader, kind) : 0.0 }, :colors => [left[0], right[0]],
-              :border => left[1].map { |part| (part * BORDER_SHARE).round } }
+              :border => UI::Engine::Builtins.unit_frame_border(left[1]) }
           end
         end
       end
