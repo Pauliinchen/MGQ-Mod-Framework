@@ -2,6 +2,7 @@
 #  screen_layouts.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Ran a pinned method at once where the code runs in its space already
 #      Paulinchen  2026-12-02: Left the originals the wraps of Hooks keep unwrapped
 #                            - Ran the hooked methods through wraps of Hooks that make no object per call
 #      Paulinchen  2026-11-20: Removed the fixes of the screens the framework draws, which run as on the game's 640x480 screen now
@@ -52,6 +53,10 @@ module Mod_Framework
               ["Scene_Warp", :create_background, false, :game], ["Scene_CasinoBase", :create_background, false, :game],
               ["Scene_Poker", :create_background, false, :game], ["Scene_CGViewer", :create_background_sprite, false, :game],
               ["SceneManager", :snapshot_for_background, true, :game], ["HZM_VXA::ScreenShot", :add, true, :game]]
+
+      # When a pinned method leaves the space the code runs in, by how it runs, as code the method asks
+      # itself, see Hooks.around; any other call runs the method at once.
+      ELSEWHERE = { :game => "::Mod_Framework::Screen::Layer.ui?", :own => "!::Mod_Framework::Screen::Layer.own_space?(self)" }
 
       # The windows of the message band, each [class, the method, how]: :made makes the window with
       # Graphics telling the band's width and moves it into the band, :placed places it so,
@@ -179,7 +184,7 @@ module Mod_Framework
         return true if @wrapped[[owner, name]]
 
         kind = :game if kind == :sprite
-        Hooks.around(owner, name, TAG, nil, :lend => true) { |object, _args, original| Mod_Framework::Screen::Layouts.run(kind, object, name, original) }
+        Hooks.around(owner, name, TAG, nil, :lend => true, :guard => ELSEWHERE[kind]) { |object, _args, original| Mod_Framework::Screen::Layouts.run(kind, object, name, original) }
         @wrapped[[owner, name]] = true
       end
 
@@ -195,7 +200,7 @@ module Mod_Framework
       def self.run(kind, object, name, original)
         case kind
         when :screen then Layer.run_scene(object, UI::Engine::SceneViews.drawn?(object)) { original.call }
-        when :game then Layer.ui? ? Layer.in_space(false) { original.call } : original.call
+        when :game then Layer.in_space(false) { original.call }
         when :game_screen then Layer.in_game_screen { original.call }
         when :own then Layer.in_own_space(object) { original.call }
         when :made then Layer.in_band(object, true) { original.call }

@@ -2,7 +2,8 @@
 #  screen_layer.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Added a list of objects by their ids that keeps none of them alive
+#      Paulinchen  2026-12-24: Told whether the code runs in an object's own space already
+#                            - Added a list of objects by their ids that keeps none of them alive
 #      Paulinchen  2026-12-23: Told whether something that changed has held still long enough to draw it at its best
 #                            - Noted where a moving box stands, rounded there once it held still
 #      Paulinchen  2026-12-22: Showed the sprites' painted art anew as HD Text changes
@@ -389,13 +390,21 @@ module Mod_Framework
       # @param object [Sprite, Viewport, Plane, Window] The object.
       # @return [Object] What the block answers.
       def self.in_own_space(object)
-        if object.mf_world?
-          @world_mode ? yield : in_world { yield }
-        elsif object.mf_ui?
-          ui? && space_share == share_of(object) ? yield : in_space_of(object) { yield }
-        else
-          ui? ? in_space(false) { yield } : yield
-        end
+        return yield if own_space?(object)
+
+        object.respond_to?(:mf_world?) && object.mf_world? ? in_world { yield } : in_space_of(object) { yield }
+      end
+
+      # Tells whether the code runs in the space an object belongs to.
+      #
+      # @param object [Object] A Sprite, Viewport, Plane or Window, or anything else, such as one of
+      #   them on an engine the drawing is left alone on, which belongs to the game.
+      # @return [Boolean] Whether it does.
+      def self.own_space?(object)
+        return !ui? unless object.respond_to?(:mf_world?)
+        return @world_mode if object.mf_world?
+
+        object.mf_ui? ? ui? && space_share == share_of(object) : !ui?
       end
 
       # Tells the share of the code that runs now.
