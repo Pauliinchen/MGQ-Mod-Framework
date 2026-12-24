@@ -2,7 +2,8 @@
 #  glyph_cache_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a narrowed title is built from copies also in a frame with no characters left
+#      Paulinchen  2026-12-24: Checked that the game's windows measure their texts from the kept widths
+#                            - Checked that a narrowed title is built from copies also in a frame with no characters left
 #      Paulinchen  2026-12-02: Checked that a text drawn again works out its look once and keeps nothing more
 #      Paulinchen  2026-11-15: Checked that a narrowed title drawn whole keeps its letters on the line of their outlines
 #      Paulinchen  2026-11-07: Drew a cached text with the outline and opacity the cache now takes
@@ -22,10 +23,10 @@
 # Covers glyph_cache.rbx in a booted game: a text built from copies of its characters where
 # draw_text would put them, each character drawn once per look, Japanese characters drawn as a
 # text first needs them, the texts left to draw_text, the cache kept within its budget on a few
-# shared sheets, and the timing of draw_text against the copies.
+# shared sheets, and the texts a game's window measures.
 
 require "objspace"
-require_relative "tree_support"
+require_relative "game_lists_support"
 
 # The draws of a text counted.
 DRAWS = 30
@@ -34,9 +35,17 @@ DRAWS = 30
 # code points, the key of its font, the key of its look, and the characters handed out.
 MOST_DRAW_OBJECTS = 8
 
+# Defines the game's window as far as its measuring reaches, and the height screen_classes.rbx keeps
+# of a font's line.
+DEFINE_WINDOW = lambda do
+  define_game_lists
+  Bitmap.class_eval { define_method(:mf_line_height) { font.size } }
+  Window_Base.class_eval { define_method(:text_size) { |text| contents.text_size(text) } }
+end
+
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree)) do
+  boot_tree(tree_dll(tree), :game => DEFINE_WINDOW) do
     ui = Mod_Framework::UI
     cache = ui::Engine::GlyphCache
     cache.on = true
@@ -160,5 +169,26 @@ in_game_folder do
           "outline seen; the steps from letter to letter and over the space, 10 and 20 where not narrowed; its last letter inside its width]",
           [passes, lefts.each_cons(2).map { |one, other| other - one }.uniq.sort, lefts.last + 10 - lefts.first <= natural - 10],
           [(title.delete(" ").chars.uniq - ["A", "t", "a", "c", "k"]).flat_map { |letter| [[letter, true, true], [letter, true, false]] }, [9, 18], true])
+
+    # A window of the game lays a line out letter by letter: the engine measures each letter once,
+    # and every size is the one the engine tells, also of what is no text to build.
+    asked = []
+    Bitmap.prepend(Module.new { define_method(:text_size) { |text| asked << text; super(text) } })
+    window = Window_Base.new(0, 0, 200, 60)
+    window.create_contents
+    lay_out = lambda { "Learned a new skill".each_char.map { |letter| window.text_size(letter).to_a } }
+    lay_out.call
+    asked.clear
+    letters = lay_out.call
+    measured_again = asked.size
+    odd = ["", 99, "e\u0301"].map { |text| window.text_size(text).to_a }
+    window.contents.font.size = 32
+    large = window.text_size("L").to_a
+    sheet = Struct.new(:font) { define_method(:text_size) { |text| Rect.new(0, 0, text.size, 1) } }.new(window.contents.font)
+    window.define_singleton_method(:contents) { sheet }
+    check("a window's letters laid out again [texts the engine measured, each letter's size], what is no text to build, a letter in another font size, " \
+          "and in a window that only measures, on no picture",
+          [measured_again, letters.uniq, odd, large, window.text_size("L").to_a],
+          [0, [[0, 0, 12, 24]], ["", 99, "e\u0301"].map { |text| [0, 0, text.to_s.size * 12, 24] }, [0, 0, 16, 32], [0, 0, 1, 1]])
   end
 end

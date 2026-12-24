@@ -2,7 +2,8 @@
 #  glyph_cache.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Built texts at the picture's own pixels in the font size drawn there
+#      Paulinchen  2026-12-24: Measured the texts of the game's windows from the kept widths
+#                            - Built texts at the picture's own pixels in the font size drawn there
 #                            - Handed out the places on a sheet in its own pixels
 #                            - Built a narrowed text by the same way as any other
 #                            - Measured a character by the way it takes inside a text
@@ -456,6 +457,20 @@ module Mod_Framework
           measured(metric, codes)
         end
 
+        # Measures a text in a picture's font as Bitmap#text_size would, its height too.
+        #
+        # @param bitmap [Bitmap, Object, nil] A window's contents, its font set; a window that only
+        #   measures holds no picture there.
+        # @param text [String] The text.
+        # @return [Rect, nil] Its size, nil for no picture and where the font or the text is not built
+        #   from copies.
+        def self.size_of(bitmap, text)
+          return nil if !text.is_a?(String) || text.empty? || !bitmap.is_a?(Bitmap) || bitmap.disposed?
+
+          wide = width(bitmap, text)
+          wide && Rect.new(0, 0, wide, bitmap.mf_line_height)
+        end
+
         # Tells how far a text's characters run from its start as draw places them, in the font the
         # text draws in on a picture.
         #
@@ -520,11 +535,20 @@ module Mod_Framework
         private_class_method :warm_chunk
 
         # Draws the characters ahead while the title shows, WARM_GLYPHS a frame, and while the map
-        # shows, FRAME_GLYPHS a frame, once the game runs.
+        # shows, FRAME_GLYPHS a frame, and measures the texts of the game's windows from the kept
+        # widths, once the game runs.
+        #
+        # @remarks The game lays a text with escape codes out letter by letter and measures each
+        #   letter anew, thousands as a battle starts.
         def self.install
-          return unless defined?(::Scene_Base) && ::Scene_Base.method_defined?(:update)
+          if defined?(::Scene_Base) && ::Scene_Base.method_defined?(:update)
+            Hooks.after(::Scene_Base, :update, "Mod Framework glyphs ahead") { Mod_Framework::UI::Engine::GlyphCache.warm_scene(self) }
+          end
+          return unless defined?(::Window_Base) && ::Window_Base.method_defined?(:text_size) && Bitmap.method_defined?(:mf_line_height)
 
-          Hooks.after(::Scene_Base, :update, "Mod Framework glyphs ahead") { Mod_Framework::UI::Engine::GlyphCache.warm_scene(self) }
+          Hooks.around(::Window_Base, :text_size, "Mod Framework text widths", nil, :lend => true) do |window, args, original|
+            Mod_Framework::UI::Engine::GlyphCache.size_of(window.contents, args[0]) || original.call
+          end
         end
 
         # Draws characters ahead in a frame of a scene, see install.

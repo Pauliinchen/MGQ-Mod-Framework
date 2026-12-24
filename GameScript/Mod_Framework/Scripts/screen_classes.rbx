@@ -1319,6 +1319,25 @@ class Bitmap
     end
   end
 
+  # Tells how high a line of the bitmap's font is in a size, kept for the next time.
+  #
+  # @remarks The engine tells the font's own height for every text but an empty one.
+  # @param size [Integer] The size, the font's own by default.
+  # @return [Integer] The height.
+  def mf_line_height(size = font.size)
+    font = self.font
+    key = Mod_Framework::UI::Engine::Style.font_traits(font, size) << (font.outline ? true : false)
+    found = MF_LINE_HEIGHTS[key]
+    return found if found
+
+    MF_LINE_HEIGHTS.clear if MF_LINE_HEIGHTS.size >= MF_MOST_LINE_HEIGHTS
+    set = font.size
+    font.size = size
+    height = MF_LINE_HEIGHTS[key] = text_size("H").height
+    font.size = set
+    height
+  end
+
   private
 
   # Runs a block with the font at the size a text draws in, handing it the box the engine draws the
@@ -1387,25 +1406,6 @@ class Bitmap
     start = mf_line_top(top, tall, line)
     highest = mf_corner(0, mf_line_top(y, height, mf_line_height(size)))[1]
     [top + [[highest - start, mf_native_height - start - line].min, 0].max, tall]
-  end
-
-  # Tells how high a line of the bitmap's font is in a size, kept for the next time.
-  #
-  # @remarks The engine tells the font's own height for every text but an empty one.
-  # @param size [Integer] The size, the font's own by default.
-  # @return [Integer] The height.
-  def mf_line_height(size = font.size)
-    font = self.font
-    key = Mod_Framework::UI::Engine::Style.font_traits(font, size) << (font.outline ? true : false)
-    found = MF_LINE_HEIGHTS[key]
-    return found if found
-
-    MF_LINE_HEIGHTS.clear if MF_LINE_HEIGHTS.size >= MF_MOST_LINE_HEIGHTS
-    set = font.size
-    font.size = size
-    height = MF_LINE_HEIGHTS[key] = text_size("H").height
-    font.size = set
-    height
   end
 
   # Gives the bitmap a keeper of the enlarged parts it makes itself, see mf_scaled_part.
