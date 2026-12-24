@@ -2,6 +2,7 @@
 //  EnginePatch.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Had the engine paint in strips as wide as the canvas and 120 pixels tall
 //      Paulinchen  2026-12-02: Left the size limit unlifted for a canvas of 640x480
 //      Paulinchen  2026-11-18: Created
 //
@@ -16,7 +17,7 @@ using MGQParadox.ModFramework.Windows;
 namespace MGQParadox.ModFramework.Screen;
 
 /// <summary>
-/// Reads and writes the memory of the loaded engine library.
+/// Reads and writes the memory of the loaded engine library and calls its methods.
 /// </summary>
 internal interface IEngineMemory
 {
@@ -34,17 +35,34 @@ internal interface IEngineMemory
     bool Read(nint address, Span<byte> into);
 
     /// <summary>
-    /// Writes bytes into code, making it writable for the write.
+    /// Writes bytes, making their place writable for the write.
     /// </summary>
     /// <param name="address">Where.</param>
     /// <param name="bytes">The bytes.</param>
     /// <returns>Whether the bytes are there now.</returns>
     bool Write(nint address, ReadOnlySpan<byte> bytes);
+
+    /// <summary>
+    /// Calls a method of one of the engine's objects that takes no argument (thiscall).
+    /// </summary>
+    /// <param name="method">Where the method starts.</param>
+    /// <param name="self">The object.</param>
+    /// <returns>What it answers.</returns>
+    int Call(nint method, nint self);
+
+    /// <summary>
+    /// Calls a method of one of the engine's objects that takes one argument (thiscall).
+    /// </summary>
+    /// <param name="method">Where the method starts.</param>
+    /// <param name="self">The object.</param>
+    /// <param name="argument">The argument.</param>
+    /// <returns>What it answers.</returns>
+    int Call(nint method, nint self, int argument);
 }
 
 /// <summary>
-/// Lifts the engine's 640x480 limit in the loaded RGSS301.dll 3.0.1.1, in memory only, after
-/// checking every byte it changes.
+/// Lifts the engine's 640x480 limit in the loaded RGSS301.dll 3.0.1.1 and has it paint in taller
+/// strips, in memory only, after checking every byte it changes.
 /// </summary>
 /// <param name="memory">The engine library's memory.</param>
 /// <param name="log">Where each change and refusal is written.</param>
@@ -62,17 +80,65 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     /// <summary>Where the pushes of the draw_text surface lie, relative to the library's base.</summary>
     public const int TextSurfaceOffset = 0x1F476;
 
+    /// <summary>Where the pushes of the strip lie, relative to the library's base.</summary>
+    public const int StripAreaOffset = 0x10F947;
+
+    /// <summary>Where the engine's method that makes its screen's strip where it has none starts, relative to the library's base.</summary>
+    public const int MakeStripOffset = 0x10F8C0;
+
+    /// <summary>Where the engine's method that frees a strip starts, relative to the library's base.</summary>
+    public const int FreeStripOffset = 0x10B280;
+
+    /// <summary>What <see cref="FreeStripOffset"/>'s method is told to free the object with what it holds.</summary>
+    public const int FreeObjectToo = 1;
+
+    /// <summary>Where the pointer to the engine's main object lies, relative to the library's base.</summary>
+    public const int MainOffset = 0x25EB00;
+
+    /// <summary>Where the class table of the engine's screen lies, relative to the library's base.</summary>
+    public const int ScreenTableOffset = 0x22F24C;
+
+    /// <summary>Where the class table of a strip lies, relative to the library's base; its first method frees the strip.</summary>
+    public const int StripTableOffset = 0x22F134;
+
+    /// <summary>Where the main object holds its screen.</summary>
+    public const int ScreenField = 0x244;
+
+    /// <summary>Where the screen holds its strip.</summary>
+    public const int StripField = 0x98;
+
+    /// <summary>Where a strip holds its bitmap's header.</summary>
+    public const int HeaderField = 0x20;
+
+    /// <summary>Where a bitmap's header holds the width, the height right after it.</summary>
+    public const int HeaderSizeField = 4;
+
+    /// <summary>
+    /// The height of the strips.
+    /// </summary>
+    /// <remarks>
+    /// The engine walks every object of the picture once per strip, so taller strips cost less, and
+    /// 120 is a height its one-byte push still takes.
+    /// </remarks>
+    public const int StripHeight = 120;
+
     /// <summary>The tallest canvas a drawing area takes, a 4K monitor's 4:3 size in fullscreen twice over.</summary>
     public const int MostHeight = 4320;
 
     /// <summary>The x86 opcode of push imm32.</summary>
     private const byte Push = 0x68;
 
+    /// <summary>The x86 opcode of push imm8.</summary>
+    private const byte ShortPush = 0x6A;
+
+    /// <summary>The bytes of a push imm32: the opcode and the number.</summary>
+    private const int PushLength = 5;
+
+    /// <summary>The bytes of a push imm8.</summary>
+    private const int ShortPushLength = 2;
+
     /// <summary>The x86 opcode of a short jmp, which replaces a short jle.</summary>
     private const byte Jump = 0xEB;
-
-    /// <summary>The bytes of an area: push height (opcode and 4 bytes), push width.</summary>
-    private const int AreaLength = 10;
 
     /// <summary>
     /// The clamp as RGSS301.dll 3.0.1.1 holds it: a width above 640 becomes 640, a height above 480
@@ -91,15 +157,43 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     private static readonly byte[] ClampLifted = LiftedClamp();
 
     /// <summary>
-    /// The drawing areas the engine makes at a fixed size, each by "push height; push width": a
-    /// Plane draws nothing beyond its area, and Bitmap#draw_text draws a line on a scratch surface
-    /// of this size.
+    /// The drawing areas the engine makes at a fixed size: a Plane draws nothing beyond its area, and
+    /// Bitmap#draw_text draws a line on a scratch surface of this size.
     /// </summary>
-    private static readonly (string Name, int Offset)[] Areas = [("the Plane area", PlaneAreaOffset), ("the draw_text surface", TextSurfaceOffset)];
+    private static readonly Area[] Areas =
+    [
+        new("the Plane area", PlaneAreaOffset, false, KnownArea),
+        new("the draw_text surface", TextSurfaceOffset, false, KnownArea),
+    ];
+
+    /// <summary>The strip as the engine makes it.</summary>
+    private static readonly ScreenSize StockStrip = new(ScreenMath.LogicalWidth, 8);
+
+    /// <summary>The strip the engine paints the picture in, one after another over the whole canvas.</summary>
+    private static readonly Area Strip = new("the strip", StripAreaOffset, true, KnownStrip);
+
+    /// <summary>
+    /// The code around the strip's pushes that tells the two methods <see cref="Remake"/> calls: the
+    /// one that makes a strip answers at once where the screen holds one, else stores the new one in
+    /// the screen, has it take the size pushed and lets go of it where it cannot; the one that frees it.
+    /// </summary>
+    private static readonly (int Offset, byte[] Bytes)[] StripCode =
+    [
+        (MakeStripOffset, [0x55, 0x8B, 0xEC, 0x6A, 0xFF, 0x68]),
+        (MakeStripOffset + 0x25, [0x89, 0x4D, 0xE0, 0x8B, 0x45, 0xE0, 0x83, 0xB8, StripField, 0x00, 0x00, 0x00, 0x00, 0x74, 0x0A]),
+        (MakeStripOffset + 0x81, [0x89, 0x82, StripField, 0x00, 0x00, 0x00]),
+        (MakeStripOffset + 0x8E,
+        [
+            0x8B, 0x4D, 0xE0, 0x8B, 0x91, StripField, 0x00, 0x00, 0x00, 0x8B, 0x45, 0xE0, 0x8B, 0x88, StripField, 0x00, 0x00, 0x00,
+            0x8B, 0x12, 0x8B, 0x42, 0x04, 0xFF, 0xD0, 0x85, 0xC0, 0x75,
+        ]),
+        (FreeStripOffset, [0x55, 0x8B, 0xEC, 0x51, 0x89, 0x4D, 0xFC, 0x8B, 0x4D, 0xFC, 0xE8]),
+    ];
 
     /// <summary>
     /// Tells, by reading only, whether the loaded library holds the bytes <see cref="SetCanvas"/>
-    /// changes, unchanged or changed by it; logs where it does not.
+    /// needs, unchanged or changed by it; logs where it does not. The strip is left out, since a canvas
+    /// works without it.
     /// </summary>
     /// <returns>Whether it does.</returns>
     public bool Known()
@@ -118,11 +212,11 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
             return false;
         }
 
-        foreach ((string name, int offset) in Areas)
+        foreach (Area area in Areas)
         {
-            if (ReadArea(start + offset) is null)
+            if (ReadArea(area) is null)
             {
-                log($"screen: only 640x480 is offered: {Library} holds unknown bytes in {name} at {Hex(start + offset)}");
+                log($"screen: only 640x480 is offered: {Library} holds unknown bytes in {area.Name} at {Hex(start + area.Offset)}");
                 return false;
             }
         }
@@ -133,8 +227,12 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     /// <summary>
     /// Sets the engine's fixed drawing areas to a canvas, so a Plane made afterwards covers it and
     /// draw_text draws a line as wide, after lifting the limit of Graphics.resize_screen for a canvas
-    /// above 640x480; 640x480 leaves the limit as it is, so an engine never lifted stays untouched.
+    /// above 640x480; 640x480 leaves the limit as it is. Then has the engine paint in strips as wide
+    /// as the canvas, which it does without where the strip is not the known one.
     /// </summary>
+    /// <remarks>
+    /// Called on the game's thread between two frames, since the engine paints in the strip replaced.
+    /// </remarks>
     /// <param name="width">The canvas' width.</param>
     /// <param name="height">The canvas' height.</param>
     /// <returns>Whether resize_screen takes the canvas and every area holds it now.</returns>
@@ -146,7 +244,13 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
             return false;
         }
 
-        return (Logical(width, height) || Lift()) && Widen(width, height);
+        if (!(Logical(width, height) || Lift()) || !Widen(width, height))
+        {
+            return false;
+        }
+
+        SetStrip(new ScreenSize(width, StripHeight));
+        return true;
     }
 
     /// <summary>
@@ -163,6 +267,17 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     internal static bool KnownArea(int width, int height) =>
         Logical(width, height)
         || (height > ScreenMath.LogicalHeight && height <= MostHeight && width * 3 == height * 4);
+
+    /// <summary>
+    /// Tells whether the strip may hold a size: the engine's own, or <see cref="StripHeight"/> at a
+    /// known canvas' width.
+    /// </summary>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <returns>Whether it may.</returns>
+    private static bool KnownStrip(int width, int height) =>
+        new ScreenSize(width, height) == StockStrip
+        || (height == StripHeight && KnownArea(width, width * 3 / 4));
 
     /// <summary>
     /// Tells whether a size is the game's 640x480.
@@ -233,39 +348,16 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     }
 
     /// <summary>
-    /// Sets every drawing area to a canvas, skipping an area that holds it already, and stops at
-    /// the first area it cannot set.
+    /// Sets every drawing area to a canvas and stops at the first area it cannot set.
     /// </summary>
     /// <param name="width">The canvas' width.</param>
     /// <param name="height">The canvas' height.</param>
     /// <returns>Whether every area holds the canvas now.</returns>
     private bool Widen(int width, int height)
     {
-        nint start = memory.Base;
-        Span<byte> pushes = stackalloc byte[AreaLength];
-        foreach ((string name, int offset) in Areas)
+        foreach (Area area in Areas)
         {
-            nint at = start + offset;
-            if (ReadArea(at) is not ScreenSize found)
-            {
-                byte[] bytes = new byte[AreaLength];
-                string shown = memory.Read(at, bytes) ? Convert.ToHexStringLower(bytes) : "unreadable";
-                log($"screen: refused to set {name}: unknown bytes at {Hex(at)}: {shown}");
-                return false;
-            }
-
-            if (found.Width == width && found.Height == height)
-            {
-                continue;
-            }
-
-            pushes[0] = Push;
-            BinaryPrimitives.WriteInt32LittleEndian(pushes[1..], height);
-            pushes[5] = Push;
-            BinaryPrimitives.WriteInt32LittleEndian(pushes[6..], width);
-            bool written = memory.Write(at, pushes);
-            log(string.Create(CultureInfo.InvariantCulture, $"screen: {(written ? "set" : "refused: could not set")} {name} at {Hex(at)} from {found} to {width}x{height}"));
-            if (!written)
+            if (!SetArea(area, new ScreenSize(width, height)))
             {
                 return false;
             }
@@ -275,21 +367,262 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     }
 
     /// <summary>
-    /// Reads a drawing area's size where its two pushes hold a known size.
+    /// Sets an area to a size unless it holds it already.
     /// </summary>
-    /// <param name="at">Where the pushes lie.</param>
-    /// <returns>The size; <see langword="null"/> for unknown bytes.</returns>
-    private ScreenSize? ReadArea(nint at)
+    /// <param name="area">The area.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>Whether it holds the size now.</returns>
+    private bool SetArea(Area area, ScreenSize size)
     {
-        Span<byte> bytes = stackalloc byte[AreaLength];
-        if (!memory.Read(at, bytes) || bytes[0] != Push || bytes[5] != Push)
+        nint at = memory.Base + area.Offset;
+        if (ReadArea(area) is not ScreenSize found)
+        {
+            byte[] bytes = new byte[area.Length];
+            string shown = memory.Read(at, bytes) ? Convert.ToHexStringLower(bytes) : "unreadable";
+            log($"screen: refused to set {area.Name}: unknown bytes at {Hex(at)}: {shown}");
+            return false;
+        }
+
+        if (found == size)
+        {
+            return true;
+        }
+
+        bool written = memory.Write(at, area.Pushes(size));
+        log($"screen: {(written ? "set" : "refused: could not set")} {area.Name} at {Hex(at)} from {found} to {size}");
+        return written;
+    }
+
+    /// <summary>
+    /// Reads an area's size where its two pushes hold a known size.
+    /// </summary>
+    /// <param name="area">The area.</param>
+    /// <returns>The size; <see langword="null"/> for unknown bytes.</returns>
+    private ScreenSize? ReadArea(Area area)
+    {
+        Span<byte> bytes = stackalloc byte[area.Length];
+        return memory.Read(memory.Base + area.Offset, bytes) ? area.SizeOf(bytes) : null;
+    }
+
+    /// <summary>
+    /// Has the engine paint in strips of a size: sets the size it makes its strip at and has it make
+    /// the strip anew. Leaves a strip of that size, one it does not know, and the one in use where
+    /// the engine cannot make another, as it is.
+    /// </summary>
+    /// <param name="size">The size.</param>
+    private void SetStrip(ScreenSize size)
+    {
+        if (UnknownStripCode() is string unknown)
+        {
+            log($"screen: left the engine's strips as they are: {unknown}");
+            return;
+        }
+
+        if (FindStrip() is not (nint screen, nint strip, ScreenSize before))
+        {
+            log("screen: left the engine's strips as they are: its screen holds no strip where 3.0.1.1 holds it");
+            return;
+        }
+
+        if (before == size || !SetArea(Strip, size))
+        {
+            return;
+        }
+
+        if (Remake(screen, strip, size))
+        {
+            log($"screen: the engine paints in strips of {size} instead of {before}");
+            return;
+        }
+
+        SetArea(Strip, before);
+        log($"screen: the engine could not make a strip of {size}, so it goes on painting in strips of {before}");
+    }
+
+    /// <summary>
+    /// Tells what of the engine's code for its strip is not as 3.0.1.1 holds it.
+    /// </summary>
+    /// <returns>What and where, for the log; <see langword="null"/> where all of it is known.</returns>
+    private string? UnknownStripCode()
+    {
+        nint start = memory.Base;
+        foreach ((int offset, byte[] bytes) in StripCode)
+        {
+            byte[] found = new byte[bytes.Length];
+            if (!memory.Read(start + offset, found) || !found.AsSpan().SequenceEqual(bytes))
+            {
+                return $"unknown bytes at {Hex(start + offset)}: {Convert.ToHexStringLower(found)}";
+            }
+        }
+
+        if (ReadArea(Strip) is null)
+        {
+            return $"unknown bytes in its size at {Hex(start + Strip.Offset)}";
+        }
+
+        return ReadNumber(start + StripTableOffset) == start + FreeStripOffset
+            ? null
+            : $"an unknown class table at {Hex(start + StripTableOffset)}";
+    }
+
+    /// <summary>
+    /// Finds the engine's screen and the strip it holds, checking the class of both.
+    /// </summary>
+    /// <returns>The screen, the strip and its size; <see langword="null"/> where either is not there.</returns>
+    private (nint Screen, nint Strip, ScreenSize Size)? FindStrip()
+    {
+        nint start = memory.Base;
+        nint main = ReadNumber(start + MainOffset);
+        nint screen = main == 0 ? 0 : ReadNumber(main + ScreenField);
+        if (screen == 0 || ReadNumber(screen) != start + ScreenTableOffset)
         {
             return null;
         }
 
-        int height = BinaryPrimitives.ReadInt32LittleEndian(bytes[1..]);
-        int width = BinaryPrimitives.ReadInt32LittleEndian(bytes[6..]);
-        return KnownArea(width, height) ? new ScreenSize(width, height) : null;
+        nint strip = ReadNumber(screen + StripField);
+        return StripSize(strip) is ScreenSize size ? (screen, strip, size) : null;
+    }
+
+    /// <summary>
+    /// Tells the size of a strip, checking its class.
+    /// </summary>
+    /// <param name="strip">The strip, or 0 for none.</param>
+    /// <returns>The size; <see langword="null"/> without a strip of a known size there.</returns>
+    private ScreenSize? StripSize(nint strip)
+    {
+        nint header = strip != 0 && ReadNumber(strip) == memory.Base + StripTableOffset ? ReadNumber(strip + HeaderField) : 0;
+        if (header == 0)
+        {
+            return null;
+        }
+
+        nint at = header + HeaderSizeField;
+        var size = new ScreenSize((int)ReadNumber(at), (int)ReadNumber(at + sizeof(int)));
+        return KnownStrip(size.Width, size.Height) ? size : null;
+    }
+
+    /// <summary>
+    /// Has the engine make its screen's strip anew at the size its code holds now, then free the one
+    /// before, both by its own methods; where it makes none of that size, the screen gets the one
+    /// before back.
+    /// </summary>
+    /// <remarks>
+    /// The one before is freed last, since the engine's painting ends the game on a screen without a
+    /// strip.
+    /// </remarks>
+    /// <param name="screen">The screen.</param>
+    /// <param name="before">The strip it holds.</param>
+    /// <param name="size">The size the new strip must have.</param>
+    /// <returns>Whether the screen holds the new strip now.</returns>
+    private bool Remake(nint screen, nint before, ScreenSize size)
+    {
+        nint field = screen + StripField;
+        if (!WriteNumber(field, 0))
+        {
+            return false;
+        }
+
+        memory.Call(memory.Base + MakeStripOffset, screen);
+        nint made = ReadNumber(field);
+        bool taken = StripSize(made) == size;
+        if (!taken && !WriteNumber(field, before))
+        {
+            return false;
+        }
+
+        nint dropped = taken ? before : made;
+        if (dropped != 0)
+        {
+            memory.Call(memory.Base + FreeStripOffset, dropped, FreeObjectToo);
+        }
+
+        return taken;
+    }
+
+    /// <summary>
+    /// Writes a 32-bit number or pointer.
+    /// </summary>
+    /// <param name="address">Where.</param>
+    /// <param name="value">The number.</param>
+    /// <returns>Whether it is there now.</returns>
+    private bool WriteNumber(nint address, nint value)
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, (int)value);
+        return memory.Write(address, bytes);
+    }
+
+    /// <summary>
+    /// Reads a 32-bit number or pointer.
+    /// </summary>
+    /// <param name="address">Where.</param>
+    /// <returns>The number; 0 where it cannot be read.</returns>
+    private nint ReadNumber(nint address)
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(int)];
+        return memory.Read(address, bytes) ? BinaryPrimitives.ReadInt32LittleEndian(bytes) : 0;
+    }
+
+    /// <summary>
+    /// A drawing area the engine makes at a fixed size, which its code holds as "push height; push
+    /// width".
+    /// </summary>
+    /// <param name="Name">The area's name in the log.</param>
+    /// <param name="Offset">Where the pushes lie, relative to the library's base.</param>
+    /// <param name="Short">Whether the height's push holds one signed byte.</param>
+    /// <param name="Known">Tells whether the area may hold a width and a height.</param>
+    private sealed record Area(string Name, int Offset, bool Short, Func<int, int, bool> Known)
+    {
+        /// <summary>
+        /// Gets how many bytes the two pushes take.
+        /// </summary>
+        public int Length => WidthAt + PushLength;
+
+        /// <summary>
+        /// Gets where the push of the width starts.
+        /// </summary>
+        private int WidthAt => Short ? ShortPushLength : PushLength;
+
+        /// <summary>
+        /// Writes the pushes of a size.
+        /// </summary>
+        /// <param name="size">The size.</param>
+        /// <returns>The bytes.</returns>
+        public byte[] Pushes(ScreenSize size)
+        {
+            byte[] bytes = new byte[Length];
+            if (Short)
+            {
+                bytes[0] = ShortPush;
+                bytes[1] = checked((byte)(sbyte)size.Height);
+            }
+            else
+            {
+                bytes[0] = Push;
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(1), size.Height);
+            }
+
+            bytes[WidthAt] = Push;
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(WidthAt + 1), size.Width);
+            return bytes;
+        }
+
+        /// <summary>
+        /// Reads the size two pushes hold.
+        /// </summary>
+        /// <param name="bytes">The bytes, as many as <see cref="Length"/>.</param>
+        /// <returns>The size; <see langword="null"/> for other code or a size not known.</returns>
+        public ScreenSize? SizeOf(ReadOnlySpan<byte> bytes)
+        {
+            if (bytes[0] != (Short ? ShortPush : Push) || bytes[WidthAt] != Push)
+            {
+                return null;
+            }
+
+            int height = Short ? (sbyte)bytes[1] : BinaryPrimitives.ReadInt32LittleEndian(bytes[1..]);
+            int width = BinaryPrimitives.ReadInt32LittleEndian(bytes[(WidthAt + 1)..]);
+            return Known(width, height) ? new ScreenSize(width, height) : null;
+        }
     }
 }
 
@@ -337,6 +670,12 @@ internal sealed unsafe partial class ProcessMemory : IEngineMemory
         Span<byte> check = stackalloc byte[bytes.Length];
         return Read(address, check) && check.SequenceEqual(bytes);
     }
+
+    /// <inheritdoc />
+    public int Call(nint method, nint self) => ((delegate* unmanaged[Thiscall]<nint, int>)method)(self);
+
+    /// <inheritdoc />
+    public int Call(nint method, nint self, int argument) => ((delegate* unmanaged[Thiscall]<nint, int, int>)method)(self, argument);
 
     /// <summary>
     /// Reads memory of a process.

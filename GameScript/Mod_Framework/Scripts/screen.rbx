@@ -2,7 +2,9 @@
 #  screen.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
+#      Paulinchen  2026-12-24: Set the canvas at a start at 640x480 too, for the strips the engine paints in
+#                            - Marked the picture the game makes for an empty name as clear
+#                            - Kept the size of Fullscreen++'s window as a script resizes the screen while the canvas follows it
 #      Paulinchen  2026-12-21: Kept the game's window where it is through the engine's resize_screen
 #                            - Added the HD Text row and drew 640x480 at the real pixels of Fullscreen++'s window while it is on
 #                            - Kept the canvas that follows the window at the largest size offered, followed the window's monitor scaling
@@ -319,10 +321,19 @@ module Mod_Framework
       return unless known?
 
       Mod_Framework.load_script("screen_classes")
+      mark_empty_pictures
       @classes = true
       log("changed the drawing classes for the screen's sizes and the map zoom")
     rescue Exception => e
       log("the screen stays at 640x480 and the wheel does not zoom the map: the drawing classes did not load: #{failure(e)}")
+    end
+
+    # Marks the picture the game's Cache makes for an empty name, such as the background of a map
+    # without one, as clear, see Bitmap#mf_clear?.
+    def self.mark_empty_pictures
+      return unless defined?(::Cache) && ::Cache.respond_to?(:empty_bitmap)
+
+      Hooks.around(::Cache.singleton_class, :empty_bitmap, TAG) { |_cache, _args, original| original.call.mf_clear! }
     end
 
     # Tells whether the screen's sizes and the map zoom work: the drawing classes loaded.
@@ -520,8 +531,8 @@ module Mod_Framework
     end
 
     # Applies the sizes picked, fullscreen as Game.ini keeps it, and adds the rows; stays in the
-    # 640x480 window when the last start above 640x480, fullscreen included, did not run SAFE_FRAMES
-    # frames.
+    # 640x480 window, the engine untouched, when the last start above 640x480, fullscreen included,
+    # did not run SAFE_FRAMES frames.
     def self.start
       return if Mod_Framework.platform == Mod_Framework::JOIPLAY
 
@@ -545,7 +556,7 @@ module Mod_Framework
 
       name = kept_size(SETTING, SIZES, DEFAULT_SIZE)
       full = Mod_Framework.bridge.call(FULL_REMEMBERED_TOPIC) == true
-      return start_following if name == DEFAULT_SIZE && !full
+      return start_at_default if name == DEFAULT_SIZE && !full
 
       name = fitted(name)
       shown = full ? "#{name} in fullscreen" : name
@@ -557,7 +568,15 @@ module Mod_Framework
       return if apply(name, full)
 
       end_safe_start("#{shown} did not take")
+      Mod_Framework.bridge.call(CANVAS_TOPIC, Layer.canvas)
       leave_plus_fullscreen
+    end
+
+    # Starts at 640x480: the canvas follows Fullscreen++'s window where it can, else the DLL is told
+    # the canvas of 640x480, so the engine paints in tall strips there as well.
+    def self.start_at_default
+      start_following
+      Mod_Framework.bridge.call(CANVAS_TOPIC, Layer.canvas) unless own_window?
     end
 
     # Has the canvas follow Fullscreen++'s window at the start where HD Text is on, see follow,

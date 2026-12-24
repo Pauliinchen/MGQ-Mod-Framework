@@ -2,7 +2,8 @@
 #  hd_text_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Checked that a script's resize while the canvas follows the window keeps the window's size and its ratio
+#      Paulinchen  2026-12-24: Checked that a plain start at 640x480 sets the engine's canvas and a start after a failed one does not
+#                            - Checked that a script's resize while the canvas follows the window keeps the window's size and its ratio
 #      Paulinchen  2026-12-22: Checked that a face the game draws is enlarged smoothly while HD Text is on, and not while it is off
 #      Paulinchen  2026-12-21: Checked that the window keeps its place through the engine's resize on a move onto another monitor
 #                            - Checked that a script's resize at the plain 640x480 keeps the window's place too
@@ -180,3 +181,19 @@ $holds_seen = nil
 check("a script's resize_screen at the plain 640x480 holds the window where it is through the engine's resize, Fullscreen++ " \
       "placing it inside the hold [the layer on, the window]",
       [layer_on, $window], [false, [[:hold, true], [:plus_place, 640, 480], [:hold, false]]])
+
+Mod_Framework.define_singleton_method(:toast) { |*_args| nil }
+canvases = lambda do
+  $window = []
+  screen.start
+  $window.select { |what, _size| what == :canvas }
+end
+Mod_Framework::Settings.store(screen::STARTING, "1280x960")
+starts = [canvases.call, canvases.call]
+Mod_Framework::Settings.store(screen::SETTING, "1280x960")
+dll.answer("screen.fitting") { |sizes| sizes }
+dll.answer("screen.engine_full") { |_request| true }
+starts << canvases.call
+check("a start after one that did not get far leaves the engine as it is; the plain start at 640x480 after it, and one at " \
+      "1280x960 the engine's own fullscreen refuses, tell the DLL the canvas of 640x480 once",
+      starts, [[], [[:canvas, [640, 480]]], [[:canvas, [640, 480]]]])

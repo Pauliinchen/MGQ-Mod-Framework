@@ -34,13 +34,14 @@ internal static class ScreenTopics
 {
     /// <summary>
     /// The topic that tells whether RGSS301.dll is loaded and holds the bytes the canvas topic
-    /// changes, unchanged or changed by it; reads only. Request nil, answer true or false.
+    /// needs, unchanged or changed by it; reads only. Request nil, answer true or false.
     /// </summary>
     public const string EngineTopic = "screen.engine";
 
     /// <summary>
     /// The topic that sets the engine's drawing areas to a canvas, lifting its 640x480 limit for a
-    /// canvas above it. Request [width, height], answer whether the engine takes the canvas.
+    /// canvas above it, and has the engine paint in strips as wide, see <see cref="EnginePatch.SetCanvas"/>.
+    /// Request [width, height], answer whether the engine takes the canvas.
     /// </summary>
     public const string CanvasTopic = "screen.canvas";
 

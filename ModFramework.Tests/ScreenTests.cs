@@ -2,6 +2,7 @@
 //  ScreenTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-24: Checked the strips the engine paints in, known, unknown and refused
 //      Paulinchen  2026-12-21: Checked that a window keeps its place on the monitor it moved to as the scaling changes
 //                            - Checked that a canvas following a big window stops at the largest size offered
 //                            - Checked that it takes the window's real pixels without a largest size
@@ -69,6 +70,50 @@ public sealed class ScreenTests
     }
 
     /// <summary>
+    /// Asserts that the engine paints in strips as wide as the canvas and 120 pixels tall, made anew by
+    /// its own methods, the old one freed: at the first 640x480, not again at the same canvas, by a
+    /// game started again neither, and at a bigger one; that it keeps the strip in use, and the size
+    /// in its code, where it cannot make one; and that with other code, or no strip where it is looked for, nothing of the
+    /// strips changes and the canvas is still taken.
+    /// </summary>
+    [Fact]
+    public void EnginePatch_HasTheEnginePaintInTallStripsOnlyWhereItKnowsThem()
+    {
+        var memory = new FakeMemory();
+        var lines = new List<string>();
+        var patch = new EnginePatch(memory, lines.Add);
+        memory.PutStock();
+        memory.PutStrip();
+
+        Assert.True(patch.SetCanvas(640, 480));
+        Assert.Equal((640, 120), memory.Strip);
+        Assert.True(patch.SetCanvas(640, 480));
+        Assert.True(new EnginePatch(memory, lines.Add).SetCanvas(640, 480));
+        Assert.Equal((1, 1), (memory.Made, memory.Freed));
+        Assert.True(patch.SetCanvas(1280, 960));
+        Assert.Equal((1280, 120), memory.Strip);
+        Assert.Equal((2, 2), (memory.Made, memory.Freed));
+
+        memory.WidestStrip = 1280;
+        Assert.True(patch.SetCanvas(1440, 1080));
+        Assert.Equal((1280, 120), memory.Strip);
+        Assert.Equal((1280, 120), memory.StripPushes);
+        Assert.Equal((2, 2), (memory.Made, memory.Freed));
+        Assert.Contains(lines, line => line.Contains("could not make a strip of 1440x120, so it goes on painting in strips of 1280x120", StringComparison.Ordinal));
+
+        int writes = memory.Writes;
+        memory.Put(EnginePatch.StripAreaOffset + 1, 0x10);
+        Assert.True(patch.Known());
+        Assert.True(patch.SetCanvas(1440, 1080));
+        memory.PutStrip();
+        memory.Put(EnginePatch.MainOffset, 0, 0, 0, 0);
+        Assert.True(patch.SetCanvas(1440, 1080));
+        Assert.Equal((640, 8), memory.Strip);
+        Assert.Equal(writes, memory.Writes);
+        Assert.Equal(2, lines.FindAll(line => line.Contains("left the engine's strips as they are", StringComparison.Ordinal)).Count);
+    }
+
+    /// <summary>
     /// Asserts that the sizes offered are those whose window, with the frame of a DPI, fits the work
     /// area, in their order; that fullscreen takes the largest 4:3 size of a monitor's height,
     /// rounded down to a multiple of 3 and past the 960 a window offers, none at 640x480, centered
@@ -130,7 +175,27 @@ public sealed class ScreenTests
         /// <summary>
         /// The bytes, from the library's base on.
         /// </summary>
-        private readonly byte[] _image = new byte[0x20000];
+        private readonly byte[] _image = new byte[0x260000];
+
+        /// <summary>Where the engine's main object lies here, from the base.</summary>
+        private const int MainAt = 0x1000;
+
+        /// <summary>Where the engine's screen lies here.</summary>
+        private const int ScreenAt = 0x1800;
+
+        /// <summary>Where the engine's first strip lies here, each later one <see cref="StripRoom"/> after the one before.</summary>
+        private const int FirstStripAt = 0x3000;
+
+        /// <summary>The room of a strip here.</summary>
+        private const int StripRoom = 0x100;
+
+        /// <summary>Where the header of a strip's bitmap lies here, from the strip.</summary>
+        private const int HeaderAt = 0x40;
+
+        /// <summary>
+        /// Where the next strip lies here.
+        /// </summary>
+        private int _nextStrip = FirstStripAt;
 
         /// <inheritdoc />
         public nint Base => 0x10000000;
@@ -139,6 +204,38 @@ public sealed class ScreenTests
         /// Gets the writes made.
         /// </summary>
         public int Writes { get; private set; }
+
+        /// <summary>
+        /// Gets the strips made.
+        /// </summary>
+        public int Made { get; private set; }
+
+        /// <summary>
+        /// Gets the strips freed.
+        /// </summary>
+        public int Freed { get; private set; }
+
+        /// <summary>
+        /// Gets or sets the width of the widest strip the engine can make.
+        /// </summary>
+        public int WidestStrip { get; set; } = int.MaxValue;
+
+        /// <summary>
+        /// Gets the size of the strip the engine's screen holds.
+        /// </summary>
+        public (int Width, int Height) Strip
+        {
+            get
+            {
+                int size = Number(ScreenAt + EnginePatch.StripField) - (int)Base + HeaderAt + EnginePatch.HeaderSizeField;
+                return (Number(size), Number(size + 4));
+            }
+        }
+
+        /// <summary>
+        /// Gets the size the strip's pushes hold.
+        /// </summary>
+        public (int Width, int Height) StripPushes => (Number(EnginePatch.StripAreaOffset + 3), At(EnginePatch.StripAreaOffset + 1));
 
         /// <inheritdoc />
         public bool Read(nint address, Span<byte> into)
@@ -153,6 +250,41 @@ public sealed class ScreenTests
             Writes++;
             bytes.CopyTo(_image.AsSpan((int)(address - Base)));
             return true;
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Makes a strip as the engine's method does: none where the screen holds one, at the size the
+        /// pushes hold, and no strip where it is too wide.
+        /// </remarks>
+        public int Call(nint method, nint self)
+        {
+            Assert.Equal((Base + EnginePatch.MakeStripOffset, Base + ScreenAt), (method, self));
+            Assert.Equal(0, Number(ScreenAt + EnginePatch.StripField));
+            (int width, int height) = StripPushes;
+            if (width > WidestStrip)
+            {
+                return 0;
+            }
+
+            Made++;
+            HoldStrip(width, height);
+            return 1;
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Frees a strip, not the one the screen holds and none twice, and wipes it.
+        /// </remarks>
+        public int Call(nint method, nint self, int argument)
+        {
+            int strip = (int)(self - Base);
+            Assert.Equal((Base + EnginePatch.FreeStripOffset, 1), (method, argument));
+            Assert.NotEqual((int)self, Number(ScreenAt + EnginePatch.StripField));
+            Assert.Equal((int)Base + EnginePatch.StripTableOffset, Number(strip));
+            _image.AsSpan(strip, StripRoom).Clear();
+            Freed++;
+            return 0;
         }
 
         /// <summary>
@@ -172,11 +304,29 @@ public sealed class ScreenTests
         }
 
         /// <summary>
-        /// Changes one byte.
+        /// Puts RGSS301.dll 3.0.1.1's methods that make and free its strip, and its screen holding the
+        /// strip of 640x8 the engine starts with.
+        /// </summary>
+        public void PutStrip()
+        {
+            Put(EnginePatch.MakeStripOffset, Convert.FromHexString(
+                "558BEC6AFF685B0B1A1064A1000000005083EC1CA11CD2251033C5508D45F464A300000000894DE08B45E083B89800000000740AB801000000E9B5000000"
+                + "6A58E874F0060083C4048945ECC745FC00000000837DEC00740F6A208B4DECE8FEB7FFFF8945DCEB07C745DC000000008B4DDC894DF0C745FCFFFFFFFF"
+                + "8B55E08B45F08982980000006A0868800200008B4DE08B91980000008B45E08B88980000008B128B4204FFD085C07543"));
+            Put(EnginePatch.FreeStripOffset, 0x55, 0x8B, 0xEC, 0x51, 0x89, 0x4D, 0xFC, 0x8B, 0x4D, 0xFC, 0xE8);
+            PutNumber(EnginePatch.StripTableOffset, (int)Base + EnginePatch.FreeStripOffset);
+            PutNumber(EnginePatch.MainOffset, (int)Base + MainAt);
+            PutNumber(MainAt + EnginePatch.ScreenField, (int)Base + ScreenAt);
+            PutNumber(ScreenAt, (int)Base + EnginePatch.ScreenTableOffset);
+            HoldStrip(640, 8);
+        }
+
+        /// <summary>
+        /// Changes bytes.
         /// </summary>
         /// <param name="offset">Where, from the base.</param>
-        /// <param name="value">The byte.</param>
-        public void Put(int offset, byte value) => _image[offset] = value;
+        /// <param name="bytes">The bytes.</param>
+        public void Put(int offset, params byte[] bytes) => bytes.CopyTo(_image, offset);
 
         /// <summary>
         /// Reads one byte.
@@ -191,6 +341,36 @@ public sealed class ScreenTests
         /// <param name="offset">Where the pushes lie, from the base.</param>
         /// <returns>The width and height.</returns>
         public (int Width, int Height) Area(int offset) =>
-            (BinaryPrimitives.ReadInt32LittleEndian(_image.AsSpan(offset + 6)), BinaryPrimitives.ReadInt32LittleEndian(_image.AsSpan(offset + 1)));
+            (Number(offset + 6), Number(offset + 1));
+
+        /// <summary>
+        /// Puts a new strip and has the engine's screen hold it.
+        /// </summary>
+        /// <param name="width">Its width.</param>
+        /// <param name="height">Its height.</param>
+        private void HoldStrip(int width, int height)
+        {
+            int strip = _nextStrip;
+            _nextStrip += StripRoom;
+            PutNumber(strip, (int)Base + EnginePatch.StripTableOffset);
+            PutNumber(strip + EnginePatch.HeaderField, (int)Base + strip + HeaderAt);
+            PutNumber(strip + HeaderAt + EnginePatch.HeaderSizeField, width);
+            PutNumber(strip + HeaderAt + EnginePatch.HeaderSizeField + 4, height);
+            PutNumber(ScreenAt + EnginePatch.StripField, (int)Base + strip);
+        }
+
+        /// <summary>
+        /// Reads a 32-bit number.
+        /// </summary>
+        /// <param name="offset">Where, from the base.</param>
+        /// <returns>The number.</returns>
+        private int Number(int offset) => BinaryPrimitives.ReadInt32LittleEndian(_image.AsSpan(offset));
+
+        /// <summary>
+        /// Puts a 32-bit number.
+        /// </summary>
+        /// <param name="offset">Where, from the base.</param>
+        /// <param name="value">The number.</param>
+        private void PutNumber(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(_image.AsSpan(offset), value);
     }
 }

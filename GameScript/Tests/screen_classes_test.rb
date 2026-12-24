@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-24: Checked a title box's frame, back and cursor whole at the UI factor of a 1920x1440 fullscreen and at factor 1, standing and half open, in place of one piece of a frame
+#                            - Checked that a plane with the game's empty picture is not painted until it gets another one or its picture is drawn on
 #                            - Checked that a window whose skin Windows refuses works on without it, and that the collector takes a dropped one that waited
 #      Paulinchen  2026-12-23: Checked that split bars filling a frame meet its lines on all four sides, the last bar taking the odd pixel
 #                            - Checked that split bars reach the party frame's top and right lines, and a part inside padding stays off them
@@ -44,7 +45,9 @@
 # it, and a title box in fullscreen at 1920x1440 shows its frame, its back and its cursor whole,
 # their lines a real pixel each. A clipped part drawn anew lands where it is drawn whole. A game
 # window whose skin is refused its pictures works on without its skin, and one the game dropped
-# while its skin waited goes with the collector.
+# while its skin waited goes with the collector. A plane with the picture the game makes for an empty
+# name is not painted while scripts read it as they set it, and is painted again once it shows
+# another picture or something draws on its own.
 
 require_relative "support"
 
@@ -231,10 +234,11 @@ end
 
 # The engine's classes the screen's classes change, which this test draws none of.
 %w[Viewport Plane Window Table Tilemap].each { |name| Object.const_set(name, Class.new) }
+Plane.send(:attr_accessor, :bitmap, :visible)
 Graphics = Module.new
 {
   Viewport => %w[initialize rect rect= ox ox= oy oy=],
-  Plane => %w[initialize bitmap= ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=],
+  Plane => %w[initialize disposed? ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=],
   Window => %w[initialize dispose update move open? close?] +
             %w[x y width height z ox oy padding padding_bottom opacity back_opacity contents_opacity openness active visible
                arrows_visible pause windowskin contents viewport cursor_rect tone].flat_map { |name| [name, "#{name}="] },
@@ -254,6 +258,11 @@ module Cache
   # @return [Bitmap] The game's skin.
   def self.system(_name)
     GAME_SKIN
+  end
+
+  # @return [Bitmap] The picture the game makes for an empty name.
+  def self.empty_bitmap
+    Bitmap.new(32, 32)
   end
 end
 
@@ -817,3 +826,22 @@ clipped_rows = (100..108).map do |spot|
 end
 check("a clipped part with a text flush with a root's right side, drawn anew at nine places [pixels that differ from it drawn whole]",
       clipped_rows.uniq, [0])
+
+# A map's background plane through a map without a background, a hidden one with a background and
+# back, then a script that draws on the empty picture.
+Mod_Framework::Screen.mark_empty_pictures
+plane = Plane.new
+plane.visible = true
+told_and_painted = lambda { [plane.visible, plane.mf_native_visible] }
+plane.bitmap = Cache.empty_bitmap
+states = [told_and_painted.call]
+plane.visible = false
+plane.bitmap = Bitmap.new(32, 32)
+states << told_and_painted.call
+plane.visible = true
+plane.bitmap = Cache.empty_bitmap
+states << told_and_painted.call
+plane.bitmap.fill_rect(0, 0, 1, 1, :fog)
+states << told_and_painted.call
+check("a plane with the game's empty picture, hidden and given another, given an empty one again, and that one drawn on [visible to scripts, painted]",
+      states, [[true, false], [false, false], [true, false], [true, true]])

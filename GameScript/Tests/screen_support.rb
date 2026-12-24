@@ -2,6 +2,7 @@
 #  screen_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-24: Stood in for the engine's showing and hiding of a plane, which the framework now wraps
 #      Paulinchen  2026-12-22: Stood in for the engine's sprite freeing and updating, which the framework now wraps
 #      Paulinchen  2026-12-21: Answered the topic that keeps the window's place through the engine's resize
 #                            - Created
@@ -32,7 +33,7 @@ WINDOW_RATIO = 2
 
 # Stands in for the engine's plane, of which none is made.
 class Plane
-  %w[initialize bitmap= ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=].each { |name| define_method(name) { |*_args| nil } }
+  %w[initialize bitmap= visible visible= ox ox= oy oy= zoom_x zoom_x= zoom_y zoom_y=].each { |name| define_method(name) { |*_args| nil } }
 end
 
 # Stands in for the engine's window, of which none is made.
