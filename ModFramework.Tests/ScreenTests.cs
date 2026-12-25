@@ -2,6 +2,7 @@
 //  ScreenTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-25: Checked that the engine asks the framework for its drawing routines only where it is known
 //      Paulinchen  2026-12-24: Checked the strips the engine paints in, known, unknown and refused
 //      Paulinchen  2026-12-21: Checked that a window keeps its place on the monitor it moved to as the scaling changes
 //                            - Checked that a canvas following a big window stops at the largest size offered
@@ -111,6 +112,33 @@ public sealed class ScreenTests
         Assert.Equal((640, 8), memory.Strip);
         Assert.Equal(writes, memory.Writes);
         Assert.Equal(2, lines.FindAll(line => line.Contains("left the engine's strips as they are", StringComparison.Ordinal)).Count);
+    }
+
+    /// <summary>
+    /// Asserts that the engine is set to ask the framework for the routines that draw a picture, once
+    /// and not by a game started again; and that with other code around the call nothing of it changes
+    /// while the canvas and the tall strips are still taken.
+    /// </summary>
+    [Fact]
+    public void EnginePatch_DrawsTheEnginesPicturesOnlyWhereItKnowsTheCall()
+    {
+        var memory = new FakeMemory();
+        var lines = new List<string>();
+        memory.PutStock();
+        memory.PutStrip();
+        memory.PutWriters();
+        memory.Put(EnginePatch.PlainWriterField + 0x40, 0x90);
+        Assert.True(new EnginePatch(memory, lines.Add).SetCanvas(640, 480));
+        Assert.Equal((640, 120), memory.Strip);
+        Assert.Equal((memory.Base + EnginePatch.PlainWriterOffset, memory.Base + EnginePatch.StretchedWriterOffset), memory.Writers);
+        Assert.Contains(lines, line => line.Contains("left the drawing of pictures to the engine: unknown bytes", StringComparison.Ordinal));
+
+        memory.PutWriters();
+        Assert.True(new EnginePatch(memory, lines.Add).SetCanvas(640, 480));
+        Assert.Equal((EnginePainter.PlainWriter, EnginePainter.StretchedWriter), memory.Writers);
+        int writes = memory.Writes;
+        Assert.True(new EnginePatch(memory, lines.Add).SetCanvas(640, 480));
+        Assert.Equal(writes, memory.Writes);
     }
 
     /// <summary>
@@ -319,6 +347,27 @@ public sealed class ScreenTests
             PutNumber(MainAt + EnginePatch.ScreenField, (int)Base + ScreenAt);
             PutNumber(ScreenAt, (int)Base + EnginePatch.ScreenTableOffset);
             HoldStrip(640, 8);
+        }
+
+        /// <summary>
+        /// Gets the writers the engine calls for its drawing routines, without and with a stretch.
+        /// </summary>
+        public (nint Plain, nint Stretched) Writers => (Number(EnginePatch.PlainWriterField), Number(EnginePatch.StretchedWriterField));
+
+        /// <summary>
+        /// Puts RGSS301.dll 3.0.1.1's call of its writers and of the routine they wrote, and the start of both.
+        /// </summary>
+        public void PutWriters()
+        {
+            Put(EnginePatch.StretchedWriterField - 12, Convert.FromHexString(
+                "837D8400740CC7856CFFFFFF70F01110EB0AC7856CFFFFFFD0ED11108B4590508B4DFC518B55A852FF956CFFFFFF83C40C8B8570FFFFFF8B4D848948"
+                + "248B9570FFFFFF8B45FC8942208B8D70FFFFFF8B55908951288B45E4508D4DE0518B558CC1E20881C250942810528B45188B482C518B55188B420450"
+                + "8B4D188B5128528B4124508B4D188B5120528B411C508B4D188B5108528B458C508B4DDC518B55D8528B45D0508B4DD4518B5588528B45CC508B4DF8"
+                + "518B55FC52FF55A883C44C"));
+            foreach (int writer in new[] { EnginePatch.PlainWriterOffset, EnginePatch.StretchedWriterOffset })
+            {
+                Put(writer, Convert.FromHexString("558BEC83EC10535657EB13535556570FEFC08B74241C8B7C2418"));
+            }
         }
 
         /// <summary>

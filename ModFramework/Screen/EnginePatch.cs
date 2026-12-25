@@ -2,6 +2,7 @@
 //  EnginePatch.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-25: Had the engine ask the framework for the routines that draw a picture over another
 //      Paulinchen  2026-12-24: Had the engine paint in strips as wide as the canvas and 120 pixels tall
 //      Paulinchen  2026-12-02: Left the size limit unlifted for a canvas of 640x480
 //      Paulinchen  2026-11-18: Created
@@ -62,7 +63,8 @@ internal interface IEngineMemory
 
 /// <summary>
 /// Lifts the engine's 640x480 limit in the loaded RGSS301.dll 3.0.1.1 and has it paint in taller
-/// strips, in memory only, after checking every byte it changes.
+/// strips and draw its pictures by <see cref="EnginePainter"/>, in memory only, after checking every
+/// byte it changes.
 /// </summary>
 /// <param name="memory">The engine library's memory.</param>
 /// <param name="log">Where each change and refusal is written.</param>
@@ -91,6 +93,18 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
 
     /// <summary>What <see cref="FreeStripOffset"/>'s method is told to free the object with what it holds.</summary>
     public const int FreeObjectToo = 1;
+
+    /// <summary>Where the engine's writer of the routines that draw a picture at its own size starts, relative to the library's base.</summary>
+    public const int PlainWriterOffset = 0x11EDD0;
+
+    /// <summary>Where its writer of the routines that draw a stretched picture starts, relative to the library's base.</summary>
+    public const int StretchedWriterOffset = 0x11F070;
+
+    /// <summary>Where the code that calls <see cref="PlainWriterOffset"/>'s writer holds its address, relative to the library's base.</summary>
+    public const int PlainWriterField = 0x11F92E;
+
+    /// <summary>Where that code holds the address of <see cref="StretchedWriterOffset"/>'s writer, relative to the library's base.</summary>
+    public const int StretchedWriterField = 0x11F922;
 
     /// <summary>Where the pointer to the engine's main object lies, relative to the library's base.</summary>
     public const int MainOffset = 0x25EB00;
@@ -191,6 +205,48 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     ];
 
     /// <summary>
+    /// The start of both of the engine's writers, which holds the first instructions of the routines
+    /// they write.
+    /// </summary>
+    private static readonly byte[] WriterStart =
+    [
+        0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0x53, 0x56, 0x57, 0xEB, 0x13, 0x53, 0x55, 0x56, 0x57, 0x0F,
+        0xEF, 0xC0, 0x8B, 0x74, 0x24, 0x1C, 0x8B, 0x7C, 0x24, 0x18,
+    ];
+
+    /// <summary>
+    /// The code around the addresses of the writers, which tells what they and the routines they write
+    /// are handed: the writer picked and called with the buffer, the flags and whether the picture is
+    /// mirrored; the routine called with everything <see cref="EnginePainter.Drawn"/> names; and the
+    /// start of both writers.
+    /// </summary>
+    private static readonly (int Offset, byte[] Bytes)[] WriterCode =
+    [
+        (0x11F916, [0x83, 0x7D, 0x84, 0x00, 0x74, 0x0C, 0xC7, 0x85, 0x6C, 0xFF, 0xFF, 0xFF]),
+        (0x11F926, [0xEB, 0x0A, 0xC7, 0x85, 0x6C, 0xFF, 0xFF, 0xFF]),
+        (0x11F932,
+        [
+            0x8B, 0x45, 0x90, 0x50, 0x8B, 0x4D, 0xFC, 0x51, 0x8B, 0x55, 0xA8, 0x52, 0xFF, 0x95, 0x6C, 0xFF,
+            0xFF, 0xFF, 0x83, 0xC4, 0x0C,
+        ]),
+        (0x11F96B,
+        [
+            0x8B, 0x45, 0xE4, 0x50, 0x8D, 0x4D, 0xE0, 0x51, 0x8B, 0x55, 0x8C, 0xC1, 0xE2, 0x08, 0x81, 0xC2,
+        ]),
+        (0x11F97F,
+        [
+            0x52, 0x8B, 0x45, 0x18, 0x8B, 0x48, 0x2C, 0x51, 0x8B, 0x55, 0x18, 0x8B, 0x42, 0x04, 0x50, 0x8B,
+            0x4D, 0x18, 0x8B, 0x51, 0x28, 0x52, 0x8B, 0x41, 0x24, 0x50, 0x8B, 0x4D, 0x18, 0x8B, 0x51, 0x20,
+            0x52, 0x8B, 0x41, 0x1C, 0x50, 0x8B, 0x4D, 0x18, 0x8B, 0x51, 0x08, 0x52, 0x8B, 0x45, 0x8C, 0x50,
+            0x8B, 0x4D, 0xDC, 0x51, 0x8B, 0x55, 0xD8, 0x52, 0x8B, 0x45, 0xD0, 0x50, 0x8B, 0x4D, 0xD4, 0x51,
+            0x8B, 0x55, 0x88, 0x52, 0x8B, 0x45, 0xCC, 0x50, 0x8B, 0x4D, 0xF8, 0x51, 0x8B, 0x55, 0xFC, 0x52,
+            0xFF, 0x55, 0xA8, 0x83, 0xC4, 0x4C,
+        ]),
+        (PlainWriterOffset, WriterStart),
+        (StretchedWriterOffset, WriterStart),
+    ];
+
+    /// <summary>
     /// Tells, by reading only, whether the loaded library holds the bytes <see cref="SetCanvas"/>
     /// needs, unchanged or changed by it; logs where it does not. The strip is left out, since a canvas
     /// works without it.
@@ -227,8 +283,9 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     /// <summary>
     /// Sets the engine's fixed drawing areas to a canvas, so a Plane made afterwards covers it and
     /// draw_text draws a line as wide, after lifting the limit of Graphics.resize_screen for a canvas
-    /// above 640x480; 640x480 leaves the limit as it is. Then has the engine paint in strips as wide
-    /// as the canvas, which it does without where the strip is not the known one.
+    /// above 640x480; 640x480 leaves the limit as it is. Then has the engine draw its pictures by
+    /// <see cref="EnginePainter"/> and paint in strips as wide as the canvas, each of which it does
+    /// without where its code is not the known one.
     /// </summary>
     /// <remarks>
     /// Called on the game's thread between two frames, since the engine paints in the strip replaced.
@@ -249,6 +306,8 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
             return false;
         }
 
+        // The strip made next takes its routines from the writers set here.
+        SetWriters();
         SetStrip(new ScreenSize(width, StripHeight));
         return true;
     }
@@ -405,6 +464,37 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     }
 
     /// <summary>
+    /// Has the engine ask <see cref="EnginePainter"/> for the routines that draw a picture over another
+    /// in place of its own writers of them, unless it does so already or its code is not the known one.
+    /// </summary>
+    private void SetWriters()
+    {
+        nint start = memory.Base;
+        nint plain = ReadNumber(start + PlainWriterField);
+        nint stretched = ReadNumber(start + StretchedWriterField);
+        if (plain == EnginePainter.PlainWriter && stretched == EnginePainter.StretchedWriter)
+        {
+            return;
+        }
+
+        string? unknown = UnknownBytes(WriterCode);
+        if (unknown is null && (plain != start + PlainWriterOffset || stretched != start + StretchedWriterOffset))
+        {
+            unknown = $"unknown writers {Hex(plain)} and {Hex(stretched)}";
+        }
+
+        if (unknown is not null)
+        {
+            log($"screen: left the drawing of pictures to the engine: {unknown}");
+            return;
+        }
+
+        EnginePainter.Take(plain, stretched);
+        bool set = WriteNumber(start + PlainWriterField, EnginePainter.PlainWriter) && WriteNumber(start + StretchedWriterField, EnginePainter.StretchedWriter);
+        log($"screen: {(set ? "the framework draws the engine's pictures" : "refused: could not set who draws the engine's pictures")} at {Hex(start + StretchedWriterField)}");
+    }
+
+    /// <summary>
     /// Has the engine paint in strips of a size: sets the size it makes its strip at and has it make
     /// the strip anew. Leaves a strip of that size, one it does not know, and the one in use where
     /// the engine cannot make another, as it is.
@@ -446,13 +536,9 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
     private string? UnknownStripCode()
     {
         nint start = memory.Base;
-        foreach ((int offset, byte[] bytes) in StripCode)
+        if (UnknownBytes(StripCode) is string unknown)
         {
-            byte[] found = new byte[bytes.Length];
-            if (!memory.Read(start + offset, found) || !found.AsSpan().SequenceEqual(bytes))
-            {
-                return $"unknown bytes at {Hex(start + offset)}: {Convert.ToHexStringLower(found)}";
-            }
+            return unknown;
         }
 
         if (ReadArea(Strip) is null)
@@ -463,6 +549,25 @@ internal sealed class EnginePatch(IEngineMemory memory, Action<string> log)
         return ReadNumber(start + StripTableOffset) == start + FreeStripOffset
             ? null
             : $"an unknown class table at {Hex(start + StripTableOffset)}";
+    }
+
+    /// <summary>
+    /// Tells which of the engine's code is not as 3.0.1.1 holds it.
+    /// </summary>
+    /// <param name="code">The bytes of 3.0.1.1 and where they lie, relative to the library's base.</param>
+    /// <returns>What and where, for the log; <see langword="null"/> where all of it is known.</returns>
+    private string? UnknownBytes((int Offset, byte[] Bytes)[] code)
+    {
+        foreach ((int offset, byte[] bytes) in code)
+        {
+            byte[] found = new byte[bytes.Length];
+            if (!memory.Read(memory.Base + offset, found) || !found.AsSpan().SequenceEqual(bytes))
+            {
+                return $"unknown bytes at {Hex(memory.Base + offset)}: {Convert.ToHexStringLower(found)}";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
