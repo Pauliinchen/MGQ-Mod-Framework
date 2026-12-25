@@ -748,6 +748,7 @@ bare.openness = 128
 drawn.paint_waiting
 bare.openness = 255
 bare.visible = true
+drawn.paint_waiting
 used = [bare.instance_variable_get(:@shown).then { |sprite| [sprite.x, sprite.y, sprite.src_rect.y] }, looks.call]
 refused = false
 bare.width = 180
@@ -761,7 +762,7 @@ check("a game window whose skin's pictures are refused [back, cursor, contents, 
 
 # Windows a scene drops without freeing them on a viewport that hides them, their skins never
 # painted, go with the collector; one the scene keeps paints once the viewport shows.
-hiding = Struct.new(:shows) { def mf_shows?(*_args) shows end }.new(false)
+hiding = Struct.new(:shows, :freed) { def mf_shows?(*_args) shows end; def disposed?; freed end }.new(false, false)
 Sprite.send(:attr_writer, :viewport)
 drop_windows = lambda { |count| count.times { drawn.new(engine_window).viewport = hiding } }
 kept_window = drawn.new(engine_window)
@@ -775,6 +776,39 @@ drawn.paint_waiting
 check("50 windows dropped and one kept on a hiding viewport [no more than a few wait after a collection, the kept one's back shows " \
       "once the viewport does, windows waiting then]",
       [left_waiting < 10, kept_window.instance_variable_get(:@back).visible, drawn.instance_variable_get(:@waiting).size], [true, true, 0])
+
+# The game sets a window's values several times a step, such as the bar over an enemy, which it moves
+# to three places and shows again each time.
+places = 0
+drawn.send(:alias_method, :test_place, :place)
+drawn.send(:define_method, :place) { places += 1; test_place }
+tops = lambda { kept_window.instance_variable_get(:@frames).map(&:y).uniq + [kept_window.instance_variable_get(:@back).visible] }
+steps = [[[:y=, 20], [:y=, 90]], [[:y=, 20], [:y=, 90], [:visible=, true]], [[:visible=, false]], [[:y=, 30], [:visible=, true], [:visible=, false]], [[:visible=, true]]].map do |values|
+  places = 0
+  values.each { |name, value| kept_window.send(name, value) }
+  drawn.paint_waiting
+  [places, tops.call]
+end
+kept_window.y = 40
+hiding.freed = true
+drawn.paint_waiting
+check("a window set twice, set to the same place again, hidden, moved while it hides and shown again [times its sprites were placed, once more where its skin was painted, their tops, " \
+      "whether its back shows], then set on a viewport the game freed [windows waiting]",
+      [steps, drawn.instance_variable_get(:@waiting).size], [[[2, [90, true]], [0, [90, true]], [1, [90, false]], [0, [90, false]], [1, [30, true]]], 0])
+drawn.send(:alias_method, :place, :test_place)
+
+# The translated game measures a text by giving its window other contents and the old ones back.
+hiding.freed = false
+kept_window.contents = list = Bitmap.new(176, 400)
+kept_window.oy = 48
+drawn.paint_waiting
+cut = lambda { kept_window.instance_variable_get(:@shown).src_rect.then { |box| [box.y, box.height] } }
+scrolled = cut.call
+kept_window.contents = Bitmap.new(8, 8)
+kept_window.contents = list
+drawn.paint_waiting
+check("a scrolled window given other contents and its own back in one step [the part it shows, by the window's height, is the one before]",
+      [scrolled[0], scrolled[1] < 400, cut.call], [48, true, scrolled])
 
 # A game window 180 pixels wide and 120 high, as the title's boxes, at the UI factor of a 1920x1440
 # fullscreen, where the pieces of its frame round to one pixel more or less by where they lie, and at
@@ -826,6 +860,7 @@ title_boxes = lambda do |factor|
       end
     end
     box.openness = 128
+    drawn.paint_waiting
     rows = ([back] + frames).map { |sprite| [-sprite.mf_native_oy, sprite.mf_native_src_rect.height - sprite.mf_native_oy] }
     apart = [rows[1][0] - rows[0][0], rows[3][0] - rows[1][1], rows[4][0] - rows[1][1], rows[2][0] - rows[3][1], rows[2][0] - rows[4][1], rows[0][1] - rows[2][1]]
     [wrong, past, cursors, apart.uniq]

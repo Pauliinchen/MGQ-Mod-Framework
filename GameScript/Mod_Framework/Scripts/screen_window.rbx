@@ -2,6 +2,7 @@
 #  screen_window.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Placed a window's sprites once before a frame shows, and only where they lie elsewhere than before
 #      Paulinchen  2026-12-24: Drew the frame, the back's pattern and the cursor in pieces that meet with no gap and no overlap at every scale, also while the window moves
 #                            - Kept a window whose skin cannot be painted on its own sprites without that skin, in place of handing it to the engine
 #                            - Let the collector take a window the game dropped while its skin waited to be painted
@@ -23,7 +24,8 @@ module Mod_Framework
     #
     # A new skin or size paints the skin's pictures before the next frame that shows the window, so a
     # hidden window paints none until it shows, and a list of many windows, such as the save list's
-    # 99 saves, paints only those in its viewport's view; until then its skin's sprites hide.
+    # 99 saves, paints only those in its viewport's view; until then its skin's sprites hide. Its
+    # sprites are placed then too, however often the game sets its values until then.
     class DrawnWindow
       # Where the back's square lies in the windowskin, stretched over the window, and its pattern,
       # tiled over it.
@@ -70,8 +72,9 @@ module Mod_Framework
       # go of without disposing it.
       @waiting = []
 
-      # Paints the skin of every drawing that waits and shows, before each method of SHOWING, as the
-      # framework loads, so the hook runs after the mods' hooks, closest to the engine's drawing.
+      # Places every drawing that changed and paints the skin of every one that waits and shows, before
+      # each method of SHOWING, as the framework loads, so the hook runs after the mods' hooks, closest to
+      # the engine's drawing.
       def self.install
         return unless defined?(::Graphics)
 
@@ -82,15 +85,15 @@ module Mod_Framework
         end
       end
 
-      # Adds a drawing to those whose skin waits to be painted.
+      # Adds a drawing to those that wait to be placed or painted.
       #
       # @param drawing [DrawnWindow] The drawing.
       def self.wait(drawing)
         @waiting << drawing.object_id
       end
 
-      # Paints the skin of each waiting drawing that shows; one that hid or that the collector took
-      # leaves the list unpainted.
+      # Places each waiting drawing and paints its skin where it shows; one that hid or that the
+      # collector took leaves the list unpainted.
       def self.paint_waiting
         return if @waiting.empty?
 
@@ -131,7 +134,7 @@ module Mod_Framework
         repaint
         @shown.bitmap = @contents
         self.z = @z
-        place
+        unplace
         window.mf_native_visible = false
       rescue StandardError
         dispose
@@ -167,8 +170,8 @@ module Mod_Framework
       def update
         @blink += 1
         @pause_count += 1 if @pause
-        shade_cursor
-        show_sign
+        shade_cursor if @active
+        show_sign if @pause
       end
 
       # Moves and sizes the window at once.
@@ -184,15 +187,15 @@ module Mod_Framework
         @width = width.to_i
         @height = height.to_i
         repaint if sized
-        place
+        unplace
       end
 
       # The writers of the place, the offsets and the bottom's padding, kept as whole numbers.
-      %w[x y ox oy padding_bottom].each { |name| class_eval("def #{name}=(value); @#{name} = value.to_i; place; end") }
+      %w[x y ox oy padding_bottom].each { |name| class_eval("def #{name}=(value); @#{name} = value.to_i; unplace; end") }
 
       # The writers of the width and the height, which draw the skin anew when they change.
       %w[width height].each do |name|
-        class_eval("def #{name}=(value); value = value.to_i; return if value == @#{name}; @#{name} = value; repaint; place; end")
+        class_eval("def #{name}=(value); value = value.to_i; return if value == @#{name}; @#{name} = value; repaint; unplace; end")
       end
 
       # The writers of the opacities, 0 to 255.
@@ -201,7 +204,7 @@ module Mod_Framework
       end
 
       # The writers of whether the window and its scroll arrows show.
-      %w[visible arrows_visible].each { |name| class_eval("def #{name}=(value); @#{name} = value; place; end") }
+      %w[visible arrows_visible].each { |name| class_eval("def #{name}=(value); @#{name} = value; unplace; end") }
 
       # Sets the z of every sprite.
       #
@@ -217,7 +220,7 @@ module Mod_Framework
       def padding=(value)
         @padding = value.to_i
         @padding_bottom = @padding
-        place
+        unplace
       end
 
       # Sets how far the window is open; the contents show only while it is open whole.
@@ -225,7 +228,7 @@ module Mod_Framework
       # @param value [Integer] 0 to 255.
       def openness=(value)
         @openness = [[value.to_i, 0].max, 255].min
-        place
+        unplace
       end
 
       # Sets whether the cursor blinks.
@@ -251,7 +254,7 @@ module Mod_Framework
       def windowskin=(value)
         @windowskin = value
         repaint
-        place
+        unplace
       end
 
       # Sets the contents.
@@ -260,7 +263,9 @@ module Mod_Framework
       def contents=(value)
         @contents = value
         @shown.bitmap = value
-        place
+        # The sprite shows a picture just set whole, also the one it had before.
+        @places = nil
+        unplace
       end
 
       # Puts every sprite into a viewport.
@@ -269,6 +274,7 @@ module Mod_Framework
       def viewport=(value)
         @viewport = value
         sprites.each { |sprite| sprite.viewport = value }
+        list
       end
 
       # Sets the cursor's box, in the contents' pixels.
@@ -312,13 +318,13 @@ module Mod_Framework
         rescue StandardError => error
           go_without([@cursor], error)
         end
-        place
+        unplace
       end
 
       # Draws every part anew at the factor now, the skin before the window shows.
       def redraw
         repaint
-        place
+        unplace
       end
 
       # Tells whether the window shows: visible, open at least a little, and in its viewport's view.
@@ -330,18 +336,23 @@ module Mod_Framework
         @viewport.nil? || @viewport.mf_shows?(@ui, @share, @x, @y, @width, @height)
       end
 
-      # Paints the skin when the window shows, also once a window that moved held still
-      # (round_when_still), and tells whether the drawing leaves the waiting list: painted and not
-      # waiting to hold still, disposed, hidden until it shows again, or no longer listed, as a
-      # drawing made at the address of a collected one that waited.
+      # Places the sprites where the window changed and paints the skin when it shows, also once a
+      # window that moved held still (round_when_still), and tells whether the drawing leaves the
+      # waiting list: painted and not waiting to hold still, disposed, hidden until it shows again, on
+      # a viewport the game freed, or no longer listed, as a drawing made at the address of a
+      # collected one that waited.
       #
       # @return [Boolean] Whether it leaves the list.
       def settle
         return true if @disposed || !@listed
 
-        round_when_still
-        return paint if @unpainted && shown?
-        return false if @visible && @openness > 0
+        unless @viewport && Layer.freed?(@viewport)
+          place if @unplaced && !(hidden? && @away) && places != @places
+          @unplaced = false
+          round_when_still
+          return paint if @unpainted && shown?
+          return false if (@unpainted || @round_waiting) && !hidden?
+        end
 
         @listed = false
         true
@@ -393,11 +404,34 @@ module Mod_Framework
         bitmap.dispose if bitmap && !bitmap.disposed?
       end
 
+      # Has the sprites placed before the window next shows, see DrawnWindow.paint_waiting.
+      def unplace
+        @unplaced = true
+        list
+      end
+
+      # Tells what the places of the sprites follow from, beside the skin's pictures.
+      #
+      # @return [Array] The window's values.
+      def places
+        contents = @contents && !@contents.disposed? ? @contents : nil
+        [@x, @y, @width, @height, @ox, @oy, @padding, @padding_bottom, @openness, @visible, @arrows_visible, contents,
+         @cursor_rect.x, @cursor_rect.y, @cursor_rect.width, @cursor_rect.height]
+      end
+
+      # Tells whether the window hides by itself, so nothing of it shows in any viewport.
+      #
+      # @return [Boolean] Whether it does.
+      def hidden?
+        !@visible || @openness <= 0
+      end
+
       # Has the skin's parts painted before the window next shows, see DrawnWindow.paint_waiting.
       #
       # @param part [Symbol] :skin for every part, :back for the back alone.
       def repaint(part = :skin)
         @unpainted = part unless @unpainted == :skin
+        @places = nil
         list
       end
 
@@ -441,10 +475,10 @@ module Mod_Framework
         [left + x, top + y]
       end
 
-      # Puts the drawing on the waiting list while its skin waits, or it waits to hold still, and it
-      # is open and visible.
+      # Puts the drawing on the waiting list while it waits to be placed, its skin waits, or it waits to
+      # hold still, and it is open and visible or was as it was placed last.
       def list
-        return if @listed || !(@unpainted || @round_waiting) || !@visible || @openness <= 0
+        return if @listed || !(@unplaced || @unpainted || @round_waiting) || (hidden? && @away)
 
         @listed = true
         DrawnWindow.wait(self)
@@ -665,7 +699,9 @@ module Mod_Framework
         return if @disposed
 
         round_to_place
-        list
+        @places = places
+        @unplaced = false
+        @away = hidden?
         open = @openness == 255
         zoom = @openness / 255.0
         squeeze = (@height - @height * zoom) / 2
