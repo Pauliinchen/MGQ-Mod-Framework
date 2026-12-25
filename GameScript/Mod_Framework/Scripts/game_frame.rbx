@@ -2,6 +2,8 @@
 #  game_frame.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Repaired a character's data only until it was done once, not on every look-up
+#                            - Found a shared variable's id in a table instead of going through every pair
 #      Paulinchen  2026-12-24: Left the sprite of a character away from the screen at moving with it
 #                            - Stood in for the game's battle members, which made a list of the whole party every time
 #                            - Asked a character's sprite on the world map for its place once instead of four times
@@ -46,6 +48,10 @@ module Mod_Framework
     # code: twice its picture's width and height, or two tiles for a tile.
     REACH = [:@cw, :@ch].map { |side| "(@tile_id == 0 ? #{side} * 2 : 64)" }
 
+    # The game's repairs of a character's data, by the note each leaves once it ran.
+    REPAIRS = { :empty_data => :bugfix_empty_data, :actor_learned_ability_type => :bugfix_learned_ability_type,
+                :actor_skill => :bugfix_skills, :class_lv => :bugfix_class_lv }
+
     extend Logging
 
     # What starts this script's lines in the log.
@@ -59,6 +65,8 @@ module Mod_Framework
       sprites_in_sight
       sprites_away
       battle_members
+      repairs
+      shared_variables
     end
 
     # Puts code before a game method into the method.
@@ -66,7 +74,7 @@ module Mod_Framework
     # @param path [Symbol] The game's class.
     # @param name [Symbol] The method.
     # @param effect [String] What the code does, for the log.
-    # @param code [String] The code.
+    # @param code [String] The code, in which the method's arguments are a1, a2 and so on.
     # @param answers [Array<Array(Symbol, Symbol)>] The methods the code answers for, see Hooks.inline.
     # @param needs [Symbol] A method of the class the code calls.
     # @param after [String, nil] The code after the method, nil for none.
@@ -187,6 +195,34 @@ module Mod_Framework
         end
         return found
       RUBY
+    end
+
+    # Has the characters repair one's data only until each of the game's repairs ran for it, where
+    # the game asks each of them on every look-up, at four lists.
+    #
+    # @remarks A done character is noted among the game's own notes of the repairs, by its id alone
+    #   where theirs are lists, so clearing those has it repaired again.
+    def self.repairs
+      done = "done = $game_temp.instance_variable_get(:@bugfix)\nid = @data[a1].id\n"
+      steps = REPAIRS.values.map { |name| [:Game_Actor, name] } + [[:Game_Temp, :bugfixed?]]
+      stand_in(:Game_Actors, :bugfix, "a character's data is repaired only until it was done once",
+               "#{done}return if done && done[id]", steps, :bugfix_ignore_flag,
+               "#{done}done[id] = true if done && #{REPAIRS.keys.inspect}.all? { |step| done[[step, id]] }")
+    end
+
+    # Has the variables find the one an id shares its value with in a table, where the game goes
+    # through every pair on each read of a variable.
+    def self.shared_variables
+      stand_in(:Game_Variables, :common_variable_id, "a shared variable's id is found in a table",
+               "return ::Mod_Framework::GameFrame.shared_ids.fetch(a1, a1) if a1.is_a?(::Integer)")
+    end
+
+    # Tells the id each shared variable's value is kept under, by its own id, read once from the
+    # game's pairs.
+    #
+    # @return [Hash{Integer => Integer}] The ids.
+    def self.shared_ids
+      @shared_ids ||= ::NWConst::Var::COMMON_VARIABLE.reverse.each_with_object({}) { |ids, table| ids.each { |id| table[id] = ids.min } }
     end
 
     install

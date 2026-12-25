@@ -2,6 +2,7 @@
 #  game_frame_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Checked the repairs of a character's data and the ids shared variables are kept under
 #      Paulinchen  2026-12-24: Checked events at rest, also with a mod's hook inside their update, the sprites in sight and away from the screen and the battle members
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Counted objects with the collector off only up to a count of objects
@@ -18,7 +19,8 @@
 # their whole update, each keeping what the game gives it frame by frame, also once a mod hooks a
 # method of it; its sprites are in sight where the game has them so, the sprites of a town show what
 # the game shows while those far away only move, and the party fields the members
-# the game picks from it.
+# the game picks from it. A character's data is repaired once per persona and again once the notes of
+# the repairs are cleared, and a variable is read under the id the game shares it by.
 
 require "objspace"
 require_relative "support"
@@ -364,6 +366,76 @@ def fielded
   end
 end
 
+# The game's notes of what it repaired of the characters.
+class Game_Temp
+  def bugfixed?(key)
+    $notes_asked += 1
+    @bugfix ||= {}
+    return true if @bugfix[key]
+    @bugfix[key] = true
+    false
+  end
+  def clear_bugfix_flag; @bugfix = {}; end
+end
+
+# The game's characters, who keep a persona's id, and the repairs it runs on each look-up.
+class Game_Actor
+  REPAIRS = { :bugfix_empty_data => :empty_data, :bugfix_learned_ability_type => :actor_learned_ability_type, :bugfix_skills => :actor_skill, :bugfix_class_lv => :class_lv }
+  attr_accessor :id
+  attr_reader :repaired
+  def initialize(id); @id = id; @repaired = []; end
+  REPAIRS.each { |name, note| define_method(name) { @repaired << [note, id] unless $game_temp.bugfixed?([note, id]) } }
+end
+class Game_Actors
+  attr_accessor :bugfix_ignore_flag
+  def initialize; @data = Hash[(1..3).map { |id| [id, Game_Actor.new(id)] }]; end
+  def [](id); bugfix(id); @data[id]; end
+  def bugfix(actor_id)
+    return if bugfix_ignore_flag
+    Game_Actor::REPAIRS.each_key { |name| @data[actor_id].send(name) }
+  end
+end
+
+# Looks characters up while the repairs are left out, as they are repaired, after one's persona
+# changed and after the title cleared the notes.
+#
+# @return [Array] What was repaired of each character, and how often the game asked its notes.
+def repaired
+  $game_temp = Game_Temp.new
+  $notes_asked = 0
+  actors = Game_Actors.new
+  looks = lambda { 5.times { (1..3).each { |id| actors[id] } } }
+  actors.bugfix_ignore_flag = true
+  looks.call
+  actors.bugfix_ignore_flag = false
+  looks.call
+  actors[2].id = 20
+  looks.call
+  $game_temp.clear_bugfix_flag
+  looks.call
+  [(1..3).map { |id| actors[id].repaired }, $notes_asked]
+end
+
+# The game's variables, some of which share their value.
+module NWConst
+  module Var
+    COMMON_VARIABLE = [[2002, 2003], [2051, 2542, 2939], [2542, 9]]
+  end
+end
+class Game_Variables
+  def common_variable_id(variable_id)
+    NWConst::Var::COMMON_VARIABLE.each { |data| return data.min if data.include?(variable_id) }
+    variable_id
+  end
+end
+
+# Tells the ids a few variables are read under.
+#
+# @return [Array<Integer>] The ids.
+def shared
+  [1, 9, 2002, 2003, 2051, 2542, 2939, 3000].map { |id| Game_Variables.new.common_variable_id(id) }
+end
+
 # Counts the objects a block's code and the code it calls make on the block's second run, after the
 # first made what is made once.
 #
@@ -386,6 +458,8 @@ game_world, game_updates = world
 game_sight = sight
 game_folk = townsfolk
 game_fielded = fielded
+game_repaired, game_notes = repaired
+game_shared = shared
 # The screen's layer comes without the classes that draw, as on an engine they are not made for.
 load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer"
 lines = logged_lines { load_scripts "game_frame" }
@@ -399,13 +473,18 @@ check("the character's place is worked out once per update without an animation 
       [game_places, part_places], [24, 5 + 7 * 2])
 check("the events of the town move as the game moves them, and only those that may move are asked whether they are near the screen",
       [part_moves, game_asks, part_asks], [game_moves, 24, 11])
-check("every part is logged as the framework loads", [lines.grep(/game frame: (a character's sprite|an event|the party|the sprite)/).size, lines.grep(/as the game has it/)], [6, []])
+check("every part is logged as the framework loads", [lines.grep(/game frame: (a character's|an event|the party|the sprite|a shared)/).size, lines.grep(/as the game has it/)], [8, []])
 check("the events of a world map keep what the game gives them frame by frame, those at rest without the rest of their update",
       [part_world == game_world, game_updates, part_updates], [true, 1500, 515])
 check("a sprite of the world map is in sight where the game has it so", [sight, game_sight.flatten.uniq.size], [game_sight, 2])
 check("the sprites of a town show frame by frame what the game shows, with their places and balloons also away from the screen, where they are drawn no more",
       [part_folk[0, 2] == game_folk[0, 2], game_folk[1][3], game_folk[2], part_folk[2] < game_folk[2] * 2 / 3], [true, [7], 1200, true])
 check("the party fields the members the game picks", [fielded, game_fielded[0]], [game_fielded, [3, 5, 6, 7]])
+
+part_repaired, part_notes = repaired
+check("a character is repaired once, again as another persona and again once the notes are cleared, and the notes are asked only until then",
+      [part_repaired, part_repaired[1].size, game_notes, part_notes], [game_repaired, 12, 196, 28])
+check("a variable is read under the id the game shares it by", [shared, shared.uniq.size], [game_shared, 5])
 
 $game_map = Game_Map.new
 sprite = Sprite_Character.new(Game_Character.new(9, 7))
