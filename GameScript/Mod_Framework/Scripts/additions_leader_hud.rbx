@@ -2,7 +2,8 @@
 #  additions_leader_hud.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Read the leader's max HP and MP from the kept values
+#      Paulinchen  2026-12-24: Asked the game for the leader once a frame, not for each value the HUD shows
+#                            - Read the leader's max HP and MP from the kept values
 #                            - Left the colors of the HP and MP bars and the shade of the borders to the unit frame
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions from MGQ Online, drawn as a unit frame beside the boxes of other zones
 #                            - Read the leader's look, name, HP and MP without making an object while they stay
@@ -68,6 +69,11 @@ module Mod_Framework
       # The name the HUD writes without a leader.
       NO_NAME = "".freeze
 
+      # The leader the HUD shows, with the frame and the party they were asked for in.
+      @leader = nil
+      @leader_frame = nil
+      @leader_party = nil
+
       # The leader's look as the HUD read it last: [id, face file, face index, figure file, figure
       # index], nil without a leader.
       @looks = nil
@@ -88,11 +94,18 @@ module Mod_Framework
       # What starts this script's lines in the log.
       LOG_TAG = "leader hud"
 
-      # Finds the party's leader the HUD shows.
+      # Finds the party's leader the HUD shows, asked of the game once a frame.
       #
+      # @remarks The game lists the whole party to tell its leader.
       # @return [Game_Actor, nil] The leader, nil without a party.
       def self.leader
-        $game_party && $game_party.leader
+        party = $game_party
+        frame = UI::Engine::Key.frame
+        return @leader if frame == @leader_frame && party.equal?(@leader_party)
+
+        @leader_frame = frame
+        @leader_party = party
+        @leader = party && party.leader
       end
 
       # Tells whether the HUD hides this frame: while it is off, the party has no leader or the
