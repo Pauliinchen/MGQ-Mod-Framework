@@ -2,6 +2,7 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Answered whether a hidden window shows in the game's own method in place of a wrap
 #      Paulinchen  2026-12-24: Left a render that reads a game window out as the window only draws into its contents, which refreshes counts
 #                            - Had what a window draws before its view opens wait until then
 #                            - Drew the rows of a new list window once, after the patches that give them looks
@@ -1401,6 +1402,11 @@ module Mod_Framework
           # The variables a window keeps what it shows beside its frame in, which hide_back hides.
           BACKS = [:@back_sprite, :@background, :@contents_viewport]
 
+          # What a window's visible answers for a hidden window: what the game set, but for a class with a
+          # visible of its own, such as Equip Info's gems, which show while one of the four windows they
+          # keep does.
+          GAME_VISIBLE = "return @mf_game_visible if @mf_hidden && !@mf_hidden.empty? && !::Mod_Framework::UI::Engine::GameWindows::Hidden.teller?(self)"
+
           @classes = {}
 
           # The game's classes that tell by themselves whether they show, by a visible of their own.
@@ -1420,7 +1426,7 @@ module Mod_Framework
 
             @tellers << owner if owner < ::Window_Base
             Hooks.around(klass, :visible=, TAG, nil, :lend => true) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.set(window, args[0], original) }
-            Hooks.around(klass, :visible, TAG, nil, :lend => true) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Hidden.get(window, original) }
+            Hooks.inline(klass, :visible, TAG, :before => GAME_VISIBLE)
           end
 
           # Hooks the visible= of the game's frameless window type, once.
@@ -1525,15 +1531,12 @@ module Mod_Framework
             end
           end
 
-          # Tells a window's visible: for a hidden window what the game set, or what a class with a
-          # visible of its own tells, such as Equip Info's gems, which show while one of the four
-          # windows they keep does.
+          # Tells whether a window is of a class that tells by itself whether it shows.
           #
           # @param window [Window_Base] The window.
-          # @param original [Proc] Reads it.
-          # @return [Boolean] The value.
-          def self.get(window, original)
-            hidden?(window) && @tellers.none? { |klass| window.is_a?(klass) } ? window.instance_variable_get(:@mf_game_visible) : original.call
+          # @return [Boolean] Whether it is.
+          def self.teller?(window)
+            @tellers.any? { |klass| window.is_a?(klass) }
           end
         end
 
