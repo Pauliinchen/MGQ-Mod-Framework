@@ -2,6 +2,7 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Looked no further at a watched window that still does not show than that it does not
 #      Paulinchen  2026-12-24: Counted a change of Game Screens as one of the look, which the game's windows follow
 #                            - Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
 #                            - Looked no further at a watched window that does not show than that it does not
@@ -769,6 +770,8 @@ module Mod_Framework
             next @watched.delete(id) if window.nil? || window.disposed?
 
             kept = @watched[id]
+            next if kept.state[0] == AWAY && !shown?(window)
+
             Serials.bump_id(SERIAL, id) if changed?(window, kept.state)
             follow_drawing(window, kept) unless kept.state[0] == AWAY
           end
