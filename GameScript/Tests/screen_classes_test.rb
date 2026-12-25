@@ -1362,6 +1362,32 @@ end
 check("a hidden window's contents draw nothing until they are read, and whoever reads them gets the drawing [the reader, the calls that " \
       "reached the engine before, whether it got the drawing]", read, readers.keys.map { |name| [name, 0, true] })
 
+# A list hidden in a battle, such as its log, that clears each row and draws it letter by letter, a
+# pixel into the texts of the row above, and then one row again; a letter whose box lies left of the
+# contents reaches into them.
+layer.instance_variable_set(:@share, 1.8045112781954886)
+rows = lambda do |contents|
+  contents.font.size = 18
+  row = lambda do |at, text|
+    contents.clear_rect(0, at * 20, 120, 20)
+    text.each_char.each_with_index { |letter, place| contents.draw_text(4 + place * 10, at * 20, 20, 20, letter) }
+  end
+  row.call(0, "Luka")
+  contents.draw_text(-3, 0, 3, 20, "W")
+  ["hits", "Slime"].each_with_index { |text, at| row.call(at + 1, text) }
+  row.call(1, "misses")
+end
+direct = held_window.call.contents
+rows.call(direct)
+window = hidden_window.call
+rows.call(window.contents)
+waited = HeldEngine::CALLS[window.contents.mf_native_object_id]
+hidden_windows.delete(window)
+drawing.follow_sight(window)
+check("a hidden list that clears each row before it draws it draws nothing until it shows, then as drawn at once [the calls that reached the engine, whether it is the same]",
+      [waited, pixels.call(window.contents) == pixels.call(direct)], [0, true])
+layer.instance_variable_set(:@share, 2)
+
 # The copies a hidden window's drawing keeps of the pictures it copies, whole and scaled, once it is cleared.
 window = hidden_window.call
 face = layer.in_space(true) { Bitmap.new(20, 20) }
@@ -1382,7 +1408,7 @@ endless = hidden_window.call
 most = 0
 (drawing::MOST_WAITING * 2 + 5).times do |turn|
   endless.contents.fill_rect(turn % 100, 0, 1, 1, Color.new(turn % 7, 0, 0, 255))
-  most = [most, drawing.ops(endless).count { |op| op[drawing::WAITING] }].max
+  most = [most, (endless.contents.instance_variable_get(:@mf_waiting) || [[]])[0].size].max
 end
 check("a window redrawn five times while hidden paints its last drawing alone, and one that draws without end keeps no more calls waiting than the most " \
       "[calls that reached the engine, drawings recorded and whether it is known clear while hidden, calls that painted it, its pixels and whether it is, the most that waited]",

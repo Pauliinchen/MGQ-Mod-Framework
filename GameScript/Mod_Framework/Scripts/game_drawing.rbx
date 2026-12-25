@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-24: Told how often a window drew and the step of what moves by itself in it
+#      Paulinchen  2026-12-24: Had the clearing of a box wait with the drawings around it, so a list that clears each row before it draws it goes on waiting
+#                            - Told how often a window drew and the step of what moves by itself in it
 #                            - Told the pictures apart by UI::Pictures.id_of
 #                            - Drew the engine's down arrow by the height a contents part shows where shown_height: gives it one
 #                            - Took a text away once a window erases its letters, and cut one erased in part to what is left of it
@@ -136,10 +137,7 @@ module Mod_Framework
         # Where a recorded text keeps the run it goes on from, see join.
         FOLLOWED = 14
 
-        # Where a drawing keeps the calls it was made with while they wait to be painted, see hold.
-        WAITING = 15
-
-        # Where a call that waits keeps the box it draws in, once a box is cleared, see reach.
+        # Where a text's call that waits keeps the box it draws in, once a box over it is cleared, see reach.
         REACH = 3
 
         # The most calls that wait on one picture, some 200 bytes each, before they are painted; the
@@ -553,16 +551,14 @@ module Mod_Framework
         end
         private_class_method :settle_each
 
-        # Notes that no part reads what a picture records, and frees the drawings already painted.
+        # Notes that no part reads what a picture records, and frees the drawings once all are painted.
         #
         # @param bitmap [Bitmap, nil] The picture.
         def self.unread(bitmap)
           return if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_ops).nil?
 
           bitmap.instance_variable_set(:@mf_unread, true)
-          painted = bitmap.instance_variable_get(:@mf_ops).reject { |op| op[WAITING] }
-          painted.each { |op| free(op) }
-          bitmap.instance_variable_get(:@mf_ops).select! { |op| op[WAITING] }
+          forget(bitmap, nil) unless bitmap.instance_variable_get(:@mf_waiting)
         end
         private_class_method :unread
 
@@ -687,8 +683,7 @@ module Mod_Framework
         #   (FOLLOWED), nil for a text on its own, [:blt, x, y, picture,
         #   part, opacity, copied], [:stretch, box, picture, part, opacity, copied], [:fill, x, y,
         #   width, height, color] or [:gradient, x, y, width, height, color, color, vertical]; copied
-        #   tells whether the picture is a copy the drawing keeps; a drawing of any kind keeps the
-        #   calls that wait to be painted in WAITING. None for a window no part reads.
+        #   tells whether the picture is a copy the drawing keeps. None for a window no part reads.
         def self.ops(window)
           bitmap = window.contents
           return [] if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_unread)
@@ -903,7 +898,7 @@ module Mod_Framework
           x, y, width, height = box(args)
           rest = args[0].is_a?(::Rect) ? args[1..-1] : args[4..-1]
           if kind == :fill && rest[0].alpha.to_i == 0
-            erase(bitmap, [x, y, width, height])
+            erase(bitmap, [x, y, width, height], [:fill_rect, args.map { |each| own_value(each) }])
             return false
           end
 
@@ -921,16 +916,15 @@ module Mod_Framework
         # @param same [Boolean] Whether it draws the same later, see draws_same?.
         # @return [Boolean] Whether it waits.
         def self.hold(bitmap, name, args, same = true)
-          calls, pixels = bitmap.instance_variable_get(:@mf_waiting) || [0, 0]
+          calls, pixels = bitmap.instance_variable_get(:@mf_waiting) || [[], 0]
           pixels += waiting_pixels(name, args)
-          unless same && unseen?(bitmap) && calls < MOST_WAITING && pixels <= bitmap.width * bitmap.height
+          unless same && unseen?(bitmap) && calls.size < MOST_WAITING && pixels <= bitmap.width * bitmap.height
             paint(bitmap)
             return false
           end
 
-          op = bitmap.instance_variable_get(:@mf_ops).last
-          (op[WAITING] ||= []) << [name, args.map { |each| own_value(each) }, name == :draw_text ? font_state(bitmap) : nil]
-          bitmap.instance_variable_set(:@mf_waiting, [calls + 1, pixels])
+          calls << [name, args.map { |each| own_value(each) }, name == :draw_text ? font_state(bitmap) : nil]
+          bitmap.instance_variable_set(:@mf_waiting, [calls, pixels])
           @waiting[Pictures.id_of(bitmap)] = true
           true
         end
@@ -1007,17 +1001,12 @@ module Mod_Framework
         # @param ops [Array<Array>] Its drawings, which record nothing meanwhile.
         def self.paint_calls(bitmap, ops)
           bitmap.instance_variable_set(:@mf_ops, nil)
+          calls, _pixels = bitmap.instance_variable_get(:@mf_waiting)
           none_waits(bitmap)
           before = used = font_state(bitmap)
-          ops.each do |op|
-            calls = op[WAITING]
-            next unless calls
-
-            op[WAITING] = nil
-            calls.each do |name, args, state|
-              use_state(bitmap.font, used = state) if state && !state.equal?(used)
-              paint_call(bitmap, name, args)
-            end
+          calls.each do |name, args, state|
+            use_state(bitmap.font, used = state) if state && !state.equal?(used)
+            paint_call(bitmap, name, args)
           end
         ensure
           bitmap.instance_variable_set(:@mf_ops, ops)
@@ -1079,66 +1068,99 @@ module Mod_Framework
           copy
         end
 
-        # Erases a box from what a picture recorded, before the picture itself is cleared there: calls
-        # that wait wholly inside go, and where the box cuts through one all are painted first.
+        # Erases a box from what a picture recorded, before the picture itself is cleared there, see
+        # drop_waiting.
         #
         # @param bitmap [Bitmap] The picture.
         # @param rect [Array<Integer>] The box's x, y, width and height.
-        def self.erase(bitmap, rect)
-          drop_waiting(bitmap, [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]]) if bitmap.instance_variable_get(:@mf_waiting)
+        # @param call [Array] What clears it on the picture: the method and its arguments.
+        def self.erase(bitmap, rect, call = [:clear_rect, rect])
+          drop_waiting(bitmap, rect, call) if bitmap.instance_variable_get(:@mf_waiting)
           forget(bitmap, rect) if bitmap.instance_variable_get(:@mf_ops)
         end
 
-        # Drops the calls that wait wholly inside a box, or paints all where it cuts through one.
+        # Drops the calls that wait wholly inside a box and has the clearing of the box wait behind the
+        # others; where it cuts through a picture copied, whose copy forget frees, all are painted first.
         #
+        # @remarks A list clears each row before it draws it, a pixel into the texts of the row above.
         # @param bitmap [Bitmap] The picture.
-        # @param hole [Array<Integer>] The box: its left, top, right and bottom.
-        def self.drop_waiting(bitmap, hole)
-          waiting = bitmap.instance_variable_get(:@mf_ops).select { |op| op[WAITING] }
+        # @param rect [Array<Integer>] The box's x, y, width and height.
+        # @param clearing [Array] What clears it on the picture, see erase.
+        def self.drop_waiting(bitmap, rect, clearing)
+          hole = [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]]
           before = font_state(bitmap)
-          covered = waiting.map { |op| op[WAITING].map { |call| covered(call[REACH] ||= reach(bitmap, call), hole) } }
+          calls, _pixels = bitmap.instance_variable_get(:@mf_waiting)
+          held = calls.map { |call| covered(bitmap, call, hole) }
           use_state(bitmap.font, before)
-          return paint(bitmap) if covered.any? { |each| each.include?(:part) }
+          return paint(bitmap) if held.include?(:cut)
 
-          waiting.zip(covered) do |op, each|
-            left = op[WAITING].zip(each).reject { |_call, how| how == :whole }.map { |call, _how| call }
-            op[WAITING] = left.empty? ? nil : left
-          end
-          left = waiting.map { |op| op[WAITING] || [] }.flatten(1)
+          left = calls.zip(held).reject { |_call, how| how == :whole }.map { |call, _how| call }
           return none_waits(bitmap) if left.empty?
 
-          bitmap.instance_variable_set(:@mf_waiting, [left.size, left.inject(0) { |sum, call| sum + waiting_pixels(call[0], call[1]) }])
+          left << clearing
+          bitmap.instance_variable_set(:@mf_waiting, [left, left.inject(0) { |sum, call| sum + waiting_pixels(call[0], call[1]) }])
         end
         private_class_method :drop_waiting
 
-        # Tells how much of a box another one covers.
-        #
-        # @param box [Array<Numeric>] The box: its left, top, right and bottom.
-        # @param hole [Array<Numeric>] The other.
-        # @return [Symbol] :whole, also of an empty box, :part or :none.
-        def self.covered(box, hole)
-          return :whole if box[0] >= box[2] || box[1] >= box[3]
-          return :none if hole[0] >= box[2] || hole[1] >= box[3] || hole[2] <= box[0] || hole[3] <= box[1]
-
-          hole[0] <= box[0] && hole[1] <= box[1] && hole[2] >= box[2] && hole[3] >= box[3] ? :whole : :part
-        end
-        private_class_method :covered
-
-        # Tells the box of its picture a call that waits draws in.
+        # Tells how much of what a call that waits draws a cleared box covers.
         #
         # @param bitmap [Bitmap] The picture.
         # @param call [Array] The call: its method, its arguments and a text's font.
+        # @param hole [Array<Integer>] The box: its left, top, right and bottom.
+        # @return [Symbol] :whole, also of an empty box, :cut for a picture covered in part, else :left.
+        def self.covered(bitmap, call, hole)
+          name, args = call
+          x, y, width, height = name == :blt ? args[0, 2] + [args[3].width, args[3].height] : box(args)
+          drawn = inside(bitmap, [x, y, x + width, y + height])
+          if empty?(drawn) || within?(drawn, hole)
+            return :whole unless name == :draw_text && bitmap.respond_to?(:mf_text_box)
+
+            reached = call[REACH] ||= reach(bitmap, call)
+            return empty?(reached) || within?(reached, hole) ? :whole : :left
+          end
+          touches = hole[0] < drawn[2] && hole[1] < drawn[3] && hole[2] > drawn[0] && hole[3] > drawn[1]
+          touches && (name == :blt || name == :stretch_blt) ? :cut : :left
+        end
+        private_class_method :covered
+
+        # Tells whether a box holds no pixel.
+        #
+        # @param box [Array<Integer>] The box: its left, top, right and bottom.
+        # @return [Boolean] Whether it holds none.
+        def self.empty?(box)
+          box[0] >= box[2] || box[1] >= box[3]
+        end
+        private_class_method :empty?
+
+        # Tells whether a box lies whole in another one.
+        #
+        # @param box [Array<Integer>] The box: its left, top, right and bottom.
+        # @param hole [Array<Integer>] The other.
+        # @return [Boolean] Whether it does.
+        def self.within?(box, hole)
+          hole[0] <= box[0] && hole[1] <= box[1] && hole[2] >= box[2] && hole[3] >= box[3]
+        end
+        private_class_method :within?
+
+        # Tells the part of a box inside a picture.
+        #
+        # @param bitmap [Bitmap] The picture.
+        # @param box [Array<Numeric>] The box: its left, top, right and bottom.
+        # @return [Array<Integer>] The part's.
+        def self.inside(bitmap, box)
+          left, top, right, bottom = box
+          [[left.floor, 0].max, [top.floor, 0].max, [right.ceil, bitmap.width].min, [bottom.ceil, bitmap.height].min]
+        end
+        private_class_method :inside
+
+        # Tells the box of its picture a text that waits draws in, which reaches past the text's own.
+        #
+        # @param bitmap [Bitmap] The picture, whose font is set to the text's.
+        # @param call [Array] The call: its method, its arguments and its font.
         # @return [Array<Integer>] Its left, top, right and bottom, inside the picture.
         def self.reach(bitmap, call)
-          name, args, font = call
-          left, top, right, bottom = if name == :draw_text && bitmap.respond_to?(:mf_text_box)
-                                       use_state(bitmap.font, font)
-                                       bitmap.mf_text_box(*args)
-                                     else
-                                       x, y, width, height = name == :blt ? args[0, 2] + [args[3].width, args[3].height] : box(args)
-                                       [x, y, x + width, y + height]
-                                     end
-          [[left.floor, 0].max, [top.floor, 0].max, [right.ceil, bitmap.width].min, [bottom.ceil, bitmap.height].min]
+          use_state(bitmap.font, call[2])
+          inside(bitmap, bitmap.mf_text_box(*call[1]))
         end
         private_class_method :reach
 
@@ -1821,7 +1843,7 @@ module Mod_Framework
           case op[0]
           when :blt then op[6] ? [:blt, op[1], op[2]] + kept(op[3], op[4]) + [op[5], true] : op.dup
           when :stretch then op[5] ? [:stretch, op[1]] + kept(op[2], op[3]) + [op[4], true] : op.dup
-          else op[0, WAITING]
+          else op.dup
           end
         end
         private_class_method :own_copy
