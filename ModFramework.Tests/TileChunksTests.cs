@@ -2,6 +2,7 @@
 //  TileChunksTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-25: Checked the copies carried out on a chunk's pictures
 //      Paulinchen  2026-12-02: Created
 //
 //----------------------------------------------------------------
@@ -10,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using MGQParadox.ModFramework.Bridge.Ruby;
@@ -102,6 +104,58 @@ public sealed class TileChunksTests
         ChunkPlan noWater = TileChunks.Plan(new TileShapes(Tile), edges, Flags(), present, Squares(), Width, Height, 0, 0, null);
         Assert.DoesNotContain(noWater.Copies, copy => copy.Source == 0);
         Assert.True(noWater.Missing[0] > 0);
+    }
+
+    /// <summary>
+    /// Asserts that a plan's copies go onto the chunk's picture as the scripts ask: a piece of a sheet
+    /// stretched by a half to its nearest pixels, the shadow blended over a part of it, a piece whose
+    /// second column lies beyond its sheet cut there, one of a sheet that is not there left out; and
+    /// that nothing is drawn once a picture's pixels are gone.
+    /// </summary>
+    [Fact]
+    public void Chunk_CarriesTheCopiesOutOnItsPicture()
+    {
+        using var bitmaps = new LaidBitmaps();
+        nint sheet = bitmaps.Lay(4, 2, (x, y) => 0xFF000000 + (uint)((y * 4) + x + 1) * 0x10);
+        nint shadow = bitmaps.Lay(4, 4, (_, _) => 0x80000000);
+        nint ground = bitmaps.Lay(4, 4, (_, _) => 0);
+        short[] copies =
+        [
+            TileChunks.Ground, 5, 2, 0, 2, 2, 0, 0, 3, 3,
+            TileChunks.Ground, TileChunks.Shadow, 0, 0, 2, 1, 1, 0, 2, 1,
+            TileChunks.Ground, 5, 3, 0, 2, 1, 0, 3, 2, 1,
+            TileChunks.Ground, 6, 0, 0, 4, 4, 0, 0, 4, 4,
+        ];
+        RubyArray Request(nint picture) => new()
+        {
+            RubyString.Binary(MemoryMarshal.AsBytes(copies.AsSpan()).ToArray()),
+            new RubyArray { RubyNil.Value, RubyNil.Value, RubyNil.Value, (long)picture, RubyNil.Value },
+            4,
+            new RubyArray(Enumerable.Range(0, 10).Select(source => source switch
+            {
+                5 => new RubyArray { (long)sheet, 4, 2 },
+                TileChunks.Shadow => new RubyArray { (long)shadow, 4, 4 },
+                _ => (RubyValue)RubyNil.Value,
+            })),
+        };
+        var ui = new UiContext();
+        TileChunks.Register(ui.Context);
+
+        Assert.True(ui.Value(TileChunks.DrawTopic, Request(ground)).AsBool());
+        uint[,] read = LaidBitmaps.Read(ground, 4, 4);
+        uint[,] expected =
+        {
+            { 0xFF000030, 0xFF000017, 0xFF00001F, 0 },
+            { 0xFF000030, 0xFF000030, 0xFF000040, 0 },
+            { 0xFF000070, 0xFF000070, 0xFF000080, 0 },
+            { 0xFF000040, 0, 0, 0 },
+        };
+        for (int y = 0; y < 4; y++)
+        {
+            Assert.Equal(Enumerable.Range(0, 4).Select(x => expected[y, x]), Enumerable.Range(0, 4).Select(x => read[x, y]));
+        }
+
+        Assert.False(ui.Value(TileChunks.DrawTopic, Request(0)).AsBool());
     }
 
     /// <summary>

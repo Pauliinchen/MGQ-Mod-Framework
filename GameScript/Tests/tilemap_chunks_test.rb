@@ -2,6 +2,7 @@
 #  tilemap_chunks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Covered the chunks drawn whole by the DLL ahead of the view
 #      Paulinchen  2026-12-24: Covered the chunks drawn in pieces ahead of the view and the views of the chunks freed
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Created
@@ -9,11 +10,11 @@
 #----------------------------------------------------------------
 
 # Covers the framework's tilemap as the wheel zooms a map of 60x60 tiles at 1280x960: it draws the
-# chunks the view needs at once, each planned by one call of C#;
+# chunks the view needs at once, each planned by one call of C# and drawn by one more;
 # a step out shows the chunks of 100% stretched until those of 50% cover the view; stepping back
 # and out again draws no chunk anew; and a new tilemap of the same map, as after a menu, shows the
-# chunks kept at once. Then it covers a walk on a PC that draws one piece a frame: chunks drawn over
-# several frames, one the view needs early, a tile written between two pieces and the chunks freed;
+# chunks kept at once. Then it covers a walk on a PC that draws one chunk a frame: one the view needs
+# early, a tile written after it was drawn and the chunks freed;
 # and a run at the highest Dash Speed at 2880x2160, where the most chunks a frame come and go.
 
 require_relative "bridge_support"
@@ -36,21 +37,32 @@ class Bitmap
     copies.reject! { |left, top, _source| left.between?(x, x + width - 1) && top.between?(y, y + height - 1) }
   end
 
-  # Copies a part of a picture.
-  def mf_native_blt(x, y, _picture, part)
-    copies << [x, y, part.x]
-  end
-
-  # Copies a part of a picture stretched.
-  def mf_native_stretch_blt(box, _picture, part)
-    copies << [box.x, box.y, part.x]
-  end
+  # Tells the bitmap's sides.
+  alias mf_native_width width
+  alias mf_native_height height
 
   # Tells the bitmap's scale.
   #
   # @return [Integer] Always 1, as a tileset's sheet.
   def mf_scale_value
     1
+  end
+
+  # Clears the bitmap, which is known to be clear until its address is asked for.
+  def clear
+    @clear = true
+  end
+
+  # Tells whether the bitmap is known to be clear.
+  #
+  # @return [Boolean] Whether it is.
+  def mf_clear?
+    @clear ? true : false
+  end
+
+  # Notes that something draws on the bitmap.
+  def mf_drawn
+    @clear = false
   end
 
   # Frees the bitmap.
@@ -100,7 +112,7 @@ class Table
   end
 end
 
-load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer", "screen_tilemap", "map_zoom"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "pictures", "screen", "screen_layer", "screen_tilemap", "map_zoom"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
 screen = Mod_Framework::Screen
 layer = screen::Layer
@@ -118,7 +130,16 @@ fake.answer(screen::Tilemap::TOPIC) do |request|
   plans << request
   tiles = request[4].unpack("s*")
   copies = (squares || (0...side * side).to_a).flat_map { |square| [3, 5, tiles[(square + side) * 5], 0, 32, 32, square % side * edges[32], square / side * edges[32], edges[32], edges[32]] }
-  [copies.pack("s*"), "".b, [], [], [0] * 9]
+  [copies.pack("s*"), "".b, [], [], [0] * 9, [screen::Tilemap::GROUND]]
+end
+
+# C# carries a plan's copies out on the pictures whose addresses it is given.
+fake.answer(screen::Tilemap::DRAW_TOPIC) do |request|
+  request[0].unpack("s*").each_slice(10) do |copy|
+    picture = ObjectSpace.each_object(Bitmap).find { |bitmap| bitmap.object_id * 2 == request[1][copy[0]] }
+    picture.copies << [copy[6], copy[7], copy[2]]
+  end
+  true
 end
 Mod_Framework.available = true
 Mod_Framework.bridge.open(fake)
@@ -134,6 +155,7 @@ map = Table.new(60, 60, 4)
 60.times { |x| 60.times { |y| map[x, y, 0] = 1536 + (x + y) % 8 } }
 flags = Table.new(8192)
 sheets = Array.new(9) { Bitmap.new(512, 512) }
+sheets[8].clear
 
 # Makes the map's tilemap, as its spriteset does, with the view at the map's top left.
 make_tilemap = lambda do
@@ -164,6 +186,7 @@ first = shown.call(tilemap)
 30.times { tilemap.update }
 check("the first frame shows the chunks the view needs, each of 8x8 tiles of 64 pixels planned in one call",
       [first, tilemap.instance_variable_get(:@shown_views).size, plans.map { |plan| [plan[5], plan[1][32]] }.uniq], [[[1], 1], 12, [[8, 64]]])
+check("the empty picture of a sheet the tileset does not name stays known to be clear", sheets[8].mf_clear?, true)
 
 # A step out to 50%: the chunks of 100% show stretched while those of 50% are drawn.
 before = plans.size
@@ -196,7 +219,7 @@ check("a new tilemap of the same map, as after a menu, shows the kept chunks at 
       [shown.call(again), plans.size - before], [[[1], 0.5], 0])
 
 # A walk on another map at 100%, where every look at the clock finds the frame's budget spent, so each
-# frame draws one piece.
+# frame draws one chunk.
 seconds = 0.0
 Time.define_singleton_method(:now) { at(seconds += 1) }
 show.call(1, 1, 1)
@@ -212,26 +235,22 @@ right = lambda do |chunk|
   squares = (0...64).map { |square| [square % 8 * 64, square / 8 * 64, map[(chunk.column * 8 + square % 8) % 200, (chunk.row * 8 + square / 8) % 60, 0]] }
   chunk.pictures[screen::Tilemap::GROUND].copies.sort == squares.sort
 end
-partly = lambda { kept.values.select { |chunk| !chunk.drawn && chunk.pictures.any? } }
 
 before = plans.size
-begun = partly.call.first
-part = begun.pictures[screen::Tilemap::GROUND].copies.size
-20.times { walk.update if partly.call.include?(begun) }
-check("a chunk ahead is drawn over several frames, planned once, and holds what one drawn whole holds",
-      [part.between?(1, 63), begun.drawn, right.call(begun), plans.size - before], [true, true, true, 0])
+walk.update
+check("a frame out of time draws one chunk ahead, whole, in one plan", [plans.size - before, kept.values.all? { |chunk| right.call(chunk) }], [1, true])
 
-# The view reaches a chunk partly drawn, a tile of it written since its first piece.
-walk.update until (begun = partly.call.first)
-map[begun.column * 8 % 200, begun.row * 8 % 60, 0] = 1999
-chunks.mf_table_written(map, [begun.column * 8 % 200, begun.row * 8 % 60, 0, 1999])
-shown_before = walk.instance_variable_get(:@shown_views).map(&:chunk).include?(begun)
-walk.ox = begun.column * 256
-walk.oy = begun.row * 256
+# A tile of a chunk ahead is written, then the view reaches it and one never drawn.
+ahead = (kept.values - walk.instance_variable_get(:@shown_views).map(&:chunk)).first
+place = [ahead.column * 8 % 200, ahead.row * 8 % 60, 0]
+map[*place] = 1999
+chunks.mf_table_written(map, place + [1999])
+walk.ox = ahead.column * 256
+walk.oy = ahead.row * 256
 walk.update
 views = walk.instance_variable_get(:@shown_views).map(&:chunk)
-check("a chunk partly drawn shows nowhere; the view that needs it completes it at once, the tile written meanwhile too",
-      [shown_before, views.include?(begun), views.all? { |chunk| chunk.drawn && right.call(chunk) }], [false, true, true])
+check("the view that reaches them shows a chunk with the tile written meanwhile and draws the missing ones at once",
+      [views.include?(ahead), views.all? { |chunk| chunk.drawn && right.call(chunk) }], [true, true])
 
 # The walk goes on across the map, further than the cache keeps chunks.
 150.times { walk.ox += 32; walk.update }

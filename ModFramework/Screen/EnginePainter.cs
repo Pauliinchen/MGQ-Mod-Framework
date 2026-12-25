@@ -75,6 +75,63 @@ internal static unsafe class EnginePainter
     }
 
     /// <summary>
+    /// Draws a part of a Bitmap into a box of another as Bitmap#blt and Bitmap#stretch_blt do, whole;
+    /// what lies outside either Bitmap is left out.
+    /// </summary>
+    /// <param name="to">The first pixel <see cref="GamePictures.Pixels"/> finds of the Bitmap drawn onto.</param>
+    /// <param name="toSize">Its size.</param>
+    /// <param name="box">The box.</param>
+    /// <param name="from">The first pixel of the Bitmap drawn.</param>
+    /// <param name="fromSize">Its size.</param>
+    /// <param name="part">The part of it.</param>
+    public static void Copy(uint* to, ScreenSize toSize, Box box, uint* from, ScreenSize fromSize, Box part)
+    {
+        if (part.X < 0 || part.Y < 0 || part.Width <= 0 || part.Height <= 0 || box.X < 0 || box.Y < 0 || box.Width <= 0 || box.Height <= 0)
+        {
+            return;
+        }
+
+        ulong columnStep = StepOf(part.Width, box.Width), rowStep = StepOf(part.Height, box.Height);
+        var stretch = new Stretch { ColumnParts = (uint)columnStep, ColumnWhole = (uint)(columnStep >> 32), RowParts = (uint)rowStep, RowWhole = (uint)(rowStep >> 32) };
+        var drawn = new Drawn
+        {
+            Flags = Drawing | ByAlpha | ByOpacity | OntoPicture,
+            Width = Math.Min(Inside(box.Width, columnStep, fromSize.Width - part.X), toSize.Width - box.X),
+            Height = Math.Min(Inside(box.Height, rowStep, fromSize.Height - part.Y), toSize.Height - box.Y),
+            Opacity = EngineBlend.Whole,
+            FromPitch = -fromSize.Width * sizeof(uint),
+            Stretch = &stretch,
+        };
+        if (drawn.Width <= 0 || drawn.Height <= 0)
+        {
+            return;
+        }
+
+        drawn.To = (byte*)(GamePictures.Row(to, toSize.Width, toSize.Height, box.Y) + box.X);
+        drawn.From = (byte*)(GamePictures.Row(from, fromSize.Width, fromSize.Height, part.Y) + part.X);
+        drawn.ToSkip = -(toSize.Width + drawn.Width) * sizeof(uint);
+        drawn.FromSkip = drawn.FromPitch - (drawn.Width * sizeof(uint));
+        Draw<EngineBlend.Picture>(&drawn, part.Width != box.Width || part.Height != box.Height);
+    }
+
+    /// <summary>
+    /// Works out the engine's step from a pixel of a stretched picture to the next.
+    /// </summary>
+    /// <param name="length">The picture's pixels along the side.</param>
+    /// <param name="drawn">The pixels it is drawn at.</param>
+    /// <returns>The step in parts of 2 to the 32nd.</returns>
+    private static ulong StepOf(int length, int drawn) => ((ulong)length << 32) / (uint)drawn;
+
+    /// <summary>
+    /// Tells how many of a side's pixels are taken from inside the picture.
+    /// </summary>
+    /// <param name="drawn">The side's pixels.</param>
+    /// <param name="step">The step from one to the next.</param>
+    /// <param name="inside">The picture's pixels from the part's start on.</param>
+    /// <returns>The pixels.</returns>
+    private static int Inside(int drawn, ulong step, int inside) => inside <= 0 ? 0 : (int)Math.Min((uint)drawn, ((((ulong)inside << 32) - 1) / step) + 1);
+
+    /// <summary>
     /// Tells whether a kind of drawing is drawn here: by each pixel's alpha, at an opacity or not,
     /// blended, added or taken away, without a tone, a color, a mask, smoothing or a mirrored picture.
     /// </summary>

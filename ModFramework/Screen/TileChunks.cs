@@ -2,6 +2,7 @@
 //  TileChunks.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-25: Drew a chunk's copies in one pass
 //      Paulinchen  2026-12-02: Created
 //
 //----------------------------------------------------------------
@@ -12,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Ui.Pictures;
 
 namespace MGQParadox.ModFramework.Screen;
 
@@ -55,10 +57,10 @@ internal sealed record ChunkPlan(IReadOnlyList<ChunkCopy> Copies, IReadOnlyList<
 /// <summary>
 /// The map's tiles of a chunk as they stack in the engine's Tilemap: two layers, the shadow, the
 /// fronts of counters reaching in from above, the third layer and the flash; water drawn first in a
-/// square goes onto each of the water's frame pictures. The scripts carry the copies out with the
-/// game's own blt, one call a chunk.
+/// square goes onto each of the water's frame pictures. The scripts make the pictures a plan draws
+/// on, and <see cref="DrawTopic"/> carries its copies out on them as the game's own blt would.
 /// </summary>
-internal static class TileChunks
+internal static unsafe class TileChunks
 {
     /// <summary>
     /// The topic that plans a chunk: [tile side, [the canvas' pixel of each of the tile's pixels 0 to
@@ -68,13 +70,22 @@ internal static class TileChunks
     /// rows, the water's frame, the waterfalls' frame, [squares to draw] or nil for all]; answers
     /// [copies (10 whole numbers of 2 bytes each, little-endian: layer, source, its box, the chunk's
     /// box), flashes (4 each: square, red, green, blue), [the squares that move], [the tile ids that
-    /// draw nothing], [the tiles left out by sheet]].
+    /// draw nothing], [the tiles left out by sheet], [the layers the copies go on]].
     /// </summary>
     /// <remarks>
     /// The copies and flashes cross as bytes, since Marshal reads a list of thousands of numbers one by
     /// one in the game's Ruby, where unpack reads them at once.
     /// </remarks>
     public const string Topic = "screen.tile_chunk";
+
+    /// <summary>
+    /// The topic that carries a plan's copies out: [the copies as <see cref="Topic"/> answers them,
+    /// [each layer's picture: its object_id * 2, nil for one no copy goes on], the pictures' side in
+    /// pixels, [each source: [its object_id * 2, its width, its height], nil for one that is not
+    /// there]]; answers whether every picture's and source's pixels were found. A copy from a source
+    /// that is not there is left out.
+    /// </summary>
+    public const string DrawTopic = "screen.tile_chunk_draw";
 
     /// <summary>The first of the three pictures of the water's frames.</summary>
     public const int FirstWater = 0;
@@ -126,6 +137,73 @@ internal static class TileChunks
     {
         ArgumentNullException.ThrowIfNull(context);
         context.Register(Topic, (_, request) => Answer(request.AsArray()));
+        context.Register(DrawTopic, (_, request) =>
+        {
+            RubyArray values = request.AsArray();
+            return Draw(Shorts(values[0].AsBytes().Span), values[1].AsArray(), values[2].AsInt(), values[3].AsArray());
+        });
+    }
+
+    /// <summary>
+    /// Carries a plan's copies out.
+    /// </summary>
+    /// <param name="copies">The copies, <see cref="CopySize"/> whole numbers each.</param>
+    /// <param name="layers">The layers' pictures, see <see cref="DrawTopic"/>.</param>
+    /// <param name="side">The pictures' side.</param>
+    /// <param name="sources">The sources.</param>
+    /// <returns>Whether all pixels were found; nothing is drawn else.</returns>
+    /// <exception cref="BridgeRequestException">A copy names a picture or a source not handed over.</exception>
+    private static bool Draw(short[] copies, RubyArray layers, int side, RubyArray sources)
+    {
+        uint** pictures = stackalloc uint*[Shadow];
+        uint** sheets = stackalloc uint*[Shadow + 1];
+        var sizes = new ScreenSize[Shadow + 1];
+        if (layers.Count > Shadow || sources.Count > Shadow + 1)
+        {
+            throw new BridgeRequestException($"{layers.Count} pictures and {sources.Count} sources are more than a chunk has.");
+        }
+
+        for (int layer = 0; layer < layers.Count; layer++)
+        {
+            pictures[layer] = layers[layer].IsNil ? null : GamePictures.Pixels((uint)layers[layer].AsLong(), side, side, true);
+            if (pictures[layer] == null && !layers[layer].IsNil)
+            {
+                return false;
+            }
+        }
+
+        for (int source = 0; source < sources.Count; source++)
+        {
+            if (sources[source].IsNil)
+            {
+                continue;
+            }
+
+            RubyArray sheet = sources[source].AsArray();
+            sizes[source] = new ScreenSize(sheet[1].AsInt(), sheet[2].AsInt());
+            sheets[source] = GamePictures.Pixels((uint)sheet[0].AsLong(), sizes[source].Width, sizes[source].Height, false);
+            if (sheets[source] == null)
+            {
+                return false;
+            }
+        }
+
+        var size = new ScreenSize(side, side);
+        for (int at = 0; at <= copies.Length - CopySize; at += CopySize)
+        {
+            ReadOnlySpan<short> copy = copies.AsSpan(at, CopySize);
+            if (copy[0] < 0 || copy[0] >= layers.Count || pictures[copy[0]] == null || copy[1] < 0 || copy[1] >= sources.Count)
+            {
+                throw new BridgeRequestException($"A copy goes from the source {copy[1]} onto the picture {copy[0]}, which was not handed over.");
+            }
+
+            if (sheets[copy[1]] != null)
+            {
+                EnginePainter.Copy(pictures[copy[0]], size, new Box(copy[6], copy[7], copy[8], copy[9]), sheets[copy[1]], sizes[copy[1]], new Box(copy[2], copy[3], copy[4], copy[5]));
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -213,6 +291,7 @@ internal static class TileChunks
             new RubyArray(plan.Moving.Select(square => (RubyValue)square)),
             new RubyArray(plan.Blank.Select(id => (RubyValue)id)),
             new RubyArray(plan.Missing.Select(tiles => (RubyValue)tiles)),
+            new RubyArray(plan.Copies.Select(copy => copy.Layer).Distinct().Select(layer => (RubyValue)layer)),
         };
     }
 
