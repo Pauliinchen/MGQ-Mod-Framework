@@ -2,6 +2,7 @@
 #  game_drawing.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Ran the refresh of the battle's status and log once as they come in sight or are read, not at each call while out of sight
 #      Paulinchen  2026-12-24: Left the contents a window still being made has put off unmade
 #                            - Had the clearing of a box wait with the drawings around it, so a list that clears each row before it draws it goes on waiting
 #                            - Told how often a window drew and the step of what moves by itself in it
@@ -94,7 +95,8 @@ module Mod_Framework
       # UI.replace_window draws and the windows made with it, such as the message's choices. While
       # nobody sees a window, since the framework or the game hides it or its scene is still being
       # made, its recording alone holds what it draws, and paint draws that on its picture once
-      # someone needs the picture.
+      # someone needs the picture. The refresh of a window that only draws waits as a whole while the
+      # window is out of sight, and runs once as it comes in sight or someone needs what it drew.
       module GameDrawing
         extend Logging
 
@@ -103,6 +105,10 @@ module Mod_Framework
 
         # Who hooks the game's windows.
         TAG = "Mod Framework game drawing"
+
+        # The game's windows whose refresh only draws, so it may wait: the battle's status and its log.
+        # A window does not tell that itself, and others make their rows or their picture anew there.
+        DRAWN_ONLY = [:Window_BattleStatus, :Window_BattleLog]
 
         # The longest text taken for one letter of a text the game draws letter by letter, such as
         # with draw_text_ex, whose letters are joined into one text again.
@@ -166,38 +172,39 @@ module Mod_Framework
         module Recorder
           # Records a text and draws it, unless it waits.
           def draw_text(*args)
-            super unless @mf_ops && GameDrawing.text(self, args)
+            super unless mf_recording && GameDrawing.text(self, args)
           end
 
           # Records a picture copied and copies it, unless it waits.
           def blt(*args)
-            super unless @mf_ops && GameDrawing.copy(self, args)
+            super unless mf_recording && GameDrawing.copy(self, args)
           end
 
           # Records a picture copied scaled and copies it, unless it waits.
           def stretch_blt(*args)
-            super unless @mf_ops && GameDrawing.stretch(self, args)
+            super unless mf_recording && GameDrawing.stretch(self, args)
           end
 
           # Records a box filled and fills it, unless it waits.
           def fill_rect(*args)
-            super unless @mf_ops && GameDrawing.fill(self, args, :fill)
+            super unless mf_recording && GameDrawing.fill(self, args, :fill)
           end
 
           # Records a box filled with a gradient and fills it, unless it waits.
           def gradient_fill_rect(*args)
-            super unless @mf_ops && GameDrawing.fill(self, args, :gradient)
+            super unless mf_recording && GameDrawing.fill(self, args, :gradient)
           end
 
-          # Clears the picture and what it recorded.
+          # Clears the picture and what it recorded, a refresh that waits too.
           def clear
             GameDrawing.forget(self, nil) if @mf_ops
+            GameDrawing.refreshed(self) if @mf_refresh == :waits
             super
           end
 
           # Clears a box and what was recorded in it.
           def clear_rect(*args)
-            GameDrawing.erase(self, GameDrawing.box(args)) if @mf_ops
+            GameDrawing.erase(self, GameDrawing.box(args)) if mf_recording
             super
           end
 
@@ -218,7 +225,15 @@ module Mod_Framework
 
           # Paints what waits before the picture is copied from, see Bitmap#mf_ready.
           def mf_ready
-            GameDrawing.paint(self) if @mf_ops
+            GameDrawing.paint(self) if mf_recording
+          end
+
+          # Hands out what the picture recorded, once the refresh that waits on it ran.
+          #
+          # @return [Array<Array>, nil] The drawings, see GameDrawing.ops; nil while it records nothing.
+          def mf_recording
+            GameDrawing.catch_up(self) if @mf_refresh
+            @mf_ops
           end
 
           # Copies the picture itself, with what waits painted; the copy is not recorded.
@@ -306,8 +321,21 @@ module Mod_Framework
 
             Hooks.before(::Graphics.singleton_class, name, TAG) { |*_args| Mod_Framework::UI::Engine::GameDrawing.paint_shown }
           end
+          hold_refreshes
           ready_sources unless ::Bitmap.method_defined?(:mf_ready)
         end
+
+        # Hooks the refresh of the windows of DRAWN_ONLY the game has.
+        def self.hold_refreshes
+          waits = lambda { |window| Mod_Framework::UI::Engine::GameDrawing.refresh_waits?(window) }
+          DRAWN_ONLY.each do |name|
+            klass = Object.const_defined?(name) ? Object.const_get(name) : nil
+            next unless klass && klass.method_defined?(:refresh)
+
+            Hooks.around(klass, :refresh, TAG, nil, :guard => waits) { |window, _args, _original| Mod_Framework::UI::Engine::GameDrawing.put_off(window) }
+          end
+        end
+        private_class_method :hold_refreshes
 
         # Has the engine's pictures ready the picture they copy from, where the changed screen classes,
         # which do so, are not loaded, as on JoiPlay.
@@ -435,6 +463,7 @@ module Mod_Framework
         # @param original [Hooks::Original] Sets the contents.
         # @return [Object] What setting them returns.
         def self.replaced(window, original)
+          catch_up(window.contents) unless contents_off?(window)
           result = original.call
           if @making > 0
             window.instance_variable_set(:@mf_recorded, true)
@@ -482,11 +511,14 @@ module Mod_Framework
         end
 
         # Has what a window draws wait once it is hidden, and paints what waits once it is not, as it
-        # hides or shows or gets other contents; for contents put off as they are made.
+        # hides or shows or gets other contents; a refresh that waits runs once it is in sight. For
+        # contents put off as they are made.
         #
         # @param window [Window_Base] The window.
         def self.follow_sight(window)
           return if contents_off?(window)
+
+          catch_up(window.contents) unless out_of_sight?(window)
           return watch(window, true) if hidden?(window)
 
           bitmap = window.contents
@@ -504,6 +536,71 @@ module Mod_Framework
           window.instance_variable_get(:@mf_off) || GameWindows::Hidden.hidden?(window) ? true : false
         end
         private_class_method :hidden?
+
+        # Tells whether the player sees nothing of a window, not through a part that draws it either.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether the game hides it, or the framework without drawing it.
+        def self.out_of_sight?(window)
+          GameWindows::Hidden.hidden?(window) ? GameWindows::Hidden.out_of_sight?(window) : window.instance_variable_get(:@mf_off) == true
+        end
+        private_class_method :out_of_sight?
+
+        # Tells whether a refresh of a window waits: the window is out of sight, its picture records,
+        # and the refresh is the game's own, which only draws, see DRAWN_ONLY.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does; false while the refresh that waited runs.
+        def self.refresh_waits?(window)
+          return false if window.disposed? || contents_off?(window) || !out_of_sight?(window)
+
+          bitmap = window.contents
+          return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_ops).nil? || bitmap.instance_variable_get(:@mf_refresh) == :runs
+
+          owner = window.method(:refresh).owner
+          DRAWN_ONLY.any? { |name| owner.name == name.to_s } && (Hooks.changers(owner, :refresh) - [TAG, ReplacedWindows::TAG]).empty?
+        end
+
+        # Notes a refresh of a window for later on the picture it draws on, so it goes with the picture.
+        #
+        # @param window [Window_Base] The window.
+        def self.put_off(window)
+          bitmap = window.contents
+          bitmap.instance_variable_set(:@mf_refresh, :waits)
+          @waiting[Pictures.id_of(bitmap)] = true
+          nil
+        end
+
+        # Runs the refresh that waits on a window's picture in the window's own space, once however
+        # often it was called, and leaves the font as it was, since a script may have set it to draw
+        # next; one that fails is logged.
+        #
+        # @param bitmap [Bitmap, nil] The picture.
+        def self.catch_up(bitmap)
+          return if bitmap.nil? || bitmap.instance_variable_get(:@mf_refresh) != :waits || bitmap.disposed?
+
+          window = bitmap.instance_variable_get(:@mf_window)
+          return if window.disposed?
+
+          before = font_state(bitmap)
+          begin
+            bitmap.instance_variable_set(:@mf_refresh, :runs)
+            Screen::Layer.in_space_of(window) { window.refresh }
+          rescue => e
+            log_once([:refresh, window.class, e.class], "the refresh that waited on a #{window.class} FAILED: #{Logging.failure(e)}")
+          ensure
+            refreshed(bitmap)
+            use_state(bitmap.font, before) unless bitmap.disposed?
+          end
+        end
+
+        # Notes that no refresh waits on a picture any more, as it ran or the picture was cleared.
+        #
+        # @param bitmap [Bitmap] The picture.
+        def self.refreshed(bitmap)
+          bitmap.instance_variable_set(:@mf_refresh, nil)
+          @waiting.delete(Pictures.id_of(bitmap)) unless bitmap.instance_variable_get(:@mf_waiting)
+        end
 
         # Tells whether nobody sees the window a picture belongs to: it is hidden or still being made.
         #
@@ -708,6 +805,7 @@ module Mod_Framework
         #   tells whether the picture is a copy the drawing keeps. None for a window no part reads.
         def self.ops(window)
           bitmap = window.contents
+          catch_up(bitmap)
           return [] if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_unread)
 
           bitmap.instance_variable_get(:@mf_ops) || []
@@ -719,10 +817,12 @@ module Mod_Framework
         # @return [Array] Its contents and their count of changes.
         def self.version(window)
           bitmap = window.contents
+          catch_up(bitmap)
           bitmap ? [Pictures.id_of(bitmap), drawn_count(window)] : nil
         end
 
-        # Tells how often a window drew into its contents.
+        # Tells how often a window drew into its contents; a refresh that waits counts once it ran, so
+        # following a window runs none.
         #
         # @param window [Window_Base] The window.
         # @return [Integer, nil] The count, nil for a window without contents or before its first drawing.

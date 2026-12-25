@@ -2,6 +2,7 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Named who changes a method: the tags that hook it and the mods that define it
 #      Paulinchen  2026-12-24: Let code run in a game method itself, before and after it, and answer for the methods inside it while they are the game's own
 #                            - Let a guard be code, which a wrapped method asks without calling its wrap
 #      Paulinchen  2026-12-21: Logged a failing guard once in its tag's log, as a failing block
@@ -85,6 +86,9 @@ module Mod_Framework
 
     # The code that names UNSET in the code of the wrapped methods.
     UNSET_CODE = "::Mod_Framework::Hooks::UNSET"
+
+    # What changers names a definition of a method that came after its hooks.
+    LATER_CODE = "later code"
 
     # The code that names FrameTimes in the code of the originals.
     TIMES_CODE = "::Mod_Framework::FrameTimes"
@@ -432,6 +436,9 @@ module Mod_Framework
 
       # @return [Symbol] The name the method's code before the wrap is kept under.
       attr_reader :original
+
+      # @return [String] Who registered.
+      attr_reader :tag
 
       # @return [Proc] The tag's block.
       attr_reader :body
@@ -851,6 +858,31 @@ module Mod_Framework
       nil
     end
 
+    # Tells whether a method was defined again after its newest wrap came.
+    #
+    # @param owner [Module] The class that has the method.
+    # @param name [Symbol] The method.
+    # @return [Boolean] Whether it was; false for a method without a wrap.
+    def self.defined_again?(owner, name)
+      placed = @wraps[[owner, name]]
+      placed ? owner.instance_method(name) != placed[0] : false
+    end
+
+    # Names who changes a method: the tags that hook it, the mods whose files define it, and
+    # LATER_CODE for a definition that came after its hooks.
+    #
+    # @param owner [Module] The class that defines the method, as UnboundMethod#owner tells it.
+    # @param name [Symbol] The method.
+    # @return [Array<String>] The names, empty for a method of the game nobody changes.
+    def self.changers(owner, name)
+      chain = @chains[[owner, name]] || []
+      blocks = @blocks[[owner, name]] || {}
+      tags = chain.select { |wrap| wrap.respond_to?(:tag) }.map { |wrap| wrap.tag } + blocks.values.map { |each| each.keys }.flatten
+      between = chain.select { |wrap| wrap.over_foreign }.map { |wrap| owner.instance_method(wrap.original).source_location }
+      mods = defined?(Mods) ? [code_location(owner, name), *between].map { |place| Mods.mod_at(place) }.compact : []
+      (tags + mods + (defined_again?(owner, name) ? [LATER_CODE] : [])).uniq
+    end
+
     # Lists the hooks of the methods of a name that run before or around its own code: each
     # method's class, where its own code past every hook begins, its before blocks and its wraps'
     # blocks, those behind a gate that is off left out.
@@ -1080,8 +1112,7 @@ module Mod_Framework
       hidden = if owner.private_method_defined?(name) then :private
                elsif owner.protected_method_defined?(name) then :protected
                end
-      placed = @wraps[[owner, name]]
-      wrap.over_foreign = placed ? owner.instance_method(name) != placed[0] : false
+      wrap.over_foreign = defined_again?(owner, name)
       owner.send(:alias_method, original, name)
       WRAPS << wrap
       body = wrap.code("$mod_framework_wraps[#{WRAPS.size - 1}]", params)
@@ -1123,8 +1154,7 @@ module Mod_Framework
       end
       return false if @linked[[owner, name]] == inner
 
-      placed = @wraps[[owner, name]]
-      if owner.instance_method(name) != placed[0]
+      if defined_again?(owner, name)
         log("#{named(owner, name)} was defined again after its hooks were installed, so a gate leaves it as it is") unless @foreign[[owner, name]]
         @foreign[[owner, name]] = true
         return false
@@ -1133,7 +1163,7 @@ module Mod_Framework
 
       owner.send(:alias_method, name, inner)
       @linked[[owner, name]] = inner
-      @wraps[[owner, name]] = [owner.instance_method(name), placed[1]]
+      @wraps[[owner, name]] = [owner.instance_method(name), @wraps[[owner, name]][1]]
       look_at_answers(name)
       true
     end
@@ -1199,8 +1229,8 @@ module Mod_Framework
     #
     # A wrap that ran only before the later definition replaced it is taken for one still in place.
     def self.check_wraps
-      @wraps.each do |(owner, name), (method, wrap)|
-        next if @replaced[[owner, name]] || wrap.ran || owner.instance_method(name) == method
+      @wraps.each do |(owner, name), (_method, wrap)|
+        next if @replaced[[owner, name]] || wrap.ran || !defined_again?(owner, name)
 
         @replaced[[owner, name]] = true
         log("#{named(owner, name)} was defined again after its hooks were installed; they run only if the new definition calls the old one")

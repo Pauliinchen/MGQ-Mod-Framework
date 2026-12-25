@@ -2,6 +2,7 @@
 #  mods.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Named the mod whose file a method or a block begins in for every caller
 #      Paulinchen  2026-12-24: Took the plan and the names of the mods that are on from a state asked before
 #      Paulinchen  2026-12-21: Named the mod of a backtrace's file and the mod nearest its raise for every caller
 #                            - Counted the Equipment Window, part of the framework now, as no mod in Patch
@@ -312,6 +313,15 @@ module Mod_Framework
 
       inside = path[%r{(?:\A|/)(#{FOLDER}/.+)\z}i, 1]
       inside ? name_of(inside) : nil
+    end
+
+    # Names the mod whose file a method or a block begins in.
+    #
+    # @param location [Array(String, Integer), nil] The file and line as source_location tells them,
+    #   nil for the engine's code.
+    # @return [String, nil] The mod's name, see mod_of.
+    def self.mod_at(location)
+      location ? mod_of(location[0].tr("\\", "/")) : nil
     end
 
     # Names the mod whose code is nearest the raise in a backtrace, see nearest_mod_frame.

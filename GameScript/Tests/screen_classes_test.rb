@@ -7,6 +7,7 @@
 #                            - Checked that a drawn window places its sprites once before a frame shows and only where they changed
 #      Paulinchen  2026-12-24: Checked that a sprite is not painted while its picture is clear, through drawing, clearing, hiding and freeing
 #                            - Checked that a window still being made makes only the contents something asks for
+#                            - Told of the windows hidden here that they are out of sight
 #                            - Checked that a hidden list that clears each row before it draws it goes on waiting
 #                            - Checked that a sprite is painted once the framework draws a letter on its clear picture
 #                            - Checked that what a hidden window draws waits, and is painted as drawn at once for whoever reads it
@@ -1315,7 +1316,8 @@ end
 HeldEngine.instance_methods(false).concat(HeldEngine.private_instance_methods(false)).each { |name| Bitmap.send(:define_method, name, HeldEngine.instance_method(name)) }
 hidden_windows = {}
 engine.const_set(:Frame, Class.new) unless engine.const_defined?(:Frame)
-engine.const_set(:GameWindows, Module.new).const_set(:Hidden, Module.new).define_singleton_method(:hidden?) { |window| hidden_windows.key?(window) }
+hidden = engine.const_set(:GameWindows, Module.new).const_set(:Hidden, Module.new)
+[:hidden?, :out_of_sight?].each { |name| hidden.define_singleton_method(name) { |window| hidden_windows.key?(window) } }
 drawing = engine::GameDrawing
 drawing::Recorder.guard_pixels
 # A game window: its contents, how far it is open and whether it was freed.

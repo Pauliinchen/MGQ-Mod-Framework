@@ -2,6 +2,7 @@
 #  battle_status_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Checked that the refresh of a status window or log out of sight runs once, as it comes in sight or is read
 #      Paulinchen  2026-12-24: Created
 #
 #----------------------------------------------------------------
@@ -11,7 +12,9 @@
 # a level, gear, states, buffs and, in a battle, what the other members add, the gear and the
 # states through the game's own cache. In a battle that goes on a window draws anew in the step in
 # which one of them changes and works out no max value in between, with every hook on its update
-# still running.
+# still running. The refresh of the battle's status and log runs once however often the game calls it
+# while they are out of sight: as they come in sight, also through a part that draws them, or as
+# someone reads or draws on their picture; one a mod changes runs at each call.
 
 require_relative "game_lists_support"
 require_relative "layer_support"
@@ -164,5 +167,161 @@ in_game_folder do
     check("a member who joins and the gear that member changes move the others' max HP in the same step, and so do the battle's end and the next one's start [HP, max HP, MP]", joined,
           { :out => [80, 120, 12], :joins => [80, 180, 12], :takes_it_off => [80, 120, 12], :puts_it_on => [80, 180, 12], :battle_over => [80, 120, 12],
             :next_battle => [80, 180, 12] })
+  end
+end
+
+# Defines the battle's status and its log as they refresh: a clear, then their lines; the bench's
+# window inherits the refresh, and a mod's has one of its own.
+DEFINE_REFRESHED = lambda do
+  define_game_lists
+  Object.class_eval <<-RUBY
+    class Window_BattleStatus < Window_Base
+      attr_reader :runs
+      def initialize; super(0, 0, 160, 96); create_contents; refresh; end
+      def refresh
+        @runs = @runs.to_i + 1
+        contents.clear
+        draw_text(0, 0, 100, 24, $hp.to_s)
+      end
+    end
+    class Window_BenchStatus < Window_BattleStatus; end
+    class Window_OwnStatus < Window_BattleStatus
+      def refresh; super; end
+    end
+    class Window_BattleLog < Window_BattleStatus
+      def refresh
+        @runs = @runs.to_i + 1
+        contents.clear
+        draw_text(0, 0, 100, 24, $hp.to_s)
+      end
+    end
+  RUBY
+end
+
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => DEFINE_REFRESHED) do
+    frame
+    hidden = Mod_Framework::UI::Engine::GameWindows::Hidden
+    drawing = Mod_Framework::UI::Engine::GameDrawing
+    # Calls the refresh three times, the HP other at each, and tells how often it ran.
+    thrice = lambda do |window|
+      before = window.runs
+      3.times { |turn| $hp = 90 - turn; window.refresh }
+      window.runs - before
+    end
+    # Makes a window whose drawing a part reads, out of sight, on which a refresh waits.
+    waiting = lambda do |klass|
+      window = klass.new
+      drawing.followed(window)
+      hidden.install(klass)
+      hidden.follow(window, :map, true)
+      thrice.call(window)
+      window
+    end
+    texts = lambda { |picture| picture.texts.map { |text| text[2] } }
+
+    # Each way out of sight, with the refreshes that ran there, those that ran as it ended and what the window then shows.
+    ways = [Window_BattleStatus, Window_BenchStatus, Window_BattleLog].map do |klass|
+      window = klass.new
+      in_sight = thrice.call(window)
+      window.visible = false
+      by_game = thrice.call(window)
+      window.visible = true
+      shown = [window.runs - in_sight - by_game - 1, texts.call(window.contents)]
+      hidden.install(klass)
+      hidden.follow(window, :map, true)
+      under_map = thrice.call(window)
+      before = window.runs
+      hidden.follow(window, :map, false)
+      [in_sight, by_game, shown, under_map, window.runs - before]
+    end
+    check("the status, a window that inherits its refresh and the log refresh at each call in sight, and once as they show for all calls while hidden " \
+          "[in sight, hidden by the game, shown again and its text, under the map, as the map leaves]", ways, [[3, 0, [1, ["88"]], 0, 1]] * 3)
+
+    # A window a part draws in its place is in sight, also one a patch hides; under the map it is not, until the map leaves.
+    window = Window_BattleStatus.new
+    drawing.followed(window)
+    hidden.follow(window, :followed, true)
+    drawn = thrice.call(window)
+    hidden.follow(window, :hide, true)
+    patched = thrice.call(window)
+    hidden.follow(window, :hide, false)
+    hidden.follow(window, :map, true)
+    covered = thrice.call(window)
+    before = [window.runs, drawing.drawn_count(window)]
+    hidden.follow(window, :map, false)
+    check("a window a part draws refreshes at each call, and once as the map over that part leaves, which the part sees by its count of drawings [drawn, hidden by a patch too, under the map, as it leaves, the count moved]",
+          [drawn, patched, covered, window.runs - before[0], drawing.drawn_count(window) != before[1]], [3, 3, 0, 1, true])
+
+    # Whoever needs the picture or its recording, each on a window of its own.
+    recorded = lambda { |window| window.contents.instance_variable_get(:@mf_ops).map { |op| op[5] } }
+    readers = {
+      :recording => lambda { |window| drawing.ops(window).map { |op| op[5] } },
+      :version => lambda { |window| drawing.version(window); recorded.call(window) },
+      :width => lambda { |window| drawing.drawn_width(window); recorded.call(window) },
+      :copied => lambda { |window| Bitmap.new(160, 96).tap { |to| to.blt(0, 0, window.contents, window.contents.rect) }.texts.map { |text| text[2] } },
+      :cloned => lambda { |window| texts.call(window.contents.clone) },
+      :other_contents => lambda { |window| window.contents.tap { window.contents = Bitmap.new(80, 48) }.tap { |old| old.mf_ready }.texts.map { |text| text[2] } },
+      :drawn_on => lambda { |window| window.contents.draw_text(0, 30, 100, 24, "more"); recorded.call(window) },
+      :erased => lambda { |window| window.contents.clear_rect(0, 60, 10, 10); recorded.call(window) },
+      :cleared => lambda { |window| window.contents.clear; hidden.follow(window, :map, false); recorded.call(window) },
+    }
+    read = readers.map do |name, reader|
+      window = waiting.call(Window_BattleStatus)
+      before = window.runs
+      [name, reader.call(window), window.runs - before]
+    end
+    Graphics.update
+    check("whoever reads or draws on the picture of a window out of sight gets the last refresh, run once, and a clear drops it [the reader, what it got, the refreshes that ran, " \
+          "lines in the log of a window nobody asked for]", read + [$logged.grep(/only as it came on the screen/).size], [[:recording, ["88"], 1], [:version, ["88"], 1], [:width, ["88"], 1], [:copied, ["88"], 1], [:cloned, ["88"], 1], [:other_contents, ["88"], 1],
+                 [:drawn_on, ["88", "more"], 1], [:erased, ["88"], 1], [:cleared, [], 0], 0])
+
+    # A mod that sets a font of its own and then draws on a window out of sight.
+    window = waiting.call(Window_BattleStatus)
+    window.define_singleton_method(:draw_text) { |*args| contents.font.size = 20; contents.font.color = Color.new(255, 255, 255); super(*args) }
+    window.contents.font.size = 16
+    window.contents.font.color = Color.new(200, 0, 0)
+    window.contents.draw_text(0, 30, 100, 24, "more")
+    font = window.contents.font
+    check("what a mod draws on a window out of sight has the font the mod set, though the refresh that waited sets its own [refreshes, size, color]",
+          [window.runs, font.size, [font.color.red, font.color.green, font.color.blue]], [2, 16, [200, 0, 0]])
+
+    # A window of the game read by a part of the UI, which draws at a scale of its own.
+    window = waiting.call(Window_BattleStatus)
+    window.define_singleton_method(:draw_text) { |*args| ($ran_in_ui ||= []) << Mod_Framework::Screen::Layer.ui?; super(*args) }
+    Mod_Framework::Screen::Layer.in_ui { drawing.ops(window) }
+    check("a refresh that waited runs at the scale of its window, though a part of the UI at another reads it [whether each ran at the UI's]", $ran_in_ui, [false])
+
+    # A window that shows without anyone having told runs what waits before the picture shows; one freed with its picture, one
+    # given a new picture after the old was freed and one whose refresh fails do no harm.
+    untold, freed, resized, failing = 4.times.map { waiting.call(Window_BattleStatus) }
+    untold.instance_variable_set(:@mf_hidden, [])
+    freed.contents.dispose
+    freed.dispose
+    counts = [untold, resized].map { |window| window.runs }
+    resized.contents.dispose
+    resized.contents = Bitmap.new(200, 48)
+    $logged.clear
+    Graphics.update
+    after = [untold.runs - counts[0], resized.runs - counts[1], recorded.call(resized)]
+    failing.define_singleton_method(:draw_text) { |*_args| raise "no data" }
+    hidden.follow(failing, :map, false)
+    Graphics.update
+    check("a refresh that waits runs before the picture shows, goes with a freed picture and reaches the log where it fails [run before the picture, on the freed picture, the new one's drawings, lines in the log]",
+          after + [$logged.grep(/the refresh that waited on a Window_BattleStatus FAILED: .*no data/).size], [1, 0, [], 1])
+
+    # Refreshes a mod has a part in: a class's own, one window's own, one a mod hooks, one a mod defines again later.
+    own = thrice.call(waiting.call(Window_OwnStatus))
+    single = waiting.call(Window_BattleStatus)
+    single.define_singleton_method(:refresh) { super() }
+    single = thrice.call(single)
+    load_mod("Patch/Log_Marks.rb", 'Mod_Framework::Hooks.after(Window_BattleLog, :refresh, "Log Marks") { $marks = runs }')
+    hooked = thrice.call(waiting.call(Window_BattleLog))
+    load_mod("Patch/Status_Marks.rb", "class Window_BattleStatus; alias marks_refresh refresh; def refresh; marks_refresh; $marks = runs; end; end")
+    aliased = thrice.call(waiting.call(Window_BattleStatus))
+    load_mod("Patch/Own_Log.rb", "class Window_OwnLog < Window_Base; def refresh; end; end")
+    check("a refresh a mod changes runs at each call out of sight too [its class's own, its window's own, hooked, defined again, who defines one of a mod's file]",
+          [own, single, hooked, aliased, Mod_Framework::Hooks.changers(Window_OwnLog, :refresh)], [3, 3, 3, 3, ["Own_Log"]])
   end
 end

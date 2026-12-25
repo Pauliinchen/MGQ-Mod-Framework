@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-25: Answered whether a hidden window shows in the game's own method in place of a wrap
+#                            - Told whether a hidden window is out of sight, also for the parts that draw a window in its place
 #      Paulinchen  2026-12-24: Left a render that reads a game window out as the window only draws into its contents, which refreshes counts
 #                            - Had what a window draws before its view opens wait until then
 #                            - Drew the rows of a new list window once, after the patches that give them looks
@@ -1407,6 +1408,13 @@ module Mod_Framework
           # keep does.
           GAME_VISIBLE = "return @mf_game_visible if @mf_hidden && !@mf_hidden.empty? && !::Mod_Framework::UI::Engine::GameWindows::Hidden.teller?(self)"
 
+          # The reasons of a window hidden because a component draws it, so the player sees what it draws.
+          DRAWN = [:followed, :replaced]
+
+          # The reasons of a window hidden with every component that draws it, such as by a map shown over
+          # the battle.
+          COVERED = [:map]
+
           @classes = {}
 
           # The game's classes that tell by themselves whether they show, by a visible of their own.
@@ -1466,6 +1474,17 @@ module Mod_Framework
           def self.hidden?(window)
             reasons = window.instance_variable_get(:@mf_hidden)
             !reasons.nil? && !reasons.empty?
+          end
+
+          # Tells whether a window is kept hidden and no component the player sees draws it either.
+          #
+          # @param window [Window_Base] The window.
+          # @return [Boolean] Whether it is.
+          def self.out_of_sight?(window)
+            return false unless hidden?(window)
+
+            reasons = window.instance_variable_get(:@mf_hidden)
+            !(reasons & COVERED).empty? || (reasons & DRAWN).empty?
           end
 
           # Sets a window's visible: a hidden window keeps what the game set for later and stays

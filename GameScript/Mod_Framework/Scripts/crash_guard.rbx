@@ -2,6 +2,7 @@
 #  crash_guard.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Asked the mods whose file a method or a block begins in
 #      Paulinchen  2026-12-20: Created
 #
 #----------------------------------------------------------------
@@ -1547,8 +1548,8 @@ module Mod_Framework
 
       klass = scene.class
       names = klass.instance_methods(false) + klass.private_instance_methods(false)
-      files = names.map { |name| (klass.instance_method(name).source_location || [])[0].to_s.tr("\\", "/") }
-      mods = files.reject { |file| file.empty? || file =~ Logging::OWN_FILES }.map { |file| Mods.mod_of(file) }.uniq
+      places = names.map { |name| klass.instance_method(name).source_location }.compact.reject { |file, _line| file.tr("\\", "/") =~ Logging::OWN_FILES }
+      mods = places.map { |place| Mods.mod_at(place) }.uniq
       mods.size == 1 ? mods[0] : nil
     end
 
@@ -1634,7 +1635,7 @@ module Mod_Framework
     # @param blocks [Array<Proc>] The blocks.
     # @return [Array<String>] The mods' names, the framework's blocks left out.
     def self.mods_of(blocks)
-      blocks.map { |block| Mods.mod_of((block.source_location || [])[0].to_s.tr("\\", "/")) }.compact
+      blocks.map { |block| Mods.mod_at(block.source_location) }.compact
     end
 
     # Tells whether a screen runs a hooked method's code as its own method, which none of the
