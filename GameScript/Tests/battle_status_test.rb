@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-25: Checked that the refresh of a status window or log out of sight runs once, as it comes in sight or is read
+#                            - Checked it for a window in a hidden viewport, a closed and a faded one
 #      Paulinchen  2026-12-24: Created
 #
 #----------------------------------------------------------------
@@ -254,6 +255,34 @@ in_game_folder do
     check("a window a part draws refreshes at each call, and once as the map over that part leaves, which the part sees by its count of drawings [drawn, hidden by a patch too, under the map, as it leaves, the count moved]",
           [drawn, patched, covered, window.runs - before[0], drawing.drawn_count(window) != before[1]], [3, 3, 0, 1, true])
 
+    # Out of sight with nobody told, as the battle's turn hides only the viewport: with a part that draws the window and without.
+    aways = {
+      :viewport => [lambda { |window| window.viewport.visible = false }, lambda { |window| window.viewport.visible = true }],
+      :closed => [lambda { |window| window.openness = 0 }, lambda { |window| window.openness = 48 }],
+      :faded => [lambda { |window| window.contents_opacity = 0 }, lambda { |window| window.contents_opacity = 255 }],
+    }
+    $logged.clear
+    untold = aways.map do |name, (away, back)|
+      [false, true].map do |followed|
+        window = Window_BenchStatus.new
+        window.viewport = Viewport.new
+        window.contents_opacity = 255
+        drawing.followed(window) if followed
+        hidden.install(window.class)
+        hidden.follow(window, :followed, true) if followed
+        away.call(window)
+        runs = thrice.call(window)
+        Graphics.update
+        waits = window.runs
+        back.call(window)
+        count = drawing.drawn_count(window) if followed
+        Graphics.update
+        [name, runs, window.runs - waits, followed ? [count == drawing.drawn_count(window), drawing.ops(window).map { |op| op[5] }] : texts.call(window.contents)]
+      end
+    end.flatten(1)
+    check("a window whose viewport hides, that is closed or faded refreshes once for all calls as it shows again, before the frame or its part draws it [how, runs away, runs as it shows, its text or, drawn by a part, " \
+          "whether the count the part follows moved at once and the text]", untold + [$logged.grep(/painted what waited/).size], aways.keys.map { |name| [[name, 0, 1, ["88"]], [name, 0, 1, [true, ["88"]]]] }.flatten(1) + [0])
+
     # Whoever needs the picture or its recording, each on a window of its own.
     recorded = lambda { |window| window.contents.instance_variable_get(:@mf_ops).map { |op| op[5] } }
     readers = {
@@ -293,23 +322,21 @@ in_game_folder do
     Mod_Framework::Screen::Layer.in_ui { drawing.ops(window) }
     check("a refresh that waited runs at the scale of its window, though a part of the UI at another reads it [whether each ran at the UI's]", $ran_in_ui, [false])
 
-    # A window that shows without anyone having told runs what waits before the picture shows; one freed with its picture, one
-    # given a new picture after the old was freed and one whose refresh fails do no harm.
-    untold, freed, resized, failing = 4.times.map { waiting.call(Window_BattleStatus) }
-    untold.instance_variable_set(:@mf_hidden, [])
+    # A window freed with its picture, one given a new picture after the old was freed and one whose refresh fails do no harm.
+    freed, resized, failing = 3.times.map { waiting.call(Window_BattleStatus) }
     freed.contents.dispose
     freed.dispose
-    counts = [untold, resized].map { |window| window.runs }
+    before = resized.runs
     resized.contents.dispose
     resized.contents = Bitmap.new(200, 48)
     $logged.clear
     Graphics.update
-    after = [untold.runs - counts[0], resized.runs - counts[1], recorded.call(resized)]
+    after = [resized.runs - before, recorded.call(resized)]
     failing.define_singleton_method(:draw_text) { |*_args| raise "no data" }
     hidden.follow(failing, :map, false)
     Graphics.update
-    check("a refresh that waits runs before the picture shows, goes with a freed picture and reaches the log where it fails [run before the picture, on the freed picture, the new one's drawings, lines in the log]",
-          after + [$logged.grep(/the refresh that waited on a Window_BattleStatus FAILED: .*no data/).size], [1, 0, [], 1])
+    check("a refresh that waits goes with a freed picture and reaches the log where it fails [run on the freed picture, the new one's drawings, lines in the log]",
+          after + [$logged.grep(/the refresh that waited on a Window_BattleStatus FAILED: .*no data/).size], [0, [], 1])
 
     # Refreshes a mod has a part in: a class's own, one window's own, one a mod hooks, one a mod defines again later.
     own = thrice.call(waiting.call(Window_OwnStatus))

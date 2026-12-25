@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-25: Ran the refresh of the battle's status and log once as they come in sight or are read, not at each call while out of sight
+#                            - Counted a window in a hidden viewport, a closed and a faded one as out of sight
 #      Paulinchen  2026-12-24: Left the contents a window still being made has put off unmade
 #                            - Had the clearing of a box wait with the drawings around it, so a list that clears each row before it draws it goes on waiting
 #                            - Told how often a window drew and the step of what moves by itself in it
@@ -518,7 +519,7 @@ module Mod_Framework
         def self.follow_sight(window)
           return if contents_off?(window)
 
-          catch_up(window.contents) unless out_of_sight?(window)
+          catch_up_in_sight(window)
           return watch(window, true) if hidden?(window)
 
           bitmap = window.contents
@@ -540,14 +541,15 @@ module Mod_Framework
         # Tells whether the player sees nothing of a window, not through a part that draws it either.
         #
         # @param window [Window_Base] The window.
-        # @return [Boolean] Whether the game hides it, or the framework without drawing it.
+        # @return [Boolean] Whether the game would not show it (GamePanes.shown?), or the framework hides
+        #   it without drawing it.
         def self.out_of_sight?(window)
-          GameWindows::Hidden.hidden?(window) ? GameWindows::Hidden.out_of_sight?(window) : window.instance_variable_get(:@mf_off) == true
+          GameWindows::Hidden.out_of_sight?(window) || !GamePanes.shown?(window)
         end
         private_class_method :out_of_sight?
 
-        # Tells whether a refresh of a window waits: the window is out of sight, its picture records,
-        # and the refresh is the game's own, which only draws, see DRAWN_ONLY.
+        # Tells whether a refresh of a window waits: the window is out of sight, and the refresh is the
+        # game's own, which only draws, see DRAWN_ONLY.
         #
         # @param window [Window_Base] The window.
         # @return [Boolean] Whether it does; false while the refresh that waited runs.
@@ -555,21 +557,32 @@ module Mod_Framework
           return false if window.disposed? || contents_off?(window) || !out_of_sight?(window)
 
           bitmap = window.contents
-          return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_ops).nil? || bitmap.instance_variable_get(:@mf_refresh) == :runs
+          return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_refresh) == :runs
 
           owner = window.method(:refresh).owner
           DRAWN_ONLY.any? { |name| owner.name == name.to_s } && (Hooks.changers(owner, :refresh) - [TAG, ReplacedWindows::TAG]).empty?
         end
 
-        # Notes a refresh of a window for later on the picture it draws on, so it goes with the picture.
+        # Notes a refresh of a window for later on the picture it draws on, so it goes with the picture,
+        # which records from now on, so whoever reads or draws on it has the refresh run first.
         #
         # @param window [Window_Base] The window.
         def self.put_off(window)
+          watch(window, true)
           bitmap = window.contents
           bitmap.instance_variable_set(:@mf_refresh, :waits)
           @waiting[Pictures.id_of(bitmap)] = true
           nil
         end
+
+        # Runs the refresh that waits on a window once the window is in sight.
+        #
+        # @param window [Window_Base] The window.
+        def self.catch_up_in_sight(window)
+          bitmap = window.contents
+          catch_up(bitmap) if bitmap && bitmap.instance_variable_get(:@mf_refresh) == :waits && !out_of_sight?(window)
+        end
+        private_class_method :catch_up_in_sight
 
         # Runs the refresh that waits on a window's picture in the window's own space, once however
         # often it was called, and leaves the font as it was, since a script may have set it to draw
@@ -821,12 +834,13 @@ module Mod_Framework
           bitmap ? [Pictures.id_of(bitmap), drawn_count(window)] : nil
         end
 
-        # Tells how often a window drew into its contents; a refresh that waits counts once it ran, so
-        # following a window runs none.
+        # Tells how often a window drew into its contents; a refresh that waits runs first where the window
+        # came in sight, such as by its viewport, which tells nobody, and counts once it ran otherwise.
         #
         # @param window [Window_Base] The window.
         # @return [Integer, nil] The count, nil for a window without contents or before its first drawing.
         def self.drawn_count(window)
+          catch_up_in_sight(window)
           bitmap = window.contents
           bitmap ? bitmap.instance_variable_get(:@mf_drawn) : nil
         end
@@ -1161,7 +1175,8 @@ module Mod_Framework
 
         # Paints what still waits on a window that shows, right before the game puts a picture on the
         # screen, and logs it once per class of window: whatever showed the window should have had it
-        # painted, unless its scene is still being made. A closed one goes on waiting.
+        # painted, unless its scene is still being made or a refresh waited, whose window its viewport or
+        # its opening shows without telling. One out of sight goes on waiting.
         def self.paint_shown
           return if @waiting.empty?
 
@@ -1169,10 +1184,13 @@ module Mod_Framework
             bitmap = UI.living(id, ::Bitmap)
             window = bitmap && !bitmap.disposed? ? bitmap.instance_variable_get(:@mf_window) : nil
             next @waiting.delete(id) if window.nil?
-            next if window.disposed? || hidden?(window) || window.openness <= 0 || !window.contents.equal?(bitmap)
+            refresh = bitmap.instance_variable_get(:@mf_refresh) == :waits
+            next if window.disposed? || hidden?(window) || window.openness <= 0 || !window.contents.equal?(bitmap) || (refresh && out_of_sight?(window))
 
             early = window.instance_variable_get(:@mf_unmade)
             made(window)
+            next if refresh
+
             if early
               log_once([:early, window.class], "painted what waited on a #{window.class} before its scene was made, since a picture came on the screen")
             else
