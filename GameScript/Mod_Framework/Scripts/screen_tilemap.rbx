@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-25: Had the DLL draw all of a chunk's tiles at once, so a chunk is drawn whole
+#                            - Halved the most time a frame spends on the chunks ahead
 #      Paulinchen  2026-12-24: Drew the chunks ahead of the view in small pieces over several frames
 #                            - Spent as much of a frame on the chunks ahead as has them whole when the view needs them
 #                            - Freed the chunks over the cache's size a few a frame, and the sprites that showed them
@@ -81,7 +82,7 @@ module Mod_Framework
 
       # The least and the most seconds a frame spends drawing chunks ahead of the view, looked at after
       # each chunk, see Tilemap#budget.
-      BUDGET, MOST_BUDGET = 0.005, 0.020
+      BUDGET, MOST_BUDGET = 0.005, 0.010
 
       # More frames than any, until a view reaches what it does not move to.
       NEVER = 1 << 29
