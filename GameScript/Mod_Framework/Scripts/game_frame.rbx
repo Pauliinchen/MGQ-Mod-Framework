@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-25: Repaired a character's data only until it was done once, not on every look-up
 #                            - Found a shared variable's id in a table instead of going through every pair
+#                            - Hid the bar over an enemy while the player has the gauges off, where the game cleared it on every frame
 #      Paulinchen  2026-12-24: Left the sprite of a character away from the screen at moving with it
 #                            - Stood in for the game's battle members, which made a list of the whole party every time
 #                            - Asked a character's sprite on the world map for its place once instead of four times
@@ -217,6 +218,18 @@ module Mod_Framework
                "return ::Mod_Framework::GameFrame.shared_ids.fetch(a1, a1) if a1.is_a?(::Integer)")
     end
 
+    # Has the bar over an enemy hide while the player has the gauges off and nothing else is drawn on
+    # it, where the game shows it empty and works its place and the enemy's HP out on every frame.
+    def self.empty_bars
+      stand_in(:Sprite_Battler, :determine_visible, "the bar over an enemy hides while the gauges are off", <<-RUBY, [], :update_hp_bar)
+        gauge = $game_system.conf[:mod_hpgauge]
+        if (gauge.nil? || gauge == 0) && !::DTP_HP::USE_TEXT && !::DTP_HP::USE_MP_BAR && ::DTP_HP::DISPLAY_ICON <= 0
+          @hp_bar.visible = false if @hp_bar.visible
+          return
+        end
+      RUBY
+    end
+
     # Tells the id each shared variable's value is kept under, by its own id, read once from the
     # game's pairs.
     #
@@ -226,5 +239,7 @@ module Mod_Framework
     end
 
     install
+    # The bar comes with a plugin of the translation, which loads after the framework.
+    Run.on_start(TAG) { Mod_Framework::GameFrame.empty_bars }
   end
 end

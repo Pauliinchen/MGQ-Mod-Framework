@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-25: Checked the repairs of a character's data and the ids shared variables are kept under
+#                            - Checked the bar over an enemy as the player turns the gauges off and on
 #      Paulinchen  2026-12-24: Checked events at rest, also with a mod's hook inside their update, the sprites in sight and away from the screen and the battle members
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
 #      Paulinchen  2026-12-02: Counted objects with the collector off only up to a count of objects
@@ -20,7 +21,8 @@
 # method of it; its sprites are in sight where the game has them so, the sprites of a town show what
 # the game shows while those far away only move, and the party fields the members
 # the game picks from it. A character's data is repaired once per persona and again once the notes of
-# the repairs are cleared, and a variable is read under the id the game shares it by.
+# the repairs are cleared, and a variable is read under the id the game shares it by. The bar over an
+# enemy draws while the gauges are on and hides while they are off.
 
 require "objspace"
 require_relative "support"
@@ -436,6 +438,39 @@ def shared
   [1, 9, 2002, 2003, 2051, 2542, 2939, 3000].map { |id| Game_Variables.new.common_variable_id(id) }
 end
 
+# The bar over an enemy, with the gauge drawn on it, as the translation's bar plugin draws it.
+module DTP_HP
+  USE_TEXT = USE_MP_BAR = false
+  DISPLAY_ICON = 0
+end
+class Sprite_Battler < Sprite_Base
+  Bar = Struct.new(:visible, :drawn)
+  attr_reader :hp_bar, :works
+  def determine_visible; @hp_bar.visible = true; end
+  def update_hp_bar
+    @hp_bar ||= Bar.new(true, [])
+    determine_visible
+    return unless @hp_bar.visible
+    @works = works.to_i + 1
+    @hp_bar.drawn.clear
+    @hp_bar.drawn << :gauge unless [nil, 0].include?($game_system.conf[:mod_hpgauge])
+  end
+end
+
+# Runs the bar over an enemy with the gauges off, on, off and never set.
+#
+# @return [Array] What the bar shows each frame, and how often the game worked it out.
+def bars
+  $game_system = Struct.new(:conf).new({ :mod_hpgauge => 0 })
+  sprite = Sprite_Battler.new
+  shown = [0, 0, 1, 1, 0, 0, nil].map do |gauge|
+    $game_system.conf[:mod_hpgauge] = gauge
+    sprite.update_hp_bar
+    sprite.hp_bar.visible ? sprite.hp_bar.drawn.dup : []
+  end
+  [shown, sprite.works]
+end
+
 # Counts the objects a block's code and the code it calls make on the block's second run, after the
 # first made what is made once.
 #
@@ -460,6 +495,7 @@ game_folk = townsfolk
 game_fielded = fielded
 game_repaired, game_notes = repaired
 game_shared = shared
+game_bars = bars
 # The screen's layer comes without the classes that draw, as on an engine they are not made for.
 load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer"
 lines = logged_lines { load_scripts "game_frame" }
@@ -485,6 +521,8 @@ part_repaired, part_notes = repaired
 check("a character is repaired once, again as another persona and again once the notes are cleared, and the notes are asked only until then",
       [part_repaired, part_repaired[1].size, game_notes, part_notes], [game_repaired, 12, 196, 28])
 check("a variable is read under the id the game shares it by", [shared, shared.uniq.size], [game_shared, 5])
+Mod_Framework::Run.begin_run
+check("the bar over an enemy shows what the game shows, worked out only with a gauge", [bars[0], game_bars[1], bars[1]], [game_bars[0], 7, 2])
 
 $game_map = Game_Map.new
 sprite = Sprite_Character.new(Game_Character.new(9, 7))
