@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Had the gamepad plugin read the game's buttons without asking Windows for the keyboard while no gamepad is plugged in
 #      Paulinchen  2026-12-21: Let UI.free_rect tell the room before the game showed a CG
 #      Paulinchen  2026-12-20: Added UI.default_place, where a window opens by default
 #      Paulinchen  2026-12-14: Added UI.game_room, a room in the places the game's windows take
@@ -1443,11 +1444,24 @@ module Mod_Framework
         def self.install
           @device_press = ::Input.method(:press?)
           @game_press = ::Input.method(:vxa_press?) if defined?(::WolfPad) && ::WolfPad.respond_to?(:plugged_in?) && ::Input.respond_to?(:vxa_press?)
+          spare_plugin_reads
           input = ::Input.singleton_class
           IDLE.each_key do |method|
             Hooks.around(input, method, "Mod Framework buttons", nil, :lend => true) { |_input, args, original| Mod_Framework::UI::Engine::Buttons.answer(method, args, original) }
           end
         end
+
+        # Has the translation's gamepad plugin take every button as the keyboard's while no gamepad is
+        # plugged in, where it answers with the game's own Input either way.
+        #
+        # @remarks It asks Windows for six keys and then for the whole keyboard, a list of 256 numbers,
+        #   on each read of a button.
+        def self.spare_plugin_reads
+          return unless defined?(::WolfPad) && ::WolfPad.respond_to?(:plugged_in?) && ::WolfPad.respond_to?(:keyboard_key?)
+
+          Hooks.inline(::WolfPad.singleton_class, :keyboard_key?, "Mod Framework buttons", :before => "return true unless plugged_in?")
+        end
+        private_class_method :spare_plugin_reads
 
         # Asks a gate, taking one that fails as open, logged once.
         #

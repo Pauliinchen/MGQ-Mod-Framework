@@ -2,6 +2,7 @@
 #  input_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Checked that the gamepad plugin looks at the keyboard only while a gamepad is plugged in
 #      Paulinchen  2026-11-07: Read the cancel keys that leave a text field from C#
 #                            - Typed through the framework's text box in place of a flag of another mod
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
@@ -36,8 +37,9 @@ NUMPAD_0 = 0x60
 # Boots the framework in the current game folder over a stand-in Input whose buttons the test sets
 # in $triggered and $held, with a gamepad plugin that wraps Input after the mods load, as the
 # translation's does: it keeps the game's own press? as vxa_press?, counts its reads of press? in
-# $plugin_reads and answers the buttons in $pad while $pad_plugged. Runs the game's scenes until the
-# test's frames end.
+# $plugin_reads and answers the buttons in $pad while $pad_plugged, a trigger? after it looked in
+# $keyboard_looks whether the button is the keyboard's. Runs the game's scenes until the test's
+# frames end.
 #
 # @param fake [FakeBridge] The DLL's side.
 # @param options [Hash] :dll (false for a copy without its DLL).
@@ -55,12 +57,13 @@ def boot_game(fake, options = {})
   install_copy(STANDALONE, "0.1.0", :real => true, :dll => options[:dll])
   run_patch_loader
   $plugin_reads = 0
+  $keyboard_looks = 0
   $pad_plugged = false
-  Object.class_eval("module WolfPad; def self.plugged_in?; $pad_plugged; end; end") unless defined?(WolfPad)
+  Object.class_eval("module WolfPad; def self.plugged_in?; $pad_plugged; end; def self.keyboard_key?(_button); $keyboard_looks += 1; false; end; end") unless defined?(WolfPad)
   class << Input
     alias_method :pad_trigger?, :trigger?
     alias_method :vxa_press?, :press?
-    def trigger?(button); pad_trigger?(button) || $pad.include?(button); end
+    def trigger?(button); !WolfPad.keyboard_key?(button) && WolfPad.plugged_in? && $pad.include?(button) || pad_trigger?(button); end
     def press?(button); $plugin_reads += 1; $pad_plugged ? $pad.include?(button) : vxa_press?(button); end
   end
 end
@@ -132,7 +135,13 @@ in_game_folder do
     $pad = [:UP]
     game_frame { $seen += [$plugin_reads > 0, ui::Engine::Capture.press?(:UP), ui::Engine::Capture.press?(:DOWN)] }
     check("the gamepad plugin reads the buttons only while a gamepad is plugged in", $seen, [0, true, true, true, false])
+    $keyboard_looks = 0
+    game_frame { $seen = [Input.trigger?(:UP), $keyboard_looks] }
     $pad_plugged = false
+    $triggered = [:C]
+    game_frame { $seen += [Input.trigger?(:UP), Input.trigger?(:C), $keyboard_looks] }
+    check("the plugin looks at the keyboard for a button only while a gamepad is plugged in", $seen, [true, 1, false, true, 1])
+    $triggered = []
     $pad = []
     $held = []
 
