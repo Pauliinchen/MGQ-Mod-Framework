@@ -2,6 +2,7 @@
 #  root_parts_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Checked that a root on a viewport is placed anew only once it or the viewport moves
 #      Paulinchen  2026-12-24: Checked that what a script makes or puts on a viewport freed before goes onto the hidden one, logged once a place
 #      Paulinchen  2026-12-23: Checked that a bubble moved off a HUD keeps a gap to it, less where only less fits
 #                            - Checked that a bubble takes its preferred side while it lies clear
@@ -239,6 +240,18 @@ in_game_folder do
     check("a root under the game's windows lies on the scene's top viewport, untouched by a dark screen tone [on it, its tone]",
           [sprite.viewport.equal?(ending.top), [sprite.tone.red, sprite.tone.green, sprite.tone.blue]], [true, [0, 0, 0]])
     $game_map = map
+    30.times { frame }
+    placed = 0
+    sprite.define_singleton_method(:x=) { |value| placed += 1; super(value) }
+    3.times { frame }
+    still = [placed, sprite.x]
+    ending.top.ox = 3
+    frame
+    scrolled = sprite.x
+    fading.at = [7, 0]
+    2.times { frame }
+    check("a root on a viewport stays put while nothing moves, scrolls against the viewport and moves with its place [times placed, its left, its left scrolled, its left moved]",
+          [still, scrolled, sprite.x], [[0, 0], 3, 10])
     fading.close
     ending.top.dispose
     Graphics.update

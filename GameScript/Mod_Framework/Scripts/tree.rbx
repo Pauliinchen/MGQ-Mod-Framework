@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Had the viewports looked at once for each frame the roots are drawn for
 #      Paulinchen  2026-12-24: Counted changes of the components the DLL does not hear of
 #                            - Told the topmost root that holds the game's buttons
 #      Paulinchen  2026-12-23: Moved the boxes a root draws in at a place clear of the roots that stay put together, such as a bubble's body and its pin
@@ -917,6 +918,7 @@ module Mod_Framework
 
         # Draws the roots for the frame, see draw_frame.
         def self.draw_roots
+          ViewportSprites.next_drawing
           run_before_draw
           Tween.update
           tick_components

@@ -2,6 +2,7 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-25: Left a picture on a viewport alone too while it and the viewport stay where they are
 #      Paulinchen  2026-12-24: Left a picture alone that is placed where it lies already
 #                            - Rounded a box that shows nothing yet at its new place at once
 #                            - Kept what lies on a viewport in a Screen::IdList
@@ -197,6 +198,17 @@ module Mod_Framework
         # What lies on each viewport, by the viewport: each answers leave_viewport.
         @held = {}.compare_by_identity
 
+        # Where a viewport lay as a frame was drawn last: its offset, its corner and its factor, the frame
+        # drawn and the count that names this place.
+        ViewportPlace = Struct.new(:ox, :oy, :x, :y, :factor, :drawing, :count)
+
+        # Where each viewport with framework sprites on it lies, by the viewport.
+        @viewport_places = {}.compare_by_identity
+
+        # The count of the frames drawn, and of the places viewports lay at.
+        @drawing = 0
+        @places = 0
+
         # The hidden viewport of what the game left or put on a freed viewport, nil before the first.
         @shelter = nil
 
@@ -221,7 +233,43 @@ module Mod_Framework
           return unless held
 
           held.delete_if { |each| each.equal?(holder) }
-          @held.delete(viewport) if held.empty?
+          forget(viewport) if held.empty?
+        end
+
+        # Forgets a viewport nothing lies on any more.
+        #
+        # @param viewport [Viewport] The viewport.
+        # @return [Array, nil] What lay on it, nil for nothing.
+        def self.forget(viewport)
+          @viewport_places.delete(viewport)
+          @held.delete(viewport)
+        end
+        private_class_method :forget
+
+        # Has each viewport looked at anew, as the roots are about to be drawn for a frame.
+        def self.next_drawing
+          @drawing += 1
+        end
+
+        # Tells a number that changes once a viewport lies, scrolls or draws at a factor other than as
+        # the last frame was drawn, looked at once a frame for all that lies on it.
+        #
+        # @param viewport [Viewport, nil] The viewport, nil for the screen, which never moves.
+        # @return [Integer] The number.
+        def self.place_count(viewport)
+          return 0 unless viewport
+
+          kept = @viewport_places[viewport] ||= ViewportPlace.new
+          return kept.count if kept.drawing == @drawing
+
+          kept.drawing = @drawing
+          box = viewport.rect
+          factor = Screen::Layer.object_factor(viewport)
+          unless kept.ox == viewport.ox && kept.oy == viewport.oy && kept.x == box.x && kept.y == box.y && kept.factor == factor
+            kept.ox, kept.oy, kept.x, kept.y, kept.factor = viewport.ox, viewport.oy, box.x, box.y, factor
+            kept.count = (@places += 1)
+          end
+          kept.count
         end
 
         # Puts a sprite's top left corner at a place on the screen through the viewport it lies on.
@@ -249,7 +297,7 @@ module Mod_Framework
         def self.freeing(viewport)
           return Screen::Layer.in_ui { freeing(viewport) } unless Screen::Layer.framework?
 
-          held = @held.delete(viewport)
+          held = forget(viewport)
           held.each { |holder| holder.leave_viewport } if held
           shelter_left(viewport)
         end
@@ -492,7 +540,8 @@ module Mod_Framework
           show_part(left, top, width, height, clip)
           @sprite.z = z
           @sprite.opacity = opacity
-          @rest = settled? ? [left, top, z, opacity, Screen::Layer.object_factor(@sprite), clip && clip.x, clip && clip.y, clip && clip.width, clip && clip.height] : nil
+          @rest = settled? ? [left, top, z, opacity, Screen::Layer.object_factor(@sprite), ViewportSprites.place_count(@sprite.viewport),
+                              clip && clip.x, clip && clip.y, clip && clip.width, clip && clip.height] : nil
         end
 
         # Tells whether it lies as it was placed last, so placing it there again changes nothing.
@@ -505,20 +554,21 @@ module Mod_Framework
         # @return [Boolean] Whether it does.
         def rests?(left, top, z, clip, opacity)
           rest = @rest
-          return false unless rest && rest[0] == left && rest[1] == top && rest[2] == z && rest[3] == opacity && rest[4] == Screen::Layer.object_factor(@sprite)
-          return rest[5].nil? unless clip
+          return false unless rest && rest[0] == left && rest[1] == top && rest[2] == z && rest[3] == opacity &&
+                              rest[4] == Screen::Layer.object_factor(@sprite) && rest[5] == ViewportSprites.place_count(@sprite.viewport)
+          return rest[6].nil? unless clip
 
-          rest[5] == clip.x && rest[6] == clip.y && rest[7] == clip.width && rest[8] == clip.height
+          rest[6] == clip.x && rest[7] == clip.y && rest[8] == clip.width && rest[9] == clip.height
         end
         private :rests?
 
-        # Tells whether nothing but a new place moves its picture on the screen: it lies on no
-        # viewport, which may move, and is rounded where it stands (round_to_place).
+        # Tells whether nothing but a new place of its own or of its viewport moves its picture on the
+        # screen: it is rounded where it stands (round_to_place).
         #
         # @return [Boolean] Whether it is so.
         def settled?
           picture = @sprite.bitmap
-          @sprite.viewport.nil? && (!picture.respond_to?(:mf_by_edges?) || !picture.mf_by_edges? || !picture.mf_away.nil?)
+          !picture.respond_to?(:mf_by_edges?) || !picture.mf_by_edges? || !picture.mf_away.nil?
         end
         private :settled?
 
@@ -656,6 +706,7 @@ module Mod_Framework
         def move_to_screen
           lost = @sprite
           ViewportSprites.remove(lost.viewport, self)
+          @rest = nil
           @sprite = Sprite.new
           @sprite.bitmap = lost.bitmap
           @sprite.visible = lost.visible
