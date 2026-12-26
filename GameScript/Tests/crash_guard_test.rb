@@ -2,6 +2,8 @@
 #  crash_guard_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that the log names the common events that ran as the stack was full
+#                            - Checked that the log names the hooked methods the error of a full stack passed
 #      Paulinchen  2026-12-20: Created
 #
 #----------------------------------------------------------------
@@ -14,8 +16,8 @@
 # the player leaves the map; a battle that fails ends as fleeing it would, also
 # from a screen it opened and from its start, and an end of its own the game had begun ends as that,
 # its dialog waiting through game over; a rescue whose own steps fail ends as without the guard; and
-# a stack overflow right after a rescue closes the game, whose error window then shows plain words
-# and whose crash report holds the whole trace.
+# a stack overflow right after a rescue closes the game, whose log names the common events that ran,
+# whose error window then shows plain words and whose crash report holds the whole trace.
 
 require_relative "layer_support"
 
@@ -223,9 +225,9 @@ GAME_SCRIPTS = <<-'RUBY'
   end
   class Game_Interpreter
     attr_reader :event_id
-    def initialize; clear; end
-    def clear; @event_id = 0; @list = nil; @index = 0; @branch = {}; @fiber = nil; end
-    def setup(list, event_id = 0); clear; @event_id = event_id; @list = list; create_fiber; end; def create_fiber; @fiber = Fiber.new { run } if @list; end
+    def initialize(depth = 0); @depth = depth; clear; end
+    def clear; @map_id = 0; @event_id = 0; @list = nil; @index = 0; @branch = {}; @fiber = nil; end
+    def setup(list, event_id = 0); clear; @map_id = $game_map.map_id; @event_id = event_id; @list = list; create_fiber; end; def create_fiber; @fiber = Fiber.new { run } if @list; end
     def run; while @list[@index]; execute_command; @index += 1; end; Fiber.yield; @fiber = nil; end
     def running?; !@fiber.nil?; end
     def update; @fiber.resume if @fiber; end
@@ -273,7 +275,7 @@ GAME_SCRIPTS = <<-'RUBY'
   end
   class Game_Interpreter
     attr_accessor :return_flag; def command_230; @index -= 1; Fiber.yield; end
-    def command_117; child = Game_Interpreter.new; child.setup($data_common_events[@params[0]].list); child.run; end
+    def command_117; child = Game_Interpreter.new(@depth + 1); child.setup($data_common_events[@params[0]].list, @event_id); child.run; end
     def return_map; return unless @return_flag; $game_switches[NWConst::Sw::LIBRARY_H_MEMORY] = false; SceneManager.goto(Scene_Library_H); @return_flag = false; end
   end
   module NWConst; module Sw; LIBRARY_H_MEMORY = 443; end; end
@@ -923,12 +925,19 @@ in_game_folder do
         BattleManager.setup(true, false)
         BattleManager.battle_end(1)
 
-        # A mod's script fails, and right after, another never ends: the second error closes the
-        # game.
+        # A mod's script fails, and right after, another never ends, in a common event that calls
+        # itself over and over inside a chain of others, all added to the database by a mod while the
+        # game runs: the second error closes the game.
         pass_time(60)
         start_event([[355, 0, "Camp_Notes.light_fire"]])
         wait_until { question(guard::QUESTION_ID) }
-        start_event([[355, 0, "Camp_Notes.burn"]])
+        $loops = 0
+        camp = $data_common_events.size
+        $data_common_events.concat((1..7).map { |night| RPG::CommonEvent.new("Camp Night #{night}", event_list([[117, 0, camp + night]])) })
+        $data_common_events << RPG::CommonEvent.new("Camp Watch", event_list([[355, 0, "Camp_Notes.burn if ($loops += 1) == 40"], [117, 0, camp + 7]]))
+        $camp_events = [0, 1, 2, 6, 7].map { |place| camp + place }
+        $unknown_list = guard.running_events(Game_Interpreter.new.tap { |parallel| parallel.setup(event_list([[230, 0, nil]])) })
+        start_event([[117, 0, camp]])
         Fiber.yield
       end
       SceneManager.goto(Scene_Map)
@@ -940,6 +949,11 @@ in_game_folder do
 
   check("the stack overflow right after the rescue closes the game, as the failed reload did", [closed_by.class, guard_lines.grep(/\Ano rescue: it came within/).size],
         [SystemStackError, 2])
+  outer, second, third, inner, looping = $camp_events
+  check("the log names the events that ran as the stack was full, outermost first, the ends of a long chain, the endless loop once with its depths and an unknown list by its length",
+        [guard_lines.grep(/\Athe stack was full/), $unknown_list],
+        [["the stack was full as these events ran: map 7, event 12, common event #{outer} at depth 1, common event #{second} at depth 2, common event #{third} at depth 3, " \
+          "... 3 more ..., common event #{inner} at depth 7, common event #{looping} 40 times at depths 8 to 47"], "map 7, no map event, an event list of 2 commands at depth 0"])
   message, place = MessageBox.error_message_setup(closed_by)
   check("the error window says what happened in plain words, naming the crash report",
         [message, place],

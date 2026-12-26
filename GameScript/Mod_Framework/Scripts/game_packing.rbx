@@ -2,6 +2,7 @@
 #  game_packing.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Found the common event of a list also for one a mod added to the database after its read
 #      Paulinchen  2026-12-24: Left the common events of a read the entry replaces out of the packing
 #      Paulinchen  2026-12-15: Added UI::Game.common_event_due, which tells the common event that starts by itself now from a short list, and left the game's search for it out while none is due
 #      Paulinchen  2026-12-10: Named the code that unpacked the most common events in a frame in the log, not the first
@@ -257,6 +258,9 @@ module Mod_Framework
       # The database's common events that @ids and @places follow, nil before the first read.
       @ids_of = nil
 
+      # How many common events the database held as @ids was listed.
+      @ids_size = 0
+
       # The id of the common event each unpacked list belongs to, by the list.
       @ids = {}.compare_by_identity
 
@@ -305,7 +309,7 @@ module Mod_Framework
         events = $data_common_events
         return nil unless list.is_a?(Array) && events.is_a?(Array)
 
-        index(events) unless @ids_of.equal?(events)
+        index(events) unless @ids_of.equal?(events) && @ids_size == events.size
         id = @ids[list]
         event = id && events[id]
         event && event.instance_variable_get(:@list).equal?(list) ? id : nil
@@ -360,6 +364,7 @@ module Mod_Framework
       # @param events [Array] The database's common events.
       def self.index(events)
         @ids_of = events
+        @ids_size = events.size
         @ids = {}.compare_by_identity
         @places = {}.compare_by_identity
         events.each_with_index do |event, id|

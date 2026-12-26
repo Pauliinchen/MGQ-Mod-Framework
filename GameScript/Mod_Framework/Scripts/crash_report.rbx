@@ -222,13 +222,12 @@ module Mod_Framework
         return nil unless interpreter
 
         list = interpreter.instance_variable_get(:@list)
-        index = interpreter.instance_variable_get(:@index).to_i
-        command = list && list[index]
+        command = CrashGuard.command_of(interpreter)
         text = event_name(interpreter, list)
         return text unless command
 
         called = command.code == CALL_COMMON_EVENT ? ", calling #{common_event_name(command.parameters[0].to_i)}" : ""
-        "#{text}, command #{command.code} at line #{index + 1} of its list#{called}"
+        "#{text}, command #{command.code} at line #{interpreter.instance_variable_get(:@index).to_i + 1} of its list#{called}"
       end
 
       # Names an event: the map's event with the page the map shows, the common event with its name,

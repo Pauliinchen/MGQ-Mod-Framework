@@ -7,6 +7,7 @@
 #      Paulinchen  2026-12-25: Named who changes a method: the tags that hook it and the mods that define it
 #      Paulinchen  2026-12-24: Let code run in a game method itself, before and after it, and answer for the methods inside it while they are the game's own
 #                            - Let a guard be code, which a wrapped method asks without calling its wrap
+#                            - Noted the hooked methods the error of a full stack passed
 #      Paulinchen  2026-12-21: Logged a failing guard once in its tag's log, as a failing block
 #                            - Wrote the call a guard sends to the original with the code that writes the original's calls
 #      Paulinchen  2026-12-20: Listed the hooks that run before or around the methods of a name, with where their own code begins
@@ -97,6 +98,12 @@ module Mod_Framework
 
     # The code that names FrameTimes in the code of the originals and the wrapped methods.
     TIMES_CODE = "::Mod_Framework::FrameTimes"
+
+    # How many of the hooked methods the error of a full stack passed are noted, the innermost.
+    OVERFLOW_METHODS = 3
+
+    # The seconds past which a hooked method the error of a full stack passes counts for a new one.
+    OVERFLOW_SECONDS = 1
 
     # The kind and the number of a name original_name gave.
     ORIGINAL_KIND, ORIGINAL_NUMBER = /\A#{ORIGINAL}([a-z]+)_/, /\A#{ORIGINAL}[a-z]+_(\d+)_/
@@ -669,6 +676,10 @@ module Mod_Framework
     # The wraps of inline by the name of each method their code answers for, see look_at_answers.
     @answering = {}
 
+    # The names of the hooked methods the error of the last full stack passed, the innermost first,
+    # and when it passed one last, see overflowed.
+    @overflow, @overflow_at = [], nil
+
     # How many methods around wrapped, which names each one's original.
     @arounds = 0
 
@@ -1147,7 +1158,8 @@ module Mod_Framework
     end
 
     # Defines a method anew as code that runs each call as its wrap says, keeping the original under a
-    # name of its own and the method private or protected as it was.
+    # name of its own and the method private or protected as it was. The error of a full stack that
+    # passes the method notes it, see overflowed.
     #
     # The code takes a fixed number of arguments one by one, so a call makes no list of them.
     #
@@ -1169,7 +1181,8 @@ module Mod_Framework
       WRAPS << wrap
       body = wrap.code("$mod_framework_wraps[#{WRAPS.size - 1}]", params)
       signature = params ? params.each_with_index.map { |param, index| optional && index >= optional[0] ? "#{param} = #{UNSET_CODE}" : param } : ['*args']
-      owner.class_eval("def #{name}(#{(signature + ['&block']).join(', ')})\n#{body}\nend", __FILE__, __LINE__)
+      noted = "rescue ::SystemStackError\n#{HOOKS_CODE}.overflowed(#{named(owner, name).inspect})\nraise"
+      owner.class_eval("def #{name}(#{(signature + ['&block']).join(', ')})\n#{body}\n#{noted}\nend", __FILE__, __LINE__)
       owner.send(hidden, name) if hidden
       wrap.own_name = original_name(original.to_s[ORIGINAL_KIND, 1] + "wrap", original.to_s[ORIGINAL_NUMBER, 1].to_i, name)
       owner.send(:alias_method, wrap.own_name, name)
@@ -1287,6 +1300,27 @@ module Mod_Framework
         @replaced[[owner, name]] = true
         log("#{named(owner, name)} was defined again after its hooks were installed; they run only if the new definition calls the old one")
       end
+    end
+
+    # Notes a hooked method the error of a full stack passes, the innermost OVERFLOW_METHODS of them.
+    #
+    # @remarks The game's Ruby gives such an error one line of trace at most, and one object to every
+    #   such error, so only the time tells a new one from the last.
+    # @param label [String] The method, such as "Scene_Map#update".
+    def self.overflowed(label)
+      now = Time.now
+      @overflow = [] if @overflow_at && now - @overflow_at > OVERFLOW_SECONDS
+      @overflow_at = now
+      @overflow << label unless @overflow.size == OVERFLOW_METHODS || @overflow.include?(label)
+    end
+
+    # Hands over the hooked methods the error of a full stack passed, see overflowed.
+    #
+    # @return [Array<String>] The methods, the innermost first; empty for none.
+    def self.take_overflow
+      taken = @overflow
+      @overflow = []
+      taken
     end
 
     # Runs the blocks registered for a moment of a method, logging a failing one once in its log.

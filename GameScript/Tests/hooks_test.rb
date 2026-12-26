@@ -43,7 +43,8 @@
 # the game's own method back while it is off, also for a plugin that loads meanwhile and for a block
 # that turns its own gate, and a plugin between two wraps that stays in the method while the wraps
 # are linked anew, and events nested through hooked methods, whose small stack holds one call of the
-# hooks for each hooked method and whose paired blocks run however a call ends.
+# hooks for each hooked method, whose paired blocks run however a call ends and whose methods a full
+# stack's error passed are named.
 
 require "objspace"
 require_relative "support"
@@ -450,3 +451,10 @@ end
 begun, done = [["second", :before], ["first", :before]], [["first", :after], ["second", :after]]
 check("a paired block runs last for every call that began with its gate on, however it ends, and the plain ones only after a return", ends,
       [[:ran, begun + done + [[:paired, 0]]], ["no camp", begun + [[:paired, 0]]], [:ran, begun + done + [[:paired, 0]]], [:ran, begun + done]])
+
+# An endless loop fills the stack: the innermost hooked methods its error passed are named once.
+$bottom = lambda { Event_Nested.new.run(0) }
+full = begin; Event_Nested.new.run(0); rescue SystemStackError => e; e.class; end
+named = hooks.take_overflow
+check("the error of a full stack names the innermost hooked methods it passed, each once, and hands them over once",
+      [full, named.sort, hooks.take_overflow], [SystemStackError, %w(Event_Nested#call_common Event_Nested#run Event_Nested#step), []])

@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Marked an event in its fiber's own block, which leaves the event's stack to the game
+#                            - Named in the log the events that ran as the stack was full
+#                            - Named in the log the hooked methods the error of a full stack passed
 #      Paulinchen  2026-12-25: Asked the mods whose file a method or a block begins in
 #      Paulinchen  2026-12-20: Created
 #
@@ -448,10 +450,18 @@ module Mod_Framework
       left_for_title if defined?(::Scene_Title) && scene.is_a?(::Scene_Title)
       original.call
     rescue *GUARDED => error
+      note_overflow if error.is_a?(SystemStackError)
       return quitting(scene, error) unless current_scene
       raise error unless rescue_from(scene, error)
 
       nil
+    end
+
+    # Names in the log the innermost hooked methods the error of a full stack passed, which tell where
+    # an endless loop runs also outside an event, see Hooks.overflowed.
+    def self.note_overflow
+      methods = Hooks.take_overflow
+      log("the error of the full stack passed #{methods.join(', then ')}") unless methods.empty?
     end
 
     # Lets the game's quit go on past an error of the screen it closes, such as one in its
@@ -496,7 +506,7 @@ module Mod_Framework
     # @param interpreter [Game_Interpreter] The interpreter.
     # @return [Boolean] Whether it does.
     def self.held?(interpreter)
-      return false unless $game_map.equal?(@held_map) && interpreter.instance_variable_get(:@index) == 0 && interpreter.instance_variable_get(:@depth).to_i.zero?
+      return false unless $game_map.equal?(@held_map) && interpreter.instance_variable_get(:@index) == 0 && depth_of(interpreter).zero?
 
       id = interpreter.event_id
       return @held_events.include?(id) if id > 0
@@ -524,6 +534,98 @@ module Mod_Framework
     # @param error [Exception] The error.
     def self.event_failed(interpreter, error)
       @failed = [interpreter, error]
+      note_full_stack(interpreter) if error.is_a?(SystemStackError)
+    end
+
+    # How many of the outermost and of the innermost common events of a long chain the log names.
+    OUTERMOST_NAMED, INNERMOST_NAMED = 3, 2
+
+    # Names in the log the events that ran as the stack was full. Never raises, so the error goes on
+    # whatever fails here.
+    #
+    # @remarks Called as the error leaves the event, since the game keeps the interpreter of a called
+    #   common event nowhere and the next collection may take it.
+    # @param interpreter [Game_Interpreter] The interpreter whose run the error left.
+    def self.note_full_stack(interpreter)
+      log("the stack was full as these events ran: #{running_events(interpreter)}")
+    rescue Exception => e
+      log("naming the events that ran as the stack was full failed: #{e.class}")
+    end
+
+    # Describes an event and the common events it was in, from outermost to innermost, one that ran
+    # more than once named once with how often, and of a long chain only its ends.
+    #
+    # @param outermost [Game_Interpreter] The event's interpreter.
+    # @return [String] Such as "map 7, event 12, common event 5 at depth 1, common event 6 97 times
+    #   at depths 2 to 98", the depth as the game counts it.
+    def self.running_events(outermost)
+      event_id = outermost.event_id.to_i
+      depths = Hash.new { |all, list| all[list] = [] }.compare_by_identity
+      nested_events(outermost).each { |interpreter| depths[interpreter.instance_variable_get(:@list)] << depth_of(interpreter) }
+      # The page of a map event is named by the event.
+      page = outermost.instance_variable_get(:@list)
+      depths.delete(page) if event_id > 0 && !UI::Game.common_event_of(page)
+      lists = depths.map { |list, at| "#{list_name(list)} #{at.size > 1 ? "#{at.size} times at depths #{at.first} to #{at.last}" : "at depth #{at.first}"}" }
+      between = lists.size - OUTERMOST_NAMED - INNERMOST_NAMED
+      lists[OUTERMOST_NAMED, between] = "... #{between} more ..." if between > 1
+      ["map #{outermost.instance_variable_get(:@map_id)}", event_id > 0 ? "event #{event_id}" : "no map event", *lists].join(", ")
+    end
+
+    # Names what an interpreter runs by its list.
+    #
+    # @param list [Array<RPG::EventCommand>] The list.
+    # @return [String] The common event with its id, or the list's length for one the database lacks.
+    def self.list_name(list)
+      id = UI::Game.common_event_of(list)
+      id ? "common event #{id}" : "an event list of #{list.size} commands"
+    end
+
+    # Lists the interpreters of an event and of the common events it was in, each called by the one
+    # before it.
+    #
+    # @param outermost [Game_Interpreter] The event's interpreter.
+    # @return [Array<Game_Interpreter>] The interpreters.
+    def self.nested_events(outermost)
+      alive = ObjectSpace.each_object(::Game_Interpreter).select { |interpreter| command_of(interpreter) }
+      chain = [outermost]
+      while (called = called_by(chain.last, alive))
+        chain << called
+      end
+      chain
+    end
+
+    # Finds the interpreter of the common event another interpreter calls: one level deeper, noted as
+    # called by it, else on the list of the common event called.
+    #
+    # @remarks A waiting parallel event may run the same common event at the same depth, so the note
+    #   goes first.
+    # @param interpreter [Game_Interpreter] The interpreter that calls.
+    # @param alive [Array<Game_Interpreter>] The interpreters that stand on a command.
+    # @return [Game_Interpreter, nil] The called one; nil where the interpreter calls none.
+    def self.called_by(interpreter, alive)
+      command = command_of(interpreter)
+      return nil unless command && command.code == Report::CALL_COMMON_EVENT
+
+      deeper = alive.select { |each| depth_of(each) == depth_of(interpreter) + 1 }
+      deeper.find { |each| Speech.caller_of(each).equal?(interpreter) } ||
+        deeper.find { |each| UI::Game.common_event_of(each.instance_variable_get(:@list)) == command.parameters[0] }
+    end
+
+    # Tells how many common events deep an interpreter runs, as the game counts it.
+    #
+    # @param interpreter [Game_Interpreter] The interpreter.
+    # @return [Integer] The depth, 0 for an event no other called.
+    def self.depth_of(interpreter)
+      interpreter.instance_variable_get(:@depth).to_i
+    end
+
+    # Tells the command an interpreter stands on.
+    #
+    # @param interpreter [Game_Interpreter] The interpreter.
+    # @return [RPG::EventCommand, nil] The command; nil without a list and past its end.
+    def self.command_of(interpreter)
+      list = interpreter.instance_variable_get(:@list)
+      list && list[interpreter.instance_variable_get(:@index).to_i]
     end
 
     # Forgets what belongs to the game the player left for the title: a reset during a battle's end
