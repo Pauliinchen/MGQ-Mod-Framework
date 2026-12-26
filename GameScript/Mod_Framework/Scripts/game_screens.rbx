@@ -2,6 +2,7 @@
 #  game_screens.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Declared the Gem screens as high as they show
 #      Paulinchen  2026-12-12: Declared Warp as wide as its window takes with the tabs of four worlds
 #                            - Declared Warp at the size its window takes
 #                            - Declared the Storehouse at the size its window takes with its longest help
@@ -168,8 +169,8 @@ module Mod_Framework
       "AbilityForm::Scene_Load" => { :id => :mf_ability_set_slots_screen, :title => lambda { GameScreens.game_text("Vocab::AbilityLoad", "Load Ability Set") },
                                      :size => [640, 476] },
       "AbilityForm::Scene_ShowAbility" => { :id => :mf_ability_set_details_screen, :title => "Ability Set Details", :size => [640, 396] },
-      "Scene_EquipStoneActor" => { :id => :mf_gem_screen, :title => GEM_TITLE, :size => [640, 460], :instead => { :stones_help_window => :help_window } },
-      "Scene_EquipStoneItem" => { :id => :mf_gem_item_screen, :title => GEM_TITLE, :size => [640, 460], :instead => { :stones_help_window => :help_window } },
+      "Scene_EquipStoneActor" => { :id => :mf_gem_screen, :title => GEM_TITLE, :size => [640, 468], :instead => { :stones_help_window => :help_window } },
+      "Scene_EquipStoneItem" => { :id => :mf_gem_item_screen, :title => GEM_TITLE, :size => [640, 468], :instead => { :stones_help_window => :help_window } },
       "Scene_EquipStone" => { :id => :mf_gem_equip_screen, :title => GEM_TITLE, :size => [640, 384] },
       "Scene_PartyEdit" => { :id => :mf_formation_screen, :title => "Party Formation", :size => [640, 516] },
       "Scene_MultiPartyEdit" => { :id => :mf_multi_formation_screen, :title => "Party Formation", :size => [648, 498] },
