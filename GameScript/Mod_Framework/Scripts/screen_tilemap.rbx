@@ -2,6 +2,7 @@
 #  screen_tilemap.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Drew one or two chunks ahead a frame while a walk leaves the time, no more four or five at once
 #      Paulinchen  2026-12-25: Had the DLL draw all of a chunk's tiles at once, so a chunk is drawn whole
 #                            - Halved the most time a frame spends on the chunks ahead
 #      Paulinchen  2026-12-24: Drew the chunks ahead of the view in small pieces over several frames
@@ -82,7 +83,7 @@ module Mod_Framework
 
       # The least and the most seconds a frame spends drawing chunks ahead of the view, looked at after
       # each chunk, see Tilemap#budget.
-      BUDGET, MOST_BUDGET = 0.005, 0.010
+      BUDGET, MOST_BUDGET = 0.002, 0.010
 
       # More frames than any, until a view reaches what it does not move to.
       NEVER = 1 << 29
