@@ -2,6 +2,7 @@
 #  message_room_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that the gift list under a question keeps the game's rows in one column, inside the box over the Bar
 #      Paulinchen  2026-12-24: Checked that the box of a question with two choices or a number ends on the top of a box docked at the bottom
 #                            - Checked that the choice list ends at the message's right edge on a screen wider than the message's band
 #      Paulinchen  2026-12-21: Checked the message the player moves with Alt, the boxes with it following it, on a page change, beside a
@@ -299,11 +300,12 @@ in_game_folder do
   end
 end
 
-# The game's map with the choice list and the number input a message keeps, each sized as the game
-# sizes it only once it is placed, the number made without a height.
+# The game's map with the choice list, the number input and the gift list a message keeps, each sized
+# as the game sizes it only once it is placed, the number made without a height; the gift list of four
+# rows in two columns as wide as the game's screen.
 QUESTION_GAME = lambda do
   SPEECH_MAP.call
-  Object.send(:remove_const, :Window_NumberInput) if Object.const_defined?(:Window_NumberInput)
+  [:Window_NumberInput, :Window_KeyItem].each { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
   Object.class_eval <<-RUBY
     class Window_ChoiceList
       attr_accessor :viewport, :active, :pause, :arrows_visible, :ox, :oy
@@ -325,16 +327,34 @@ QUESTION_GAME = lambda do
       def col_max; 4; end
       def update_placement; self.width, self.height = 104, 48; end
     end
+    class Window_KeyItem < Window_Base
+      attr_accessor :viewport, :active, :pause, :arrows_visible, :ox, :oy
+      def initialize(message)
+        super(0, 0, 640, 120)
+        @message_window, @openness, @ox, @oy, @contents_opacity, @opacity = message, 0, 0, 0, 255, 255
+        create_contents
+      end
+      def standard_padding; 12; end
+      def spacing; 32; end
+      def col_max; 2; end
+      def item_max; 6; end
+      def item_width; (width - 2 * standard_padding + spacing) / col_max - spacing; end
+      def create_contents; self.contents = Bitmap.new(width - 24, height - 24); end
+      def update_placement; self.y = 0; end
+    end
+    class Window_PresentItem < Window_KeyItem; end
     class Game_Message
-      attr_accessor :digits
+      attr_accessor :digits, :present_actor_id
       def num_input?; !digits.nil?; end
+      def present_choice?; present_actor_id.to_i > 0; end
     end
   RUBY
 end
 
 # With Speech Bubbles on, a question of one row over a Bar at the bottom: the box the framework
-# draws, its text and the two choices or the number under it, ends on the Bar's top, and so does a
-# line that asks nothing; the text pages by its own rows, whatever the box holds.
+# draws, its text and the two choices, the number or the gifts under it, ends on the Bar's top, and so
+# does a line that asks nothing; the text pages by its own rows, whatever the box holds, and the gifts
+# keep a row's width in one column of the box.
 in_game_folder do
   tree = FakeTree.new
   fake = tree_dll(tree)
@@ -360,24 +380,37 @@ in_game_folder do
     message.instance_variable_set(:@choice_window, choices)
     number = Window_NumberInput.new(message)
     message.instance_variable_set(:@number_window, number)
+    gifts = Window_PresentItem.new(message)
+    message.instance_variable_set(:@present_window, gifts)
     # The height of what the box draws: its contents parts under one another and its paper's frame and room.
     drawn = lambda do
       parts = tree.nodes.values.select { |node| engine::Tree.component(tree.nodes.key(node)).is_a?(engine::GameContents) && node[:props]["visible"] != false }
       parts.map { |node| Array(node[:props]["size"])[1] || node[:props]["measured"][1] }.inject(0, :+) + 2 * (engine::Box::FRAME + engine::Builtins.spacing(speech::PADDING))
     end
-    ends = lambda do |asked, digits|
+    ends = lambda do |asked, digits, gifted = 0|
+      $game_message.present_actor_id = gifted
       $game_message.choices = asked
       $game_message.digits = digits
       message.process_all_text
       message.new_page("Open it?", {})
-      opened = digits ? number : asked.empty? ? nil : choices
-      [choices, number].each { |window| window.openness = window.equal?(opened) ? 255 : 0 }
+      opened = gifted > 0 ? gifts : digits ? number : asked.empty? ? nil : choices
+      [choices, number, gifts].each { |window| window.openness = window.equal?(opened) ? 255 : 0 }
       opened.update_placement if opened
       3.times { frame }
       [speech.page_of(message).kind, message.y + drawn.call, message.contents.height]
     end
-    check("the box of a question with two choices or with a number ends on the Bar's top, as that of a line alone, and its text pages by its " \
-          "one row [kind, the box's bottom, the height of the text's contents; two choices, a number, alone]",
-          [ends.call(%w[Yes No], nil), ends.call([], 4), ends.call([], nil)], [[:box, 448, speech::LINE]] * 3)
+    check("the box of a question with two choices, with a number or with gifts ends on the Bar's top, as that of a line alone, and its text pages by its " \
+          "one row [kind, the box's bottom, the height of the text's contents; two choices, a number, gifts, alone]",
+          [ends.call(%w[Yes No], nil), ends.call([], 4), ends.call([], nil, 1), ends.call([], nil)], [[:box, 448, speech::LINE]] * 4)
+
+    ends.call([], nil, 1)
+    gifts.create_contents
+    narrow = [gifts.col_max, gifts.item_width, gifts.x == message.x, gifts.width == message.width, gifts.contents.font.size]
+    speech.instance_variable_set(:@on, false)
+    message.new_page("Open it?", {})
+    gifts.width = 632
+    check("the gifts show one column of whole rows inside the box, in its font, and the game's two in a list as wide as its screen beside a scrollbar " \
+          "[columns, a row's width, at the box's left, as wide as it, the font; columns, a row's width]",
+          [narrow, gifts.col_max, gifts.item_width], [[1, 280, true, true, speech::FONT], 2, 288])
   end
 end

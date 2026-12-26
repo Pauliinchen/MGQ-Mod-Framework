@@ -2,6 +2,8 @@
 #  game_message_room.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Kept the rows of the item choice and the gift list as wide as the game's, in fewer columns where the message is narrow
+#                            - Listed every box the message asks with once, so the gift list and the extended choices follow a moved message too
 #      Paulinchen  2026-12-24: Ended the choice list at the message's right edge where the screen is wider than the message's band
 #      Paulinchen  2026-12-22: Took the shared test of whether a box covers the message
 #      Paulinchen  2026-12-21: Let the player move the game's message with Alt, the boxes with it following it, kept in its room
@@ -40,9 +42,15 @@ module Mod_Framework
     # The name of the map's message while the player arranges the boxes.
     PLACE_NAME = "Message"
 
-    # The boxes the game's message keeps beside it, by the game's names, that place themselves again
-    # by their own rule as the player moves the message while they wait for the player.
-    FOLLOWING = [:@choice_window, :@number_window, :@item_window]
+    # What the game's message may ask of the player, by the game's question, and the box it keeps for
+    # that, which places itself again by its own rule as the player moves the message while it waits
+    # for the player.
+    ASKED = { :ex_choice? => :@ex_choice_window, :choice? => :@choice_window, :num_input? => :@number_window, :item_choice? => :@item_window,
+              :present_choice? => :@present_window }.freeze
+
+    # The least width of a row of the item choice and the gift list: an icon, a name and a count, a
+    # little under the game's own in its two columns, so its list keeps both beside a scrollbar.
+    ITEM_ROW = 280
 
     extend Logging
 
@@ -144,18 +152,25 @@ module Mod_Framework
     end
 
     # Places the boxes with the message anew beside it once it moved: the name box and each box of
-    # FOLLOWING that waits for the player, each by its own rule.
+    # ASKED that waits for the player, each by its own rule.
     #
     # @param window [Window_Message] The message window.
     def self.follow(window)
       name = window.instance_variable_get(:@name_window)
       place_name_again(name) if waiting?(name)
-      FOLLOWING.each do |variable|
+      ASKED.each_value do |variable|
         box = window.instance_variable_get(variable)
         box.update_placement if waiting?(box) && box.respond_to?(:update_placement)
       end
     end
     private_class_method :follow
+
+    # Tells what the game's message asks of the player now.
+    #
+    # @return [Symbol, nil] The game's question, one of ASKED, nil for none.
+    def self.asked
+      ASKED.keys.find { |question| $game_message.respond_to?(question) && $game_message.__send__(question) }
+    end
 
     # Tells whether a box with the message shows and waits for the player, such as a choice list
     # before a pick, whose rule reads what the game's message holds then.
@@ -292,6 +307,17 @@ module Mod_Framework
       log_once([:place_key_item, box.class], "placing #{box.class} in the message's room failed: #{Logging.failure(e)}")
     end
 
+    # Tells the columns of the item choice or the gift list: the game's, but no more than fit in its
+    # width in rows of ITEM_ROW, one at the least.
+    #
+    # @param box [Window_KeyItem] The box.
+    # @param game [Integer] The columns the game gives it.
+    # @return [Integer] The columns.
+    def self.item_columns(box, game)
+      gap = box.spacing
+      [[game, (box.width - 2 * box.standard_padding + gap) / (ITEM_ROW + gap)].min, 1].max
+    end
+
     # Lays the message's dim background under the message alone, which the game draws across the
     # whole screen, where it would lie over a box docked at a side.
     #
@@ -384,7 +410,12 @@ module Mod_Framework
       end
       Hooks.after(::Window_ChoiceList, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_beside_message(self, :right, 0) } if defined?(::Window_ChoiceList)
       Hooks.after(::Window_NumberInput, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_beside_message(self, :center, NUMBER_GAP) } if defined?(::Window_NumberInput)
-      Hooks.after(::Window_KeyItem, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_key_item(self) } if defined?(::Window_KeyItem)
+      return unless defined?(::Window_KeyItem)
+
+      Hooks.after(::Window_KeyItem, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_key_item(self) }
+      return unless ::Window_KeyItem.method_defined?(:col_max)
+
+      Hooks.around(::Window_KeyItem, :col_max, LOG_TAG, nil, :lend => true) { |box, _args, original| Mod_Framework::MessageRoom.item_columns(box, original.call) }
     end
 
     Run.on_start(LOG_TAG) { Mod_Framework::MessageRoom.install }

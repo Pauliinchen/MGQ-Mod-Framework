@@ -2,6 +2,7 @@
 #  map_clicks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Left the open gift list and extended choices alone on a click outside them, as the other choices
 #      Paulinchen  2026-12-11: Asked Game.character? whether a listed value is a map character
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
 #                            - Walked the leader on a left click on the free map that no mod took
@@ -655,11 +656,11 @@ module Mod_Framework
         end
         private_class_method :message_shows?
 
-        # Tells whether the game asks with its message: its choices, number input or item choice.
+        # Tells whether the game asks with its message, such as with its choices (MessageRoom::ASKED).
         #
         # @return [Boolean] Whether it does.
         def self.asking?
-          [:choice?, :num_input?, :item_choice?].any? { |method| $game_message.respond_to?(method) && $game_message.send(method) }
+          MessageRoom.asked ? true : false
         end
         private_class_method :asking?
 

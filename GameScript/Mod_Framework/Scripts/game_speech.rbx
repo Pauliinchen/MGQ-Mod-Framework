@@ -2,6 +2,8 @@
 #  game_speech.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Made a page that asks with the item choice or the gift list as wide as its rows, the list in the page's font
+#                            - Counted the gift list in the height of a box that asks with it
 #      Paulinchen  2026-12-24: Showed a line without a speaker beside the party leader in an event the player started by confirm, such as a sign's
 #                            - Kept the Message log with each save
 #                            - Placed the box of a line without a name by the height it draws, its choices counted, so it ends at the Bar's top
@@ -172,10 +174,6 @@ module Mod_Framework
     # What found the place of a line no one speaks beside the party leader, for the log.
     INTERACTION = "interaction"
 
-    # What a message may ask of the player under its text, by the game's question, and the window
-    # it keeps for that.
-    ASKED = { :ex_choice? => :@ex_choice_window, :choice? => :@choice_window, :num_input? => :@number_window, :item_choice? => :@item_window }.freeze
-
     # The game's code that opens the window of the party's gold, as its message converts it.
     GOLD_CODE = "\e$"
 
@@ -335,12 +333,16 @@ module Mod_Framework
     end
     private_class_method :hook_window
 
-    # Hooks the message's choice list: while its message draws as speech, its choices take the
-    # page's font and line height, as the page's text does.
+    # Hooks the lists the message asks with: while the message draws as speech, its choices take the
+    # page's font and line height, as the page's text does, and its item choice and gift list the
+    # page's font, their rows as high as an icon.
     def self.hook_choices
       choosing = lambda { |list| !page_of(list.instance_variable_get(:@message_window)).nil? }
       Hooks.around(::Window_ChoiceList, :line_height, TAG, nil, :guard => choosing) { |list, _args, _original| Mod_Framework::Speech.page_of(list.instance_variable_get(:@message_window)).line }
       Hooks.after(::Window_ChoiceList, :reset_font_settings, TAG) { |*_args| Mod_Framework::Speech.sized(self, Mod_Framework::Speech.page_of(@message_window)) }
+      return unless defined?(::Window_KeyItem) && ::Window_KeyItem.method_defined?(:create_contents)
+
+      Hooks.after(::Window_KeyItem, :create_contents, TAG) { Mod_Framework::Speech.sized(self, Mod_Framework::Speech.page_of(@message_window)) }
     end
     private_class_method :hook_choices
 
@@ -582,8 +584,7 @@ module Mod_Framework
     # @param window [Window_Message] The window.
     # @return [Window_Base, nil] The window, nil for a message that asks nothing.
     def self.asked_window(window)
-      asked = ASKED.keys.find { |each| $game_message.respond_to?(each) && $game_message.__send__(each) }
-      kept = asked && window.instance_variable_get(ASKED[asked])
+      kept = asking(window)
       return nil unless kept
 
       if kept.is_a?(::Window_ChoiceList)
@@ -594,6 +595,26 @@ module Mod_Framework
       kept
     end
     private_class_method :asked_window
+
+    # Hands out the window of what the message asks of the player, as it is.
+    #
+    # @param window [Window_Message] The window.
+    # @return [Window_Base, nil] The window, nil for a message that asks nothing.
+    def self.asking(window)
+      asked = MessageRoom.asked
+      asked && window.instance_variable_get(MessageRoom::ASKED[asked])
+    end
+    private_class_method :asking
+
+    # Tells the width the list a message asks with needs inside its page: a row's of the item choice
+    # and the gift list.
+    #
+    # @param window [Window_Message] The window.
+    # @return [Integer] The width, 0 for a message that asks with neither.
+    def self.list_width(window)
+      defined?(::Window_KeyItem) && asking(window).is_a?(::Window_KeyItem) ? MessageRoom::ITEM_ROW : 0
+    end
+    private_class_method :list_width
 
     # Sizes the message to its page, or to the game's own size without one, with contents to match,
     # and places it through the game's placement, which MessageRoom keeps in the free room.
@@ -996,8 +1017,9 @@ module Mod_Framework
 
     # Sizes a page: the box over the Bar as wide as the screen leaves, the others as narrow as
     # holds the page in the game's rows, no wider than WIDEST and no narrower than the rows broken
-    # as Japanese (Measure#break_rows), with room for the pause sign after its last line (signed),
-    # and as high as its lines; and tells whether it is its message's last page.
+    # as Japanese (Measure#break_rows) or as a list it asks with (list_width), with room for the pause
+    # sign after its last line (signed), and as high as its lines; and tells whether it is its
+    # message's last page.
     #
     # @param window [Window_Message] The window.
     # @param page [Page] The page, whose width, rows, font and line it sets.
@@ -1007,14 +1029,15 @@ module Mod_Framework
       page.font = full ? FULL_FONT : FONT
       page.line = full ? FULL_LINE : LINE
       widest = full ? full_text_width(page) : WIDEST
-      width = [full ? widest : NARROWEST, measure.break_rows(window.contents, text, widest, page.font)].max
+      list = full ? 0 : list_width(window)
+      width = [full ? widest : NARROWEST, list, measure.break_rows(window.contents, text, widest, page.font)].max
       loop do
         width = [width, widest].min
         fitted = measure.fit(window.contents, text, width, page.font, ROWS)
         lines = fitted[1]
         if lines || width >= widest
           width, lines = signed(window, page, text, snug(window, page, text, fitted, width), lines) unless full
-          page.width = width
+          page.width = [width, list].max
           page.rows = [lines || ROWS, full ? FULL_ROWS : 1].max
           page.column = full ? width : column(window, page, text)
           page.last = lines && text !~ /\f.*\S/m ? true : false
