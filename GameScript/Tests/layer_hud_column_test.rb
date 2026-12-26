@@ -2,6 +2,7 @@
 #  layer_hud_column_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Covered a column that counts from the middle of the screen
 #      Paulinchen  2026-11-09: Covered a fading box taken off at once, which frees its place in the column
 #                            - Covered a column defined anew, which moves its box, and a box that joins a column defined after it showed
 #                            - Created
@@ -46,7 +47,7 @@ in_game_folder do
     load_mod("Patch/Battle_Column.rb", BATTLE_COLUMN)
     frame
     check("the column is logged as defined",
-          layer_lines.include?("Patch/Battle_Column.rb defined the column :battle_left at [16, 4], 8 px apart, each hud with its left edge there"), true)
+          layer_lines.include?("Patch/Battle_Column.rb defined the column :battle_left at [16, 4] from the left edge, 8 px apart, each hud with its left edge there"), true)
 
     # A box in the column hands the tree its column instead of its spot and slides from the left,
     # though the top edge lies nearer.
@@ -57,7 +58,7 @@ in_game_folder do
     tree.rects[first_root.node] = [16, 4, 288, 30]
     frame
     check("the box takes its column's place and no spot of its own [column, movable, at, dock]",
-          props.call(first_root).values_at("column", "movable", "at", "dock"), [["battle_left", 16, 4, 8, "left"], false, nil, nil])
+          props.call(first_root).values_at("column", "movable", "at", "dock"), [["battle_left", 16, 4, 8, "left", "top_left"], false, nil, nil])
     check("it slides in from the column's side", first_root.base_surface.instance_variable_get(:@sprite).x, 16 - (304 * (14 / 15.0)**2).round)
     14.times { frame }
 
@@ -103,7 +104,7 @@ in_game_folder do
     frame
     ui.column :battle_left, at: [24, 40], gap: 8
     frame
-    check("the box moves with its column defined anew", props.call(third_root)["column"], ["battle_left", 24, 40, 8, "left"])
+    check("the box moves with its column defined anew", props.call(third_root)["column"], ["battle_left", 24, 40, 8, "left", "top_left"])
     third.hide(at_once: true)
 
     # A column no mod defined leaves the box at its own place.
@@ -113,9 +114,9 @@ in_game_folder do
     check("a box in an unknown column shows at its own spot [column, at]", props.call(lost_root).values_at("column", "at"), [nil, [300, 300]])
     check("the unknown column is logged as refused",
           layer_lines.include?("Battle Column put a hud in the column :battle_middle, refused: no UI.column defined it, so the hud shows at its own place"), true)
-    ui.column :battle_middle, at: [320, 4], align: :center
+    ui.column :battle_middle, at: [0, 4], anchor: :top
     frame
-    check("the box joins the column once a mod defines it [column, at]", props.call(lost_root).values_at("column", "at"), [["battle_middle", 320, 4, 4, "center"], nil])
+    check("the box joins the column once a mod defines it [column, at]", props.call(lost_root).values_at("column", "at"), [["battle_middle", 0, 4, 4, "center", "top"], nil])
 
     refusal = begin
       eval("Mod_Framework::UI.column :battle_right, at: [632, 88], allign: :right", TOPLEVEL_BINDING, "Patch/Battle_Column.rb", 7)

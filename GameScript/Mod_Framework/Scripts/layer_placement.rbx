@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Let a column's spot count from the middle or the right edge of the screen (anchor: of UI.column)
 #      Paulinchen  2026-12-24: Began a hud with at: :game_window at the parts it shows, as large as they are
 #                            - Put a window with layer: :dialogs in the dialogs' band
 #      Paulinchen  2026-12-23: Placed a bubble that stands at at: as a hud, at its own depth among the bubbles
@@ -64,9 +65,13 @@ module Mod_Framework
         COLUMN_GAP = 4
 
         # The params UI.column takes besides the column's name.
-        COLUMN_PARAMS = [:at, :gap, :align]
+        COLUMN_PARAMS = [:at, :gap, :align, :anchor]
 
-        # The columns of huds the mods defined, by name: [name, x, y, gap, align] as C#'s tree takes it.
+        # The zones a column's spot counts from, Docks.ColumnAnchors in C#, each with how its huds
+        # line up unless told and what the log calls the spot's x.
+        COLUMN_ANCHORS = { :top_left => [:left, "from the left edge"], :top => [:center, "from the middle"], :top_right => [:right, "from the right edge"] }
+
+        # The columns of huds the mods defined, by name: [name, x, y, gap, align, anchor] as C#'s tree takes it.
         @columns = {}
 
         # The game windows parts of a hud with box: :art draw, each true, which a window under one
@@ -821,18 +826,20 @@ module Mod_Framework
         # that name it there.
         #
         # @param name [Symbol, String] The column's name.
-        # @param params [Hash] :at, :gap and :align, see UI.column.
+        # @param params [Hash] :at, :gap, :align and :anchor, see UI.column.
         # @param lines [Array<String>] The calls that led here.
         # @raise [MarkupError] A param is unknown or does not fit.
         def self.define_column(name, params, lines)
           check_column(name, params)
           x, y = params[:at]
           gap = params[:gap] || COLUMN_GAP
-          align = params[:align] || :left
+          anchor = params[:anchor] || :top_left
+          aligned, counted = COLUMN_ANCHORS[anchor]
+          align = params[:align] || aligned
           again = @columns.key?(name.to_sym)
-          @columns[name.to_sym] = [name.to_s, x, y, gap, align.to_s]
+          @columns[name.to_sym] = [name.to_s, x, y, gap, align.to_s, anchor.to_s]
           lined = align == :center ? "its middle" : "its #{align} edge"
-          log("#{Root.mod_file(lines)} #{again ? 'defined anew' : 'defined'} the column #{name.inspect} at [#{x}, #{y}], #{gap} px apart, each hud with #{lined} there")
+          log("#{Root.mod_file(lines)} #{again ? 'defined anew' : 'defined'} the column #{name.inspect} at [#{x}, #{y}] #{counted}, #{gap} px apart, each hud with #{lined} there")
           Layer.place_column_again(name.to_s)
           nil
         end
@@ -844,7 +851,7 @@ module Mod_Framework
         # @raise [MarkupError] A param is unknown or does not fit.
         def self.check_column(name, params)
           raise MarkupError, "UI.column takes a Symbol or a text as its name, not #{Declarations.show(name)}" unless name.is_a?(Symbol) || name.is_a?(String)
-          raise MarkupError, "UI.column takes its params as at:, gap: and align:, not #{Declarations.show(params)}" unless params.is_a?(Hash)
+          raise MarkupError, "UI.column takes its params as at:, gap:, align: and anchor:, not #{Declarations.show(params)}" unless params.is_a?(Hash)
 
           unknown = params.keys.find { |key| !COLUMN_PARAMS.include?(key) }
           if unknown
@@ -856,9 +863,12 @@ module Mod_Framework
 
           gap = params[:gap]
           raise MarkupError, "UI.column takes gap: as pixels, not #{Declarations.show(gap)}" unless gap.nil? || (gap.is_a?(Integer) && gap >= 0)
-          return if params[:align].nil? || COLUMN_ALIGNS.include?(params[:align])
 
-          raise MarkupError, "UI.column takes align: #{COLUMN_ALIGNS.map { |each| each.inspect }.join(', ')}, not #{Declarations.show(params[:align])}"
+          { :align => COLUMN_ALIGNS, :anchor => COLUMN_ANCHORS.keys }.each do |key, values|
+            next if params[key].nil? || values.include?(params[key])
+
+            raise MarkupError, "UI.column takes #{key}: #{values.map { |each| each.inspect }.join(', ')}, not #{Declarations.show(params[key])}"
+          end
         end
         private_class_method :check_column
 
@@ -867,7 +877,7 @@ module Mod_Framework
         #
         # @param part [Layer::Part] The hud's part.
         # @param name [Symbol, String] The column's name.
-        # @return [Array, nil] [name, x, y, gap, align], nil for a column no mod defined.
+        # @return [Array, nil] [name, x, y, gap, align, anchor], nil for a column no mod defined.
         def self.column_place(part, name)
           place = @columns[name.to_s.to_sym]
           return place if place
@@ -895,9 +905,11 @@ module Mod_Framework
     # hud shown before its column was defined joins it then.
     #
     # @param name [Symbol, String] The column's name, such as :battle_left.
-    # @param params [Hash] at: [x, y], the spot of its newest hud's top; gap:, the pixels between two
+    # @param params [Hash] at: [x, y], the spot of its newest hud's top; anchor: :top_left (the
+    #   default), :top or :top_right, where x counts from: right from the screen's left edge or its
+    #   middle, or left from its right edge, at every size of the screen; gap:, the pixels between two
     #   huds, 4 by default; align: :left, :center or :right, which edge of each hud lies at x, its
-    #   middle with :center, :left by default.
+    #   middle with :center, by default the one of the anchor's side.
     # @return [nil] Always.
     # @raise [Engine::MarkupError] A param is unknown or does not fit.
     def self.column(name, params = {})

@@ -205,7 +205,7 @@ module Mod_Framework
       # :edges (the edges the player may move it to) it docks at its own length, in the middle of
       # its edge or where the player left it along it, claims the band of its thickness along the
       # whole edge and never leaves an edge as the player moves it.
-      # :column ([name, x, y, gap, align] of Placement) stacks it in a named column, where it keeps
+      # :column ([name, x, y, gap, align, anchor] of Placement) stacks it in a named column, where it keeps
       # its place while it fades out, hidden or closed, and slides from the column's side.
       # :beside puts it beside a component, a game window, a place [x, y, width, height] or an object
       # whose current answers one of those, on :beside_side (:top, :bottom, :left, :right or :over to

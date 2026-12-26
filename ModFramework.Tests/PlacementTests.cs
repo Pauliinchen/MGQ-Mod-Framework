@@ -2,6 +2,7 @@
 //  PlacementTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Checked a column in the middle and one at the right edge on a wider screen
 //      Paulinchen  2026-11-16: Checked a box docked at its own length that claims its band, slides along its edge and moves to an
 //                              edge whose sizes hold it, the zones keeping out of its band
 //                            - Checked a box of a zone that keeps its zone while the player only resizes it and leaves it once moved
@@ -342,12 +343,12 @@ public sealed class PlacementTests
     /// Asserts that the huds of a column stack down from its spot by their heights and its gap, the
     /// newest on top, that a new one pushes the others down by its height and the gap, that a
     /// leaving one keeps its place and is pushed along until its fade ends, then the others close up
-    /// at once, and that a centered column centers each hud on its spot.
+    /// at once, and that a column in the middle or at the right edge follows the screen's width.
     /// </summary>
     [Fact]
     public void Column_StacksNewestFirstAndClosesUpOnceALeavingHudIsGone()
     {
-        RubyArray left = ["battle_left", 8, 88, 8, "left"];
+        RubyArray left = ["battle_left", 8, 88, 8, "left", "top_left"];
         _tree.Frame(Adds(Node(1, null, "box", ("size", Pair(288, 40)), ("column", left))));
         RubyHash report = _tree.Frame(Adds(Node(2, null, "box", ("size", Pair(288, 64)), ("column", left))));
         Assert.Equal([8, 88, 288, 64], Rect(report, 2));
@@ -370,10 +371,18 @@ public sealed class PlacementTests
         report = _tree.Frame(new RubyHash { { "remove", new RubyArray { 2 } } });
         Assert.Equal([8, 160, 288, 40], Rect(report, 1));
 
-        RubyArray top = ["battle_top", 320, 52, 2, "center"];
+        RubyArray top = ["battle_top", 0, 52, 2, "center", "top"];
         _tree.Frame(Adds(Node(5, null, "box", ("size", Pair(200, 16)), ("column", top))));
         report = _tree.Frame(Adds(Node(6, null, "box", ("size", Pair(100, 16)), ("column", top))));
         Assert.Equal([270, 52, 100, 16], Rect(report, 6));
         Assert.Equal([220, 70, 200, 16], Rect(report, 5));
+
+        RubyArray right = ["battle_right", 8, 88, 8, "right", "top_right"];
+        report = _tree.Frame(Adds(Node(7, null, "box", ("size", Pair(288, 40)), ("column", right))));
+        Assert.Equal([344, 88, 288, 40], Rect(report, 7));
+
+        report = _tree.Frame(new RubyHash { { "screen", Pair(800, 600) } });
+        Assert.Equal([504, 88, 288, 40], Rect(report, 7));
+        Assert.Equal([350, 52, 100, 16], Rect(report, 6));
     }
 }

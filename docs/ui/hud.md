@@ -239,10 +239,15 @@ end
   height and the gap the frame it comes, without sliding, while it comes as its `enter:` says.
 - A box that leaves, by `hide` or while its `hide_while:` answers true, keeps its place until its
   `leave:` ends; then the boxes below close up at once.
-- `align:` says which edge of each box lies at the spot's x: `:left` (the default), `:right`, or
-  `:center` for its middle, such as a strip at the top whose width the mod does not know:
-  `UI.column :battle_top, at: [Graphics.width / 2, 52], gap: 2, align: :center`. A box slides in
-  from the side its column lines up on.
+- `anchor:` says where the spot's x counts from: the screen's left edge with `:top_left` (the
+  default), its middle with `:top` or its right edge with `:top_right`. The column stays there at
+  every screen resolution and UI size: `UI.column :battle_right, at: [8, 88], anchor: :top_right`
+  keeps its boxes 8 pixels from the right edge. Do not work an edge out from `Graphics.width` as the
+  mod loads: it changes with the resolution.
+- `align:` says which edge of each box lies at the spot's x: `:left`, `:right`, or `:center` for its
+  middle. Unless told it follows `anchor:`, so a strip at the top whose width the mod does not know
+  takes only `UI.column :battle_top, at: [0, 52], gap: 2, anchor: :top`. A box slides in from the
+  side its column lines up on.
 - A box in a column leaves its `anchor:`, `dock:` and `at:` aside and does not move with Alt. One
   naming a column no `UI.column` defined shows at its own place, and the log says so; it joins the
   column once a `UI.column` defines it.

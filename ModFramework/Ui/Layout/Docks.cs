@@ -2,6 +2,7 @@
 //  Docks.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Counted a column's spot from the left, the middle or the right of the screen
 //      Paulinchen  2026-12-21: Told whether a root of a zone at a width ends a gap before the roots of the other zones in its row
 //      Paulinchen  2026-11-16: Docked a root shorter than its edge at its own length and spot along it, claiming the band along the whole edge
 //                            - Told the room the edge docks leave free
@@ -80,6 +81,11 @@ internal static class Docks
     /// their right edge on it.
     /// </summary>
     public static readonly string[] ColumnAligns = ["left", "center", "right"];
+
+    /// <summary>
+    /// The zones of the screen a column's spot counts from.
+    /// </summary>
+    public static readonly string[] ColumnAnchors = ["top_left", Top, "top_right"];
 
     /// <summary>
     /// Tells the column and the row of a zone.
@@ -190,8 +196,9 @@ internal static class Docks
     /// up across by the column's align.
     /// </summary>
     /// <param name="members">The roots, each with its column and its size.</param>
+    /// <param name="screenWidth">The screen's width.</param>
     /// <returns>Each root's place in the order given.</returns>
-    public static LayoutRect[] Stack(IReadOnlyList<Stacked> members)
+    public static LayoutRect[] Stack(IReadOnlyList<Stacked> members, int screenWidth)
     {
         ArgumentNullException.ThrowIfNull(members);
         var places = new LayoutRect[members.Count];
@@ -202,11 +209,17 @@ internal static class Docks
             {
                 (ColumnPlace place, _, LayoutRect size) = members[index];
                 int y = top ?? place.Y;
+                int spot = Cell(place.Anchor).Column switch
+                {
+                    0 => place.X,
+                    1 => screenWidth / 2 + place.X,
+                    _ => screenWidth - place.X,
+                };
                 int x = place.Align switch
                 {
-                    "center" => place.X - size.Width / 2,
-                    "right" => place.X - size.Width,
-                    _ => place.X,
+                    "center" => spot - size.Width / 2,
+                    "right" => spot - size.Width,
+                    _ => spot,
                 };
                 places[index] = new LayoutRect(x, y, size.Width, size.Height);
                 top = y + size.Height + place.Gap;
@@ -518,11 +531,12 @@ internal readonly record struct Docked(string Zone, string? Edge, int Order, int
 /// and how each lines up with the spot across.
 /// </summary>
 /// <param name="Name">The column's name.</param>
-/// <param name="X">The spot's left, middle or right, by <paramref name="Align"/>.</param>
+/// <param name="X">The spot's pixels in from the left or right edge of the screen or right of its middle, by <paramref name="Anchor"/>.</param>
 /// <param name="Y">The spot's top.</param>
 /// <param name="Gap">The pixels between two of its roots.</param>
 /// <param name="Align">One of <see cref="Docks.ColumnAligns"/>.</param>
-internal readonly record struct ColumnPlace(string Name, int X, int Y, int Gap, string Align);
+/// <param name="Anchor">One of <see cref="Docks.ColumnAnchors"/>.</param>
+internal readonly record struct ColumnPlace(string Name, int X, int Y, int Gap, string Align, string Anchor);
 
 /// <summary>
 /// A root stacked in a named column.

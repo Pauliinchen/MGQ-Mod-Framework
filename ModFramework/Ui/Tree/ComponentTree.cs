@@ -2,6 +2,7 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Placed the columns by the screen's width
 //      Paulinchen  2026-12-24: Gave the focus back below once a root's focused part went and the root holds no buttons
 //                            - Put a root of the UI layer on top as it rises to a greater depth, and back at its place as it goes down
 //      Paulinchen  2026-12-14: Hid a tooltip the pointer showed once its component moved, and moved one a key's focus showed with it
@@ -1551,7 +1552,7 @@ internal sealed partial class ComponentTree : IUiModel
             }
         }
 
-        LayoutRect[] columnPlaces = Docks.Stack(stacked);
+        LayoutRect[] columnPlaces = Docks.Stack(stacked, width);
         for (int index = 0; index < stackedAt.Count; index++)
         {
             (Node stackedRoot, _, bool stackedDirty) = placed[stackedAt[index]];

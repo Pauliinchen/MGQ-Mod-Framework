@@ -2,6 +2,7 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Read where on the screen a column's spot counts from
 //      Paulinchen  2026-12-24: Let a root of the UI layer take the focus as it opens only while it holds the game's buttons
 //                            - Added a root's place among its depth before it rose
 //      Paulinchen  2026-12-22: Added whether a box keeps to the end of what it holds until the player scrolls it
@@ -1695,9 +1696,9 @@ internal sealed class Node
     /// <summary>
     /// Reads a root's column.
     /// </summary>
-    /// <param name="value">[name, x, y, gap, align], nil for none.</param>
+    /// <param name="value">[name, x, y, gap, align, anchor], nil for none.</param>
     /// <returns>The column, null for none.</returns>
-    /// <exception cref="BridgeRequestException">Its gap is below 0 or no align has its name.</exception>
+    /// <exception cref="BridgeRequestException">Its gap is below 0 or no align or anchor has its name.</exception>
     private static ColumnPlace? ColumnOf(RubyValue value)
     {
         if (value.IsNil)
@@ -1706,7 +1707,8 @@ internal sealed class Node
         }
 
         RubyArray column = value.AsArray();
-        return new ColumnPlace(column[0].AsText(), column[1].AsInt(), column[2].AsInt(), Whole("column gap", column[3]), NameOf("column align", column[4], Docks.ColumnAligns) ?? "left");
+        return new ColumnPlace(column[0].AsText(), column[1].AsInt(), column[2].AsInt(), Whole("column gap", column[3]), NameOf("column align", column[4], Docks.ColumnAligns) ?? "left",
+                               NameOf("column anchor", column[5], Docks.ColumnAnchors) ?? "top_left");
     }
 
     /// <summary>
