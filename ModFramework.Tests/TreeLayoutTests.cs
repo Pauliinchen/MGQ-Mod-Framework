@@ -2,6 +2,7 @@
 //  TreeLayoutTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Checked that the right list of two in a game arrangement ends at the right edge of the window over them
 //      Paulinchen  2026-12-12: Checked that a steady help moved among the panes keeps its tallest height
 //                            - Checked that a box over the middle of a game arrangement lies in the room under the help in whole rows
 //      Paulinchen  2026-12-11: Checked that a help joined to the tabs keeps two lines right on them, a longer help scrolling by itself
@@ -460,6 +461,37 @@ public sealed class TreeLayoutTests
         Assert.Equal([460, 0, 136, 24], Rect(report, 13));
         Assert.Equal([0, 28, 280, 336], Rect(report, 14));
         Assert.Equal([284, 28, 312, 336], Rect(report, 15));
+    }
+
+    /// <summary>
+    /// Asserts that the right of two lists side by side ends at the right edge of the window over
+    /// them in a game arrangement, as in Equip Jewel, whose windows each lose their own padding, also
+    /// under a line whose window has less padding, as Party Formation's sort line, while a row that
+    /// ends before that edge in the game keeps its gap.
+    /// </summary>
+    [Fact]
+    public void GameArrangement_EndsTheRightListAtTheRightEdge()
+    {
+        var places = new RubyArray
+        {
+            new RubyArray { 0, 0, 640, 120 }, new RubyArray { 0, 120, 160, 48 }, new RubyArray { 160, 120, 160, 48 },
+            new RubyArray { 0, 168, 320, 312 }, new RubyArray { 320, 168, 320, 36 }, new RubyArray { 320, 204, 320, 276 },
+        };
+        RubyHash report = _tree.Frame(Adds(
+            Node(10, null, "window", ("at", Pair(0, 0))),
+            Node(11, 10, "stack", ("layout", "game"), ("gap", 8), ("game_places", places)),
+            Node(12, 11, "custom", Measured(616, 96)),
+            Node(13, 11, "custom", Measured(136, 24)),
+            Node(14, 11, "custom", Measured(136, 24)),
+            Node(15, 11, "custom", Measured(296, 288)),
+            Node(16, 11, "custom", Measured(308, 24)),
+            Node(17, 11, "custom", Measured(296, 252))));
+
+        Assert.Equal([0, 0, 616, 424], Rect(report, 11));
+        Assert.Equal([144, 104, 136, 24], Rect(report, 14));
+        Assert.Equal([0, 136, 296, 288], Rect(report, 15));
+        Assert.Equal([308, 136, 308, 24], Rect(report, 16));
+        Assert.Equal([320, 168, 296, 252], Rect(report, 17));
     }
 
     /// <summary>

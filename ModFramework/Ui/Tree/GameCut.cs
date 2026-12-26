@@ -2,6 +2,7 @@
 //  GameCut.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Ended the right of two lists side by side at the right edge of the window over them
 //      Paulinchen  2026-12-12: Laid a box over the middle in the room the helps leave, so it never covers a help
 //      Paulinchen  2026-12-11: Left out the gap under a band whose parts are joined to the part under them
 //      Paulinchen  2026-12-02: Grew the arrangement under a part over the others flush with the bottom by its padding
@@ -30,10 +31,11 @@ internal readonly record struct GamePlace(int X, int Y, int Width, int Height, b
 /// Lays the parts of a game screen out as the game lays its windows out: their places on the
 /// game's screen are cut along lines no window crosses, first across into bands one under another,
 /// then down into columns side by side, again inside each band and column, and each part takes its
-/// own size in its band or column, so a part that hides or draws smaller closes its gap; a window
-/// laid over the top or the foot of a larger one comes before or after it; a band whose parts are
-/// all joined has no gap under it. A part that lies over the others keeps its place on the game's
-/// screen by how the game lines it up.
+/// own size in its band or column, so a part that hides or draws smaller closes its gap; columns
+/// the game ends at the right edge of the bands around them end there too, the room left shared out
+/// between them, and each part of the last one ends there; a window laid over the top or the foot of
+/// a larger one comes before or after it; a band whose parts are all joined has no gap under it. A
+/// part that lies over the others keeps its place on the game's screen by how the game lines it up.
 /// </summary>
 internal static class GameCut
 {
@@ -72,7 +74,7 @@ internal static class GameCut
             all.Add(index);
         }
 
-        return all.Count == 0 ? (0, 0) : Group(all, Apart(places), sizes, gap, spots, 0, 0);
+        return all.Count == 0 ? (0, 0) : Group(all, Apart(places), sizes, gap, spots, 0, 0, Across(all, places));
     }
 
     /// <summary>
@@ -285,9 +287,10 @@ internal static class GameCut
     /// <param name="spots">Each part's offset, written.</param>
     /// <param name="x">The group's left.</param>
     /// <param name="y">The group's top.</param>
+    /// <param name="edges">Where the arrangement starts and ends across on the game's screen.</param>
     /// <returns>The group's size.</returns>
     private static (int Width, int Height) Group(List<int> group, IReadOnlyList<GamePlace> places, IReadOnlyList<(int Width, int Height)> sizes, int gap,
-                                                 (int X, int Y)[] spots, int x, int y)
+                                                 (int X, int Y)[] spots, int x, int y, (int Left, int Right) edges)
     {
         if (group.Count == 1)
         {
@@ -297,7 +300,7 @@ internal static class GameCut
 
         List<List<int>> bands = Cut(group, index => places[index].Y, index => places[index].Y + places[index].Height);
         bool across = bands.Count > 1;
-        List<List<int>> parts = across ? bands : Cut(group, index => places[index].X, index => places[index].X + places[index].Width);
+        List<List<int>> parts = across ? bands : Columns(group, places);
         if (parts.Count == 1)
         {
             return AsPlaced(group, places, sizes, spots, x, y);
@@ -305,10 +308,13 @@ internal static class GameCut
 
         int along = 0;
         int breadth = 0;
+        var widths = new int[parts.Count];
         for (int index = 0; index < parts.Count; index++)
         {
             List<int> part = parts[index];
-            (int width, int height) = across ? Group(part, places, sizes, gap, spots, x, y + along) : Group(part, places, sizes, gap, spots, x + along, y);
+            (int width, int height) = across ? Group(part, places, sizes, gap, spots, x, y + along, edges)
+                                                 : Group(part, places, sizes, gap, spots, x + along, y, edges);
+            widths[index] = width;
             breadth = Math.Max(breadth, across ? width : height);
             along += across ? height : width;
             if (index < parts.Count - 1 && !(across && part.TrueForAll(each => places[each].Joined)))
@@ -317,8 +323,79 @@ internal static class GameCut
             }
         }
 
-        return across ? (breadth, along) : (along, breadth);
+        if (!across)
+        {
+            return (along, breadth);
+        }
+
+        int end = Across(group, places).Right;
+        for (int index = 0; index < parts.Count; index++)
+        {
+            (int left, int right) = Across(parts[index], places);
+            if (widths[index] < breadth && right == end)
+            {
+                EndAtRight(parts[index], places, spots, breadth - widths[index], left > edges.Left && right == edges.Right);
+            }
+        }
+
+        return (breadth, along);
     }
+
+    /// <summary>
+    /// Tells where some parts start and end across on the game's screen.
+    /// </summary>
+    /// <param name="group">The parts by their index.</param>
+    /// <param name="places">Each part's place on the game's screen.</param>
+    /// <returns>The left of the left-most and the right of the right-most.</returns>
+    private static (int Left, int Right) Across(List<int> group, IReadOnlyList<GamePlace> places)
+    {
+        int left = int.MaxValue;
+        int right = int.MinValue;
+        foreach (int index in group)
+        {
+            left = Math.Min(left, places[index].X);
+            right = Math.Max(right, places[index].X + places[index].Width);
+        }
+
+        return (left, right);
+    }
+
+    /// <summary>
+    /// Moves a band narrower than the others to end at the right edge with them: room left beside
+    /// its columns is shared out between them; a band of one column moves whole where the game puts it
+    /// at the right edge alone, else it stays.
+    /// </summary>
+    /// <remarks>
+    /// Two windows side by side lose the padding between them, which one window across keeps, and
+    /// windows one under another may differ in their padding, as Party Formation's sort line and list.
+    /// </remarks>
+    /// <param name="band">The band's parts by their index.</param>
+    /// <param name="places">Each part's place on the game's screen.</param>
+    /// <param name="spots">Each part's offset, moved.</param>
+    /// <param name="room">The pixels left beside them.</param>
+    /// <param name="atRight">Whether it lies at the arrangement's right edge and not at its left.</param>
+    private static void EndAtRight(List<int> band, IReadOnlyList<GamePlace> places, (int X, int Y)[] spots, int room, bool atRight)
+    {
+        List<List<int>> columns = Columns(band, places);
+        int last = columns.Count - 1;
+        for (int index = 0; index <= last; index++)
+        {
+            int move = last > 0 ? room * index / last : atRight ? room : 0;
+            foreach (int part in columns[index])
+            {
+                spots[part].X += move;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cuts a group down into columns side by side.
+    /// </summary>
+    /// <param name="group">The parts by their index.</param>
+    /// <param name="places">Each part's place on the game's screen.</param>
+    /// <returns>The columns from the left.</returns>
+    private static List<List<int>> Columns(List<int> group, IReadOnlyList<GamePlace> places) =>
+        Cut(group, index => places[index].X, index => places[index].X + places[index].Width);
 
     /// <summary>
     /// Cuts a group along one axis where no part reaches over from before the line.

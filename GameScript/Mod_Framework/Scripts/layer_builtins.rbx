@@ -2,6 +2,7 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Told that columns of a stack in game: end at the right edge as the game ends them there
 #      Paulinchen  2026-12-24: Let a window lie with the dialogs by layer: :dialogs
 #                            - Took theme: :player, the player's pick, on every built-in and on a patched game window
 #                            - Gave a paper and a hud plate_opacity:, how see-through their frame and background draw
@@ -1187,7 +1188,7 @@ module Mod_Framework
                                          :game => { :type => :array,
                                                     :doc => "the places on the game's 640x480 screen of the game windows its parts draw, one per part in order, each [x, y, width, height], [x, y, width, height, true] for one that lies over the others, " \
                                                             "[x, y, width, height, :joined] for one with no gap to the part under it, [x, y, width, height, :help] for a help, both for a help right on the tabs: " \
-                                                            "the places are cut into bands and columns along lines no window crosses and each part takes its own size there, so a part that hides closes its gap; " \
+                                                            "the places are cut into bands and columns along lines no window crosses and each part takes its own size there, so a part that hides closes its gap, and columns the game ends at the right edge of the parts around them end there too; " \
                                                             "one over the others keeps its place as the game lines it up, flush with an edge or in the middle, the stack growing by its padding under one flush with the bottom edge, so what it holds lines up with theirs; " \
                                                             "one in the middle or as high as the game's screen lies in the room the helps leave, no larger than it, never makes the stack larger while parts lie among the others, and shows whole rows only where what it holds asks (contents whole_rows:)" },
                                          :spacing => { :values => STACK_SPACINGS, :default => 2, :doc => "room between its parts, 4 px a unit, also half a unit such as 2.5, or 0.25 for 1 px" },
