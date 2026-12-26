@@ -31,11 +31,6 @@ public static unsafe partial class MemoryUsage
     private const ulong Megabyte = 1024 * 1024;
 
     /// <summary>
-    /// The handle that stands for the calling process.
-    /// </summary>
-    private const nint CurrentProcess = -1;
-
-    /// <summary>
     /// The state VirtualQuery gives a free region of the address space.
     /// </summary>
     private const uint MemoryFree = 0x10000;
@@ -92,7 +87,7 @@ public static unsafe partial class MemoryUsage
             }
 
             var counters = new ProcessMemoryCounters { Size = (uint)sizeof(ProcessMemoryCounters) };
-            var privateBytes = K32GetProcessMemoryInfo(CurrentProcess, &counters, counters.Size) ? (ulong)counters.PrivateUsage : 0;
+            var privateBytes = K32GetProcessMemoryInfo(NativeMethods.CurrentProcess, &counters, counters.Size) ? (ulong)counters.PrivateUsage : 0;
             return new MemoryReading((long)(space.Used / Megabyte), (long)(space.Free / Megabyte), (long)(privateBytes / Megabyte));
         }
         catch (Exception ex)

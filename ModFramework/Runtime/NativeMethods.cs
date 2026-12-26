@@ -2,6 +2,7 @@
 //  NativeMethods.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Added KeepFineTimer
 //      Paulinchen  2026-11-14: Added ModuleContaining
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
@@ -33,6 +34,26 @@ public static unsafe partial class NativeMethods
     /// Longest path Windows returns.
     /// </summary>
     private const int MaxPathLength = 32_768;
+
+    /// <summary>
+    /// The handle that stands for the calling process.
+    /// </summary>
+    internal const nint CurrentProcess = -1;
+
+    /// <summary>
+    /// ProcessPowerThrottling, what SetProcessInformation sets.
+    /// </summary>
+    private const int PowerThrottling = 4;
+
+    /// <summary>
+    /// PROCESS_POWER_THROTTLING_CURRENT_VERSION, the version of the setting's values.
+    /// </summary>
+    private const uint PowerThrottlingVersion = 1;
+
+    /// <summary>
+    /// PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, whether Windows may leave out the timer the process asked for.
+    /// </summary>
+    private const uint IgnoreTimerResolution = 0x4;
 
     /// <summary>
     /// Finds the file of the module that contains an address.
@@ -72,6 +93,20 @@ public static unsafe partial class NativeMethods
         var ntdll = GetModuleHandleW("ntdll.dll");
         var getVersion = ntdll == 0 ? 0 : GetProcAddress(ntdll, "wine_get_version");
         return getVersion == 0 ? null : Marshal.PtrToStringUTF8((nint)((delegate* unmanaged[Cdecl]<byte*>)getVersion)());
+    }
+
+    /// <summary>
+    /// Asks Windows to keep to the fine timer the game asks for, even while its window is covered or minimized.
+    /// </summary>
+    /// <remarks>
+    /// Windows 11 gives such a game waits of up to 16 ms in place of 1 ms, and its steps come unevenly.
+    /// </remarks>
+    /// <returns><see langword="true"/> when Windows took it; older versions refuse it and always keep to the timer.</returns>
+    public static bool KeepFineTimer()
+    {
+        var set = (delegate* unmanaged[Stdcall]<nint, int, uint*, uint, int>)GetProcAddress(GetModuleHandleW("kernel32.dll"), "SetProcessInformation");
+        var values = stackalloc uint[] { PowerThrottlingVersion, IgnoreTimerResolution, 0 };
+        return set != null && set(CurrentProcess, PowerThrottling, values, 3 * sizeof(uint)) != 0;
     }
 
     /// <summary>

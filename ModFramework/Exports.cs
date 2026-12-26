@@ -2,6 +2,7 @@
 //  Exports.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Asked Windows to keep to the game's fine timer at the start
 //      Paulinchen  2026-11-09: Noted a failed start without making objects, for the next drain to log
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //                            - Took the log name from the log
@@ -37,8 +38,8 @@ internal static unsafe class Exports
     /// <summary>
     /// Starts the framework (mf_start, 'v'): names the game folder after the current directory,
     /// which RGSS keeps at the game's folder, so a copy deep inside another mod's folder still logs
-    /// into the game's Logs folder; starts the log and hooks the game's window. Calling it again only
-    /// tries the hook again when it failed.
+    /// into the game's Logs folder; starts the log, keeps the game's timer fine and hooks the game's
+    /// window. Calling it again only tries the hook again when it failed.
     /// </summary>
     /// <returns>1 when started with the window hooked, 0 when either failed; the log tells why.</returns>
     [UnmanagedCallersOnly(EntryPoint = "mf_start", CallConvs = [typeof(CallConvStdcall)])]
@@ -98,7 +99,7 @@ internal static unsafe class Exports
     }
 
     /// <summary>
-    /// Names the game folder and the framework's folder and writes the first lines.
+    /// Names the game folder and the framework's folder, writes the first lines and keeps the game's timer fine.
     /// </summary>
     private static void StartLog()
     {
@@ -113,6 +114,10 @@ internal static unsafe class Exports
         {
             Log.Write($"the game runs under wine {wine}");
         }
+
+        Log.Write(NativeMethods.KeepFineTimer()
+            ? "Windows keeps to the game's fine timer while its window is covered"
+            : "Windows did not take the request to keep to the game's fine timer");
     }
 
     /// <summary>
