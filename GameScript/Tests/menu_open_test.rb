@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Checked that a scene gone back to from one without a component draws its list once
+#                            - Checked that the rows of a list are measured without painting them
 #      Paulinchen  2026-12-24: Checked that the texts of a redrawn list are recorded at the engine's widths without measuring each text
 #      Paulinchen  2026-12-02: Created
 #
@@ -93,6 +94,19 @@ in_game_folder do
     other = open_item
     check("a list whose part asks another size than the first time draws anew at that size, its contents as large as its inside [rows drawn, width, contents]",
           [other[0] >= $bag.size, other[2], other[4]], [true, 632, [632 - 24, 5 * 24]])
+
+    scene = start_scene(Scene_Item)
+    items = scene.instance_variable_get(:@item_window)
+    engine = Mod_Framework::UI::Engine::GameDrawing
+    recorded = engine.ops(items).size
+    painted = 0
+    Bitmap.send(:prepend, Module.new { define_method(:draw_text) { |*args| painted += 1; super(*args) } })
+    layout = engine.row_layout(items)
+    check("the rows of a list are measured without painting them, its own drawings kept [a row's height, names left of values, painted, drawings kept]",
+          [layout[:height], layout[:value] > layout[:text], painted, engine.ops(items).size],
+          [24, true, 0, recorded])
+    scene.terminate
+    frame
 
     # The list draws each row in a font of its own.
     marked = "Cafe\u0301"

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Read no drawings of a window whose contents are still put off
+#                            - Measured the rows of a game list on one spare picture that nothing is painted on
 #      Paulinchen  2026-12-25: Ran the refresh of the battle's status and log once as they come in sight or are read, not at each call while out of sight
 #                            - Counted a window in a hidden viewport, a closed and a faded one as out of sight
 #      Paulinchen  2026-12-24: Left the contents a window still being made has put off unmade
@@ -308,6 +309,9 @@ module Mod_Framework
 
         # The scene whose component showed last, after which its windows keep the game's size.
         @settled = nil
+
+        # The spare picture a list's rows are drawn on to measure them, nil while none are.
+        @probe = nil
 
         # Hooks the setting of the game windows' contents, their making, whether they show, and what
         # puts a picture on the screen.
@@ -624,11 +628,14 @@ module Mod_Framework
           @waiting.delete(Pictures.id_of(bitmap)) unless bitmap.instance_variable_get(:@mf_waiting)
         end
 
-        # Tells whether nobody sees the window a picture belongs to: it is hidden or still being made.
+        # Tells whether nobody sees the window a picture belongs to: it is hidden or still being made;
+        # nobody sees the spare picture of drawn_lefts.
         #
         # @param bitmap [Bitmap] The picture.
         # @return [Boolean] Whether nobody does; false for a picture of no window.
         def self.unseen?(bitmap)
+          return true if bitmap.equal?(@probe)
+
           window = bitmap.instance_variable_get(:@mf_window)
           return false if window.nil? || window.disposed?
 
@@ -2221,7 +2228,7 @@ module Mod_Framework
           klass = window.class
           return @row_layouts[klass] unless window.respond_to?(:draw_item) && window.item_max > 0
 
-          lefts = (0...[window.item_max, LAYOUT_ROWS].min).map { |index| drawn_lefts(window, index) }.reject { |each| each.empty? }
+          lefts = drawn_lefts(window).reject { |each| each.empty? }
           return @row_layouts[klass] if lefts.empty?
 
           box = window.item_rect(0)
@@ -2242,28 +2249,30 @@ module Mod_Framework
           texts.sort_by { |each| each[1] }[1]
         end
 
-        # Draws a row of a game window on a spare picture and tells where its texts start.
+        # Has a game list draw its first rows on a spare picture and tells where their texts start.
         #
         # @remarks The window's own contents stay untouched, since a part that follows the window
         #   replays what they record.
-        # @param window [Window_Selectable] The window.
-        # @param index [Integer] The row.
-        # @return [Array<Array<Integer>>] Each text's left and font size, leftmost first.
-        def self.drawn_lefts(window, index)
+        # @param window [Window_Selectable] The list.
+        # @return [Array<Array<Array<Integer>>>] Of each row its texts' left and font size, leftmost first.
+        def self.drawn_lefts(window)
           shown = window.contents
           return [] unless shown && !shown.disposed?
 
-          probe = ::Bitmap.new([shown.width, 1].max, [shown.height, 1].max)
-          probe.font.size = shown.font.size
+          @probe = probe = ::Bitmap.new([shown.width, 1].max, [shown.height, 1].max)
           probe.extend(Recorder)
           probe.instance_variable_set(:@mf_ops, [])
           window.define_singleton_method(:contents) { probe }
-          window.send(:draw_item, index)
-          texts = probe.instance_variable_get(:@mf_ops).select { |op| op[0] == :text }
-          texts.map { |op| [op[1], op[8]] }.sort
+          (0...[window.item_max, LAYOUT_ROWS].min).map do |index|
+            probe.font.size = shown.font.size
+            window.send(:draw_item, index)
+            texts = probe.instance_variable_get(:@mf_ops).select { |op| op[0] == :text }.map { |op| [op[1], op[8]] }
+            forget(probe, nil)
+            texts.sort
+          end
         ensure
           window.singleton_class.send(:remove_method, :contents) if window.singleton_methods.include?(:contents)
-          probe.instance_variable_set(:@mf_ops, nil) if probe
+          @probe = nil
           probe.dispose if probe && !probe.disposed?
         end
         private_class_method :drawn_lefts
