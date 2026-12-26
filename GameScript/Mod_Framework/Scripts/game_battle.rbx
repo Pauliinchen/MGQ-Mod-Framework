@@ -2,7 +2,8 @@
 #  game_battle.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Loaded the pictures behind the battle in the frames of the wipe before it
+#      Paulinchen  2026-12-26: Copied the game for a retry as the battle's scene is made, not in its first moving frame
+#                            - Loaded the pictures behind the battle in the frames of the wipe before it
 #      Paulinchen  2026-12-24: Ran the game's update of a status window only once its character's HP, MP or max values changed
 #      Paulinchen  2026-11-19: Drew the battle's windows through the framework's view of the game's windows, placed by patch rows
 #                            - Let the pointer pass through the vitals, which lie over the cards of the poker skill
@@ -322,6 +323,90 @@ module Mod_Framework
       end
     end
 
+    # The copy of the whole game a retry goes back to, which the game makes right after the battle faded
+    # in: made as the battle's scene is, while the screen still stands, and handed to the game there. A
+    # mod that waits or changes a switch before the battle starts, such as one that gathers other
+    # players, has the game copy itself as before.
+    module RetryCopy
+      # The parts by which a save's contents are told from other data.
+      PARTS = [:system, :party, :troop]
+
+      # The copy that waits for the battle's start, nil for none.
+      @copy = nil
+
+      # The switches and variables as they were copied.
+      @values = nil
+
+      # The frame the battle had faded in by.
+      @shown_at = nil
+
+      # Whether the battle's start runs, which makes the game's copy.
+      @starting = false
+
+      # Makes the copy as the battle's scene is made, past what others do as it starts, and hands it over
+      # as the battle starts.
+      def self.install
+        Hooks.before(::Scene_Battle, :post_start, LOG_TAG) { Mod_Framework::GameBattle::RetryCopy.make }
+        Hooks.after(::Scene_Base, :post_start, LOG_TAG) { Mod_Framework::GameBattle::RetryCopy.shown }
+        Hooks.around(::BattleManager.singleton_class, :battle_start, LOG_TAG) { |_manager, _args, original| Mod_Framework::GameBattle::RetryCopy.starting { original.call } }
+        Hooks.around(::Marshal.singleton_class, :dump, LOG_TAG, nil, :lend => true) do |_marshal, args, original|
+          Mod_Framework::GameBattle::RetryCopy.take(args) || original.call
+        end
+      end
+
+      # Makes the copy, unless the scene goes on with a battle that started before.
+      def self.make
+        @copy = nil
+        @shown_at = nil
+        return if $game_party.in_battle
+
+        @values = values
+        @copy = ::Marshal.dump(::DataManager.make_save_contents)
+      rescue => e
+        GameBattle.log("copying the game for a retry FAILED, so the battle's start does it: #{Logging.failure(e)}")
+      end
+
+      # Notes the frame the scene had faded in by.
+      def self.shown
+        @shown_at = ::Graphics.frame_count
+      end
+
+      # Runs the battle's start, after which a copy it did not take is let go of.
+      #
+      # @yield Runs it.
+      # @return [Object] What the block returns.
+      def self.starting
+        @starting = true
+        yield
+      ensure
+        @starting = false
+        @copy = nil
+      end
+
+      # Hands the copy over where the battle's start copies the game.
+      #
+      # @param args [Array] What Marshal.dump was given.
+      # @return [String, nil] The copy, nil for other data and outside the battle's start.
+      def self.take(args)
+        return nil unless @starting && @copy && args.size == 1 && args[0].is_a?(Hash) && PARTS.all? { |part| args[0].key?(part) }
+
+        copy = @copy
+        @copy = nil
+        return copy if @shown_at == ::Graphics.frame_count && @values == values
+
+        GameBattle.log("something changed the game before the battle started, so it is copied for a retry anew")
+        nil
+      end
+
+      # Reads the switches and variables of the game.
+      #
+      # @return [Array<Array>] The values of both.
+      def self.values
+        [$game_switches, $game_variables].map { |kept| kept.instance_variable_get(:@data).dup }
+      end
+      private_class_method :values
+    end
+
     # The popups of the battle's start skills, weaknesses and bonuses at the top left, one under
     # another on strips without a frame, sliding in as the first comes.
     class PopupsView < UI::Component
@@ -358,6 +443,9 @@ module Mod_Framework
     # Registered as the framework loads, before the mods, so a mod's patch or replacement of these
     # windows loads later and wins.
     install if defined?(::Scene_Battle)
-    Run.on_start(LOG_TAG) { load_backs if defined?(::Spriteset_Battle) && ::Scene_Map.method_defined?(:perform_battle_transition) }
+    Run.on_start(LOG_TAG) do
+      load_backs if defined?(::Spriteset_Battle) && ::Scene_Map.method_defined?(:perform_battle_transition)
+      RetryCopy.install if defined?(::BattleManager) && ::BattleManager.respond_to?(:battle_start) && defined?(::DataManager)
+    end
   end
 end
