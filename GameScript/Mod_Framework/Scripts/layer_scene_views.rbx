@@ -2,7 +2,8 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Made no contents still put off just to tell whether they changed
+#      Paulinchen  2026-12-26: Settled a scene drawn through no component too, so the windows of the scene gone back to are drawn by their parts alone
+#                            - Made no contents still put off just to tell whether they changed
 #      Paulinchen  2026-12-25: Looked no further at a watched window that still does not show than that it does not
 #      Paulinchen  2026-12-24: Counted a change of Game Screens as one of the look, which the game's windows follow
 #                            - Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
@@ -236,10 +237,8 @@ module Mod_Framework
         #
         # @param scene [Scene_Base] The scene.
         def self.started(scene)
-          return stand_in(scene) if scene.is_a?(Scenes::StandIn)
-
-          rule = standing_rule(scene)
-          return unless rule
+          rule = scene.is_a?(Scenes::StandIn) ? nil : standing_rule(scene)
+          return left_to_itself(scene) unless rule
           return stand_aside(scene, rule) if placed_window(scene)
 
           component = rule.component || ScreenFrame
@@ -259,6 +258,18 @@ module Mod_Framework
           GameDrawing.settle(GamePanes.drawn_windows)
           log_once([:open, scene.class, e.class], "drawing #{scene.class} through a component FAILED, so the game draws it: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
         end
+
+        # Shows a scene that is drawn through no component as it is, a stand-in of UI.replace_scene over
+        # the plain map, and settles it as the scene showing now.
+        #
+        # @remarks The game hands the same scene out again as the player goes back to it, so one left
+        #   settled would have the engine paint every text its hidden windows draw anew.
+        # @param scene [Scene_Base] The scene.
+        def self.left_to_itself(scene)
+          GameDrawing.settle([])
+          stand_in(scene) if scene.is_a?(Scenes::StandIn)
+        end
+        private_class_method :left_to_itself
 
         # Leaves a scene to the game's drawing while a patch places or replaces one of its windows,
         # logged once per scene class and window class.

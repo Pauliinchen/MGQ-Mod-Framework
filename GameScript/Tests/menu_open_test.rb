@@ -2,6 +2,7 @@
 #  menu_open_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that a scene gone back to from one without a component draws its list once
 #      Paulinchen  2026-12-24: Checked that the texts of a redrawn list are recorded at the engine's widths without measuring each text
 #      Paulinchen  2026-12-02: Created
 #
@@ -18,11 +19,11 @@ require_relative "scene_views_support"
 
 # Opens Item, counting the rows its item list draws, and closes it again.
 #
+# @param scene [Scene_Item] The scene.
 # @return [Array] The rows drawn, the list's width as the scene's start ended and once it shows,
 #   the texts its pane shows and the size of its contents.
-def open_item
+def open_item(scene = Scene_Item.new)
   drawn = $drawn
-  scene = Scene_Item.new
   $scene_now = scene
   SceneManager.snapshot_for_background
   scene.start
@@ -78,6 +79,14 @@ in_game_folder do
           "screen frame sizes it [drawn more the first time, rows drawn again, the width as made and once shown]",
           [first[0] > again[0], again[0], first[1, 2], again[1, 2]], [true, $bag.size, [640, 632], [640, 632]])
     check("the list shows the same rows each time", again[3], first[3])
+
+    # The player goes to a mod's scene the framework draws no component for and back to the same scene.
+    left = Scene_Item.new
+    open_item(left)
+    $scene_now = Class.new(Scene_Base).new
+    $scene_now.start
+    $scene_now.post_start
+    check("Item gone back to from a scene without a component draws its list once too [rows drawn]", open_item(left)[0], $bag.size)
 
     # The decided rows of Item change to five, so its list's part asks another height than before.
     Mod_Framework::UI.redraw_scene(Scene_Item, :rows => { :item_window => 5 })
