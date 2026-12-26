@@ -2,6 +2,7 @@
 //  PictureScale.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Weighed each pixel a shrunk smooth pixel covers by how much of it lies under it
 //      Paulinchen  2026-12-24: Enlarged a smooth picture in one pass too, blended to the last bit as the game's copies blend
 //      Paulinchen  2026-12-21: Shrank a smooth picture in one pass, each pixel the average of the pixels it covers
 //                            - Copied a part of a sharp picture scaled in one pass into another, each pixel its nearest
@@ -69,6 +70,13 @@ internal enum ScaleWay
 /// <param name="Toward">The line it blends toward.</param>
 /// <param name="Weight">How much of that line it takes, 0 to 255.</param>
 internal readonly record struct ScaleSample(int From, int Toward, int Weight);
+
+/// <summary>
+/// One line of a picture under a pixel of a shrunk side.
+/// </summary>
+/// <param name="Line">The line.</param>
+/// <param name="Share">How much of it lies under the pixel, in parts of the side's shrunk length.</param>
+internal readonly record struct CoveredLine(int Line, int Share);
 
 /// <summary>
 /// How one side of a picture is scaled.
@@ -227,9 +235,9 @@ internal static unsafe class PictureScale
     private static uint Blended(uint from, uint toward, int weight) => weight == 0 ? from : EngineBlend.Over(from, toward, (uint)weight);
 
     /// <summary>
-    /// Shrinks a part of a picture into a whole other picture, each pixel the average of the block of
-    /// pixels it covers, at least one: its colors weighed by their alpha, so a see-through pixel adds
-    /// no color, and its alpha the block's average.
+    /// Shrinks a part of a picture into a whole other picture, each pixel the average of the pixels
+    /// it covers, each by the share of it covered: its colors weighed by their alpha, so a
+    /// see-through pixel adds no color.
     /// </summary>
     /// <param name="from">The picture's first pixel.</param>
     /// <param name="size">The picture's pixels.</param>
@@ -238,21 +246,22 @@ internal static unsafe class PictureScale
     /// <param name="copySize">The copy's pixels.</param>
     private static void Average(uint* from, ScreenSize size, Box part, uint* to, ScreenSize copySize)
     {
+        CoveredLine[][] across = CoveredLines(part.Width, copySize.Width);
+        CoveredLine[][] down = CoveredLines(part.Height, copySize.Height);
+        long whole = (long)part.Width * part.Height;
         for (int y = 0; y < copySize.Height; y++)
         {
-            (int top, int bottom) = Covered(y, part.Height, copySize.Height);
             uint* row = GamePictures.Row(to, copySize.Width, copySize.Height, y);
             for (int x = 0; x < copySize.Width; x++)
             {
-                (int left, int right) = Covered(x, part.Width, copySize.Width);
                 long blue = 0, green = 0, red = 0, alpha = 0;
-                for (int line = top; line < bottom; line++)
+                foreach (CoveredLine line in down[y])
                 {
-                    uint* source = GamePictures.Row(from, size.Width, size.Height, part.Y + line) + part.X;
-                    for (int column = left; column < right; column++)
+                    uint* source = GamePictures.Row(from, size.Width, size.Height, part.Y + line.Line) + part.X;
+                    foreach (CoveredLine column in across[x])
                     {
-                        uint pixel = source[column];
-                        uint weight = pixel >> 24;
+                        uint pixel = source[column.Line];
+                        long weight = (pixel >> 24) * (long)line.Share * column.Share;
                         blue += (pixel & 0xFF) * weight;
                         green += ((pixel >> 8) & 0xFF) * weight;
                         red += ((pixel >> 16) & 0xFF) * weight;
@@ -260,23 +269,31 @@ internal static unsafe class PictureScale
                     }
                 }
 
-                long count = (long)(bottom - top) * (right - left);
-                row[x] = alpha == 0 ? 0 : (uint)(blue / alpha) | ((uint)(green / alpha) << 8) | ((uint)(red / alpha) << 16) | ((uint)(alpha / count) << 24);
+                row[x] = alpha == 0 ? 0 : (uint)(blue / alpha) | ((uint)(green / alpha) << 8) | ((uint)(red / alpha) << 16) | ((uint)(alpha / whole) << 24);
             }
         }
     }
 
     /// <summary>
-    /// Tells the lines of the picture a pixel of a shrunk side covers.
+    /// Tells the lines of the picture each pixel of a shrunk side covers.
     /// </summary>
-    /// <param name="at">The pixel.</param>
     /// <param name="from">The side's length in the picture.</param>
     /// <param name="to">Its shrunk length.</param>
-    /// <returns>The first line and the line after the last, at least one line.</returns>
-    private static (int First, int End) Covered(int at, int from, int to)
+    /// <returns>Each pixel's lines, their shares adding up to the side's length in the picture.</returns>
+    private static CoveredLine[][] CoveredLines(int from, int to)
     {
-        int first = (int)((long)at * from / to);
-        return (first, Math.Max((int)((long)(at + 1) * from / to), first + 1));
+        var lines = new CoveredLine[to][];
+        for (int at = 0; at < to; at++)
+        {
+            long start = (long)at * from;
+            long end = start + from;
+            int first = (int)(start / to);
+            int last = (int)((end - 1) / to);
+            lines[at] = [.. Enumerable.Range(first, last - first + 1)
+                                      .Select(line => new CoveredLine(line, (int)(Math.Min(end, (line + 1L) * to) - Math.Max(start, (long)line * to))))];
+        }
+
+        return lines;
     }
 
     /// <summary>

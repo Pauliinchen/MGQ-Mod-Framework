@@ -2,6 +2,7 @@
 #  layer_hud_motion_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that the face draws as one copy of its square's size
 #      Paulinchen  2026-11-09: Covered a box hidden while it slides in
 #                            - Created
 #
@@ -68,8 +69,8 @@ in_game_folder do
     check("it slides in at the old box's place on each frame, opaque", coming, (1..15).map { |n| [8 - (296 * (1 - n / 15.0)**2).round, 255] })
 
     picture = root.base_surface.bitmap
-    stretched = picture.copies.select { |_x, _y, source| source.is_a?(Bitmap) && source.copies.map { |copy| copy[2] } == [faces] }
-    check("the face loads in its hue and shrinks whole in one stretch [loaded, stretches]", [loaded.uniq, stretched.size], [[["Alice_face", 40]], 1])
+    copied = picture.copies.select { |_x, _y, source| [source.width, source.height] == [48, 48] }
+    check("the face loads in its hue and draws as one copy of its square's size [loaded, copies]", [loaded.uniq, copied.size], [[["Alice_face", 40]], 1])
     plate = picture.fills.select { |_x, _y, _width, _height, color| color[0, 3] == [0, 0, 0] }
     solid = plate.select { |_x, _y, width, _height, color| width > 1 && color[3] == 170 }
     tail = plate.select { |_x, _y, width, _height, _color| width == 1 }

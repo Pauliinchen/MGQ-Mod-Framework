@@ -2,6 +2,7 @@
 #  layer_list_avatar_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that a leader's face fills its square as one copy of the square's size
 #      Paulinchen  2026-11-09: Checked that a leader's face fills its square in one stretch
 #      Paulinchen  2026-11-08: Covered leaders whose sprite file the game does not have
 #                            - Created
@@ -94,9 +95,9 @@ in_game_folder do
     # Ana's leader is known by the sprite alone: the 28 rows of the figure, once at whole steps, in
     # the square 2 below the top of the first row; Alice from the database fills her square.
     sprite = drawn.call(walk)
-    face = sheet.copies.select { |_x, _y, picture| picture.is_a?(Bitmap) && picture.copies.map { |copy| copy[2] } == [faces] }.map { |x, y, _picture| [x - left, y - top] }
+    face = sheet.copies.select { |_x, _y, picture| [picture.width, picture.height] == [28, 28] }.map { |x, y, _picture| [x - left, y - top] }
     check("Ana's leader: the sprite's rows inside the first row's square [rows, top, bottom]", [sprite.size, sprite.map(&:last).min, sprite.map(&:last).max], [28, 2, 29])
-    check("Alice's face: one stretch of her face alone into the square in the second row [stretches, top]", [face.size, face.map(&:last).min], [1, 34])
+    check("Alice's face: one copy as large as the square in the second row [copies, top]", [face.size, face.map(&:last).min], [1, 34])
     check("no character joins the game's actors", $game_actors, nil)
 
     names = sheet.texts.select { |_x, _y, text| text == "Ana" || text == "Mia" }.map { |x, y, text| [text, x - left - face.map(&:first).first, y - top] }

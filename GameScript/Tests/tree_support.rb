@@ -2,6 +2,7 @@
 #  tree_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Planned a picture's scaling into its room as C# does
 #      Paulinchen  2026-12-21: Opened a scene through SceneManager's call and goto, which a replaced scene wraps, unless the test's game has its own
 #                            - Noted the sounds of an item's and a skill's use
 #      Paulinchen  2026-12-12: Moved a node among its siblings, as C# does
@@ -333,6 +334,12 @@ def tree_dll(tree)
     end
     places
   end
+  fake.answer("ui.picture.scale") do |(width, height, room_width, room_height, fit, _sampling)|
+    factor = [room_width.to_f / width, room_height.to_f / height].min
+    size = fit == "contain" ? [(width * factor).round, (height * factor).round] : [room_width, room_height]
+    size + [["stretch", []], ["stretch", []]]
+  end
+  fake.answer("ui.picture.scaled_copy") { |_request| true }
   fake.answer("ui.theme.greys") { |request| request["colors"].map { |red, green, blue, _alpha| [(red + green + blue) / 6] * 2 } }
   fake.answer("ui.theme.outline") { |(text, dark)| text == dark }
   fake.answer("ui.layout.register") { |request| $registered << request; false }

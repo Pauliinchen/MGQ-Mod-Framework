@@ -2,6 +2,7 @@
 //  PictureScaleTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-26: Checked a pixel lying partly under two shrunk pixels counted in both by its share
 //      Paulinchen  2026-12-24: Checked a smooth face enlarged in one pass to the last bit as the engine's copies draw it
 //      Paulinchen  2026-12-21: Checked a smooth face shrunk in one pass, each pixel the average of the pixels it covers
 //                            - Checked an icon with soft edges copied scaled in one pass byte for byte as the nearest at every factor
@@ -118,8 +119,9 @@ public sealed class PictureScaleTests
 
     /// <summary>
     /// Checks that a smooth picture of 8 by 4 pixels shrunk to 4 by 2 and to 3 by 2 takes in each
-    /// pixel the average of the block it covers, its colors weighed by their alpha, so a see-through
-    /// pixel adds no color, and a see-through block stays see-through.
+    /// pixel the average of what it covers, a pixel of the picture under two of them counted in both
+    /// by its share, its colors weighed by their alpha, so a see-through pixel adds no color, and a
+    /// see-through block stays see-through.
     /// </summary>
     [Fact]
     public void SmoothFace_ShrinksToTheAverageOfThePixelsEachCovers()
@@ -144,7 +146,8 @@ public sealed class PictureScaleTests
 
         nint third = bitmaps.Lay(3, 2, (_, _) => Clear);
         Assert.True(Copy(ui, sheet, 2, third, 3, 2, "smooth"));
-        Assert.Equal(0xFF0000FFu, LaidBitmaps.Read(third, 3, 2)[0, 0]);
+        uint[,] thirds = LaidBitmaps.Read(third, 3, 2);
+        Assert.Equal([0xFF3F00BF, 0x4FFF0000, 0xBF282828], new[] { thirds[0, 0], thirds[1, 0], thirds[2, 0] });
     }
 
     /// <summary>

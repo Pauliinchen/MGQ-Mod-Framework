@@ -73,7 +73,7 @@ module Mod_Framework
                                                      :doc => ":face shows the face portrait, :sprite the map sprite standing and facing down; a character without that picture shows the plate alone" },
                                          :shape => { :values => [:circle, :box, :pin], :default => :circle,
                                                      :doc => "a circle, a square, or a map pin: a round head in the theme's frame holding the picture, its point toward point:; " \
-                                                             "in a square a face shrinks whole in one smooth stretch, as the game's windows shrink a face, in a circle and a pin's head row by row" },
+                                                             "in a square a face draws whole, scaled smoothly to the screen's pixels, in a circle and a pin's head row by row" },
                                          :point => { :values => [:top, :right, :bottom, :left, :none], :default => :bottom,
                                                      :doc => "with shape: :pin, the side its point points to, such as toward the character who speaks; :none draws the round head alone" },
                                          :size => { :values => AVATAR_SIDES.keys, :default => :medium, :doc => "its side: :small 32 px, :medium 48 px, :large 96 px, the face's own" },

@@ -23,8 +23,8 @@ the character, the picture and the shape:
   file this game does not have, such as another player's sprite from a mod; the log names that
   file once.
 - `shape: :circle` (the default) or `shape: :box`, on a plate in the theme's well color;
-  `background: false` drops the plate. In a square a face shrinks whole in one smooth stretch, as
-  the game's windows shrink a face; in a circle it is cut row by row to the circle. `shape: :pin`
+  `background: false` drops the plate. In a square a face draws whole, scaled smoothly to the
+  screen's pixels; in a circle it is cut row by row to the circle. `shape: :pin`
   draws a map pin: the circle in the theme's frame, its point toward `point:` (`:bottom` by
   default), or the head alone with `point: :none`, on the theme's back color whatever `background:` says, as a speech bubble shows its
   speaker.
@@ -144,7 +144,7 @@ Written `avatar ...`.
 | `hue:` | a whole number | `0` |  | the hue a face draws in, from 0 to 359, as the game draws a face in a hue; 0 its own colors |
 | `index:` | a whole number | `0` |  | with character: :party_member, the member's place in the party, 0 the leader |
 | `image:` | `:face`, `:sprite` | `:face` |  | :face shows the face portrait, :sprite the map sprite standing and facing down; a character without that picture shows the plate alone |
-| `shape:` | `:circle`, `:box`, `:pin` | `:circle` |  | a circle, a square, or a map pin: a round head in the theme's frame holding the picture, its point toward point:; in a square a face shrinks whole in one smooth stretch, as the game's windows shrink a face, in a circle and a pin's head row by row |
+| `shape:` | `:circle`, `:box`, `:pin` | `:circle` |  | a circle, a square, or a map pin: a round head in the theme's frame holding the picture, its point toward point:; in a square a face draws whole, scaled smoothly to the screen's pixels, in a circle and a pin's head row by row |
 | `point:` | `:top`, `:right`, `:bottom`, `:left`, `:none` | `:bottom` |  | with shape: :pin, the side its point points to, such as toward the character who speaks; :none draws the round head alone |
 | `size:` | `:small`, `:medium`, `:large` | `:medium` |  | its side: :small 32 px, :medium 48 px, :large 96 px, the face's own |
 | `scale:` | `:auto`, `:pixel` |  |  | :auto scales it to the room it gets: its square follows the width it gets, such as a grid item's, and its picture fills the square at any size, larger or smaller, keeping its proportions; :pixel draws the picture's visible part whole in its shape at the most whole screen pixels per pixel at which it fits, so a sprite's pixels stay even, shrunk area-averaged where it does not fit even at one; without it a sprite scales by whole steps |

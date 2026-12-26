@@ -2,6 +2,7 @@
 #  layer_avatar_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that a face in a square is made at its square's real pixels, whatever scale drew it before
 #      Paulinchen  2026-12-23: Checked that a round avatar with an odd side draws its plate on its picture's rows inside its square
 #      Paulinchen  2026-11-09: Checked that a face in a square shrinks whole in one stretch
 #      Paulinchen  2026-11-07: Created
@@ -9,9 +10,9 @@
 #----------------------------------------------------------------
 
 # Covers the avatar of the UI layer in a booted game against FakeTree, through a mod's HUD box of
-# the party's leader: the leader's face in a square, shrunk whole in one stretch, that follows the
-# leader as the party's order changes, and the second member's map sprite in a circle, cut row by row
-# to the circle and scaled by whole steps.
+# the party's leader: the leader's face in a square, scaled once from its sheet to the square's real
+# pixels at every scale, that follows the leader as the party's order changes, and the second
+# member's map sprite in a circle, cut row by row to the circle and scaled by whole steps.
 
 require_relative "layer_support"
 
@@ -58,7 +59,13 @@ end
 
 in_game_folder do
   tree = FakeTree.new
-  boot_tree(tree_dll(tree)) do
+  fake = tree_dll(tree)
+  made = []
+  fake.answer("ui.picture.scaled_copy") do |request|
+    made << request[3, 4] + request[8, 2]
+    true
+  end
+  boot_tree(fake) do
     ui = Mod_Framework::UI
     luka = Hero.new(1, "Luka", "Luka_face", 0, "Luka_walk", 0)
     alice = Hero.new(2, "Alice", "Alice_face", 1, "$Alice_walk", 0)
@@ -87,12 +94,9 @@ in_game_folder do
       left = avatar.rect.x - avatar.surface.x
       avatar.surface.bitmap.copies.select { |x, _y, source| source.equal?(avatar.actor == alice ? walk : faces) && x >= left && x < left + avatar.rect.width }
     end
-    # The square face shrinks whole in one stretch of the face blitted alone onto a picture of its
-    # own, as the game's windows shrink a face.
     corner = [leader.rect.x - leader.surface.x, leader.rect.y - leader.surface.y]
-    stretched = leader.surface.bitmap.copies.select { |_x, _y, source| source.is_a?(Bitmap) && source.copies.map { |copy| copy[2] } == [faces] }
-    check("the square face is one stretch of the face alone, at the square's corner [stretches, place, its picture's size, rows drawn from the sheet]",
-          [stretched.size, stretched.map { |x, y, _source| [x, y] }.first, [stretched[0][2].width, stretched[0][2].height], rows.call(leader).size], [1, corner, [96, 96], 0])
+    whole = leader.surface.bitmap.copies.select { |_x, _y, source| [source.width, source.height] == [96, 96] }.map { |x, y, _source| [x, y] }
+    check("the square face is one copy at the square's corner [places, rows drawn from the sheet]", [whole, rows.call(leader).size], [[corner], 0])
 
     # The sprite stands in the circle at whole steps: 30 pixels high fit once, its rows inside the
     # circle's spans.
@@ -112,6 +116,26 @@ in_game_folder do
     check("a circle 47 pixels across draws its plate on its picture's rows inside its square [left, row and width of each plate row]",
           plate.map { |x, y, width| [x - corner_x, y - corner_y, width] }.sort_by { |each| each[1] },
           ui::Engine::Avatar.rows(:circle, 47).each_with_index.map { |(left, width), row| [left, row, width] })
+
+    # A screen at 640x480, one at a UI scale of 1.8045 and the first again draw the same face 48 wide:
+    # every copy comes from the face's own sheet, none from the copy another scale made, and lands
+    # pixel by pixel in the 86 or 87 real pixels the square's edges round to where it lies.
+    tree.rects[leader.node] = [8, 8, 48, 48]
+    frame
+    Graphics.update
+    landed = []
+    def faces.mf_scale_value; 1; end
+    Bitmap.send(:define_method, :mf_scale_value) { $factor }
+    Bitmap.send(:define_method, :mf_box) { |x, y, width, height| Mod_Framework::Screen::Layer.box(x, y, width, height, $factor) }
+    Bitmap.send(:define_method, :mf_native_blt) { |x, y, _source, part, _opacity = 255| landed << [x, y, part.width, part.height] }
+    made.clear
+    [[1, 19], [1.8045, 19], [1.8045, 22], [1, 19]].each do |factor, left|
+      $factor = factor
+      leader.draw(ui::Engine::Canvas.new(leader, ui::Engine::Scratch.surface(Bitmap.new(200, 200), leader.rect.x - left, leader.rect.y, 0, 0)))
+    end
+    [:mf_scale_value, :mf_box, :mf_native_blt].each { |name| Bitmap.send(:remove_method, name) }
+    check("the face is made from its sheet for each scale and lands pixel by pixel in its square [the copies made after the first, places]",
+          [made, landed], [[[0, 0, 96, 96, 87, 87], [0, 0, 96, 96, 48, 48]], [[19, 0, 48, 48], [34, 0, 87, 87], [40, 0, 86, 87], [19, 0, 48, 48]]])
 
     # The player puts Alice in front: the box follows the new leader.
     $game_party.swap_order(0, 1)

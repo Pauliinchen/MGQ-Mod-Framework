@@ -2,6 +2,7 @@
 #  speech_pin_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Took the head's middle from the rows of the face scaled into it
 #      Paulinchen  2026-12-24: Stood in for the exact width of a text, which a line is measured by now
 #      Paulinchen  2026-12-23: Checked a bubble hanging from its pin at each of its places and near each edge of the screen, in place of the pin sliding along an edge, counting a figure under its pin
 #                            - Checked that a map sprite in the pin draws at whole screen pixels per pixel, whole in the head
@@ -256,7 +257,7 @@ in_game_folder do
     $game_message.face_index = 2
     face_bubble = page.call("Hop hop!")
     faced = face_bubble.instance_variable_get(:@options)[:pin]
-    face_rows = face_bubble.base_surface.bitmap.copies.select { |copy| copy[2].equal?(faces) }
+    face_rows = face_bubble.base_surface.bitmap.copies.select { |copy| [copy[2].width, copy[2].height] == [inner, inner] }
     $game_message.clear
     $game_message.face_name = ""
     sprite_bubble = page.call("Hop hop!")
@@ -285,7 +286,6 @@ in_game_folder do
     slime.character_name = "Slime"
     plan = plans.last
     shrunk = plan && big_bubble.base_surface.bitmap.copies.find { |copy| copy[2].width == plan[2] && copy[2].height == plan[3] }
-    inner = pin[:width] - 2 * engine::Avatar::PIN_INSET
     check("a map sprite in the pin draws whole at one screen pixel per pixel on the head's middle, one too big shrinks smoothly into the round head " \
           "[speaker's sampling, small sprite: copies, centered; big sprite: shrunk size inside the head, smooth, drawn]",
           [sprited[:sampling], small, plan && Math.sqrt(plan[2]**2 + plan[3]**2) <= inner, plan && plan[5], shrunk ? true : false],

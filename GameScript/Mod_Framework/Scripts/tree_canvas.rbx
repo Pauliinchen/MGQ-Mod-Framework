@@ -2,7 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Thinned a color toward the left or right across in place of down
+#      Paulinchen  2026-12-26: Copied a picture into a box at the real pixels, pixel by pixel, greyed at its own pixels too
+#                            - Thinned a color toward the left or right across in place of down
 #      Paulinchen  2026-12-24: Kept a text on its sheet in the room its letters need instead of its whole box
 #                            - Asked UI::Pictures for the address of a picture the DLL works on
 #                            - Copied a text to the canvas' real pixels, rounded once at its start
@@ -1961,12 +1962,67 @@ module Mod_Framework
         # @param y [Numeric] Its y.
         # @param part [Rect] The part copied, the whole picture by default.
         def real_picture(source, x, y, part = source.rect)
-          source, part = @palette.picture_source(source, part)
-          own = source.respond_to?(:mf_scale_value) ? Screen::Layer.rect(part, source.mf_scale_value) : part
+          source, own = Screen::Layer.plain { @palette.picture_source(source, part) }
           spot = @bitmap.respond_to?(:mf_real_spot) ? @bitmap.mf_real_spot(@left + x, @top + y) : [@left + x, @top + y]
-          copy = @bitmap.respond_to?(:mf_native_blt) ? :mf_native_blt : :blt
-          @bitmap.send(copy, (spot[0] - own.width / 2.0).round, (spot[1] - own.height / 2.0).round, source, own)
+          copy_real((spot[0] - own.width / 2.0).round, (spot[1] - own.height / 2.0).round, source, own)
         end
+
+        # Tells the real pixels a picture takes to fill a box of the component wherever the box lies:
+        # the most its edges round to (Layer.reach).
+        #
+        # @param x [Numeric] The box's left in the component.
+        # @param y [Numeric] Its top.
+        # @param width [Numeric] Its width.
+        # @param height [Numeric] Its height.
+        # @return [Array<Integer>] The width and height, the size of a picture for boxed_picture.
+        def real_room(x, y, width, height)
+          scale = real_scale
+          box = real_box(x, y, width, height)
+          [[box[2], Screen::Layer.reach(width, scale)].max, [box[3], Screen::Layer.reach(height, scale)].max]
+        end
+
+        # Copies a picture of the real pixels real_room tells into a box of the component, each of its
+        # own pixels onto one real pixel, in the middle and cut where the box takes fewer; greyed out
+        # while disabled.
+        #
+        # @param source [Bitmap] The picture, its own pixels the screen's.
+        # @param x [Numeric] The box's left in the component.
+        # @param y [Numeric] Its top.
+        # @param width [Numeric] Its width.
+        # @param height [Numeric] Its height.
+        def boxed_picture(source, x, y, width, height)
+          source, own = Screen::Layer.plain { @palette.picture_source(source, source.rect) }
+          left, top, across, down = real_box(x, y, width, height)
+          wide = [own.width, across].min
+          high = [own.height, down].min
+          part = Rect.new(own.x + (own.width - wide) / 2, own.y + (own.height - high) / 2, wide, high)
+          copy_real(left + (across - wide) / 2, top + (down - high) / 2, source, part)
+        end
+
+        # Tells a box of the component at the picture's own pixels, as a box drawn there fills it
+        # (Bitmap#mf_box).
+        #
+        # @param x [Numeric] The box's left in the component.
+        # @param y [Numeric] Its top.
+        # @param width [Numeric] Its width.
+        # @param height [Numeric] Its height.
+        # @return [Array<Integer>] x, y, width and height.
+        def real_box(x, y, width, height)
+          real_scale == 1 ? [@left + x, @top + y, width, height] : @bitmap.mf_box(@left + x, @top + y, width, height)
+        end
+        private :real_box
+
+        # Copies a part of a picture onto the canvas' real pixels, each of its own onto one.
+        #
+        # @param left [Integer] The left it goes to on the picture, in real pixels.
+        # @param top [Integer] The top.
+        # @param source [Bitmap] The picture.
+        # @param part [Rect] The part, in the picture's own pixels.
+        def copy_real(left, top, source, part)
+          copy = @bitmap.respond_to?(:mf_native_blt) ? :mf_native_blt : :blt
+          @bitmap.send(copy, left, top, source, part)
+        end
+        private :copy_real
 
         # Copies a picture whole as it is, at the opacity it was drawn in, such as a part drawn once on
         # a picture of its own.

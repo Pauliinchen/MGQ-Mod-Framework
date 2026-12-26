@@ -2,6 +2,7 @@
 #  avatars.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Drew a face in a square as one average of its pixels at its real pixels, whichever part draws it first
 #      Paulinchen  2026-12-23: Drew a pin's point long and narrow, pointing any way, such as toward a character
 #                            - Drew a picture at whole real pixels per pixel with :sampling => :pixel, its visible part whole in its shape
 #                            - Drew a map pin's round head alone with :point => :none
@@ -75,9 +76,6 @@ module Mod_Framework
         # A character known only by a face in a face file, such as a speaker of a battle line.
         FaceOnly = Struct.new(:face_name, :face_index)
 
-        # The most faces kept blitted whole for the stretch into a square.
-        FACES_KEPT = 8
-
         # Tells the defaults of the options: no character, a face in its own colors in a circle of 48
         # pixels.
         #
@@ -119,10 +117,9 @@ module Mod_Framework
         end
 
         # Draws a character's avatar in the middle of a box: its plate in its shape, a square of the
-        # box's shorter side, and over it the character's picture cut to that shape; a face in a
-        # square shrinks whole in one stretch, as the game's windows shrink a face. With a sampling the
-        # picture fills the square at any factor instead. A pin's head lies at the box's end away from
-        # its point (pin_square).
+        # box's shorter side, and over it the character's picture cut to that shape. With a sampling the
+        # picture fills the square at any factor, as a face in a square always does. A pin's head lies
+        # at the box's end away from its point (pin_square).
         #
         # @param canvas [Canvas] Where it draws.
         # @param box [Array<Integer>] The box's left, top, width and height.
@@ -135,7 +132,7 @@ module Mod_Framework
         # @param sampling [Symbol, nil] :sharp or :smooth to scale the picture at any factor, PIXEL
         #   for whole real pixels per pixel (paint_pixels), nil to scale a sprite by whole steps.
         # @param copies [Scaled::Copies, nil] Where the part that draws it keeps the picture scaled;
-        #   needed with a sampling.
+        #   needed with a sampling and for a face in a square.
         # @param point [Symbol] The side a pin's point points to, one of POINTS, :none for none.
         def self.paint(canvas, box, actor, image, shape, plate = :well, hue = 0, sampling = nil, copies = nil, point = :bottom)
           x, y, width, height = box
@@ -163,9 +160,14 @@ module Mod_Framework
           name = Scaled.name_of(UI.actor(actor), sprite ? :figure : :face, hue)
           return if sampling == PIXEL && paint_pixels(canvas, found, shape, [left, top, side], copies, name)
 
-          scaled = sampling && sampling != PIXEL && copies && copies.picture(name, found, [side, side], :contain, sampling)
-          return paint_scaled(canvas, scaled, shape == :box, rows, [left, top, side]) if scaled
-          return canvas.picture(whole_face(found[0], found[1]), left, top, side, side) if shape == :box && !sprite
+          sampling = nil if sampling == PIXEL
+          if shape == :box
+            sampling ||= :smooth unless sprite
+            return if sampling && copies && paint_square(canvas, found, [left, top, side], copies, name, sampling)
+          else
+            scaled = sampling && copies && copies.picture(name, found, [side, side], :contain, sampling)
+            return paint_scaled(canvas, scaled, rows, [left, top, side]) if scaled
+          end
 
           draw_rows(canvas, found[0], found[1], spot(found, side), rows, left, top)
         end
@@ -215,23 +217,37 @@ module Mod_Framework
           fitting >= 1 ? fitting.floor : fitting
         end
 
-        # Draws the picture scaled to fill the square at any factor, standing on its middle, whole in
-        # a square and row by row in a circle.
+        # Draws the picture whole in a square, scaled once to the square's real pixels and copied pixel
+        # by pixel.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param found [Array] The sheet and the part of it.
+        # @param square [Array<Integer>] The square's left, top and side on the canvas.
+        # @param copies [Scaled::Copies] Where the picture scaled is kept.
+        # @param name [Array] What names the picture, see Scaled.name_of.
+        # @param sampling [Symbol] :sharp or :smooth.
+        # @return [Boolean] Whether it drew; false where the DLL plans no scaling.
+        def self.paint_square(canvas, found, square, copies, name, sampling)
+          left, top, side = square
+          room = canvas.real_room(left, top, side, side)
+          copy = Screen::Layer.plain { copies.picture(name, found, room, :contain, sampling) }
+          return false unless copy
+
+          canvas.boxed_picture(copy, left, top, side, side)
+          true
+        end
+
+        # Draws the picture scaled to fill the circle's square at any factor, standing on its middle,
+        # row by row.
         #
         # @param canvas [Canvas] Where it draws.
         # @param scaled [Bitmap] The picture scaled.
-        # @param box [Boolean] Whether the shape is a square.
         # @param rows [Array<Array<Integer>>] The shape's span of each row.
         # @param square [Array<Integer>] The square's left, top and side on the canvas.
-        def self.paint_scaled(canvas, scaled, box, rows, square)
+        def self.paint_scaled(canvas, scaled, rows, square)
           left, top, side = square
-          x = (side - scaled.width) / 2
-          y = (side - scaled.height) / 2
-          if box
-            canvas.picture(scaled, left + x, top + y, scaled.width, scaled.height)
-          else
-            draw_rows(canvas, scaled, scaled.rect, [x, y, scaled.width, scaled.height], rows, left, top)
-          end
+          drawn = [(side - scaled.width) / 2, (side - scaled.height) / 2, scaled.width, scaled.height]
+          draw_rows(canvas, scaled, scaled.rect, drawn, rows, left, top)
         end
 
         # Finds a character's picture: the face sheet and the face, or the sprite sheet and the
@@ -300,26 +316,6 @@ module Mod_Framework
           end
         end
 
-        # Hands out a face blitted whole onto a picture of its own, as the game's draw_face_hue draws
-        # it, kept for the next draws.
-        #
-        # A stretch straight from the face sheet blends in pixels of the faces beside it at the edges.
-        #
-        # @param sheet [Bitmap] The face sheet.
-        # @param part [Rect] The face's rectangle in it.
-        # @return [Bitmap] The face alone.
-        def self.whole_face(sheet, part)
-          @faces ||= []
-          kept = @faces.find { |each| each[0].equal?(sheet) && each[1] == [part.x, part.y] && !each[2].disposed? }
-          return kept[2] if kept
-
-          @faces.shift[2].dispose if @faces.size >= FACES_KEPT
-          face = Bitmap.new(part.width, part.height)
-          face.blt(0, 0, sheet, part)
-          @faces << [sheet, [part.x, part.y], face]
-          face
-        end
-
         # Tells the square of a pin's head in a box: as wide as the box leaves beside its point, in the
         # middle across the point's way and at the end away from it; in the middle without a point.
         #
@@ -384,7 +380,7 @@ module Mod_Framework
           canvas.framed_polygon(:back, hole) { |inset| way ? Canvas.teardrop(x, y, radius, way, radius + PIN_TIP, PIN_SPREAD, inset, steps) : Canvas.round_corners(x, y, radius - inset, 4 * steps) }
         end
 
-        private_class_method :paint_pixels, :pixel_factor, :paint_scaled, :picture, :spot, :draw_rows, :whole_face, :head_start
+        private_class_method :paint_pixels, :pixel_factor, :paint_square, :paint_scaled, :picture, :spot, :draw_rows, :head_start
 
         # Tells its size: a square of its side, a pin's point past it toward :point.
         #
