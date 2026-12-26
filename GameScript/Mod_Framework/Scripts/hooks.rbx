@@ -2,6 +2,8 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Ran a method's original from its wrapped code itself, which leaves one call of the hooks open around it
+#                            - Let an after block end what the block before the method began, however the call ends
 #      Paulinchen  2026-12-25: Named who changes a method: the tags that hook it and the mods that define it
 #      Paulinchen  2026-12-24: Let code run in a game method itself, before and after it, and answer for the methods inside it while they are the game's own
 #                            - Let a guard be code, which a wrapped method asks without calling its wrap
@@ -90,7 +92,10 @@ module Mod_Framework
     # What changers names a definition of a method that came after its hooks.
     LATER_CODE = "later code"
 
-    # The code that names FrameTimes in the code of the originals.
+    # The code that names this module in the code of the wrapped methods.
+    HOOKS_CODE = "::Mod_Framework::Hooks"
+
+    # The code that names FrameTimes in the code of the originals and the wrapped methods.
     TIMES_CODE = "::Mod_Framework::FrameTimes"
 
     # The kind and the number of a name original_name gave.
@@ -221,7 +226,7 @@ module Mod_Framework
         sized.class_eval(<<-RUBY, __FILE__, __LINE__ + 1)
           def call(#{params})
             around = @outer && #{TIMES_CODE}.enter(@outer)
-            #{taken}#{nested_send((0...total).map { |each| "a#{each}" }, required, "@object.__send__(@name", ", &@block)")}
+            #{taken}#{nested_call((0...total).map { |each| "a#{each}" }, required) { |given| "@object.__send__(#{['@name', *given, '&@block'].join(', ')})" }}
           rescue Exception => raised
             @raised = raised
             raise
@@ -236,14 +241,14 @@ module Mod_Framework
       #
       # @param names [Array<String>] The names of all the arguments.
       # @param required [Integer] The required arguments.
-      # @param head [String] The call's code before its arguments, such as "@object.__send__(@name".
-      # @param tail [String] The call's code after its arguments, such as ", &@block)".
+      # @yieldparam given [Array<String>] The names of the arguments one of the calls passes.
+      # @yieldreturn [String] That call's code.
       # @return [String] The code.
-      def self.nested_send(names, required, head, tail)
+      def self.nested_call(names, required)
         total = names.size
-        sends = (required..total).map { |count| "#{head}#{names.first(count).map { |each| ", #{each}" }.join}#{tail}" }
-        code = sends[total - required]
-        (total - 1).downto(required) { |index| code = "(#{names[index]}.equal?(#{UNSET_CODE}) ? #{sends[index - required]} : #{code})" }
+        calls = (required..total).map { |count| yield names.first(count) }
+        code = calls[total - required]
+        (total - 1).downto(required) { |index| code = "(#{names[index]}.equal?(#{UNSET_CODE}) ? #{calls[index - required]} : #{code})" }
         code
       end
     end
@@ -256,9 +261,23 @@ module Mod_Framework
       # @return [Boolean] Whether the code the wrap wrapped is a later definition of the method,
       #   such as a plugin's, which relink keeps in place.
       attr_accessor :over_foreign
+
+      # Writes the wrapped method's own call of its original.
+      #
+      # @remarks Its name and not a send of it, since each call open around an event's commands takes
+      #   of the small stack the game gives an event.
+      # @param given [Array<String>] The names of the arguments it passes.
+      # @return [String] The code.
+      def original_call(given)
+        "#{@original}(#{[*given, '&block'].join(', ')})"
+      end
     end
 
     # The wrap of a method that runs the blocks registered before and after it.
+    #
+    # The wrapped method's code runs the blocks and the original itself, so while the original runs
+    # no call of the hooks is open but the method's own. Each list of blocks is replaced whole by
+    # list_ready, so a block that turns a gate leaves the running list as it is.
     #
     # A call of a method of a fixed number of arguments borrows the list of them the call before gave
     # back, so no block may keep it past the call; each block gets the arguments one by one.
@@ -266,7 +285,22 @@ module Mod_Framework
       include Linked
 
       # @return [Boolean] Whether the wrap ran.
-      attr_reader :ran
+      attr_accessor :ran
+
+      # @return [Array<Array>] The blocks that run before the method, see Hooks.listed.
+      attr_reader :before
+
+      # @return [Array<Array>] The blocks that run after it, once it returned.
+      attr_reader :after
+
+      # @return [Array<Array>] The blocks that end what a block before it began, however it ends.
+      attr_reader :paired
+
+      # @return [String] The moment before the method, for the log.
+      attr_reader :before_label
+
+      # @return [String] The moment after the method, for the log.
+      attr_reader :after_label
 
       # @return [Symbol] The name the method's code before the wrap is kept under.
       attr_reader :original
@@ -274,18 +308,28 @@ module Mod_Framework
       # Keeps what the wrap runs.
       #
       # @param original [Symbol] The original's name.
-      # @param ready [Hash] The method's blocks as the wrap runs them, see @ready.
       # @param label [String] The method, such as "Scene_Map#update", for the log.
       # @param arity [Integer] The method's arity.
-      def initialize(original, ready, label, arity)
+      def initialize(original, label, arity)
         @original = original
         @arity = arity
         @spare = nil
-        @ready = ready
+        place([], [], [])
         @before_label = "before #{label}"
         @after_label = "after #{label}"
         @timed_as = FrameTimes.original_account(label)
         @ran = false
+      end
+
+      # Puts the lists of blocks in place, which a registration and a gate replace.
+      #
+      # @param before [Array<Array>] The blocks before the method in the order they run.
+      # @param after [Array<Array>] Those after it.
+      # @param paired [Array<Array>] Those that end what a block before it began.
+      def place(before, after, paired)
+        @before = before
+        @after = after
+        @paired = paired
       end
 
       # Tells whether the wrap runs: while a block whose gate is on is registered, see Hooks.gate,
@@ -293,7 +337,7 @@ module Mod_Framework
       #
       # @return [Boolean] Whether it does.
       def on?
-        @timed_as || !(@ready[:before].empty? && @ready[:after].empty?)
+        @timed_as || !(@before.empty? && @after.empty? && @paired.empty?)
       end
 
       # Gives a call of a method of a fixed number of arguments the list of them: the one the call
@@ -306,54 +350,61 @@ module Mod_Framework
         args
       end
 
-      # Runs a call: the before blocks, the method, the after blocks.
+      # Takes a call's list of arguments back for the next call.
       #
-      # Each list is read once and replaced whole by list_ready, so a block that turns a gate leaves
-      # the running list as it is.
-      #
-      # @param object [Object] The object the method runs on.
-      # @param args [Array] The method's arguments.
-      # @param block [Proc, nil] The method's block.
-      # @param lent [Boolean] Whether the list of arguments came from lend, which it goes back to.
-      # @return [Object] What the method returns.
-      def run(object, args, block, lent = false)
-        @ran = true
-        before = @ready[:before]
-        Hooks.run(object, before, @before_label, args) unless before.empty?
-        result = @timed_as ? timed(object, args, block) : object.__send__(@original, *args, &block)
-        after = @ready[:after]
-        Hooks.run(object, after, @after_label, args) unless after.empty?
-        result
-      ensure
-        @spare = args.fill(nil) if lent
+      # @param args [Array] The list lend gave.
+      def give_back(args)
+        @spare = args.fill(nil)
       end
 
-      # Runs the original under its account: the game's own Graphics.update as the tick's drawing,
-      # see FrameTimes.drawing.
+      # Enters the original's account: for the game's own Graphics.update the tick's drawing, see
+      # FrameTimes.drawing.
       #
-      # @param object [Object] The object the method runs on.
-      # @param args [Array] The method's arguments.
-      # @param block [Proc, nil] The method's block.
-      # @return [Object] What the method returns.
-      def timed(object, args, block)
-        outer = @timed_as == FrameTimes::ENGINE ? FrameTimes.drawing : FrameTimes.enter(@timed_as)
-        object.__send__(@original, *args, &block)
-      ensure
-        FrameTimes.enter(outer) if outer
+      # @return [Integer] The account that ran before.
+      def enter_original
+        @timed_as == FrameTimes::ENGINE ? FrameTimes.drawing : FrameTimes.enter(@timed_as)
       end
 
-      # Writes the body of the wrapped method, which hands each call to the wrap.
+      # Writes the body of the wrapped method, which runs the blocks before it, the original and the
+      # blocks after it.
       #
+      # @remarks The paired blocks are read before the first block runs, so a gate that turns during
+      #   the call leaves none out whose block before the method ran.
       # @param wrap [String] The code that reaches the wrap.
       # @param params [Array<String>] The names of a fixed number of arguments, nil for a varying
       #   number, which the method then takes as args.
       # @return [String] The code.
       def code(wrap, params)
-        return "#{wrap}.run(self, args, block)" if params.nil?
-        return "#{wrap}.run(self, ::Mod_Framework::Hooks::NO_ARGS, block)" if params.empty?
+        lending = params && !params.empty?
+        taken = if lending then "args = wrap.lend\n#{params.each_with_index.map { |param, index| "args[#{index}] = #{param}\n" }.join}"
+                elsif params then "args = #{HOOKS_CODE}::NO_ARGS\n"
+                end
+        <<-RUBY
+          wrap = #{wrap}
+          wrap.ran = true
+          paired = wrap.paired
+          #{taken}
+          begin
+            #{HOOKS_CODE}.run(self, wrap.before, wrap.before_label, args) unless wrap.before.empty?
+            #{result_code(original_call(params || ['*args']))}
+            #{HOOKS_CODE}.run(self, wrap.after, wrap.after_label, args) unless wrap.after.empty?
+            result
+          ensure
+            #{HOOKS_CODE}.run(self, paired, wrap.after_label, args) unless paired.empty?
+            #{'wrap.give_back(args)' if lending}
+          end
+        RUBY
+      end
 
-        filled = params.each_with_index.map { |param, index| "args[#{index}] = #{param}\n" }.join
-        "wrap = #{wrap}\nargs = wrap.lend\n#{filled}wrap.run(self, args, block, true)"
+      # Writes the line that keeps what the original returns, run under its account where the method
+      # is timed.
+      #
+      # @param call [String] The code of the original's call.
+      # @return [String] The code.
+      def result_code(call)
+        return "result = #{call}" unless @timed_as
+
+        "outer = wrap.enter_original\nbegin\nresult = #{call}\nensure\n#{TIMES_CODE}.enter(outer) if outer\nend"
       end
     end
 
@@ -583,8 +634,7 @@ module Mod_Framework
         return reach unless @guarded
 
         names = params || ["*args"]
-        head = "__send__(#{@original.inspect}"
-        refusal = "return #{Original.nested_send(names, @optional ? @optional[0] : names.size, head, ", &block)")}"
+        refusal = "return #{Original.nested_call(names, @optional ? @optional[0] : names.size) { |given| original_call(given) }}"
         @guarded.is_a?(String) ? "#{refusal} unless #{@guarded}\n#{reach}" : "#{reach}#{refusal} if wrap.refuses?(self)\n"
       end
 
@@ -605,17 +655,13 @@ module Mod_Framework
       end
     end
 
-    # The blocks by method, then by when they run, then by the tag that registered them: each
-    # [block, log, whether it stays outermost, gate, runner, account], see listed.
+    # The blocks by method, then by when they run (:before, :after or :paired), then by the tag that
+    # registered them: each [block, log, whether it stays outermost, gate, runner, account], see
+    # listed.
     @blocks = {}
 
-    # The blocks by method, then by when they run, as each wrap runs them: [tag, block, log,
-    # runner, whether the runner takes the arguments, account] in their order. Every wrap holds
-    # its method's two lists, which a registration and a gate replace.
-    @ready = {}
-
-    # The original of each wrapped method by method.
-    @originals = {}
+    # The wrap of each method that runs its blocks before and after it, by method.
+    @follows = {}
 
     # How many methods got code of their own by inline, which names each one's original.
     @inlines = 0
@@ -690,15 +736,20 @@ module Mod_Framework
     #
     # After blocks run from the first registered to the last, see before.
     #
+    # A block with :paired ends what the tag's block before the method began, such as a note of what
+    # runs: it runs after the others for every call that began while its gate was on, also one that
+    # raised, whose blocks before the method may then not all have run.
+    #
     # @param owner [Module] The class that has the method, the singleton class for a module's
     #   method.
     # @param name [Symbol] The method.
     # @param tag [String] Who registers; a second registration of the same tag replaces the first.
     # @param logger [#log, nil] Where a failing block is logged; nil for the framework's log.
-    # @param options [Hash] :gate (a name: the block runs only while that gate is on, see gate).
+    # @param options [Hash] :gate (a name: the block runs only while that gate is on, see gate);
+    #   :paired (true for a block that ends what the tag's block before the method began).
     # @yield [*args] Runs with the object as self and the method's arguments.
     def self.after(owner, name, tag, logger = nil, options = {}, &block)
-      register(owner, name, :after, tag, logger, block, false, options[:gate])
+      register(owner, name, options[:paired] ? :paired : :after, tag, logger, block, false, options[:gate])
     end
 
     # Runs a block before or after a game method outside every block of the other tags, however
@@ -958,7 +1009,7 @@ module Mod_Framework
     #   hook it.
     def self.inside(owner, name, tag)
       blocks = @blocks[[owner, name]]
-      followed = blocks && (blocks[:before].key?(tag) || blocks[:after].key?(tag))
+      followed = blocks && blocks.values.any? { |moment| moment.key?(tag) }
       wrapped = @bodies[[owner, name, tag]]
       wrap = (@chains[[owner, name]] || []).find { |each| each.is_a?(Follow) ? followed : each.equal?(wrapped) }
       wrap ? wrap.original : name
@@ -972,7 +1023,7 @@ module Mod_Framework
     # @return [Integer] The before, after and around registrations together.
     def self.hooked(owner, name)
       blocks = @blocks[[owner, name]]
-      followed = blocks ? blocks[:before].size + blocks[:after].size : 0
+      followed = blocks ? blocks.values.map { |moment| moment.size }.inject(:+) : 0
       followed + @bodies.keys.count { |each_owner, each_name, _tag| each_owner == owner && each_name == name }
     end
 
@@ -980,7 +1031,7 @@ module Mod_Framework
     #
     # @param owner [Module] The class that has the method.
     # @param name [Symbol] The method.
-    # @param moment [Symbol] :before or :after.
+    # @param moment [Symbol] :before, :after or :paired.
     # @param tag [String] Who registers.
     # @param logger [#log, nil] Where the block's failure is logged.
     # @param block [Proc] What runs.
@@ -988,7 +1039,7 @@ module Mod_Framework
     # @param gate [String, nil] The gate the block runs behind, nil for none.
     def self.register(owner, name, moment, tag, logger, block, outer = false, gate = nil)
       follow(owner, name)
-      blocks = @blocks[[owner, name]] ||= { :before => {}, :after => {} }
+      blocks = @blocks[[owner, name]] ||= { :before => {}, :after => {}, :paired => {} }
       again = blocks[moment].key?(tag)
       blocks[moment][tag] = [block, logger, outer, gate, runner_of(owner, name, moment, tag, block), account_of(owner, name, block, tag)]
       list_ready(owner, name)
@@ -998,17 +1049,17 @@ module Mod_Framework
       log("#{tag} could not follow #{named(owner, name)}: #{e.class}: #{e.message}")
     end
 
-    # Replaces a method's ready lists with new ones of its blocks whose gate is on.
+    # Replaces the lists of a method's wrap with new ones of its blocks whose gate is on.
     #
     # @param owner [Module] The class that has the method.
     # @param name [Symbol] The method.
     def self.list_ready(owner, name)
-      ready = @ready[[owner, name]]
+      wrap = @follows[[owner, name]]
       blocks = @blocks[[owner, name]]
-      return unless ready && blocks
+      return unless wrap && blocks
 
-      ready[:before] = listed(blocks[:before], true).reverse + listed(blocks[:before], false).reverse
-      ready[:after] = listed(blocks[:after], false) + listed(blocks[:after], true)
+      wrap.place(listed(blocks[:before], true).reverse + listed(blocks[:before], false).reverse,
+                 listed(blocks[:after], false) + listed(blocks[:after], true), listed(blocks[:paired], false))
     end
 
     # Lists the outermost blocks of a moment, or the others, in the order they registered, those
@@ -1041,7 +1092,7 @@ module Mod_Framework
     #   singleton class for every object they first run on, which a method's call does not.
     # @param owner [Module] The class that has the method.
     # @param name [Symbol] The method.
-    # @param moment [Symbol] :before or :after.
+    # @param moment [Symbol] :before, :after or :paired.
     # @param tag [String] Who registers.
     # @param block [Proc] The block.
     # @return [Symbol, nil] The method's name, see original_name; nil for a block that takes another
@@ -1065,16 +1116,17 @@ module Mod_Framework
     # @param owner [Module] The class that has the method.
     # @param name [Symbol] The method.
     def self.follow(owner, name)
-      return if @originals[[owner, name]]
+      return if @follows[[owner, name]]
 
-      ready = @ready[[owner, name]] ||= { :before => [], :after => [] }
-      original = original_name("hooks", @originals.size + 1, name)
+      original = original_name("hooks", @follows.size + 1, name)
       arity = owner.instance_method(name).arity
-      define(owner, name, original, arity, Follow.new(original, ready, named(owner, name), arity))
-      @originals[[owner, name]] = original
+      wrap = Follow.new(original, named(owner, name), arity)
+      define(owner, name, original, arity, wrap)
+      @follows[[owner, name]] = wrap
     end
 
-    # Names the original a wrap keeps a method under.
+    # Names the original a wrap keeps a method under, by a name the wrapped code can call as it is,
+    # also for a method such as []=.
     #
     # @param kind [String] "around" for a wrap of around, "hooks" for one of before and after, "inline"
     #   for code in the method.
@@ -1082,7 +1134,7 @@ module Mod_Framework
     # @param name [Symbol] The method.
     # @return [Symbol] Such as mod_framework_around_3_update.
     def self.original_name(kind, number, name)
-      :"#{ORIGINAL}#{kind}_#{number}_#{name.to_s.gsub(/[?!=]/, '_')}"
+      :"#{ORIGINAL}#{kind}_#{number}_#{name.to_s.gsub(/\W/, '_')}"
     end
 
     # Tells whether a method is the original a wrap keeps, which a script that wraps every method of
@@ -1094,7 +1146,7 @@ module Mod_Framework
       ORIGINAL_NAME =~ name.to_s ? true : false
     end
 
-    # Defines a method anew as code that hands each call to its wrap, keeping the original under a
+    # Defines a method anew as code that runs each call as its wrap says, keeping the original under a
     # name of its own and the method private or protected as it was.
     #
     # The code takes a fixed number of arguments one by one, so a call makes no list of them.

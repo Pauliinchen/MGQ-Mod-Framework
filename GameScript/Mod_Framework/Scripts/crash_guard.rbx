@@ -2,6 +2,7 @@
 #  crash_guard.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Marked an event in its fiber's own block, which leaves the event's stack to the game
 #      Paulinchen  2026-12-25: Asked the mods whose file a method or a block begins in
 #      Paulinchen  2026-12-20: Created
 #
@@ -467,14 +468,24 @@ module Mod_Framework
     # at its root, unless the guard holds the event off.
     #
     # @remarks A fiber's block cannot be wrapped from outside, so this repeats the game's one line
-    #   (41 - Game_Interpreter.rb:58) with the mark once at the root, whatever the nesting within.
+    #   (41 - Game_Interpreter.rb:58) with the mark once at the root, whatever the nesting within, and
+    #   in the block itself, as an event's stack is small.
     # @param interpreter [Game_Interpreter] The interpreter.
     def self.create_fiber(interpreter)
       list = interpreter.instance_variable_get(:@list)
       return unless list
       return held_off(interpreter, list) if @held_map && held?(interpreter)
 
-      interpreter.instance_variable_set(:@fiber, Fiber.new { run_marked(interpreter) })
+      fiber = Fiber.new do
+        begin
+          Thread.current[EVENT_KEY] = interpreter
+          interpreter.run
+        rescue *GUARDED => error
+          event_failed(interpreter, error)
+          raise
+        end
+      end
+      interpreter.instance_variable_set(:@fiber, fiber)
     end
 
     # Tells whether an interpreter starts an event the guard holds off: a map event by its id, a
@@ -507,16 +518,12 @@ module Mod_Framework
       nil
     end
 
-    # Runs an event, noting it as the event its fiber runs, and its interpreter as the failed one
-    # when an error leaves its run.
+    # Notes the interpreter whose run an error left as the failed one.
     #
     # @param interpreter [Game_Interpreter] The interpreter.
-    def self.run_marked(interpreter)
-      Thread.current[EVENT_KEY] = interpreter
-      interpreter.send(:run)
-    rescue *GUARDED => error
+    # @param error [Exception] The error.
+    def self.event_failed(interpreter, error)
       @failed = [interpreter, error]
-      raise
     end
 
     # Forgets what belongs to the game the player left for the title: a reset during a battle's end

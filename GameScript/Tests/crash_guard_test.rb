@@ -539,7 +539,7 @@ in_game_folder do
         # The hooks' own methods, named after their lines, run with the guard's methods they call.
         played = played.reject { |name, _calls| name.to_s.start_with?("mod_framework_block_") }
         check("map frames run no code of the guard, an event and a battle only at their starts and ends", [idle, played.sort],
-              [{}, [[:battle_ended, 1], [:create_fiber, 1], [:ending_began, 3], [:guard, 2], [:run_marked, 1], [:screen_started, 1]]])
+              [{}, [[:battle_ended, 1], [:create_fiber, 1], [:ending_began, 3], [:guard, 2], [:screen_started, 1]]])
         won = $switches.dup
         fight(:flee, true, false)
         wait_until { $switches.include?("after the battle") }
@@ -550,15 +550,15 @@ in_game_folder do
               [won, fled, $switches, $battle_ends, $exp_given, guard_lines], [["won", "after the battle"], ["escaped", "after the battle"], ["lost", "after the battle"], [0, 1, 2], 1, []])
         $battle_ends.clear
 
-        # A chain of common events 20 deep runs a script at its bottom with no frame of the guard on
-        # the event's own stack, which is small in the game.
+        # A chain of common events 20 deep runs a script at its bottom with nothing of the guard on
+        # the event's own stack, which is small in the game, but the block the game's fiber has too.
         $data_common_events = (0..20).map { |id| RPG::CommonEvent.new("Chain #{id}", event_list(id == 20 ? [[355, 0, "$event_frames = caller"]] : [[117, 0, id + 1]])) }
         $data_common_events << RPG::CommonEvent.new("Camp Fire", event_list([[355, 0, "Camp_Notes.light_fire"]]))
         start_event([[117, 0, 1]])
         wait_until { !$game_map.interpreter.running? }
         own = $event_frames.map { |frame| Mod_Framework::Logging.frame_parts(frame)[0] }.grep(Mod_Framework::Logging::OWN_FILES)
-        check("a chain of common events 20 deep runs to its end with only the guard's two frames at the event's root on its stack",
-              [$event_frames.grep(/command_117/).size, own], [20, ["Patch/Mod_Framework/Scripts/crash_guard.rbx"] * 2])
+        check("a chain of common events 20 deep runs to its end with only the guard's one block at the event's root on its stack",
+              [$event_frames.grep(/command_117/).size, own], [20, ["Patch/Mod_Framework/Scripts/crash_guard.rbx"]])
 
         # A mod's menu fails as it makes its help window: the game goes back to the map, the screen's
         # leftovers go, the half-made window among them, the crash report sums it up, and the player

@@ -2,7 +2,8 @@
 #  game_speech.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Made a page that asks with the item choice or the gift list as wide as its rows, the list in the page's font
+#      Paulinchen  2026-12-26: Noted the caller of a common event before and after the call, not around it
+#                            - Made a page that asks with the item choice or the gift list as wide as its rows, the list in the page's font
 #                            - Counted the gift list in the height of a box that asks with it
 #      Paulinchen  2026-12-24: Showed a line without a speaker beside the party leader in an event the player started by confirm, such as a sign's
 #                            - Kept the Message log with each save
@@ -382,23 +383,26 @@ module Mod_Framework
     # made, and forgets it as the call or the caller ends. Notes where each interpreter's page is
     # written too, as the game leaves its map (see leaving).
     def self.hook_common_events
-      Hooks.around(::Game_Interpreter, :command_117, TAG) { |interpreter, _args, original| Mod_Framework::Speech.calling(interpreter, original) }
+      Hooks.before(::Game_Interpreter, :command_117, TAG) { Mod_Framework::Speech.calling(self) }
+      Hooks.after(::Game_Interpreter, :command_117, TAG, nil, :paired => true) { Mod_Framework::Speech.call_ended(self) }
       Hooks.after(::Game_Interpreter, :initialize, TAG) { |*_args| Mod_Framework::Speech.called(self) }
       Hooks.after(::Game_Interpreter, :clear, TAG) { @mf_child = @mf_written = @mf_pressed = nil }
       Hooks.before(::Game_Map, :setup, TAG) { |*_args| Mod_Framework::Speech.leaving }
     end
     private_class_method :hook_common_events
 
-    # Runs a Call Common Event of an interpreter, which notes the interpreter the game makes for the
-    # common event (see called) until the call ends.
+    # Notes an interpreter whose Call Common Event starts, for which the game makes the interpreter
+    # of the common event next (see called).
     #
     # @param interpreter [Game_Interpreter] The caller.
-    # @param original [Hooks::Original] The game's command.
-    # @return [Object] What the command returns.
-    def self.calling(interpreter, original)
+    def self.calling(interpreter)
       @calling = interpreter
-      original.call
-    ensure
+    end
+
+    # Forgets the interpreter of the common event an interpreter called, as the call ends.
+    #
+    # @param interpreter [Game_Interpreter] The caller.
+    def self.call_ended(interpreter)
       @calling = nil
       interpreter.instance_variable_set(:@mf_child, nil)
     end

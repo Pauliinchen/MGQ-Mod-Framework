@@ -2,6 +2,8 @@
 #  hooks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Counted the calls the hooks leave open around nested events
+#                            - Checked that a paired block runs however its call ends
 #      Paulinchen  2026-12-24: Checked a guard written as code and code put into a method
 #      Paulinchen  2026-12-21: Checked that a failing guard reaches the game and its tag's log
 #      Paulinchen  2026-12-15: Checked a plugin that loads and wraps a method while a gate is off
@@ -40,7 +42,8 @@
 # last call, and a gate that puts
 # the game's own method back while it is off, also for a plugin that loads meanwhile and for a block
 # that turns its own gate, and a plugin between two wraps that stays in the method while the wraps
-# are linked anew.
+# are linked anew, and events nested through hooked methods, whose small stack holds one call of the
+# hooks for each hooked method and whose paired blocks run however a call ends.
 
 require "objspace"
 require_relative "support"
@@ -409,3 +412,41 @@ check("code in a method a script aliased is left out while a mod hooks a method 
 check("a failing guard reaches the game and its tag's log once",
       [(walker.update_self_movement(1) rescue $!.message), (walker.update_self_movement(1) rescue $!.message), *Some_Mod::LINES],
       ["bad guard", "bad guard", "cracked failed the guard of around Game_Event_Test#update_self_movement: RuntimeError: bad guard"])
+
+# Common events nested as the game runs them, through three methods each, which two mods follow with
+# before, after and paired blocks: beside the game's calls each hooked method leaves one call open.
+class Event_Nested
+  def run(depth); step(depth); :ran; end
+  def step(depth); call_common(depth); end
+  def call_common(depth); depth == 0 ? $bottom.call : Event_Nested.new.run(depth - 1); end
+end
+open_calls = lambda do
+  sizes = [5, 6].map { |depth| size = nil; $bottom = lambda { size = caller.size }; Event_Nested.new.run(depth); size }
+  sizes[1] - sizes[0]
+end
+bare = open_calls.call
+%w(first second).each do |mod|
+  hooks.before(Event_Nested, :run, mod) { |depth| $calls << [mod, :before, depth] }
+  hooks.after(Event_Nested, :run, mod) { $calls << [mod, :after] }
+  hooks.before(Event_Nested, :step, mod, nil, :gate => "world steps") { nil }
+  hooks.before(Event_Nested, :call_common, mod) { nil }
+  hooks.after(Event_Nested, :call_common, mod, nil, :paired => true) { nil }
+end
+hooks.after(Event_Nested, :run, "first", nil, :paired => true, :gate => "world steps") { |depth| $calls << [:paired, depth] }
+open_in_world = open_calls.call
+hooks.gate("world steps", false)
+check("each hooked method of nested events leaves one call of the hooks open, one behind a gate that is off none [bare, gate on, gate off]",
+      [bare, open_in_world, open_calls.call], [3, 6, 5])
+hooks.gate("world steps", true)
+
+# The paired block ends what its mod began whether the method returns, raises or turns the gate off,
+# after the other blocks, and not in a call the gate was off for as it began.
+ends = [lambda { :done }, lambda { raise IOError, "no camp" }, lambda { hooks.gate("world steps", false) }, lambda { hooks.gate("world steps", true) }].map do |bottom|
+  $bottom = bottom
+  $calls.clear
+  ran = begin; Event_Nested.new.run(0); rescue IOError => e; e.message; end
+  [ran, $calls.map { |call| call.first(2) }]
+end
+begun, done = [["second", :before], ["first", :before]], [["first", :after], ["second", :after]]
+check("a paired block runs last for every call that began with its gate on, however it ends, and the plain ones only after a return", ends,
+      [[:ran, begun + done + [[:paired, 0]]], ["no camp", begun + [[:paired, 0]]], [:ran, begun + done + [[:paired, 0]]], [:ran, begun + done]])

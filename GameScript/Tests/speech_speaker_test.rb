@@ -2,6 +2,7 @@
 #  speech_speaker_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Covered how much of an event's stack following its common events takes
 #      Paulinchen  2026-12-24: Covered the lines of an object the player checks, beside the party leader until a speaker says one
 #                            - Covered the Message log a save brings back
 #      Paulinchen  2026-12-23: Covered how many Show Texts there are where a line is written
@@ -151,14 +152,16 @@ in_game_folder do
     first = place.call(1, "Iliasville.")
     $game_message.face_name = ""
     told = $logged.grep(/\Aspeech: page .*interaction/).size
-    called = nil
+    called = open = nil
     $game_map.interpreter.instance_variable_set(:@call, lambda do
+      open = caller[1, 2].map { |frame| File.basename(Mod_Framework::Logging.frame_parts(frame)[0]) }
       common = Game_Interpreter.new(1)
       common.setup(speaker_page("It is old.").list, 41)
       common.instance_variable_set(:@index, 1)
       called = place.call(3, "It is old.")
     end)
     $game_map.interpreter.command_117
+    check("following a common event's call leaves one call of the hooks open on the event's stack, between the game's command and its caller", open, ["hooks.rbx", "speech_speaker_test.rb"])
     named = place.call(5, "Do not lean on it!", "Hans")
     after = place.call(7, "He walks off.")
     check("a sign the player checks speaks beside the party leader without a name and a face, in a common event it calls too, and in the box " \

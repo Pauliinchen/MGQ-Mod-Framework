@@ -45,6 +45,13 @@ end
   such as your mod's module; the framework's log without one.
 - Before-blocks run from the last registered to the first and after-blocks from the first to the
   last, as nested wraps would.
+- An after-block that ends what your before-block began, such as a note of what runs now, takes
+  `paired: true` after the log: it then runs last and for every call, also one that raised, where a
+  plain after-block does not run. The error may have come before your before-block ran, so the
+  paired block checks what it ends.
+- While the game's method runs, its hooks before and after it leave one call open, a hook around it
+  four. An event's commands run on a stack of their own, small in the game, that each common
+  event calling the next fills, so follow `Game_Interpreter`'s methods with `before` and `after`.
 
 ### Around a method
 
