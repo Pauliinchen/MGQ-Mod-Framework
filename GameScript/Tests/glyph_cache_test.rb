@@ -2,6 +2,7 @@
 #  glyph_cache_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that a window measures a title again only once its text, a value in it or its contents change
 #      Paulinchen  2026-12-24: Checked that a short text in a wide box takes only its letters' room
 #                            - Checked that the game's windows measure their texts from the kept widths
 #                            - Checked that a narrowed title is built from copies also in a frame with no characters left
@@ -41,7 +42,18 @@ MOST_DRAW_OBJECTS = 8
 DEFINE_WINDOW = lambda do
   define_game_lists
   Bitmap.class_eval { define_method(:mf_line_height) { font.size } }
-  Window_Base.class_eval { define_method(:text_size) { |text| contents.text_size(text) } }
+  Window_Base.class_eval do
+    define_method(:text_size) { |text| contents.text_size(text) }
+    define_method(:reset_font_settings) { contents.font.size = 24 }
+    define_method(:convert_escape_characters) { |text| text.gsub("\\V") { $value.to_s }.gsub("\\", "\e") }
+    define_method(:text_size_ex) do |text|
+      $laid_out += 1
+      reset_font_settings
+      width = 0
+      convert_escape_characters(text).gsub(/\e\{/) { contents.font.size += 8; "" }.each_char { |letter| width += text_size(letter).width }
+      Rect.new(0, 0, width, contents.font.size)
+    end
+  end
 end
 
 in_game_folder do
@@ -192,6 +204,13 @@ in_game_folder do
     letters = lay_out.call
     measured_again = asked.size
     odd = ["", 99, "e\u0301"].map { |text| window.text_size(text).to_a }
+    $laid_out = 0
+    $value = 7
+    title = lambda { |text| 5.times.map { window.text_size_ex(text).to_a }.uniq + [$laid_out, window.contents.font.size] }
+    titles = [title.call("Cost \\V"), ($value = 10; title.call("Cost \\V")), title.call("Big \\{one"), (window.create_contents; title.call("Cost \\V"))]
+    check("a title measured five times over [its size, how often it was laid out by then, the font it leaves]: a plain one once, again with another value in it, " \
+          "one with a code each time, and anew on new contents",
+          titles, [[[0, 0, 72, 24], 1, 24], [[0, 0, 84, 24], 2, 24], [[0, 0, 112, 32], 7, 32], [[0, 0, 84, 24], 8, 24]])
     window.contents.font.size = 32
     large = window.text_size("L").to_a
     sheet = Struct.new(:font) { define_method(:text_size) { |text| Rect.new(0, 0, text.size, 1) } }.new(window.contents.font)

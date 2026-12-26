@@ -2,6 +2,7 @@
 #  glyph_cache.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Kept the size of a whole text a game's window measures, which its title asks for many times in a row
 #      Paulinchen  2026-12-24: Measured the texts of the game's windows from the kept widths
 #                            - Built texts at the picture's own pixels in the font size drawn there
 #                            - Handed out the places on a sheet in its own pixels
@@ -208,6 +209,13 @@ module Mod_Framework
       module GlyphCache
         # The bytes the sheets may take at most at scale 1.
         BUDGET = 4 * 1024 * 1024
+
+        # The most texts whose size is kept with the picture they were measured on.
+        MOST_SIZES = 16
+
+        # What the game does within a text beside its letters: a line, a page or a code, so the text is
+        # measured anew each time.
+        LAID_OUT = /[\n\f\e]/
 
         # A sheet's width and height in the game's pixels.
         SHEET_WIDTH = 512
@@ -549,6 +557,36 @@ module Mod_Framework
           Hooks.around(::Window_Base, :text_size, "Mod Framework text widths", nil, :lend => true) do |window, args, original|
             Mod_Framework::UI::Engine::GlyphCache.size_of(window.contents, args[0]) || original.call
           end
+          return unless ::Window_Base.method_defined?(:text_size_ex)
+
+          Hooks.around(::Window_Base, :text_size_ex, "Mod Framework text sizes", nil, :lend => true) do |window, args, original|
+            Mod_Framework::UI::Engine::GlyphCache.kept_size(window, args[0], original)
+          end
+        end
+
+        # Measures a text with codes for a window as the game's text_size_ex does, letter by letter only
+        # the first time it asks on its contents in a font.
+        #
+        # @param window [Window_Base] The window, whose font is reset as the game's own measuring does.
+        # @param text [Object] The text.
+        # @param original [Hooks::Original] Measures it.
+        # @return [Rect] Its size.
+        def self.kept_size(window, text, original)
+          contents = window.contents
+          return original.call unless contents.is_a?(Bitmap) && !contents.disposed?
+
+          window.reset_font_settings
+          plain = window.convert_escape_characters(text)
+          return original.call if plain =~ LAID_OUT
+
+          sizes = contents.instance_variable_get(:@mf_text_sizes) || contents.instance_variable_set(:@mf_text_sizes, {})
+          key = [plain, contents.font.name, contents.font.size]
+          return Rect.new(0, 0, *sizes[key]) if sizes[key]
+
+          size = original.call
+          sizes.clear if sizes.size >= MOST_SIZES
+          sizes[key] = [size.width, size.height]
+          size
         end
 
         # Draws characters ahead in a frame of a scene, see install.
