@@ -2,6 +2,7 @@
 #  screen_classes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Kept the direction of a gradient a script fills a Rect with at a scale
 #      Paulinchen  2026-12-25: Kept a plane a script hid hidden once its clear picture is drawn on
 #      Paulinchen  2026-12-24: Left a sprite out of the painting while its picture is known to be clear, as a plane
 #                            - Made the contents of a window still being made once something asks for them
@@ -1213,10 +1214,15 @@ class Bitmap
 
   # Fills a box with a gradient.
   #
+  # @remarks A Rect stays one: with the box as four numbers the engine takes false for down.
   # @param args [Array] x, y, width, height, two colors and whether it runs downward, or a Rect in
   #   place of the first four.
   def gradient_fill_rect(*args)
-    @scale ? mf_native_gradient_fill_rect(*mf_scaled_box(args)) : mf_native_gradient_fill_rect(*args)
+    return mf_native_gradient_fill_rect(*args) unless @scale
+
+    x, y, width, height, *rest = mf_scaled_box(args)
+    box = args[0].is_a?(Rect) ? [Rect.new(x, y, width, height)] : [x, y, width, height]
+    mf_native_gradient_fill_rect(*(box + rest))
   end
 
   # Clears a box.

@@ -2,6 +2,7 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Thinned a color toward the left or right across in place of down
 #      Paulinchen  2026-12-24: Kept a text on its sheet in the room its letters need instead of its whole box
 #                            - Asked UI::Pictures for the address of a picture the DLL works on
 #                            - Copied a text to the canvas' real pixels, rounded once at its start
@@ -2424,36 +2425,19 @@ module Mod_Framework
           length = across ? width : height
           half = UI.within(pixels, 0, length / 2)
           if across
-            faded_across(x, y, width, height, drawn, half)
+            faded_fill(x, y, width - half, height, drawn, :left, half)
+            faded_fill(x + width - half, y, half, height, drawn, :right, half)
           else
             faded_fill(x, y, width, length - half, drawn, :top, half)
             faded_fill(x, y + length - half, width, half, drawn, :bottom, half)
           end
         end
 
-        # Fills a rectangle in a color that thins from its alpha to nothing over its last pixels toward
-        # both sides, a column at a time, the middle solid.
-        #
-        # @remarks Bitmap#gradient_fill_rect drew a gradient across as one down in the game at a
-        #   share below 1 (run of 2026-11-19), so the columns are filled one by one.
-        # @param x [Integer] Its left in the component.
-        # @param y [Integer] Its top.
-        # @param width [Integer] Its width.
-        # @param height [Integer] Its height.
-        # @param drawn [Color] The color.
-        # @param half [Integer] How many pixels it thins over at each side.
-        def faded_across(x, y, width, height, drawn, half)
-          @bitmap.fill_rect(@left + x + half, @top + y, width - 2 * half, height, drawn) if width > 2 * half
-          half.times do |column|
-            shade = Color.new(drawn.red, drawn.green, drawn.blue, drawn.alpha * (column + 1) / (half + 1))
-            @bitmap.fill_rect(@left + x + column, @top + y, 1, height, shade)
-            @bitmap.fill_rect(@left + x + width - 1 - column, @top + y, 1, height, shade)
-          end
-        end
-
         # Fills a rectangle running from one color to another, with Bitmap#gradient_fill_rect where the
         # picture has it, else a line at a time.
         #
+        # @remarks With the box as four numbers the engine draws down once it is told a direction, false
+        #   too.
         # @param x [Integer] Its left in the component.
         # @param y [Integer] Its top.
         # @param width [Integer] Its width.
@@ -2463,7 +2447,10 @@ module Mod_Framework
         # @param vertical [Boolean] Whether it runs from the top to the bottom.
         def gradient(x, y, width, height, from, to, vertical)
           return if width <= 0 || height <= 0
-          return @bitmap.gradient_fill_rect(@left + x, @top + y, width, height, from, to, vertical) if @bitmap.respond_to?(:gradient_fill_rect)
+          if @bitmap.respond_to?(:gradient_fill_rect)
+            down = vertical ? [true] : []
+            return @bitmap.gradient_fill_rect(@left + x, @top + y, width, height, from, to, *down)
+          end
 
           lines = vertical ? height : width
           lines.times do |line|

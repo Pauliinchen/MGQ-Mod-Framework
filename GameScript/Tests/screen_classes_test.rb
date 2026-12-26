@@ -2,6 +2,7 @@
 #  screen_classes_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that a gradient across keeps its direction at a scale
 #      Paulinchen  2026-12-25: Checked that a plane a script hid stays hidden once its clear picture is drawn on
 #                            - Checked that a drawn window places its sprites once before a frame shows and only where they changed
 #      Paulinchen  2026-12-24: Checked that a sprite is not painted while its picture is clear, through drawing, clearing, hiding and freeing
@@ -1278,10 +1279,11 @@ module HeldEngine
     height.times { |row| width.times { |column| put(x + column, y + row, value.to_a) } }
   end
 
-  # Fills a box with a gradient.
+  # Fills a box with a gradient; with the box as four numbers any direction given runs down, false too.
   def mf_engine_gradient_fill_rect(*args)
     CALLS[mf_native_object_id] += 1
     x, y, width, height, first, second, down = in_values(args)
+    down = args.size > 6 unless args[0].is_a?(Rect)
     height.times { |row| width.times { |column| put(x + column, y + row, [first.to_a, second.to_a, down ? row : column]) } }
   end
 
@@ -1373,6 +1375,10 @@ draws = lambda do |contents|
 end
 pixels = lambda { |picture| (0...picture.mf_native_height).to_a.product((0...picture.mf_native_width).to_a).map { |y, x| picture.read(x, y) } }
 fonts = lambda { |picture| drawing.send(:font_state, picture) }
+across = layer.in_space(true) { Bitmap.new(8, 8) }
+across.gradient_fill_rect(Rect.new(0, 0, 8, 8), Color.new(1, 0, 0, 255), Color.new(2, 0, 0, 255), false)
+check("a gradient across a script fills a Rect with runs across at a scale [the scale above 1, how far along it is at the top right and the bottom left]",
+      [across.mf_scale_value > 1, across.read(across.mf_native_width - 1, 0).last > 0, across.read(0, across.mf_native_height - 1).last], [true, true, 0])
 shares = [1, 1.8045112781954886, 640 / 709.0, 2]
 at_scales = shares.map do |share|
   layer.instance_variable_set(:@share, share)
