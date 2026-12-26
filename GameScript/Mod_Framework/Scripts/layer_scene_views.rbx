@@ -2,6 +2,7 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Made no contents still put off just to tell whether they changed
 #      Paulinchen  2026-12-25: Looked no further at a watched window that still does not show than that it does not
 #      Paulinchen  2026-12-24: Counted a change of Game Screens as one of the look, which the game's windows follow
 #                            - Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
@@ -1348,7 +1349,7 @@ module Mod_Framework
           values.clear
           return values << AWAY unless @listed[window] ? in_sight?(window) : shown?(window)
 
-          contents = window.contents
+          contents = GameDrawing.contents_off?(window) ? nil : window.contents
           values << window.instance_variable_get(:@text) << window.instance_variable_get(:@list).object_id <<
             window.instance_variable_get(:@data).object_id << (contents ? Pictures.id_of(contents) : nil) << window.width << window.height <<
             screen_left(window) << screen_top(window) << window.active << window.opacity << window.ox << window.oy << window.arrows_visible

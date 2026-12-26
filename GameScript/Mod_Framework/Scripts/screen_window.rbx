@@ -2,6 +2,7 @@
 #  screen_window.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Made a window's sprites only before the first frame that shows it
 #      Paulinchen  2026-12-25: Placed a window's sprites once before a frame shows, and only where they lie elsewhere than before
 #      Paulinchen  2026-12-24: Drew the frame, the back's pattern and the cursor in pieces that meet with no gap and no overlap at every scale, also while the window moves
 #                            - Kept a window whose skin cannot be painted on its own sprites without that skin, in place of handing it to the engine
@@ -25,7 +26,8 @@ module Mod_Framework
     # A new skin or size paints the skin's pictures before the next frame that shows the window, so a
     # hidden window paints none until it shows, and a list of many windows, such as the save list's
     # 99 saves, paints only those in its viewport's view; until then its skin's sprites hide. Its
-    # sprites are placed then too, however often the game sets its values until then.
+    # sprites are placed then too, however often the game sets its values until then, and made only
+    # before the first frame that shows the window, so one a component draws in its place has none.
     class DrawnWindow
       # Where the back's square lies in the windowskin, stretched over the window, and its pattern,
       # tiled over it.
@@ -85,25 +87,64 @@ module Mod_Framework
         end
       end
 
-      # Adds a drawing to those that wait to be placed or painted.
+      # The object ids of the drawings that have their sprites.
+      @made = {}
+
+      # How many drawings were made, by which each counts as older or younger.
+      @count = 0
+
+      # Counts a drawing as made.
+      #
+      # @return [Integer] How many were made with it.
+      def self.count
+        @count += 1
+      end
+
+      # Notes a drawing that got its sprites and has the younger ones that stand at its height at its z
+      # make theirs again as they next show.
+      #
+      # @remarks The engine stacks sprites of one z and one y by their age, so a window that showed later
+      #   than one made after it would else come to lie over it.
+      # @param drawing [DrawnWindow] The drawing.
+      def self.made(drawing)
+        @made.keys.each do |id|
+          other = UI.living(id, self)
+          next @made.delete(id) if other.nil? || other.disposed?
+          next unless other.over?(drawing)
+
+          @made.delete(id)
+          other.renew
+        end
+        @made[drawing.object_id] = true
+      end
+
+      # Adds a drawing to those that wait to be placed or painted, once.
       #
       # @param drawing [DrawnWindow] The drawing.
       def self.wait(drawing)
-        @waiting << drawing.object_id
+        @waiting << drawing.object_id unless @waiting.include?(drawing.object_id)
       end
 
       # Places each waiting drawing and paints its skin where it shows; one that hid or that the
-      # collector took leaves the list unpainted.
+      # collector took leaves the list unpainted. Those that let go of their sprites meanwhile, see
+      # made, follow at once, also when they were placed before.
       def self.paint_waiting
-        return if @waiting.empty?
-
-        @waiting.delete_if { |id| (drawing = UI.living(id, self)).nil? || drawing.settle }
+        waiting = []
+        until @waiting.empty?
+          now, @waiting = @waiting, []
+          waiting -= now
+          waiting.concat(now.delete_if { |id| (drawing = UI.living(id, self)).nil? || drawing.settle })
+        end
+        @waiting = waiting unless waiting.empty?
       end
 
       # The window's values, as Window's accessors read and set them.
       attr_reader :x, :y, :width, :height, :z, :ox, :oy, :padding, :padding_bottom, :opacity, :back_opacity,
                   :contents_opacity, :openness, :active, :visible, :arrows_visible, :pause, :windowskin, :contents,
                   :viewport, :cursor_rect
+
+      # @return [Integer] How many drawings were made with it, more the younger it is.
+      attr_reader :age
 
       # The places its back leaves out, each [x, y, width, height] in the window's pixels.
       attr_reader :holes
@@ -121,6 +162,8 @@ module Mod_Framework
         tone = window.mf_native_tone
         @cursor_rect = LinkedRect.new(cursor.x, cursor.y, cursor.width, cursor.height)
         @cursor_rect.owner = self
+        @tone = Tone.new(tone.red, tone.green, tone.blue, tone.gray)
+        @age = DrawnWindow.count
         @holes = []
         @blink = 0
         @pause_count = 0
@@ -129,11 +172,7 @@ module Mod_Framework
         @frame_boxes = []
         @arrows = {}
         @standing = Layer::Standing.new
-        make_sprites
-        @back.tone.set(tone.red, tone.green, tone.blue, tone.gray)
         repaint
-        @shown.bitmap = @contents
-        self.z = @z
         unplace
         window.mf_native_visible = false
       rescue StandardError
@@ -143,7 +182,7 @@ module Mod_Framework
 
       # Lists the sprites, back to front.
       #
-      # @return [Array<Sprite>] The sprites.
+      # @return [Array<Sprite>] The sprites, empty until the window first shows.
       def sprites
         ([@back] + @frames + [@cursor, @shown] + @arrows.values + [@sign]).compact
       end
@@ -153,10 +192,26 @@ module Mod_Framework
         return if @disposed
 
         @disposed = true
-        ([@back, @cursor] + @frames).compact.each do |sprite|
-          sprite.bitmap.dispose if sprite.bitmap && !sprite.bitmap.disposed?
-        end
-        sprites.each { |sprite| sprite.dispose }
+        free_sprites
+      end
+
+      # Tells whether another drawing's sprites lie under this one's only by their age.
+      #
+      # @param other [DrawnWindow] The other drawing.
+      # @return [Boolean] Whether they do.
+      def over?(other)
+        @age > other.age && @z == other.z && @y == other.y && @viewport.equal?(other.viewport)
+      end
+
+      # Lets go of the sprites; the drawing makes them anew before the next frame that shows it, the
+      # youngest from then on.
+      def renew
+        shown = tone
+        @tone = Tone.new(shown.red, shown.green, shown.blue, shown.gray)
+        free_sprites
+        @listed = false
+        repaint
+        unplace
       end
 
       # Tells whether the drawing was freed.
@@ -262,7 +317,7 @@ module Mod_Framework
       # @param value [Bitmap, nil] The contents.
       def contents=(value)
         @contents = value
-        @shown.bitmap = value
+        @shown.bitmap = value if @shown
         # The sprite shows a picture just set whole, also the one it had before.
         @places = nil
         unplace
@@ -288,14 +343,14 @@ module Mod_Framework
       #
       # @return [Tone] The tone.
       def tone
-        @back.tone
+        @back ? @back.tone : @tone
       end
 
       # Sets the tone of the back.
       #
       # @param value [Tone] The tone.
       def tone=(value)
-        @back.tone.set(value.red, value.green, value.blue, value.gray)
+        tone.set(value.red, value.green, value.blue, value.gray)
       end
 
       # Leaves places out of the back, where a part of the contents draws a back of its own, and
@@ -336,21 +391,29 @@ module Mod_Framework
         @viewport.nil? || @viewport.mf_shows?(@ui, @share, @x, @y, @width, @height)
       end
 
-      # Places the sprites where the window changed and paints the skin when it shows, also once a
-      # window that moved held still (round_when_still), and tells whether the drawing leaves the
-      # waiting list: painted and not waiting to hold still, disposed, hidden until it shows again, on
-      # a viewport the game freed, or no longer listed, as a drawing made at the address of a
-      # collected one that waited.
+      # Makes the sprites of a window that first shows, places them where the window changed and paints
+      # the skin when it shows, also once a window that moved held still (round_when_still), and tells
+      # whether the drawing leaves the waiting list: painted and not waiting to hold still, disposed,
+      # hidden until it shows again, on a viewport the game freed, or no longer listed, as a drawing
+      # made at the address of a collected one that waited.
       #
       # @return [Boolean] Whether it leaves the list.
       def settle
         return true if @disposed || !@listed
 
         unless @viewport && Layer.freed?(@viewport)
-          place if @unplaced && !(hidden? && @away) && places != @places
-          @unplaced = false
-          round_when_still
-          return paint if @unpainted && shown?
+          if @back.nil? && shown?
+            make_sprites
+            DrawnWindow.made(self)
+          end
+          if @back
+            place if @unplaced && !(hidden? && @away) && places != @places
+            @unplaced = false
+            round_when_still
+            return paint if @unpainted && shown?
+          else
+            @away = hidden?
+          end
           return false if (@unpainted || @round_waiting) && !hidden?
         end
 
@@ -484,8 +547,18 @@ module Mod_Framework
         DrawnWindow.wait(self)
       end
 
+      # Frees the sprites and the pictures made for them.
+      def free_sprites
+        ([@back, @cursor] + @frames).compact.each { |sprite| drop_picture(sprite) }
+        sprites.each { |sprite| sprite.dispose }
+        @back = @cursor = @shown = @sign = nil
+        @frames = []
+        @arrows = {}
+      end
+
       # Makes the sprites in the order the engine stacks the window's parts, in the window's space,
-      # then puts them into its viewport, whose space they do not take.
+      # with the values the window has by now, then puts them into its viewport, whose space they do
+      # not take.
       def make_sprites
         Layer.in_space_of(@window) do
           @back = Sprite.new
@@ -495,7 +568,12 @@ module Mod_Framework
           ARROWS.each_key { |direction| @arrows[direction] = Sprite.new }
           @sign = Sprite.new
         end
-        sprites.each { |sprite| sprite.viewport = @viewport } if @viewport
+        self.tone = @tone
+        @shown.bitmap = @contents
+        sprites.each do |sprite|
+          sprite.z = @z
+          sprite.viewport = @viewport if @viewport
+        end
       end
 
       # Tells whether the windowskin can be drawn from.
@@ -807,8 +885,10 @@ module Mod_Framework
         end
       end
 
-      # Shows the pause sign's frame of now at the bottom's middle.
+      # Shows the pause sign's frame of now at the bottom's middle, once the window has its sprites.
       def show_sign
+        return unless @sign
+
         @sign.visible = @pause && @visible && @openness == 255 && skin? ? true : false
         return unless @sign.visible
 
@@ -820,6 +900,8 @@ module Mod_Framework
 
       # Gives the cursor its opacity: blinking while the window is active, dimmed while not.
       def shade_cursor
+        return unless @cursor
+
         if @active
           step = CURSOR_DEPTH - (((@blink + CURSOR_PHASE) % CURSOR_PERIOD) - CURSOR_DEPTH).abs
           alpha = 255 - CURSOR_STEP * step
@@ -829,8 +911,10 @@ module Mod_Framework
         @cursor.opacity = alpha * @contents_opacity / 255
       end
 
-      # Gives the frame, the back, the contents and the arrows their opacity.
+      # Gives the frame, the back, the contents and the arrows their opacity, once the window has them.
       def shade
+        return unless @back
+
         @frames.each { |sprite| sprite.opacity = @opacity }
         @back.opacity = @opacity * @back_opacity / 255
         @shown.opacity = @contents_opacity

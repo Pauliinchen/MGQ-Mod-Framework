@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Took work a wipe of the screen does ahead, a piece a frame
+#                            - Left contents a window put off while it was made put off until something asks for them, also once it is made
 #                            - Kept the direction of a gradient a script fills a Rect with at a scale
 #      Paulinchen  2026-12-25: Kept a plane a script hid hidden once its clear picture is drawn on
 #      Paulinchen  2026-12-24: Left a sprite out of the painting while its picture is known to be clear, as a plane
@@ -2400,11 +2401,12 @@ class Window
     Mod_Framework::Screen::Layouts.made(self)
   end
 
-  # Puts contents the game makes for the window off until something asks for them, while the window is
-  # still being made, see mf_made.
+  # Puts contents the game makes for the window while it is still being made off until something asks
+  # for them.
   #
   # @remarks Most of the game's windows make their contents again as they first draw, and Paradox
   #   makes large ones through a file: a battle's log list starts with 616x23976 pixels nobody sees.
+  #   The save list makes 99 windows and draws the three in sight.
   # @return [Boolean] Whether it put them off.
   def mf_put_off_contents
     return false unless @mf_unfinished
@@ -2445,11 +2447,15 @@ class Window
     @mf_contents_mark = mark
   end
 
-  # Ends the window's making: contents still put off are made.
+  # Ends the window's making: contents it makes from now on are made at once.
   def mf_made
     @mf_unfinished = false
-    mf_make_contents
     @mf_contents_mark = nil
+  end
+
+  # Drops contents still put off as the window is disposed, so the game does not have them made to free.
+  def mf_drop_contents
+    @mf_contents_off = nil
   end
 
   # Tells the contents, made now where they were put off.

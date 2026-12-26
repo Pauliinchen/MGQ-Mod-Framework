@@ -3,6 +3,8 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Checked that a gradient across keeps its direction at a scale
+#                            - Checked that a window makes no contents until something asks for them, and none as it is freed
+#                            - Checked that a drawn window makes its sprites as it first shows, stacked as if they were made with it, and shows none while it hides
 #      Paulinchen  2026-12-25: Checked that a plane a script hid stays hidden once its clear picture is drawn on
 #                            - Checked that a drawn window places its sprites once before a frame shows and only where they changed
 #      Paulinchen  2026-12-24: Checked that a sprite is not painted while its picture is clear, through drawing, clearing, hiding and freeing
@@ -799,6 +801,46 @@ check("a window set twice, set to the same place again, hidden, moved while it h
       [steps, drawn.instance_variable_get(:@waiting).size], [[[2, [90, true]], [0, [90, true]], [1, [90, false]], [0, [90, false]], [1, [30, true]]], 0])
 drawn.send(:alias_method, :place, :test_place)
 
+# Two windows at one place, the older of them made hidden: the framework draws many so in their place.
+kept_window.visible = false
+born = []
+Sprite.define_singleton_method(:new) { |*args| super(*args).tap { |sprite| born << sprite } }
+older, younger = [false, true].map { |shows| drawn.new(engine_window).tap { |window| window.visible = shows } }
+drawn.paint_waiting
+hidden_sprites = older.sprites.size
+younger.tone = Tone.new(10, 20, 30)
+older.visible = true
+drawn.paint_waiting
+ages = [older, younger].map { |window| window.sprites.map { |sprite| born.index(sprite) }.minmax }
+Sprite.singleton_class.send(:remove_method, :new)
+check("a window made hidden and shown after one made later at its place [its sprites while it hides, once it shows, whether each is older than those of the later window, the later window's tone]",
+      [hidden_sprites, older.sprites.size, ages[0][1] < ages[1][0], younger.tone.to_a.first(3).map(&:to_i)], [0, 12, true, [10, 20, 30]])
+[older, younger].each(&:dispose)
+
+# The shop hides its list of goods and shows the number to buy, made before the list, for the first time;
+# a window that moves lies above another one that shows for the first time.
+number, moving_under, goods, moving = Array.new(4) { drawn.new(engine_window) }
+[number, moving_under].each { |window| window.visible = false }
+[moving_under, moving].each { |window| window.y = 90 }
+drawn.paint_waiting
+goods.visible = false
+drawn.paint_waiting
+number.visible = true
+moving.x = 300
+drawn.paint_waiting
+frame += 1
+moving.x = 310
+moving_under.visible = true
+drawn.paint_waiting
+contents_places = [goods, moving].map { |window| window.sprites.select(&:visible).map { |sprite| [sprite.x, sprite.y] }.include?([0, 0]) }
+goods.visible = true
+drawn.paint_waiting
+check("a window hidden and one moving as a window made before each shows for the first time at its place [whether a sprite of each stands at the screen's corner, " \
+      "sprites of the hidden one as it shows again, drawings that wait twice]",
+      [contents_places, goods.sprites.size, drawn.instance_variable_get(:@waiting).then { |ids| ids.size - ids.uniq.size }], [[false, false], 12, 0])
+[number, moving_under, goods, moving].each(&:dispose)
+kept_window.visible = true
+
 # The translated game measures a text by giving its window other contents and the old ones back.
 hiding.freed = false
 kept_window.contents = list = Bitmap.new(176, 400)
@@ -1537,6 +1579,10 @@ class Window_Base < Window
     contents.dispose
     self.contents = Bitmap.new(contents_width, contents_height)
   end
+
+  def dispose
+    contents.dispose
+  end
 end
 module ErrorLogWriter
   ERROR_SECTION_NUM = /^(?:Section)?{?(\\d+)}?:/
@@ -1579,14 +1625,20 @@ end
 made = [[log_list], [bar], [status], [Window_Base, 100, 72]].map do |klass, *size|
   Bitmap::MADE.clear
   window = klass.new(*size)
-  Bitmap::MADE.map { |each| [each.width, each.height, each.disposed?] } << window.contents.equal?(Bitmap::MADE.last)
+  before = Bitmap::MADE.map { |each| [each.width, each.height, each.disposed?] }
+  [before, [window.contents.width, window.contents.height, window.contents.equal?(Bitmap::MADE.last)]]
 end
+Bitmap::MADE.clear
+Window_Base.new(100, 72).dispose
+freed = Bitmap::MADE.map { |each| [each.width, each.height, each.disposed?] }
 box = Window_Base.new(100, 72)
 box.width = 124
 box.create_contents
-check("a window still being made makes only the contents something asks for, as large as they were asked for, one that draws nothing its last at its end, and a window made " \
-      "makes new ones at once [the pictures made of the log list, the bar, the status window and the box, whether freed, and whether the last is the window's; the box's once it is wider]",
-      [made, box.contents.width], [[[616, 48], [176, 24], [276, 24], [76, 48]].map { |size| [[1, 1, true], size + [false], true] }, 100])
+check("a window makes only the contents something asks for, as large as they were asked for, one that draws nothing none, also as it is freed, and a window made makes new ones at " \
+      "once [the pictures made with the log list, the bar, the status window and the box, whether freed, and their contents once asked for, which are the last picture made; those " \
+      "of a box made and freed; the box's once it is wider]",
+      [made, freed, box.contents.width],
+      [[[616, 48], [176, 24]].map { |size| [[[1, 1, true], size + [false]], size + [true]] } + [[276, 24], [76, 48]].map { |size| [[[1, 1, false]], size + [true]] }, [[1, 1, true]], 100])
 
 # The same log list in a battle, whose windows the framework follows as they are made.
 Mod_Framework::Hooks.around(Window_Base, :contents=, "Test follow") { |window, _args, original| window.is_a?(log_list) ? drawing.replaced(window, original) : original.call }

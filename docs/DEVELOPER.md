@@ -214,7 +214,7 @@ Four fixes take the lag out of the game's own menus, each with a row in *Setting
 - **Long Item Lists:** an item list of more than three pages draws the rows in view and one page on either side, instead of one picture as tall as the list, which Paradox makes through a PNG file once it is large.
 - **Quick Party List:** Paradox's `draw_face_hue` disposes the face it drew in the picture cache, so each opening of the menu read every member's face from its file again; the menu's party list keeps its faces in the cache, which Picture Cache keeps bounded.
 
-The game makes a window's contents as the window is made, and most windows make them once more as they first draw, so `create_contents` waits while a window is still in its `initialize` (`Window#mf_put_off_contents`): the picture is made once something reads `contents` or draws, or as `new` ends. A mod or a translation that puts its own code in place of `Window_Base#create_contents` turns this off, so its code runs at every call.
+The game makes a window's contents as the window is made, and most windows make them once more as they first draw, so `create_contents` waits while a window is still in its `initialize` (`Window#mf_put_off_contents`): the picture is made once something reads `contents` or draws, also after `new` ended, and never for a window freed before. A mod or a translation that puts its own code in place of `Window_Base#create_contents` turns this off, so its code runs at every call.
 
 The in-game suite measures each with the fix on and off.
 

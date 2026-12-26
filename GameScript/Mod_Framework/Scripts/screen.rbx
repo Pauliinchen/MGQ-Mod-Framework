@@ -2,6 +2,7 @@
 #  screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Dropped the contents a window still has put off as it is disposed
 #      Paulinchen  2026-12-24: Put the contents of a window still being made off until something asks for them
 #                            - Left the marking of the picture for an empty name to the bitmap itself
 #                            - Set the canvas at a start at 640x480 too, for the strips the engine paints in
@@ -617,8 +618,9 @@ module Mod_Framework
       install_ui
     end
 
-    # Hooks the game for the UI's space, once: contents made in their window's space, those of a window
-    # still being made once something asks for them, and the game's screens at the UI Size.
+    # Hooks the game for the UI's space, once: contents made in their window's space, those a window
+    # makes while it is still being made once something asks for them, and the game's screens at the UI
+    # Size.
     def self.install_ui
       return if @ui_installed
 
@@ -627,6 +629,7 @@ module Mod_Framework
         layer = Mod_Framework::Screen::Layer
         layer.in_space_of(window) { layer.in_contents { original.call unless @contents_of_game && window.mf_put_off_contents } }
       end
+      Hooks.before(::Window_Base, :dispose, TAG) { mf_drop_contents }
       @contents_of_game = contents_of_game?
       Layouts.install
     end

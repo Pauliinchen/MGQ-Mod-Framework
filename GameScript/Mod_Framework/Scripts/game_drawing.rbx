@@ -2,6 +2,7 @@
 #  game_drawing.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Read no drawings of a window whose contents are still put off
 #      Paulinchen  2026-12-25: Ran the refresh of the battle's status and log once as they come in sight or are read, not at each call while out of sight
 #                            - Counted a window in a hidden viewport, a closed and a faded one as out of sight
 #      Paulinchen  2026-12-24: Left the contents a window still being made has put off unmade
@@ -415,7 +416,15 @@ module Mod_Framework
         def self.contents_off?(window)
           window.respond_to?(:mf_contents_off?) && window.mf_contents_off?
         end
-        private_class_method :contents_off?
+
+        # Tells whether a window still being made has its contents put off.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it has.
+        def self.contents_awaited?(window)
+          contents_off?(window) && window.mf_contents_mark ? true : false
+        end
+        private_class_method :contents_awaited?
 
         # Draws a window presize sized anew at its own size, since its part did not take what it drew
         # at the size of the part.
@@ -554,7 +563,7 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Boolean] Whether it does; false while the refresh that waited runs.
         def self.refresh_waits?(window)
-          return false if window.disposed? || contents_off?(window) || !out_of_sight?(window)
+          return false if window.disposed? || contents_awaited?(window) || !out_of_sight?(window)
 
           bitmap = window.contents
           return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_refresh) == :runs
@@ -676,7 +685,7 @@ module Mod_Framework
 
             unless followed.any? { |each| each.equal?(window) }
               window.instance_variable_set(note, value)
-              unread(window.contents)
+              unread(window.contents) unless contents_off?(window)
             end
             made(window)
           end
@@ -817,6 +826,8 @@ module Mod_Framework
         #   width, height, color] or [:gradient, x, y, width, height, color, color, vertical]; copied
         #   tells whether the picture is a copy the drawing keeps. None for a window no part reads.
         def self.ops(window)
+          return [] if contents_off?(window)
+
           bitmap = window.contents
           catch_up(bitmap)
           return [] if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_unread)
@@ -840,6 +851,8 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Integer, nil] The count, nil for a window without contents or before its first drawing.
         def self.drawn_count(window)
+          return nil if contents_off?(window)
+
           catch_up_in_sight(window)
           bitmap = window.contents
           bitmap ? bitmap.instance_variable_get(:@mf_drawn) : nil
