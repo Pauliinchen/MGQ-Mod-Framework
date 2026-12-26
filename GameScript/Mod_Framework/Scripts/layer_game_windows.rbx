@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Gave the windows a scene makes at once their views as they come in sight, the others one a frame
+#                            - Let go of the windows made after one whose class and the class it is built on are both replaced
 #      Paulinchen  2026-12-25: Answered whether a hidden window shows in the game's own method in place of a wrap
 #                            - Told whether a hidden window is out of sight, also for the parts that draw a window in its place
 #      Paulinchen  2026-12-24: Left a render that reads a game window out as the window only draws into its contents, which refreshes counts
@@ -2463,42 +2464,54 @@ module Mod_Framework
           return if @classes[klass]
 
           @classes[klass] = true
-          Hooks.before(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::ReplacedWindows.making(self) }
-          Hooks.after(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::ReplacedWindows.made(self) }
+          Hooks.around(klass, :initialize, TAG) { |window, _args, original| Mod_Framework::UI::Engine::ReplacedWindows.make(window, original) }
           Hooks.after(klass, :update, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.follow(self) } if klass.method_defined?(:update)
           Hooks.after(klass, :refresh, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.refreshed(self) } if klass.method_defined?(:refresh)
           Hooks.after(klass, :dispose, TAG) { Mod_Framework::UI::Engine::ReplacedWindows.stop(self) } if klass.method_defined?(:dispose)
           GameWindows::Hidden.install(klass)
         end
 
-        # Records what a window of a replaced class and the windows it makes meanwhile draw, from
-        # their making, while its replacement's gate holds, so a contents part of the component
-        # draws what they drew before it showed, such as Luka's HP drawn as his window is made.
+        # Makes a window of a replaced class and follows it. Records what it and the windows it makes
+        # meanwhile draw while its replacement's gate holds, so a contents part of the component draws
+        # what they drew before it showed, such as Luka's HP drawn as his window is made; those no
+        # contents part follows are recorded no more once it is made.
         #
-        # @param window [Window_Base] The window, being made.
-        def self.making(window)
-          rule = rule_for(window)
-          return unless rule && holds?(rule, window.class)
-
-          window.instance_variable_set(:@mf_making, true)
-          GameDrawing.making(true)
-        rescue => e
-          log_once([:making, window.class, e.class], "recording a #{window.class} as it is made FAILED: #{Logging.failure(e)}")
-        end
-
-        # Follows a window of a replaced class once made, and stops recording the windows made with
-        # it that no contents part follows.
+        # A window whose class and the class it is built on are both replaced comes here twice.
         #
         # @param window [Window_Base] The window.
-        def self.made(window)
-          recorded = window.instance_variable_get(:@mf_making)
-          if recorded
-            window.instance_variable_set(:@mf_making, nil)
-            GameDrawing.making(false)
+        # @param original [Hooks::Original] Makes it.
+        def self.make(window, original)
+          return original.call if window.instance_variable_get(:@mf_replaced_making)
+
+          recorded = record(window)
+          begin
+            original.call
+          ensure
+            if recorded
+              window.instance_variable_set(:@mf_replaced_making, nil)
+              GameDrawing.making(false)
+            end
           end
           follow(window)
           GameDrawing.settle_kept(GamePanes.drawn_windows) if recorded && !GameDrawing.making?
         end
+
+        # Starts recording a window about to be made, while its replacement's gate holds.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it did.
+        def self.record(window)
+          rule = rule_for(window)
+          return false unless rule && holds?(rule, window.class)
+
+          window.instance_variable_set(:@mf_replaced_making, true)
+          GameDrawing.making(true)
+          true
+        rescue => e
+          log_once([:making, window.class, e.class], "recording a #{window.class} as it is made FAILED: #{Logging.failure(e)}")
+          false
+        end
+        private_class_method :record
 
         # Shows the component in a window's place while its gate holds, and the window again while
         # it does not; a window of a class built on a replaced one keeps its default view.

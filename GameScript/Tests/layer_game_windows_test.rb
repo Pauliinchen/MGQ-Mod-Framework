@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Checked when the windows a scene makes at once get their views
+#                            - Checked that no window is kept once one is made whose class and the class it is built on are both replaced
 #      Paulinchen  2026-12-24: Checked that a hud with at: :game_window begins at the parts it shows, and only its place changes as they move
 #                            - Checked that a new formation list draws its patched rows once, and those of a mod loaded later too
 #                            - Checked that the framework's view of a window draws its frame and background as see-through as the window
@@ -1129,5 +1130,41 @@ in_game_folder do
     check("of six windows a scene makes at once the open one gets its view in the first frame, then one a frame, and one another keeps has its keeper's " \
           "as it opens, before its turn [the views after one, two and three frames, one that waits counts as drawn, after five frames]",
           [steps, promised, drawn.call], [[%w[Status], %w[Status Skills], %w[Status Skills Message]], true, %w[Status Skills Items Enemies Message]])
+  end
+end
+
+# A mod draws the map name's window and a window built on it.
+TWO_NAMES = <<-RUBY
+  class Window_LateName < Window_MapName
+    def initialize(fails = false)
+      super()
+      raise "no name" if fails
+    end
+  end
+
+  module Two_Names
+    UI = Mod_Framework::UI
+    [Window_MapName, Window_LateName].each { |klass| UI.replace_window klass, UI::Engine::WindowView }
+  end
+RUBY
+
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => lambda { define_game_lists; define_menu_windows }) do
+    load_mod("Patch/Two_Names.rb", TWO_NAMES)
+    drawing = Mod_Framework::UI::Engine::GameDrawing
+    kept = lambda do
+      Window_Base.new(0, 0, 100, 48)
+      [drawing.making?, drawing.instance_variable_get(:@kept).size]
+    end
+    Window_LateName.new
+    whole = kept.call
+    failed = begin
+      Window_LateName.new(true)
+    rescue RuntimeError => e
+      e.message
+    end
+    check("a window made after one whose class and the class it is built on are both replaced is not kept, nor after one whose making failed [whole, the failure, failed]",
+          [whole, failed, kept.call], [[false, 0], "no name", [false, 0]])
   end
 end
