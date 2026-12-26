@@ -2,6 +2,7 @@
 #  game_screens_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that Skill Erase's question lies over the list of types the game makes after it
 #      Paulinchen  2026-12-26: Checked that Difficulty's number box lies framed over the middle, not at the cell the game opens it at
 #      Paulinchen  2026-12-24: Checked that the game's windows behind the screen draw nothing until the game gets one back
 #                            - Checked that a list the game hides itself under Old Look draws once it shows again
@@ -586,6 +587,40 @@ in_game_folder do
     check("Warp's bar of worlds asks C# for no fixed width but at least the inside width of the game's window, so it grows to what its tabs need " \
           "[its fixed size, its least size]", bar.values_at("size", "min"), [nil, [456, nil]])
     warp.terminate
+    2.times { frame }
+
+    # Skill Erase as the game makes it: the question first and hidden, high above the list of types it
+    # makes after it, which is the smaller of the two and lies under the question's first words.
+    Object.class_eval <<-RUBY
+      module SkillForget
+        class Window_SkillCommandF < Window_Command
+          def window_width; 160; end
+          def window_height; 168; end
+          def make_command_list; ["Wing", "Nature", "Breath"].each { |name| add_command(name, :skill) }; end
+        end
+        class Scene_ForgetSkill < Scene_MenuBase
+          def start
+            super
+            @popup_window = Window_PopupConfirm.new
+            @popup_window.z = 500
+            @command_window = Window_SkillCommandF.new(0, 72)
+          end
+        end
+      end
+    RUBY
+    erase_row = Mod_Framework::GameScreens::SCREENS["SkillForget::Scene_ForgetSkill"]
+    ui.redraw_scene(SkillForget::Scene_ForgetSkill, erase_row)
+    erase = start_scene(SkillForget::Scene_ForgetSkill)
+    over = lambda { ui::Engine::ScreenFrame.panes(erase, erase_row).reject { |pane| pane.hidden }.map { |pane| [pane.name, pane.over ? true : false] } }
+    before = over.call
+    erase.instance_variable_get(:@popup_window).visible = true
+    4.times { frame }
+    window = ui::Engine::Layer.tops.last.root.engine
+    boxed = [:mf_window_popup_confirm, :mf_skill_forget_window_skill_command_f].map { |id| window.find(id).parent.is_a?(ui::Engine::Box) }
+    check("Skill Erase's question lies framed over the list of types, which stays part of the window as before it opened " \
+          "[the panes and whether each lies over the others: before, while it asks; the question framed, the list framed]",
+          [before, over.call, boxed], [[[:command_window, false]], [[:command_window, false], [:popup_window, true]], [true, false]])
+    erase.terminate
     2.times { frame }
 
     # Difficulty's list keeps the number box, which the game opens at the list's Custom cell.

@@ -2,6 +2,7 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Laid a window over the others in the screen frame by its z first, so a list made after a question no longer covers it
 #      Paulinchen  2026-12-26: Settled a scene drawn through no component too, so the windows of the scene gone back to are drawn by their parts alone
 #                            - Made no contents still put off just to tell whether they changed
 #                            - Asked whether a window draws anything without drawing the rows that wait
@@ -1755,9 +1756,9 @@ module Mod_Framework
         end
         private_class_method :sight
 
-        # Tells whether the game opened a pane over another: they overlap and it is the smaller and
-        # came later or lies higher, as a question over a list, not a row of commands the game lays
-        # over a list's top before it; or it lies higher and the other is not such a pane over it.
+        # Tells whether the game opened a pane over another: they overlap and it lies higher, as a
+        # question over a list; or both lie as high and it is the smaller and came later, not a row
+        # of commands the game lays over a list's top before it.
         #
         # @remarks A box larger than each window under it, such as "Who will equip this?" over the
         #   Shop's amount and status, else lay among them, without its frame.
@@ -1768,21 +1769,21 @@ module Mod_Framework
         def self.opened_over?(panes, pane, other)
           return false unless overlap?(pane, other)
 
-          smaller_on_top?(panes, pane, other) || (higher?(pane, other) && !smaller_on_top?(panes, other, pane))
+          higher?(pane, other) || (!higher?(other, pane) && smaller_later?(panes, pane, other))
         end
         private_class_method :opened_over?
 
-        # Tells whether a pane is the smaller of two and came later or lies higher.
+        # Tells whether a pane is the smaller of two and came later.
         #
         # @param panes [Array<Pane>] The panes, in the order the scene made them.
         # @param pane [Pane] The pane.
         # @param other [Pane] The other.
         # @return [Boolean] Whether it is.
-        def self.smaller_on_top?(panes, pane, other)
-          later = panes.index { |each| each.equal?(pane) } > panes.index { |each| each.equal?(other) }
-          pane.place[2] * pane.place[3] < other.place[2] * other.place[3] && (later || higher?(pane, other))
+        def self.smaller_later?(panes, pane, other)
+          pane.place[2] * pane.place[3] < other.place[2] * other.place[3] &&
+            panes.index { |each| each.equal?(pane) } > panes.index { |each| each.equal?(other) }
         end
-        private_class_method :smaller_on_top?
+        private_class_method :smaller_later?
 
         # Tells whether the game draws a pane's window at a higher z than another's.
         #
