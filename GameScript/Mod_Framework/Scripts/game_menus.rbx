@@ -2,6 +2,7 @@
 #  game_menus.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Marked the rows of a long item list drawn as each draws, so they wait as those of other lists do
 #      Paulinchen  2026-12-24: Handed out one empty picture for every picture without a name
 #      Paulinchen  2026-12-11: Forgot a picture of the game's cache the game disposes, with or without the DLL, so another sprite may still show it
 #                            - Took the pictures of an animation out of the game's count once no sprite counts them
@@ -419,7 +420,7 @@ module Mod_Framework
           TALL = 3
 
           # The methods the fix takes over; a window whose class has its own of one stays the game's.
-          OWN = [:contents_height, :top_row, :top_row=, :item_rect, :draw_all_items, :redraw_item, :oy=]
+          OWN = [:contents_height, :top_row, :top_row=, :item_rect, :draw_all_items, :draw_page, :redraw_item, :oy=]
 
           # What a long item list draws with while it shows only the rows in view.
           module Rows
@@ -476,19 +477,26 @@ module Mod_Framework
               rect
             end
 
-            # Draws the items of the rows its picture holds, marked drawn where Paradox draws a list
-            # page by page as it scrolls, so it draws none of them twice.
+            # Draws the items of the rows its picture holds.
             def draw_all_items
               return super unless @__mf_rows
 
-              drawn = @draw.is_a?(Array) ? @draw = [] : nil
-              first = rows_base * col_max
-              last = [(rows_last + 1) * col_max, item_max].min
-              (first...last).each do |index|
-                draw_item(index)
-                drawn[index] = true if drawn
-              end
+              @draw = []
+              draw_page
               shown_offset((top_row - rows_base) * item_height)
+            end
+
+            # Draws the items of the rows its picture holds that are not drawn yet, marked drawn as
+            # Paradox marks them, which draws a list page by page.
+            def draw_page
+              return super unless @__mf_rows
+
+              (rows_base * col_max...[(rows_last + 1) * col_max, item_max].min).each do |index|
+                next if @draw[index]
+
+                @draw[index] = true
+                draw_item(index)
+              end
             end
 
             # Draws an item anew where its picture holds it.

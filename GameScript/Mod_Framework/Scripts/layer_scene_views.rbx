@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-26: Settled a scene drawn through no component too, so the windows of the scene gone back to are drawn by their parts alone
 #                            - Made no contents still put off just to tell whether they changed
+#                            - Asked whether a window draws anything without drawing the rows that wait
 #      Paulinchen  2026-12-25: Looked no further at a watched window that still does not show than that it does not
 #      Paulinchen  2026-12-24: Counted a change of Game Screens as one of the look, which the game's windows follow
 #                            - Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
@@ -724,7 +725,7 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Boolean] Whether it does.
         def self.draws?(window)
-          (window.respond_to?(:cursor_rect) && cursor_on?(window)) || !GameDrawing.ops(window).empty?
+          (window.respond_to?(:cursor_rect) && cursor_on?(window)) || GameDrawing.draws?(window)
         end
 
         # Watches a window, so a render that read it renders again once it changes.

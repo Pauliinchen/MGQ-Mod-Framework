@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Read no drawings of a window whose contents are still put off
+#                            - Had the rows of a list wait while its scene is still being made or nobody sees it
 #                            - Measured the rows of a game list on one spare picture that nothing is painted on
 #      Paulinchen  2026-12-25: Ran the refresh of the battle's status and log once as they come in sight or are read, not at each call while out of sight
 #                            - Counted a window in a hidden viewport, a closed and a faded one as out of sight
@@ -99,7 +100,8 @@ module Mod_Framework
       # nobody sees a window, since the framework or the game hides it or its scene is still being
       # made, its recording alone holds what it draws, and paint draws that on its picture once
       # someone needs the picture. The refresh of a window that only draws waits as a whole while the
-      # window is out of sight, and runs once as it comes in sight or someone needs what it drew.
+      # window is out of sight, and a list's rows wait while nobody sees it; either runs once as the
+      # window comes in sight or someone needs what it drew.
       module GameDrawing
         extend Logging
 
@@ -239,6 +241,25 @@ module Mod_Framework
             @mf_ops
           end
 
+          # Tells the font, once the rows that wait drew, which leave theirs in it.
+          #
+          # @return [Font] The font.
+          def font
+            mf_draw_rows
+            super
+          end
+
+          # Measures a text in the font the rows that wait leave.
+          def text_size(*args)
+            mf_draw_rows
+            super
+          end
+
+          # Draws the rows that wait, see GameDrawing.rows_wait?.
+          def mf_draw_rows
+            GameDrawing.catch_up(self) if @mf_refresh == :waits && @mf_put_off == :draw_page
+          end
+
           # Copies the picture itself, with what waits painted; the copy is not recorded.
           #
           # @return [Bitmap] The copy.
@@ -328,6 +349,7 @@ module Mod_Framework
             Hooks.before(::Graphics.singleton_class, name, TAG) { |*_args| Mod_Framework::UI::Engine::GameDrawing.paint_shown }
           end
           hold_refreshes
+          hold_rows
           ready_sources unless ::Bitmap.method_defined?(:mf_ready)
         end
 
@@ -342,6 +364,18 @@ module Mod_Framework
           end
         end
         private_class_method :hold_refreshes
+
+        # Hooks the drawing of the rows of the game's lists, long ones too (GameMenus::LongLists), where
+        # the game draws only those in sight.
+        def self.hold_rows
+          return unless defined?(::Window_Selectable) && ::Window_Selectable.method_defined?(:draw_page)
+
+          waits = lambda { |window| Mod_Framework::UI::Engine::GameDrawing.rows_wait?(window) }
+          [::Window_Selectable, GameMenus::LongLists::Rows].each do |owner|
+            Hooks.around(owner, :draw_page, TAG, nil, :guard => waits) { |window, _args, _original| Mod_Framework::UI::Engine::GameDrawing.put_off(window, :draw_page) }
+          end
+        end
+        private_class_method :hold_rows
 
         # Has the engine's pictures ready the picture they copy from, where the changed screen classes,
         # which do so, are not loaded, as on JoiPlay.
@@ -400,7 +434,7 @@ module Mod_Framework
           fitted = [window.width, window.height]
           window.width, window.height = presized[0, 2]
           window.instance_variable_set(:@mf_presized, nil)
-          window.instance_variable_set(:@mf_drawn_fitted, fitted + [version(window)]) unless contents_id(window) == presized[2]
+          window.instance_variable_set(:@mf_drawn_fitted, fitted + [drawn_state(window)]) unless contents_id(window) == presized[2]
         end
 
         # Tells what stands for the contents a window has now, without making those it has put off.
@@ -442,7 +476,7 @@ module Mod_Framework
           window.width, window.height = presized[0, 2] if presized
           window.instance_variable_set(:@mf_presized, nil)
           window.instance_variable_set(:@mf_drawn_fitted, nil)
-          now = version(window)
+          now = drawn_state(window)
           return unless presized || (now && drawn[2][0] == now[0])
 
           window.send(:create_contents) if window.respond_to?(:create_contents, true)
@@ -576,30 +610,51 @@ module Mod_Framework
           DRAWN_ONLY.any? { |name| owner.name == name.to_s } && (Hooks.changers(owner, :refresh) - [TAG, ReplacedWindows::TAG]).empty?
         end
 
-        # Notes a refresh of a window for later on the picture it draws on, so it goes with the picture,
-        # which records from now on, so whoever reads or draws on it has the refresh run first.
+        # Tells whether the rows a list draws wait: nobody sees the list, as it is out of sight or its
+        # scene is still being made.
+        #
+        # @param window [Window_Selectable] The list.
+        # @return [Boolean] Whether they do; false while what waited runs.
+        def self.rows_wait?(window)
+          return false if window.disposed? || window.is_a?(Frame)
+
+          bitmap = window.contents
+          return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_refresh) == :runs
+
+          window.instance_variable_get(:@mf_unmade) || out_of_sight?(window) ? true : false
+        end
+
+        # Notes a refresh of a window, or the drawing of a list's rows, for later on the picture it draws
+        # on, so it goes with the picture, which records from now on, so whoever reads or draws on it has
+        # it run first, and whoever asks for its font has the rows drawn first; a refresh draws the rows too.
         #
         # @param window [Window_Base] The window.
-        def self.put_off(window)
+        # @param drawing [Symbol] The method that waits.
+        def self.put_off(window, drawing = :refresh)
           watch(window, true)
           bitmap = window.contents
+          waits = bitmap.instance_variable_get(:@mf_refresh) == :waits
+          bitmap.instance_variable_set(:@mf_put_off, drawing) unless waits && drawing == :draw_page
           bitmap.instance_variable_set(:@mf_refresh, :waits)
           @waiting[Pictures.id_of(bitmap)] = true
           nil
         end
 
-        # Runs the refresh that waits on a window once the window is in sight.
+        # Runs the refresh that waits on a window once the window is made and in sight.
         #
         # @param window [Window_Base] The window.
         def self.catch_up_in_sight(window)
+          return if window.instance_variable_get(:@mf_unmade)
+
           bitmap = window.contents
           catch_up(bitmap) if bitmap && bitmap.instance_variable_get(:@mf_refresh) == :waits && !out_of_sight?(window)
         end
         private_class_method :catch_up_in_sight
 
-        # Runs the refresh that waits on a window's picture in the window's own space, once however
-        # often it was called, and leaves the font as it was, since a script may have set it to draw
-        # next; one that fails is logged.
+        # Runs the refresh or draws the rows that wait on a window's picture in the window's own space,
+        # once however often it was called; a refresh leaves the font as it was, since a script may have set
+        # it to draw next, and rows leave theirs. The looks of the rows are worked out once for them all.
+        # One that fails is logged.
         #
         # @param bitmap [Bitmap, nil] The picture.
         def self.catch_up(bitmap)
@@ -608,15 +663,17 @@ module Mod_Framework
           window = bitmap.instance_variable_get(:@mf_window)
           return if window.disposed?
 
-          before = font_state(bitmap)
+          drawing = bitmap.instance_variable_get(:@mf_put_off)
+          before = drawing == :refresh ? font_state(bitmap) : nil
           begin
             bitmap.instance_variable_set(:@mf_refresh, :runs)
-            Screen::Layer.in_space_of(window) { window.refresh }
+            draw = lambda { Screen::Layer.in_space_of(window) { window.send(drawing) } }
+            drawing == :draw_page ? GameWindows::Rows.drawing_all(window, draw) : draw.call
           rescue => e
             log_once([:refresh, window.class, e.class], "the refresh that waited on a #{window.class} FAILED: #{Logging.failure(e)}")
           ensure
             refreshed(bitmap)
-            use_state(bitmap.font, before) unless bitmap.disposed?
+            use_state(bitmap.font, before) if before && !bitmap.disposed?
           end
         end
 
@@ -629,7 +686,7 @@ module Mod_Framework
         end
 
         # Tells whether nobody sees the window a picture belongs to: it is hidden or still being made;
-        # nobody sees the spare picture of drawn_lefts.
+        # nobody sees the spare picture of rows_apart.
         #
         # @param bitmap [Bitmap] The picture.
         # @return [Boolean] Whether nobody does; false for a picture of no window.
@@ -842,6 +899,19 @@ module Mod_Framework
           bitmap.instance_variable_get(:@mf_ops) || []
         end
 
+        # Tells whether a window drew something or will as the rows that wait are drawn, asked of the rows
+        # in sight one by one until one draws.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def self.draws?(window)
+          return !ops(window).empty? unless !contents_off?(window) && rows_put_off?(window.contents)
+
+          first = window.top_row * window.col_max
+          rows_apart(window, first...[first + window.page_item_max + 1, window.item_max].min) { |ops| return true unless ops.empty? }
+          false
+        end
+
         # Tells what a window's contents show now, which changes with each drawing on them.
         #
         # @param window [Window_Base] The window.
@@ -851,6 +921,27 @@ module Mod_Framework
           catch_up(bitmap)
           bitmap ? [Pictures.id_of(bitmap), drawn_count(window)] : nil
         end
+
+        # Tells whether the rows of a list wait to be drawn on a picture.
+        #
+        # @param bitmap [Bitmap, nil] The picture.
+        # @return [Boolean] Whether they do.
+        def self.rows_put_off?(bitmap)
+          return false unless bitmap && bitmap.instance_variable_get(:@mf_refresh) == :waits
+
+          bitmap.instance_variable_get(:@mf_put_off) == :draw_page
+        end
+        private_class_method :rows_put_off?
+
+        # Tells what a window's contents show now as version does, without drawing what waits.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Array] Its contents and :waits, else what version tells.
+        def self.drawn_state(window)
+          bitmap = window.contents
+          rows_put_off?(bitmap) ? [Pictures.id_of(bitmap), :waits] : version(window)
+        end
+        private_class_method :drawn_state
 
         # Tells how often a window drew into its contents; a refresh that waits runs first where the window
         # came in sight, such as by its viewport, which tells nobody, and counts once it ran otherwise.
@@ -2107,7 +2198,7 @@ module Mod_Framework
           drawn = window.instance_variable_get(:@mf_drawn_fitted)
           return false unless drawn || window.instance_variable_get(:@mf_presized)
 
-          if drawn && drawn[0] == width && drawn[1] == height && drawn[2] == version(window)
+          if drawn && drawn[0] == width && drawn[1] == height && drawn[2] == drawn_state(window)
             window.instance_variable_set(:@mf_drawn_fitted, nil)
             return true
           end
@@ -2251,31 +2342,46 @@ module Mod_Framework
 
         # Has a game list draw its first rows on a spare picture and tells where their texts start.
         #
-        # @remarks The window's own contents stay untouched, since a part that follows the window
-        #   replays what they record.
         # @param window [Window_Selectable] The list.
         # @return [Array<Array<Array<Integer>>>] Of each row its texts' left and font size, leftmost first.
         def self.drawn_lefts(window)
+          rows_apart(window, 0...[window.item_max, LAYOUT_ROWS].min) do |ops|
+            ops.select { |op| op[0] == :text }.map { |op| [op[1], op[8]] }.sort
+          end
+        end
+        private_class_method :drawn_lefts
+
+        # Has a game list draw rows on a spare picture nothing is painted on, a line high.
+        #
+        # @remarks The window's own contents stay untouched, since a part that follows the window
+        #   replays what they record.
+        # @param window [Window_Selectable] The list.
+        # @param rows [Enumerable<Integer>] The rows.
+        # @yieldparam ops [Array<Array>] What a row drew, see ops.
+        # @return [Array] What the block answers for each row, none for a window without contents.
+        def self.rows_apart(window, rows)
           shown = window.contents
           return [] unless shown && !shown.disposed?
 
-          @probe = probe = ::Bitmap.new([shown.width, 1].max, [shown.height, 1].max)
+          # Recorder's font would have the rows that wait drawn.
+          font = ::Bitmap.instance_method(:font).bind(shown).call
+          @probe = probe = ::Bitmap.new([shown.width, 1].max, [window.item_height, 1].max)
           probe.extend(Recorder)
           probe.instance_variable_set(:@mf_ops, [])
           window.define_singleton_method(:contents) { probe }
-          (0...[window.item_max, LAYOUT_ROWS].min).map do |index|
-            probe.font.size = shown.font.size
+          rows.map do |index|
+            probe.font.size = font.size
             window.send(:draw_item, index)
-            texts = probe.instance_variable_get(:@mf_ops).select { |op| op[0] == :text }.map { |op| [op[1], op[8]] }
+            told = yield(probe.instance_variable_get(:@mf_ops))
             forget(probe, nil)
-            texts.sort
+            told
           end
         ensure
           window.singleton_class.send(:remove_method, :contents) if window.singleton_methods.include?(:contents)
           @probe = nil
           probe.dispose if probe && !probe.disposed?
         end
-        private_class_method :drawn_lefts
+        private_class_method :rows_apart
 
         # Gives a window new contents of its new size and draws it again where its refresh kept the
         # contents of its old inside, such as a window that only clears and draws in refresh; one without
