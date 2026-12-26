@@ -2,6 +2,7 @@
 #  game_frame.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Found the item, equipment or skill behind a kept one by its class at once
 #      Paulinchen  2026-12-25: Repaired a character's data only until it was done once, not on every look-up
 #                            - Found a shared variable's id in a table instead of going through every pair
 #                            - Hid the bar over an enemy while the player has the gauges off, where the game cleared it on every frame
@@ -53,6 +54,10 @@ module Mod_Framework
     REPAIRS = { :empty_data => :bugfix_empty_data, :actor_learned_ability_type => :bugfix_learned_ability_type,
                 :actor_skill => :bugfix_skills, :class_lv => :bugfix_class_lv }
 
+    # The game's lists a kept item, piece of equipment or skill is found in, by its class, the one
+    # asked for most first.
+    LISTS = { :Armor => "$data_armors", :Weapon => "$data_weapons", :Skill => "$data_skills", :Item => "$data_items" }
+
     extend Logging
 
     # What starts this script's lines in the log.
@@ -68,6 +73,7 @@ module Mod_Framework
       battle_members
       repairs
       shared_variables
+      kept_items
     end
 
     # Puts code before a game method into the method.
@@ -216,6 +222,16 @@ module Mod_Framework
     def self.shared_variables
       stand_in(:Game_Variables, :common_variable_id, "a shared variable's id is found in a table",
                "return ::Mod_Framework::GameFrame.shared_ids.fetch(a1, a1) if a1.is_a?(::Integer)")
+    end
+
+    # Has a kept item, piece of equipment or skill find what it stands for by its class at once, where
+    # the game asks for each class in turn, twice over; a character's traits ask for every piece of
+    # equipment many times.
+    def self.kept_items
+      finds = LISTS.map { |name, list| "return #{list}[@item_id] if kind.equal?(::RPG::#{name})\n" }.join
+      stand_in(:Game_BaseItem, :object, "a kept item finds its data by its class at once",
+               "return @object if @object\nkind = @class\nreturn nil unless kind\n#{finds}",
+               [:container, :is_skill?, :is_item?, :is_weapon?, :is_armor?].map { |name| [:Game_BaseItem, name] })
     end
 
     # Has the bar over an enemy hide while the player has the gauges off and nothing else is drawn on

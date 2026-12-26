@@ -2,6 +2,7 @@
 #  game_frame_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked what a kept item, weapon, armor and skill stands for
 #      Paulinchen  2026-12-25: Checked the repairs of a character's data and the ids shared variables are kept under
 #                            - Checked the bar over an enemy as the player turns the gauges off and on
 #      Paulinchen  2026-12-24: Checked events at rest, also with a mod's hook inside their update, the sprites in sight and away from the screen and the battle members
@@ -21,8 +22,9 @@
 # method of it; its sprites are in sight where the game has them so, the sprites of a town show what
 # the game shows while those far away only move, and the party fields the members
 # the game picks from it. A character's data is repaired once per persona and again once the notes of
-# the repairs are cleared, and a variable is read under the id the game shares it by. The bar over an
-# enemy draws while the gauges are on and hides while they are off.
+# the repairs are cleared, and a variable is read under the id the game shares it by. A kept item finds
+# the data the game finds for it. The bar over an enemy draws while the gauges are on and hides while
+# they are off.
 
 require "objspace"
 require_relative "support"
@@ -438,6 +440,52 @@ def shared
   [1, 9, 2002, 2003, 2051, 2542, 2939, 3000].map { |id| Game_Variables.new.common_variable_id(id) }
 end
 
+# What the game keeps items, equipment and skills by, with its lists of them.
+module RPG
+  class BaseItem < Struct.new(:id, :unique)
+    def uniq_item?; unique; end
+  end
+  class UsableItem < BaseItem; end
+  class Skill < UsableItem; end
+  class Item < UsableItem; end
+  class EquipItem < BaseItem; end
+  class Weapon < EquipItem; end
+  class Armor < EquipItem; end
+end
+$data_skills, $data_items, $data_weapons, $data_armors = [RPG::Skill, RPG::Item, RPG::Weapon, RPG::Armor].map { |kind| [nil, kind.new(1), kind.new(2)] }
+class Game_BaseItem
+  def initialize; @class = nil; @item_id = 0; @object = nil; end
+  def is_skill?; @class <=> RPG::Skill; end
+  def is_item?; @class <=> RPG::Item; end
+  def is_weapon?; @class <=> RPG::Weapon; end
+  def is_armor?; @class <=> RPG::Armor; end
+  def object; @object || (container ? container[@item_id] : nil); end
+  def container
+    $asked_lists += 1
+    return $data_skills if is_skill?
+    return $data_items if is_item?
+    return $data_weapons if is_weapon?
+    return $data_armors if is_armor?
+    nil
+  end
+  def object=(item)
+    @object = item && item.uniq_item? ? item : nil
+    @item_id = item ? item.id : 0
+    @class = item ? item.class : nil
+  end
+end
+
+# Tells what a kept item stands for as it holds one of each list, one past its list's end, one made
+# for a character alone and none.
+#
+# @return [Array] The items, and how often the game looked for a list.
+def kept
+  $asked_lists = 0
+  item = Game_BaseItem.new
+  held = [$data_skills[1], $data_items[2], $data_weapons[1], $data_armors[2], RPG::Armor.new(9), RPG::Weapon.new(3, true), nil]
+  [held.map { |each| item.object = each; item.object }, $asked_lists]
+end
+
 # The bar over an enemy, with the gauge drawn on it, as the translation's bar plugin draws it.
 module DTP_HP
   USE_TEXT = USE_MP_BAR = false
@@ -495,6 +543,7 @@ game_folk = townsfolk
 game_fielded = fielded
 game_repaired, game_notes = repaired
 game_shared = shared
+game_kept, game_lists = kept
 game_bars = bars
 # The screen's layer comes without the classes that draw, as on an engine they are not made for.
 load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "screen", "screen_layer"
@@ -509,7 +558,7 @@ check("the character's place is worked out once per update without an animation 
       [game_places, part_places], [24, 5 + 7 * 2])
 check("the events of the town move as the game moves them, and only those that may move are asked whether they are near the screen",
       [part_moves, game_asks, part_asks], [game_moves, 24, 11])
-check("every part is logged as the framework loads", [lines.grep(/game frame: (a character's|an event|the party|the sprite|a shared)/).size, lines.grep(/as the game has it/)], [8, []])
+check("every part is logged as the framework loads", [lines.grep(/game frame: (a character's|an event|the party|the sprite|a shared|a kept)/).size, lines.grep(/as the game has it/)], [9, []])
 check("the events of a world map keep what the game gives them frame by frame, those at rest without the rest of their update",
       [part_world == game_world, game_updates, part_updates], [true, 1500, 515])
 check("a sprite of the world map is in sight where the game has it so", [sight, game_sight.flatten.uniq.size], [game_sight, 2])
@@ -521,6 +570,7 @@ part_repaired, part_notes = repaired
 check("a character is repaired once, again as another persona and again once the notes are cleared, and the notes are asked only until then",
       [part_repaired, part_repaired[1].size, game_notes, part_notes], [game_repaired, 12, 196, 28])
 check("a variable is read under the id the game shares it by", [shared, shared.uniq.size], [game_shared, 5])
+check("a kept item, weapon, armor or skill is what the game finds, without a look for its list", [kept, game_lists], [[game_kept, 0], 11])
 Mod_Framework::Run.begin_run
 check("the bar over an enemy shows what the game shows, worked out only with a gauge", [bars[0], game_bars[1], bars[1]], [game_bars[0], 7, 2])
 
