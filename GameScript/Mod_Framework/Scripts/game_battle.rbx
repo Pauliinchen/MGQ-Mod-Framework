@@ -2,7 +2,8 @@
 #  game_battle.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Copied the game for a retry as the battle's scene is made, not in its first moving frame
+#      Paulinchen  2026-12-26: Drew a line of the battle log's list with the game's codes in it through the game's own reading of them
+#                            - Copied the game for a retry as the battle's scene is made, not in its first moving frame
 #                            - Loaded the pictures behind the battle in the frames of the wipe before it
 #      Paulinchen  2026-12-24: Ran the game's update of a status window only once its character's HP, MP or max values changed
 #      Paulinchen  2026-11-19: Drew the battle's windows through the framework's view of the game's windows, placed by patch rows
@@ -49,9 +50,15 @@ module Mod_Framework
     # The id of the vitals, which ends in each one's place from the left.
     VITALS_ID = :mf_battle_vitals
 
+    # The battle log's list, a window of the English translation.
+    LOG_LIST = "Window_ModLog"
+
+    # What starts one of the game's codes in a text.
+    CODE = /[\e\\]/
+
     # The windows that open over the battle from a party command, each [class, id, the command's
     # symbol, whether its key help shows]: Status and the Combat Log's list, titled by the command.
-    TITLED = [["Window_BattlerStates", :mf_battle_states, :battle_states, true], ["Window_ModLog", :mf_battle_log_list, :xlog, false]]
+    TITLED = [["Window_BattlerStates", :mf_battle_states, :battle_states, true], [LOG_LIST, :mf_battle_log_list, :xlog, false]]
 
     # The id of the enemies' Status, which the untranslated game shows in a second window under the
     # allies' and which takes no title.
@@ -99,7 +106,10 @@ module Mod_Framework
       TITLED.each do |name, id, command, keys|
         options = { :if => gate, :params => lambda { |window| titled_params(window, id, command, keys) } }
         options[:size] = STATES_SIZE if keys
-        register(name) { |klass| UI.replace_window(klass, TitledView, options) }
+        register(name) do |klass|
+          UI.replace_window(klass, TitledView, options)
+          read_codes(klass) if name == LOG_LIST
+        end
       end
       if defined?(::Window_ItemCost)
         [:refresh, :set_size].each { |name| Hooks.after(::Window_ItemCost, name, LOG_TAG) { |*_args| Mod_Framework::GameBattle.cost_in_list(self) } }
@@ -173,6 +183,32 @@ module Mod_Framework
       end
     end
     private_class_method :register
+
+    # Has the battle log's list draw a line with the game's codes in it, such as an item's name in its
+    # color, as the battle's own log draws it.
+    #
+    # @remarks The list draws its lines as plain text, which shows a code's letters; a line without
+    #   one stays so, since the game draws a text with codes letter by letter.
+    # @param klass [Class] The list's class.
+    def self.read_codes(klass)
+      Hooks.around(klass, :draw_text, LOG_TAG) do |window, args, original|
+        args[0].is_a?(::Rect) && args[1].to_s =~ CODE ? Mod_Framework::GameBattle.draw_coded(window, args[0], args[1]) : original.call
+      end
+    end
+    private_class_method :read_codes
+
+    # Draws a line with the game's codes in a row, in a smaller font where it is wider than the row,
+    # as the game squeezes a plain line.
+    #
+    # @param window [Window_ModLog] The list.
+    # @param row [Rect] The row.
+    # @param line [String] The line.
+    def self.draw_coded(window, row, line)
+      wide = window.text_size_ex(line).width
+      size = wide > row.width ? "\eFZ[#{::Font.default_size * row.width / wide}]" : ""
+      window.draw_text_ex(row.x, row.y, size + line)
+      window.reset_font_settings
+    end
 
     # Tells the params of the view of a window a party command opens: plain for a second window of
     # the scene's Status, titled by the command for any other.

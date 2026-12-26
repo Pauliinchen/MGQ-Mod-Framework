@@ -2,6 +2,7 @@
 #  battle_status_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that the battle log's list reads the codes of an item's name
 #      Paulinchen  2026-12-25: Checked that the refresh of a status window or log out of sight runs once, as it comes in sight or is read
 #                            - Checked it for a window in a hidden viewport, a closed and a faded one
 #      Paulinchen  2026-12-24: Created
@@ -16,13 +17,17 @@
 # still running. The refresh of the battle's status and log runs once however often the game calls it
 # while they are out of sight: as they come in sight, also through a part that draws them, or as
 # someone reads or draws on their picture; one a mod changes runs at each call.
+# The list of the battle's log draws a line with an item's name in its color as the game reads its
+# codes, a line too wide for its row in a smaller font, and a plain line as it was.
 
 require_relative "game_lists_support"
 require_relative "layer_support"
 
 # Defines the game's battlers, their cache, its party and its status window as far as a max value
 # and the window's update reach, each change as the game makes it: hp=, a state and a buff refresh
-# the character, a fallen character's buffs go without a refresh, the members' list refreshes itself.
+# the character, a fallen character's buffs go without a refresh, the members' list refreshes itself;
+# and the translation's list of the battle's log, which draws each line as plain text, with the game's
+# reading of codes as far as a color and a font size: $drawn notes each text with both.
 DEFINE_BATTLE = lambda do
   define_game_lists
   Object.class_eval <<-RUBY
@@ -108,6 +113,23 @@ DEFINE_BATTLE = lambda do
         @shown = @actor && [@actor.hp, @actor.mhp, @actor.mp]
       end
     end
+    def Font.default_size; 24; end
+    class Window_ModLog < Window_Base
+      attr_accessor :lines
+      def initialize; super(0, 0, 640, 360); create_contents; reset_font_settings; end
+      def reset_font_settings; @color = 0; contents.font.size = Font.default_size; end
+      def text_size_ex(text); Rect.new(0, 0, text.gsub(/\\eCC|\\e[A-Z]+\\[\\d+\\]/, "").size * 12, 24); end
+      def draw_text(*args); $drawn << [args.find { |each| each.is_a?(String) }, @color, contents.font.size]; end
+      def draw_text_ex(_x, _y, text)
+        reset_font_settings
+        text.gsub("\\eCC", "\\eC[0]").scan(/\\e([A-Z]+)\\[(\\d+)\\]|([^\\e])/) do |code, value, letter|
+          @color = value.to_i if code == "C"
+          contents.font.size = value.to_i if code == "FZ"
+          draw_text(0, 0, 24, 24, letter) if letter
+        end
+      end
+      def refresh; lines.each_with_index { |line, row| draw_text(Rect.new(4, row * 24, 608, 24), line) }; end
+    end
   RUBY
 end
 
@@ -168,6 +190,16 @@ in_game_folder do
     check("a member who joins and the gear that member changes move the others' max HP in the same step, and so do the battle's end and the next one's start [HP, max HP, MP]", joined,
           { :out => [80, 120, 12], :joins => [80, 180, 12], :takes_it_off => [80, 120, 12], :puts_it_on => [80, 180, 12], :battle_over => [80, 120, 12],
             :next_battle => [80, 180, 12] })
+
+    $drawn = []
+    list = Window_ModLog.new
+    list.lines = ["Ana attacks!", "Stole \eC[3]Herb\eCC from Bea.", "\eC[3]#{'H' * 60}\eCC", "Bea falls."]
+    list.refresh
+    runs = $drawn.slice_when { |before, after| before[1, 2] != after[1, 2] || before[0].size > 1 || after[0].size > 1 }
+    check("the log's list draws an item's name in its color, a line too wide for its row in a smaller font, and plain lines whole " \
+          "[each run of letters, its color, its font size]",
+          runs.map { |run| [run.map(&:first).join] + run[0][1, 2] },
+          [["Ana attacks!", 0, 24], ["Stole ", 0, 24], ["Herb", 3, 24], [" from Bea.", 0, 24], ["H" * 60, 3, 20], ["Bea falls.", 0, 24]])
   end
 end
 
