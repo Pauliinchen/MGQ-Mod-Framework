@@ -2,6 +2,7 @@
 #  game_screens_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that Difficulty's number box lies framed over the middle, not at the cell the game opens it at
 #      Paulinchen  2026-12-24: Checked that the game's windows behind the screen draw nothing until the game gets one back
 #                            - Checked that a list the game hides itself under Old Look draws once it shows again
 #                            - Checked that a text a window erases is gone from its pane, and one erased in part is cut there
@@ -58,7 +59,8 @@
 # Equip, opens in the frame with no options; a menu command whose badge a patch gives as a block
 # shows its count there, on a list and on a tab bar; Warp's bar of worlds takes at least the width
 # of the game's window, wider where its tabs need it; Warp's question lies framed over its places
-# also once a world of one place shrank them to one row; and under Old Look the game's windows
+# also once a world of one place shrank them to one row; Difficulty's number box lies framed over the
+# middle of its window; and under Old Look the game's windows
 # draw as before, unrecorded, one the game hides itself once it shows it again.
 
 require_relative "scene_views_support"
@@ -584,6 +586,33 @@ in_game_folder do
     check("Warp's bar of worlds asks C# for no fixed width but at least the inside width of the game's window, so it grows to what its tabs need " \
           "[its fixed size, its least size]", bar.values_at("size", "min"), [nil, [456, nil]])
     warp.terminate
+    2.times { frame }
+
+    # Difficulty's list keeps the number box, which the game opens at the list's Custom cell.
+    Object.class_eval <<-RUBY
+      class Window_NumberBox < Window_Selectable
+        def initialize; super(0, 0, 64, 48); self.visible = false; create_contents; draw_text(0, 0, 40, 24, "02"); end
+      end
+      class Window_DifficultySetting < Window_Selectable
+        def initialize; super(0, 0, 640, 480); @custom_window = Window_NumberBox.new; create_contents; refresh; select(0); activate; end
+        def item_max; 8; end
+        def draw_item(index); rect = item_rect(index); draw_text(rect.x, rect.y, rect.width, rect.height, "Enemy \#{index + 1}"); end
+        def open_custom; @custom_window.x, @custom_window.y = 412, 48; @custom_window.visible = true; end
+      end
+      class Scene_ParamSetting < Scene_MenuBase
+        def start; super; @param_setting_window = Window_DifficultySetting.new; end
+      end
+    RUBY
+    ui.redraw_scene(Scene_ParamSetting, Mod_Framework::GameScreens::SCREENS["Scene_ParamSetting"])
+    difficulty = start_scene(Scene_ParamSetting)
+    difficulty.instance_variable_get(:@param_setting_window).open_custom
+    4.times { frame }
+    window = ui::Engine::Layer.tops.last.root.engine
+    box = window.find(:mf_window_number_box).parent
+    places = tree.nodes[window.find(:mf_window_difficulty_setting).parent.node][:props]["game_places"]
+    check("Difficulty's number box lies framed over the middle of its window, not at the cell the game opens it at [framed, its place among the panes]",
+          [box.is_a?(ui::Engine::Box), places.last], [true, [288, 216, 64, 48, true]])
+    difficulty.terminate
     2.times { frame }
 
     # Old Look: the game draws its item screen, and nothing records its drawing.

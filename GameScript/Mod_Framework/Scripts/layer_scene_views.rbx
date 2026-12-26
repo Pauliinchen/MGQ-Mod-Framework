@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-26: Settled a scene drawn through no component too, so the windows of the scene gone back to are drawn by their parts alone
 #                            - Made no contents still put off just to tell whether they changed
 #                            - Asked whether a window draws anything without drawing the rows that wait
+#                            - Laid a box that middle: names over the middle of the screen frame
 #      Paulinchen  2026-12-25: Looked no further at a watched window that still does not show than that it does not
 #      Paulinchen  2026-12-24: Counted a change of Game Screens as one of the look, which the game's windows follow
 #                            - Drew the part of a window again as the window draws, a letter fades in or the pause sign moves, without rendering its component
@@ -133,11 +134,11 @@ module Mod_Framework
         Rule = Struct.new(:component, :gate, :params, :size, :mod, :site)
 
         # What a call without a component takes to tune the screen frame, see UI.redraw_scene.
-        FRAME_KEYS = [:title, :id, :size, :keys, :foot, :alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help, :steps, :over]
+        FRAME_KEYS = [:title, :id, :size, :keys, :foot, :alone, :instead, :trim, :width, :height, :rows, :room, :middle, :sentences, :full_help, :steps, :over]
 
         # The keys of FRAME_KEYS that name the scene's windows, each of which may be a lambda that
         # answers its value as the scene starts.
-        WINDOW_KEYS = [:alone, :instead, :trim, :width, :height, :rows, :room, :sentences, :full_help, :steps]
+        WINDOW_KEYS = [:alone, :instead, :trim, :width, :height, :rows, :room, :middle, :sentences, :full_help, :steps]
 
         # The screen frame of a menu scene no call names.
         FRAME = Rule.new(nil, nil, nil, nil, "Mod Framework", nil)
@@ -1538,7 +1539,11 @@ module Mod_Framework
           end
           panes.dup.each { |pane| kept(pane, panes, seen) }
           panes.concat(lists)
-          panes.each { |pane| pane.place = place_of(pane.window, room_height(row, pane.name)) }
+          middle = Array(row[:middle])
+          panes.each do |pane|
+            place = place_of(pane.window, room_height(row, pane.name))
+            pane.place = middle.include?(pane.name) ? in_middle(place) : place
+          end
           lay(panes, row)
           panes.reject { |pane| pane.over } + panes.select { |pane| pane.over }
         end
@@ -1619,6 +1624,16 @@ module Mod_Framework
           [left, top, right - left, height]
         end
         private_class_method :place_of
+
+        # Tells the place of a box as large as another place in the middle of the game's screen.
+        #
+        # @param place [Array<Integer>] The place [x, y, width, height].
+        # @return [Array<Integer>] [x, y, width, height].
+        def self.in_middle(place)
+          width, height = place[2], place[3]
+          [(Screen::LOGICAL_WIDTH - width) / 2, (Screen::LOGICAL_HEIGHT - height) / 2, width, height]
+        end
+        private_class_method :in_middle
 
         # Tells the room the call keeps for the inside of a window, height: of its name.
         #
@@ -2008,13 +2023,15 @@ module Mod_Framework
     #   :bottom }), :width ({ window => pixels }), :height ({ window => the room kept for it }),
     #   :rows ({ window => how many of its rows show, or list of windows => how many of them show }),
     #   :room (windows that keep their room while the game shows them, also while they draw nothing,
-    #   such as a list a page of the UI layer covers), :sentences (windows whose text runs on over the
+    #   such as a list a page of the UI layer covers), :middle (boxes the frame lays over the middle of
+    #   its windows, whatever place the game gives them, such as Difficulty's number box), :sentences (windows whose text runs on over the
     #   line breaks the game put inside a sentence, such as Config's help), :full_help (help windows whose pane keeps a room of two lines from the
     #   start, right on the part under it, a longer text scrolling by itself, so the frame keeps its size as the help changes), :steps (lists
     #   whose rows show their value arrows where their help names Left and Right, see contents steps:, the help leaving that line out
     #   while such a list has the cursor, such as Config's rows) and :over (a game window's class name the frame lies over), each window by the name of the
-    #   scene's variable that keeps it; each of :alone, :instead, :trim, :width, :height, :rows,
-    #   :room, :sentences, :full_help and :steps may be a lambda that answers it as the scene starts.
+    #   scene's variable that keeps it, one that another window keeps by that window's name and its
+    #   own variable's, such as :param_setting_window_custom_window; each of :alone, :instead, :trim, :width,
+    #   :height, :rows, :room, :middle, :sentences, :full_help and :steps may be a lambda that answers it as the scene starts.
     # @param options [Hash] With a component: :if (a lambda: the component draws while it answers
     #   true, asked as the scene starts), :params (a lambda of the scene answering the component's
     #   params), :size (the window's largest [width, height], which the UI's screen holds whole, see

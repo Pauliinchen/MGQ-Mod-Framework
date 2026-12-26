@@ -100,7 +100,8 @@ window takes back the height it had with them.
 Only the game's own scenes and windows are framed; a mod's keep their own drawing.
 
 A call without a component tunes a screen's frame, each window named by the variable the scene keeps
-it in:
+it in, one that another window keeps by that window's name and its own variable's, such as
+`param_setting_window_custom_window`:
 
 ```ruby
 UI.redraw_scene Scene_Shop, title: "Shop", size: [640, 528]
@@ -122,12 +123,13 @@ UI.redraw_scene Scene_Config, title: "Config", trim: { config_window: true },
 | `height:` | `{ window => pixels }` | the room the window keeps, whatever its own height, so a box the game opens over that room lies over it, also while the game makes the window lower, as Warp's places for a world of one place; keep it within the room down to the window under it, or that window counts as lying over it |
 | `rows:` | `{ window => count }` | how many rows of the window show, or how many of a list of windows |
 | `room:` | windows | each keeps its room while the game shows it, also while it draws nothing, such as a list a page of the UI layer covers |
+| `middle:` | windows | each is a box the frame lays over the middle of its windows, whatever place the game gives it, such as Difficulty's number box |
 | `sentences:` | windows | the text of each runs on over the line breaks the game put inside a sentence, wrapped where it fits; a line of keys such as ←/→ Select keeps its own line, such as Config's help |
 | `full_help:` | windows | the help pane of each keeps a room of two lines from the start, right on the part under it, a short help on its top line, and a longer help scrolls by itself inside it (text's `scroll: :auto`), so the frame keeps its size as the help changes, such as Config's help on its tab row |
 | `steps:` | windows | the rows of each whose help names Left and Right, such as ←/→ Select, show a list's value arrows around their value at all times, which a click steps (contents' `steps:`), and the help leaves that line out while such a window has the cursor, such as Config's rows; the list's `update_help` must set nothing but its help, as it runs for each row to read it |
 | `over:` | a game window's class name | the frame lies over that window's place, such as the title's commands |
 
-Each of `alone:`, `instead:`, `trim:`, `width:`, `height:`, `rows:`, `room:`, `sentences:`, `full_help:` and `steps:` may also be a lambda
+Each of `alone:`, `instead:`, `trim:`, `width:`, `height:`, `rows:`, `room:`, `middle:`, `sentences:`, `full_help:` and `steps:` may also be a lambda
 that answers its value as the scene starts, for a screen whose windows another script keeps in other
 variables, such as the newest translation, which shows Config's rows under tabs of its own.
 
@@ -135,7 +137,7 @@ The framework's own calls give each screen its title, the name of the command th
 screen's own, its id and its size, and keep the layout decisions of its screens: the target list in
 place of the rest, the skill types' help and a gem's description in place of the help, the ten
 rows of Item and Storehouse, the six of Skill and of Skill Erase's skills, the eight of Skill Erase's
-abilities, Config's twelve rows as wide as its help, also under the newest translation's tabs, its boxes in
+abilities, Difficulty's number box over the middle of its window, Config's twelve rows as wide as its help, also under the newest translation's tabs, its boxes in
 their place, the room of its rows under the pages of Settings and its help running on over the
 game's line breaks inside a sentence, an ability's details in place of the lists, the key help over the corner of Status and
 Party Formation, the autosave alone, room for fifteen places on Warp and the Library's key line and

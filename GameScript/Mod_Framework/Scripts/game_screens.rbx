@@ -2,7 +2,8 @@
 #  game_screens.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Declared the Gem screens as high as they show
+#      Paulinchen  2026-12-26: Opened the Custom box of Difficulty over the middle of its window again
+#                            - Declared the Gem screens as high as they show
 #      Paulinchen  2026-12-12: Declared Warp as wide as its window takes with the tabs of four worlds
 #                            - Declared Warp at the size its window takes
 #                            - Declared the Storehouse at the size its window takes with its longest help
@@ -147,7 +148,7 @@ module Mod_Framework
     # the lists, as high as the page, the key help over the corner (Status, Job Change, Job Show),
     # Party Formation's key help in a row of its own under the detail pane, Difficulty's labels
     # ending under their lowest
-    # row, the autosave alone (D2), the title's
+    # row and its Custom box over the middle, the autosave alone (D2), the title's
     # commands where the game puts them beside the Mods box, the gear's width (E5), room for fifteen
     # places (E2) and the Library's key line and page line.
     SCREENS = {
@@ -180,7 +181,8 @@ module Mod_Framework
       "SkillForget::Scene_ForgetSkill" => { :id => :mf_skill_erase_screen, :title => "Skill Erase", :size => [640, 396], :rows => { :item_window => SKILL_ROWS } },
       "SkillForget::Scene_ForgetAbility" => { :id => :mf_skill_erase_screen, :title => "Skill Erase", :size => [640, 444], :rows => { :item_window => ABILITY_ROWS } },
       "Scene_InitSkill" => { :id => :mf_skill_relearn_screen, :title => "Skill Relearn", :size => [640, 500] },
-      "Scene_ParamSetting" => { :id => :mf_difficulty_screen, :title => "Difficulty", :size => [640, 516], :trim => { :param_setting_window => :bottom } },
+      "Scene_ParamSetting" => { :id => :mf_difficulty_screen, :title => "Difficulty", :size => [640, 516], :trim => { :param_setting_window => :bottom },
+                                :middle => [:param_setting_window_custom_window] },
       "Scene_Save" => { :id => :mf_file_screen, :title => lambda { GameScreens.title(:save, UI::Game.term(:save)) }, :size => [640, 476] },
       "Scene_Load" => { :id => :mf_file_screen, :title => lambda { GameScreens.title(:continue, UI::Game.term(:continue)) }, :size => [640, 476] },
       "Scene_AutoSave_Load" => { :id => :mf_file_screen, :title => lambda { GameScreens.title(:auto_continue, GameScreens.game_text("SaveData::AutoCommandName", "Load Autosave")) },
