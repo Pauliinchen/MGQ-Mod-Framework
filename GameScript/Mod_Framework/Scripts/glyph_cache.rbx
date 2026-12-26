@@ -2,6 +2,7 @@
 #  glyph_cache.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Drew a see-through text whole, whose whole outlines under see-through letters looked drawn twice
 #      Paulinchen  2026-12-26: Kept the size of a whole text a game's window measures, which its title asks for many times in a row
 #                            - Drew the characters ahead in the height their labels draw them in
 #      Paulinchen  2026-12-24: Measured the texts of the game's windows from the kept widths
@@ -205,8 +206,9 @@ module Mod_Framework
       # A text is put together only where the result matches draw_text: the font measures a text as
       # the sum of its characters (checked once per font and size on texts a font may kern), each
       # character stands on its own (no combining marks, no joined scripts such as Arabic or Thai,
-      # nothing past U+FFFF), and the text fits its box, which draw_text would squeeze. Anything else
-      # draws with draw_text, as does every text while the glyphs are off.
+      # nothing past U+FFFF), the text and its outline are opaque, since see-through copies show
+      # denser where they overlap, and the text fits its box, which draw_text would squeeze. Anything
+      # else draws with draw_text, as does every text while the glyphs are off.
       module GlyphCache
         # The bytes the sheets may take at most at scale 1.
         BUDGET = 4 * 1024 * 1024
@@ -361,12 +363,23 @@ module Mod_Framework
         # @param text [String] The text.
         # @return [Boolean] Whether it drew the text; false leaves the text to draw_text.
         def self.draw(bitmap, x, y, width, height, text)
+          return false if see_through?(bitmap.font)
+
           build(bitmap, x, y, width, height, placeable(text)) do |metric, codes, look, room, tall|
             next nil unless affordable?(metric, look, codes) && faithful?(metric, bitmap.font, tall) && total(metric, codes) <= room
 
             1
           end
         end
+
+        # Tells whether a font draws a text or its outline see-through.
+        #
+        # @param font [Font] The font, its colors as the text draws.
+        # @return [Boolean] Whether it does.
+        def self.see_through?(font)
+          font.color.alpha < Motion::OPAQUE || (font.outline && font.out_color.alpha < Motion::OPAQUE) ? true : false
+        end
+        private_class_method :see_through?
 
         # Draws a text narrower than it is from copies of its characters: each character whole at its
         # size, the characters set closer alike.
@@ -881,9 +894,10 @@ module Mod_Framework
         end
         private_class_method :glyphs_for
 
-        # Draws one character straight onto a sheet: its outline in the outline's color, and its
-        # letter with an outline that does not show, each a pad into a cell where draw_text puts them,
-        # so its outline and a letter reaching left of its place keep their room in the cell.
+        # Draws one character straight onto a sheet: its outline in the outline's color, as see-through
+        # as the text, and its letter with an outline that does not show, each a pad into a cell where
+        # draw_text puts them, so its outline and a letter reaching left of its place keep their room
+        # in the cell.
         #
         # @remarks draw_text sets a text without its outline a pixel lower, so the letter keeps the
         #   outline on.
@@ -907,7 +921,7 @@ module Mod_Framework
           stroke = nil
           if font.outline
             copy_font(picture.font, font)
-            picture.font.color = Color.new(font.out_color.red, font.out_color.green, font.out_color.blue, font.out_color.alpha)
+            picture.font.color = Color.new(font.out_color.red, font.out_color.green, font.out_color.blue, font.color.alpha)
             draw_whole(picture, left + pad, top, width - pad, height, char)
             stroke = Rect.new(left, top, width, height)
             left += width + GAP

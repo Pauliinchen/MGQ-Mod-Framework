@@ -2,6 +2,7 @@
 #  glyph_cache_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a see-through text draws whole, and a narrowed one with its outline as see-through as its letters
 #      Paulinchen  2026-12-26: Checked that a window measures a title again only once its text, a value in it or its contents change
 #                            - Checked that a text in a row lower than its font's line draws in a box that holds the whole line
 #      Paulinchen  2026-12-24: Checked that a short text in a wide box takes only its letters' room
@@ -183,6 +184,25 @@ in_game_folder do
           "outline seen; the steps from letter to letter and over the space, 10 and 20 where not narrowed; its last letter inside its width]",
           [passes, lefts.each_cons(2).map { |one, other| other - one }.uniq.sort, lefts.last + 10 - lefts.first <= natural - 10],
           [(title.delete(" ").chars.uniq - ["A", "t", "a", "c", "k"]).flat_map { |letter| [[letter, true, true], [letter, true, false]] }, [9, 18], true])
+
+    # The price of a disabled row and a faint text draw whole, also in a frame with characters left,
+    # since whole outlines under see-through letters look drawn twice; a narrowed one, which draw_text
+    # cannot draw, has outlines as see-through as its letters.
+    inks = []
+    Bitmap.prepend(Module.new { define_method(:draw_text) { |*args| inks << [font.color.alpha.round, font.out_color.alpha.round]; super(*args) } })
+    built = lambda do |alpha, edge, way|
+      cache.clear
+      ui::Engine::Key.next_frame
+      inks.clear
+      row = picture.call
+      row.font.color = Color.new(255, 255, 255, alpha)
+      row.font.out_color = Color.new(0, 0, 0, edge)
+      [cache.send(way, row, 10, 0, 100, 24, "75"), inks.uniq]
+    end
+    check("a see-through text is left to draw_text, a plain one built [built, how opaque the letters and the outline of each character are drawn]: " \
+          "disabled, faint, plain, disabled and narrowed",
+          [built.call(160, 255, :draw), built.call(128, 128, :draw), built.call(255, 255, :draw), built.call(160, 255, :draw_narrowed)],
+          [[false, []], [false, []], [true, [[255, 255], [255, 0]]], [true, [[160, 255], [160, 0]]]])
 
     # A short text at the right of a wide box takes little of a sheet and still starts where its box
     # puts it, since texts kept as wide as their boxes left room for half as many.
