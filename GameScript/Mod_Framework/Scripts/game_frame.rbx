@@ -2,7 +2,8 @@
 #  game_frame.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Found the item, equipment or skill behind a kept one by its class at once
+#      Paulinchen  2026-12-26: Worked a skill's costs out once while a skill list draws, where the game asks up to three times for each
+#                            - Found the item, equipment or skill behind a kept one by its class at once
 #      Paulinchen  2026-12-25: Repaired a character's data only until it was done once, not on every look-up
 #                            - Found a shared variable's id in a table instead of going through every pair
 #                            - Hid the bar over an enemy while the player has the gauges off, where the game cleared it on every frame
@@ -57,6 +58,16 @@ module Mod_Framework
     # The game's lists a kept item, piece of equipment or skill is found in, by its class, the one
     # asked for most first.
     LISTS = { :Armor => "$data_armors", :Weapon => "$data_weapons", :Skill => "$data_skills", :Item => "$data_items" }
+
+    # The game's methods that tell what a skill costs a character.
+    COSTS = [:skill_hp_cost, :skill_mp_cost, :skill_tp_cost, :skill_gold_cost]
+
+    # What each of COSTS told while a skill list draws, by [the method, the character, the skill]; nil
+    # at any other time.
+    @costs = nil
+
+    # Whether COSTS were wrapped.
+    @costs_wrapped = false
 
     extend Logging
 
@@ -246,6 +257,60 @@ module Mod_Framework
       RUBY
     end
 
+    # Has a skill list work each cost of a skill out once as it draws, for the row's number and for
+    # whether the character can pay, since a mod may make a cost slow to tell.
+    #
+    # @remarks The costs are wrapped as the first list draws, since the mods of a save load as the
+    #   player enters it, and what they add to a cost is kept only by a wrap outside theirs. The class
+    #   that has a cost is wrapped, since a wrap in Game_Actor would hide what a later mod changes there.
+    def self.skill_costs
+      return unless defined?(::Window_SkillList)
+
+      Hooks.around(::Window_SkillList, :refresh, TAG) { |_list, _args, original| Mod_Framework::GameFrame.keep_costs { original.call } }
+    end
+
+    # Wraps each of COSTS so it is worked out once while the costs are kept.
+    def self.wrap_costs
+      return if @costs_wrapped
+
+      @costs_wrapped = true
+      COSTS.select { |name| ::Game_Actor.method_defined?(name) }.each do |name|
+        Hooks.around(::Game_Actor.instance_method(name).owner, name, TAG, nil, :guard => "::Mod_Framework::GameFrame.costs_kept?") do |actor, args, original|
+          Mod_Framework::GameFrame.cost([name, actor, args[0]], original)
+        end
+      end
+    end
+    private_class_method :wrap_costs
+
+    # Runs a block with the costs of the skills kept.
+    #
+    # @yield Draws a skill list.
+    # @return [Object] What the block returns.
+    def self.keep_costs
+      wrap_costs
+      before = @costs
+      @costs = {}
+      yield
+    ensure
+      @costs = before
+    end
+
+    # Tells whether the costs of the skills are kept now.
+    #
+    # @return [Boolean] Whether they are.
+    def self.costs_kept?
+      @costs ? true : false
+    end
+
+    # Tells a cost of a skill, worked out the first time.
+    #
+    # @param key [Array] The method, the character and the skill.
+    # @param original [Hooks::Original] Works it out.
+    # @return [Integer] The cost.
+    def self.cost(key, original)
+      @costs.fetch(key) { @costs[key] = original.call }
+    end
+
     # Tells the id each shared variable's value is kept under, by its own id, read once from the
     # game's pairs.
     #
@@ -256,6 +321,9 @@ module Mod_Framework
 
     install
     # The bar comes with a plugin of the translation, which loads after the framework.
-    Run.on_start(TAG) { Mod_Framework::GameFrame.empty_bars }
+    Run.on_start(TAG) do
+      Mod_Framework::GameFrame.empty_bars
+      Mod_Framework::GameFrame.skill_costs
+    end
   end
 end

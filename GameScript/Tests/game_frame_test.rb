@@ -2,7 +2,8 @@
 #  game_frame_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Checked what a kept item, weapon, armor and skill stands for
+#      Paulinchen  2026-12-26: Checked how often a skill list asks for a cost, also one a mod raises
+#                            - Checked what a kept item, weapon, armor and skill stands for
 #      Paulinchen  2026-12-25: Checked the repairs of a character's data and the ids shared variables are kept under
 #                            - Checked the bar over an enemy as the player turns the gauges off and on
 #      Paulinchen  2026-12-24: Checked events at rest, also with a mod's hook inside their update, the sprites in sight and away from the screen and the battle members
@@ -23,7 +24,8 @@
 # the game shows while those far away only move, and the party fields the members
 # the game picks from it. A character's data is repaired once per persona and again once the notes of
 # the repairs are cleared, and a variable is read under the id the game shares it by. A kept item finds
-# the data the game finds for it. The bar over an enemy draws while the gauges are on and hides while
+# the data the game finds for it. A skill list draws the costs the game and a mod tell, each worked out
+# once a drawing. The bar over an enemy draws while the gauges are on and hides while
 # they are off.
 
 require "objspace"
@@ -383,7 +385,8 @@ class Game_Temp
 end
 
 # The game's characters, who keep a persona's id, and the repairs it runs on each look-up.
-class Game_Actor
+class Game_BattlerBase; end
+class Game_Actor < Game_BattlerBase
   REPAIRS = { :bugfix_empty_data => :empty_data, :bugfix_learned_ability_type => :actor_learned_ability_type, :bugfix_skills => :actor_skill, :bugfix_class_lv => :class_lv }
   attr_accessor :id
   attr_reader :repaired
@@ -486,6 +489,39 @@ def kept
   [held.map { |each| item.object = each; item.object }, $asked_lists]
 end
 
+# A character's costs and the list that draws them.
+class Game_BattlerBase
+  attr_accessor :mp
+  { :skill_hp_cost => 0, :skill_mp_cost => 5, :skill_tp_cost => 0, :skill_gold_cost => 1 }.each do |name, cost|
+    define_method(name) { |skill| $costs_told += 1; cost * skill.id }
+  end
+end
+class Window_SkillList
+  attr_accessor :actor
+  attr_reader :rows
+  def refresh; @rows = [$data_skills[1], $data_skills[2]].map { |skill| [enable?(skill), actor.skill_mp_cost(skill), actor.skill_gold_cost(skill), enable?(skill)] }; end
+  def enable?(skill); actor.skill_hp_cost(skill) == 0 && actor.skill_mp_cost(skill) <= actor.mp; end
+end
+
+# Loads a mod that raises a cost, as a save's mods load once the player enters it.
+def raise_costs
+  Game_BattlerBase.class_eval do
+    unraised = instance_method(:skill_mp_cost)
+    define_method(:skill_mp_cost) { |skill| $costs_told += 1; unraised.bind(self).call(skill) * 2 }
+  end
+end
+
+# Draws a character's skill list, then again with less MP.
+#
+# @return [Array] The rows of each drawing, and how often a cost was worked out.
+def skill_rows
+  $costs_told = 0
+  list = Window_SkillList.new
+  list.actor = Game_Actor.new(1)
+  rows = [20, 10].map { |mp| list.actor.mp = mp; list.refresh; list.rows }
+  [rows, $costs_told]
+end
+
 # The bar over an enemy, with the gauge drawn on it, as the translation's bar plugin draws it.
 module DTP_HP
   USE_TEXT = USE_MP_BAR = false
@@ -573,6 +609,13 @@ check("a variable is read under the id the game shares it by", [shared, shared.u
 check("a kept item, weapon, armor or skill is what the game finds, without a look for its list", [kept, game_lists], [[game_kept, 0], 11])
 Mod_Framework::Run.begin_run
 check("the bar over an enemy shows what the game shows, worked out only with a gauge", [bars[0], game_bars[1], bars[1]], [game_bars[0], 7, 2])
+
+raise_costs
+rows = [20, 10].map { |mp| [[mp >= 10, 10, 1, mp >= 10], [mp >= 20, 20, 2, mp >= 20]] }
+check("a skill list draws the costs a mod that loads late raises, as the character's MP drop, each worked out once a drawing", [skill_rows, Game_Actor.new(1).skill_mp_cost($data_skills[2])],
+      [[rows, 16], 20])
+raise_costs
+check("a mod that raises a cost once a list has drawn raises it for the characters too", Game_Actor.new(1).skill_mp_cost($data_skills[2]), 40)
 
 $game_map = Game_Map.new
 sprite = Sprite_Character.new(Game_Character.new(9, 7))
