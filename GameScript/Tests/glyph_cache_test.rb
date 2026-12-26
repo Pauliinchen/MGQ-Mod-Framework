@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Checked that a window measures a title again only once its text, a value in it or its contents change
+#                            - Checked that a text in a row lower than its font's line draws in a box that holds the whole line
 #      Paulinchen  2026-12-24: Checked that a short text in a wide box takes only its letters' room
 #                            - Checked that the game's windows measure their texts from the kept widths
 #                            - Checked that a narrowed title is built from copies also in a frame with no characters left
@@ -25,7 +26,7 @@
 # Covers glyph_cache.rbx in a booted game: a text built from copies of its characters where
 # draw_text would put them, each character drawn once per look, Japanese characters drawn as a
 # text first needs them, the texts left to draw_text, the cache kept within its budget on a few
-# shared sheets, and the texts a game's window measures.
+# shared sheets, the texts a game's window measures, and a text in a row lower than its font's line.
 
 require "objspace"
 require_relative "game_lists_support"
@@ -219,5 +220,21 @@ in_game_folder do
           "and in a window that only measures, on no picture",
           [measured_again, letters.uniq, odd, large, window.text_size("L").to_a],
           [0, [[0, 0, 12, 24]], ["", 99, "e\u0301"].map { |text| [0, 0, text.to_s.size * 12, 24] }, [0, 0, 16, 32], [0, 0, 1, 1]])
+
+    # Job Change's stats: a line of the game's font at 14 is 18 pixels high, 20 with its outline, in
+    # rows of 16, and draw_text leaves out what lies past its box.
+    Bitmap.class_eval { define_method(:mf_line_height) { 18 } }
+    boxes = []
+    Bitmap.prepend(Module.new { define_method(:draw_text) { |*args| boxes << args[3]; super(*args) } })
+    drawn = lambda do |outline, height|
+      cache.clear
+      ui::Engine::Key.next_frame
+      boxes.clear
+      label = ui::Engine::LabelCache.draw("Magic", 14, ui::Engine::Style::TEXT, outline, nil, 160, height, 0, nil)
+      [boxes.uniq, label.rect.height - 2 * label.top]
+    end
+    check("a text in a row lower than its line draws in a box as high as the line, with an outline and without one, and in a higher row as high as the row " \
+          "[the heights draw_text gets, the room on its picture]",
+          [drawn.call(nil, 16), drawn.call(false, 16), drawn.call(nil, 24)], [[[20], 20], [[18], 18], [[24], 24]])
   end
 end

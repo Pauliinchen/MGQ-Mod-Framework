@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Kept the size of a whole text a game's window measures, which its title asks for many times in a row
+#                            - Drew the characters ahead in the height their labels draw them in
 #      Paulinchen  2026-12-24: Measured the texts of the game's windows from the kept widths
 #                            - Built texts at the picture's own pixels in the font size drawn there
 #                            - Handed out the places on a sheet in its own pixels
@@ -509,6 +510,7 @@ module Mod_Framework
           height = UI.line_height_of(line)
           bitmap = Scratch.bitmap(Graphics.width, height)
           Style.use_font(bitmap, size, Palette.live.named(color) || Style::TEXT)
+          height = LabelCache.line_box(size, height, nil, scale_of(bitmap))
           chunk = nil
           on_line(bitmap, 0, 0, Graphics.width, height) do |_left, _top, _room, tall|
             font = bitmap.font

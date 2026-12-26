@@ -2,7 +2,8 @@
 #  tree_canvas.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Copied a picture into a box at the real pixels, pixel by pixel, greyed at its own pixels too
+#      Paulinchen  2026-12-26: Drew the feet of the letters whole at scale 1 also in a box lower than the font's line
+#                            - Copied a picture into a box at the real pixels, pixel by pixel, greyed at its own pixels too
 #                            - Thinned a color toward the left or right across in place of down
 #      Paulinchen  2026-12-24: Kept a text on its sheet in the room its letters need instead of its whole box
 #                            - Asked UI::Pictures for the address of a picture the DLL works on
@@ -110,6 +111,9 @@ module Mod_Framework
         # the box, in the game's pixels.
         MARGIN = 4
 
+        # The rows the engine puts round the line of an outlined text, one over it and one under it.
+        OUTLINE_ROWS = 2
+
         # The most widths of texts kept, see width.
         MOST_WIDTHS = 2048
 
@@ -187,6 +191,7 @@ module Mod_Framework
           narrow = mode == :squeeze && natural + Canvas::OUTLINE_ROOM > width
           room = mode && !narrow && align == 0 ? [width, natural + Canvas::OUTLINE_ROOM].max : width
           left = (MARGIN * scale).ceil
+          height = line_box(size, height, outline, scale)
           top = ((MARGIN + [(size - height + 1) / 2, 0].max) * scale).ceil
           skipped, wide = narrow || italic ? [0, whole_width(room, scale)] : letters_place(shown, size, room, align, scale)
           wide += 2 * left
@@ -240,6 +245,22 @@ module Mod_Framework
           ([width, 1].max * scale).ceil
         end
         private_class_method :whole_width
+
+        # Tells the height of the box a text draws in for a box asked for: at scale 1 no lower than the
+        # font's line with its outline.
+        #
+        # @remarks draw_text starts a line higher than its box at the box's top and leaves out its rows
+        #   past the box, the feet of g and p; at any other scale Bitmap#mf_text_rows places the line.
+        # @param size [Integer] The font size in pixels.
+        # @param height [Integer] The height asked for.
+        # @param outline [Object] The text's outline, false for none.
+        # @param scale [Numeric] The scale it draws at.
+        # @return [Integer] The height.
+        def self.line_box(size, height, outline, scale)
+          return height unless scale == 1 && Bitmap.method_defined?(:mf_line_height)
+
+          [height, UI.font_bitmap(size).mf_line_height + (outline.equal?(false) ? 0 : OUTLINE_ROWS)].max
+        end
 
         # Tells the text a box shows of one: cut with "..." where it is too wide for the box, with
         # :squeeze for the box widened by Canvas::SQUEEZE.
@@ -2193,6 +2214,7 @@ module Mod_Framework
           font = @bitmap.font
           font.outline = false if outline.equal?(false)
           font.out_color = faded(font.out_color, share)
+          height = LabelCache.line_box(size, height, outline, real_scale)
           colors = moving.colors(letters.size)
           letters.each_with_index do |letter, index|
             next if letter.strip.empty?
