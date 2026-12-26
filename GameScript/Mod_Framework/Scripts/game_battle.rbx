@@ -2,6 +2,7 @@
 #  game_battle.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Loaded the pictures behind the battle in the frames of the wipe before it
 #      Paulinchen  2026-12-24: Ran the game's update of a status window only once its character's HP, MP or max values changed
 #      Paulinchen  2026-11-19: Drew the battle's windows through the framework's view of the game's windows, placed by patch rows
 #                            - Let the pointer pass through the vitals, which lie over the cards of the poker skill
@@ -76,6 +77,9 @@ module Mod_Framework
     # The room left and right of a popup's text, as the game's popup window keeps around it.
     POPUP_INSET = 1
 
+    # The pictures behind the battle, as the game's Cache and, with _name, its battle's sprites name them.
+    BACKS = [:battleback1, :battleback2]
+
     # The popups the battle showed since it started, for the log.
     @popups = 0
 
@@ -105,6 +109,20 @@ module Mod_Framework
       Hooks.after(::PopupResults, :refresh, LOG_TAG) { Mod_Framework::GameBattle.popups_changed(self, true) }
       Hooks.after(::PopupResults, :clear, LOG_TAG) { Mod_Framework::GameBattle.popups_changed(self, false) }
       Hooks.after(::Scene_Battle, :terminate, LOG_TAG) { Mod_Framework::GameBattle.hide_popups }
+    end
+
+    # Has the wipe into a battle load the pictures behind it, a picture a frame, which the battle's
+    # scene then finds in the game's Cache.
+    def self.load_backs
+      Hooks.before(::Scene_Map, :perform_battle_transition, LOG_TAG) do
+        names = ::Spriteset_Battle.allocate
+        BACKS.each do |back|
+          Screen::Transition.ahead do
+            name = names.send("#{back}_name")
+            ::Cache.send(back, name) if name
+          end
+        end
+      end
     end
 
     # Has the status windows run the update of their parent class alone while they show what they drew
@@ -340,5 +358,6 @@ module Mod_Framework
     # Registered as the framework loads, before the mods, so a mod's patch or replacement of these
     # windows loads later and wins.
     install if defined?(::Scene_Battle)
+    Run.on_start(LOG_TAG) { load_backs if defined?(::Spriteset_Battle) && ::Scene_Map.method_defined?(:perform_battle_transition) }
   end
 end

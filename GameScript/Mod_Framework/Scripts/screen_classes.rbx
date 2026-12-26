@@ -2,7 +2,8 @@
 #  screen_classes.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-26: Kept the direction of a gradient a script fills a Rect with at a scale
+#      Paulinchen  2026-12-26: Took work a wipe of the screen does ahead, a piece a frame
+#                            - Kept the direction of a gradient a script fills a Rect with at a scale
 #      Paulinchen  2026-12-25: Kept a plane a script hid hidden once its clear picture is drawn on
 #      Paulinchen  2026-12-24: Left a sprite out of the painting while its picture is known to be clear, as a plane
 #                            - Made the contents of a window still being made once something asks for them
@@ -367,6 +368,9 @@ module Mod_Framework
       # How many runs of frames the framework draws itself are under way, see during.
       @running ||= 0
 
+      # The work the next wipe does ahead, a block a frame, see ahead.
+      @ahead ||= []
+
       # Tells whether the framework freezes the screen and runs its transitions now: above 640x480,
       # as it draws the brightness.
       #
@@ -409,6 +413,16 @@ module Mod_Framework
       # @return [Bitmap, nil] The picture; nil while nothing is frozen.
       def self.picture
         frozen? ? @sprite.bitmap : nil
+      end
+
+      # Has the next transition through a picture do a piece of work after one of its frames, such as
+      # load a picture the scene behind it shows, so that work is no stop of its own once the wipe
+      # ended. Nothing takes it while the engine runs the transitions; what one does not come to, as a
+      # plain one, is let go of.
+      #
+      # @yield Does the work; a failing block is logged.
+      def self.ahead(&block)
+        @ahead << block if own?
       end
 
       # Keeps the screen as it shows now, the brightness with it, in a sprite over the whole canvas,
@@ -506,8 +520,17 @@ module Mod_Framework
           request[1] = done
           Mod_Framework.bridge.call(WIPE_TOPIC, request)
           ::Graphics.update
+          work_ahead
         end
         @wiping = false
+      end
+
+      # Does the next piece of the work a wipe does ahead.
+      def self.work_ahead
+        block = @ahead.shift
+        block.call if block
+      rescue StandardError => error
+        Screen.log("work ahead of the next scene FAILED, which does it itself: #{Screen.failure(error)}")
       end
 
       # Shows a picture of the canvas' pixels as the frozen picture.
@@ -525,6 +548,7 @@ module Mod_Framework
         sprite = @sprite
         @sprite = nil
         @black = false
+        @ahead.clear
         return unless sprite
 
         if @wiping
@@ -538,7 +562,7 @@ module Mod_Framework
         sprite.dispose
       end
 
-      private_class_method :hold_black, :draw, :fade, :wipe, :hold, :release
+      private_class_method :hold_black, :draw, :fade, :wipe, :work_ahead, :hold, :release
     end
 
     # A sprite in the canvas' own pixels, which the scale layer leaves as it is, for the pictures

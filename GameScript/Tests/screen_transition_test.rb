@@ -2,6 +2,7 @@
 #  screen_transition_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked the work a wipe does ahead
 #      Paulinchen  2026-12-24: Loaded the pictures' script, which the wipe asks for addresses
 #      Paulinchen  2026-12-21: Created
 #
@@ -11,7 +12,7 @@
 # battle start at 1280x960, as the game's map runs it, keeps the frozen map in the framework's
 # sprite over the whole canvas through both freezes, wipes it away through BattleStart in C# frame by
 # frame and fades the black screen after it out into the battle, the engine's own freeze and
-# transition never called, the pictures freed, a collection only when due; a picture of the screen
+# transition never called, the pictures freed, a collection only when due, the work given to it done a piece a frame; a picture of the screen
 # taken meanwhile leaves the frozen picture out, as the engine's does; the collections held in every
 # frame of it; a transition without a freeze, as the title's at the game's start, fades in from black
 # over the whole canvas; F5 and F6 held through a transition change nothing and a size asked for
@@ -45,6 +46,10 @@ $frame_watch = lambda do
   GC.enable unless was
   held << was
 end
+ahead = []
+transition.ahead { ahead << frames.size }
+transition.ahead { raise "no such picture" }
+transition.ahead { ahead << frames.size }
 $engine = []
 $logged = []
 Graphics.freeze
@@ -67,6 +72,8 @@ check("BattleStart wipes the frozen map away in C# over its 60 frames, the pictu
       "the frames drawn]",
       [wiped.first[1][1, 4], wiped[1..-1].map(&:first), wipe_frames],
       [[640, 480, 1280, 960], (1..60).to_a, 60])
+check("the wipe does what it was given ahead, a piece after each of its first frames, a failing one logged",
+      [ahead, $logged.grep(/work ahead of the next scene FAILED/).size], [[1, 3], 1])
 check("the black screen after it fades out into the battle over 10 frames, every picture freed, the engine's freeze and transition " \
       "never called [the frozen map gone, its picture and sprite freed, the opacities, the black picture freed, the engine's calls]",
       [gone, frames[60..-1], black.disposed?, $engine],
