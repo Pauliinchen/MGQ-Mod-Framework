@@ -2,6 +2,7 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked when the windows a scene makes at once get their views
 #      Paulinchen  2026-12-24: Checked that a hud with at: :game_window begins at the parts it shows, and only its place changes as they move
 #                            - Checked that a new formation list draws its patched rows once, and those of a mod loaded later too
 #                            - Checked that the framework's view of a window draws its frame and background as see-through as the window
@@ -48,7 +49,8 @@
 # help names the keys of the part in focus; mods give the rows of the battle
 # status, the menu status and the party edit looks, the party edit's class defined after its patch,
 # and the formation's swapped characters keep theirs; a mod draws the map name's window and one beside it
-# where the game places them; a mod lays out the Party Formation as a frame
+# where the game places them; the windows a scene makes at once get their views as they come in sight,
+# the others one a frame; a mod lays out the Party Formation as a frame
 # with the key help at its pane's corner and the sort line hidden with its key.
 
 require_relative "game_lists_support"
@@ -1090,5 +1092,42 @@ in_game_folder do
           "it takes, where its parts lie in it]",
           [both, moved, [alone[0], alone[1], alone[2][0]]],
           [[[200, 90], [440, 390], [[0, 60], [60, 0]]], [[230, 90], [410, 390], [[0, 60], [60, 0]]], [[230, 150], [410, 330], [0, 0]]])
+  end
+end
+
+# Defines the windows of a battle, each of a class of its own, one of which may keep another.
+DEFINE_BATTLE_WINDOW = lambda do
+  define_game_lists
+  Object.class_eval <<-RUBY
+    class Window_Named < Window_Base
+      attr_accessor :kept_window
+      def initialize(openness)
+        super(0, 0, 160, 48)
+        self.openness = openness
+        create_contents
+      end
+    end
+    BATTLE_WINDOWS = %w[Status Skills Items Enemies Message Choices].map { |name| const_set("Window_Battle\#{name}", Class.new(Window_Named) { def hint; end }) }
+  RUBY
+end
+
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => DEFINE_BATTLE_WINDOW) do
+    replaced = Mod_Framework::UI::Engine::ReplacedWindows
+    replaced.define_singleton_method(:scene_box) { [nil] }
+    windows = BATTLE_WINDOWS.each_with_index.map { |klass, index| klass.new(index == 0 ? 255 : 0) }
+    message, choices = windows.last(2)
+    message.kept_window = choices
+    drawn = lambda { windows.select { |window| window.instance_variable_get(:@mf_replacement) }.map { |window| window.class.name[/[A-Z][a-z]+\z/] } }
+    steps = [(frame; drawn.call), (frame; drawn.call)]
+    choices.openness = 255
+    frame
+    steps << drawn.call
+    promised = Mod_Framework::GameMessages.drawn?(windows[3])
+    2.times { frame }
+    check("of six windows a scene makes at once the open one gets its view in the first frame, then one a frame, and one another keeps has its keeper's " \
+          "as it opens, before its turn [the views after one, two and three frames, one that waits counts as drawn, after five frames]",
+          [steps, promised, drawn.call], [[%w[Status], %w[Status Skills], %w[Status Skills Message]], true, %w[Status Skills Items Enemies Message]])
   end
 end

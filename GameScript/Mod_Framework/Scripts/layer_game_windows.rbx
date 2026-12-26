@@ -2,6 +2,7 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Gave the windows a scene makes at once their views as they come in sight, the others one a frame
 #      Paulinchen  2026-12-25: Answered whether a hidden window shows in the game's own method in place of a wrap
 #                            - Told whether a hidden window is out of sight, also for the parts that draw a window in its place
 #      Paulinchen  2026-12-24: Left a render that reads a game window out as the window only draws into its contents, which refreshes counts
@@ -2143,8 +2144,11 @@ module Mod_Framework
         @drawn = {}
 
         # The game's windows made since the last frame that the default rule draws, until the frame
-        # gives them their views.
+        # notes the windows they keep.
         @fresh = []
+
+        # Those windows until they get their views, in the order they were made.
+        @waiting = []
 
         # Whether each window class is the game's own, by the class.
         @game_classes = {}
@@ -2268,27 +2272,51 @@ module Mod_Framework
           log_once([:made_any, window.class, e.class], "noting a #{window.class} for its view FAILED, so the game draws it: #{Logging.failure(e)}")
         end
 
-        # Gives the windows made since the last frame their views, those another of them keeps drawn
-        # in its view, and keeps the game's backgrounds of every drawn window hidden; called every
-        # frame of the UI layer before it renders.
+        # Gives the windows made before that come in sight their views, those another of them keeps
+        # drawn in its view, and keeps the game's backgrounds of every drawn window hidden; called
+        # every frame of the UI layer before it renders.
         def self.frame
           unless @fresh.empty?
             fresh = @fresh
             @fresh = []
             fresh.each { |window| mark_kept(window) unless window.disposed? }
-            fresh.each { |window| start_default(window) }
-            fresh.each { |window| GameDrawing.made(window) }
+            @waiting.concat(fresh)
           end
+          give_views unless @waiting.empty?
           @drawn.each_key { |window| GameWindows::Hidden.hide_back(window) unless window.disposed? }
         rescue => e
           log_once([:frame, e.class], "giving the game's windows their views FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
+        end
+
+        # Gives every waiting window in sight its view, or while none is, the one that waited longest,
+        # each together with the window that keeps it and those it keeps.
+        #
+        # @remarks A scene such as a battle makes some 25 windows in one step and shows a few of them
+        #   at first, and their views all at once took that step several frames.
+        def self.give_views
+          holder = lambda { |window| window.instance_variable_get(:@mf_kept_by) || window }
+          first = @waiting.select { |window| GamePanes.shown?(window) }
+          first = [@waiting.first] if first.empty?
+          holders = first.map(&holder)
+          due, @waiting = @waiting.partition { |window| holders.any? { |each| each.equal?(holder.call(window)) } }
+          due.each { |window| start_default(window) }
+          due.each { |window| GameDrawing.made(window) }
+        end
+        private_class_method :give_views
+
+        # Tells whether the default rule draws a window whose view is still to come.
+        #
+        # @param window [Window_Base] The window.
+        # @return [Boolean] Whether it does.
+        def self.waiting?(window)
+          (@fresh + @waiting).any? { |each| each.equal?(window) } && GameWindows.sets(window)[:draw] != :game
         end
 
         # Tells whether no window waits for its view and none is drawn, so a frame has nothing to do.
         #
         # @return [Boolean] Whether none is.
         def self.idle?
-          @fresh.empty? && @drawn.empty?
+          @fresh.empty? && @waiting.empty? && @drawn.empty?
         end
 
         # Tells the box: of the views of the running scene's windows while the default rule draws them:
@@ -2414,6 +2442,7 @@ module Mod_Framework
           left = @drawn.keys.reject { |window| window.disposed? }
           @drawn.clear
           @fresh.clear
+          @waiting.clear
           left.each do |window|
             stop(window)
             GamePanes.forget(window)

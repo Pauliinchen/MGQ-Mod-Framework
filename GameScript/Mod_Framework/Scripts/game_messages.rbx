@@ -2,6 +2,7 @@
 #  game_messages.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Counted a window whose view is still to come as drawn by the framework
 #      Paulinchen  2026-12-02: Told the digits of the number input through a wrap that makes no object per call
 #      Paulinchen  2026-11-19: Drew the map's windows and the novel's message through the framework's view of the game's windows, placed by patch rows
 #                            - Rolled the rolling text over the framework's whole screen
@@ -131,12 +132,12 @@ module Mod_Framework
       log("the novel's backlog kept #{kept} #{kept == 1 ? 'page' : 'pages'}") if kept > 0
     end
 
-    # Tells whether the framework draws a window in its place.
+    # Tells whether the framework draws a window in its place, or will as it comes in sight.
     #
     # @param window [Window_Base] The window.
     # @return [Boolean] Whether it does.
     def self.drawn?(window)
-      window.instance_variable_get(:@mf_replacement) ? true : false
+      window.instance_variable_get(:@mf_replacement) || UI::Engine::ReplacedWindows.waiting?(window) ? true : false
     end
 
     # Counts a page of a message the framework draws.
