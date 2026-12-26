@@ -2,6 +2,8 @@
 #  root_parts_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Checked that a viewport is held as long as something lies on it, and that a picture set for a freed
+#                              tilemap is skipped, logged once a place
 #      Paulinchen  2026-12-25: Checked that a root on a viewport is placed anew only once it or the viewport moves
 #      Paulinchen  2026-12-24: Checked that what a script makes or puts on a viewport freed before goes onto the hidden one, logged once a place
 #      Paulinchen  2026-12-23: Checked that a bubble moved off a HUD keeps a gap to it, less where only less fits
@@ -107,13 +109,38 @@ end
 
 # The game's tilemap, which lies on a viewport and, as in RGSS3, cannot be moved onto another.
 class Tilemap
-  attr_reader :viewport
+  # Its tileset pictures by place, as RGSS3 lists them.
+  class BitmapArray
+    # Makes an empty list.
+    def initialize
+      @pictures = {}
+    end
+
+    # Tells a picture.
+    #
+    # @param index [Integer] Its place.
+    # @return [Bitmap, nil] The picture.
+    def [](index)
+      @pictures[index]
+    end
+
+    # Sets a picture.
+    #
+    # @param index [Integer] Its place.
+    # @param bitmap [Bitmap, nil] The picture.
+    def []=(index, bitmap)
+      @pictures[index] = bitmap
+    end
+  end
+
+  attr_reader :viewport, :bitmaps
 
   # Makes a tilemap on a viewport.
   #
   # @param viewport [Viewport, nil] Its viewport, nil for the screen.
   def initialize(viewport = nil)
     @viewport = viewport
+    @bitmaps = BitmapArray.new
   end
 
   # Frees the tilemap.
@@ -176,6 +203,10 @@ module OldBar
 
   def self.borrow(viewport)
     GameBar.make(viewport)
+  end
+
+  def self.dress(pictures)
+    pictures[0] = :sheet
   end
 end
 RUBY
@@ -291,6 +322,29 @@ in_game_folder do
     live = Viewport.new
     check("a sprite on a live viewport stays there", OldBar.make(live).viewport.equal?(live), true)
     live.dispose
+
+    # RGSS ends the game when the collector takes a viewport together with what lies on it (RGSS301.dll
+    # at 0x10ac8e), so the viewport a script lets go of is held until nothing lies on it.
+    sprites = Array.new(20) { Sprite.new(Viewport.new) }
+    views = sprites.map { |each| each.viewport }
+    held = Mod_Framework::UI::Engine::ViewportSprites.instance_variable_get(:@in_use)
+    check("the viewport each sprite lies on is held", views.all? { |view| held[view] }, true)
+    sprites.first(19).each { |each| each.dispose }
+    Sprite.new(Viewport.new)
+    check("a viewport is let go of once its sprite was freed, as the next viewport is put to use", views.map { |view| held[view] }, [nil] * 19 + [true])
+    views.last.dispose
+    check("a viewport the game frees is let go of", held[views.last], nil)
+
+    # A picture set in the list of a tilemap that was freed ends the game too (at 0x20e93).
+    town = Tilemap.new
+    pictures = town.bitmaps
+    OldBar.dress(pictures)
+    town.dispose
+    pictures[0] = nil
+    2.times { OldBar.dress(pictures) }
+    frame
+    check("a picture set for a freed tilemap is skipped, the script named once [the picture before, log]",
+          [pictures[0], $logged.grep(/skipped a picture/).map { |line| line[/close the game: (.*)/, 1] }.last], [:sheet, "Old_Bar.rb:15 (the mod Old_Bar)"])
 
     # A root with :menu opens in a menu scene of its own and goes back as it closes.
     $called = []
@@ -541,5 +595,6 @@ in_game_folder do
     behind.close
     $scene_now = :map
   end
-  check("the log counts the later cases of a place as the game closes", $logged.grep(/put 2 more onto the hidden viewport: Old_Bar.rb:3 /).size, 1)
+  check("the log counts the later cases of a place as the game closes",
+        $logged.grep(/put 2 more onto the hidden viewport: Old_Bar.rb:3 |skipped 1 more pictures of freed tilemaps: Old_Bar.rb:15 /).size, 2)
 end

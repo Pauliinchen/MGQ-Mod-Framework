@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-26: Checked that a gradient across keeps its direction at a scale
 #                            - Checked that a window makes no contents until something asks for them, and none as it is freed
 #                            - Checked that a drawn window makes its sprites as it first shows, stacked as if they were made with it, and shows none while it hides
+#                            - Checked that the engine's own window leaves its viewport as sprites draw it
 #      Paulinchen  2026-12-25: Checked that a plane a script hid stays hidden once its clear picture is drawn on
 #                            - Checked that a drawn window places its sprites once before a frame shows and only where they changed
 #      Paulinchen  2026-12-24: Checked that a sprite is not painted while its picture is clear, through drawing, clearing, hiding and freeing
@@ -693,6 +694,8 @@ engine_window = Object.new
   :arrows_visible => true, :pause => false, :windowskin => skin, :contents => nil, :viewport => nil, :cursor_rect => Rect.new(0, 0, 0, 0),
   :tone => Tone.new(0, 0, 0, 0) }.each { |name, value| engine_window.define_singleton_method("mf_native_#{name}") { value } }
 engine_window.define_singleton_method(:mf_native_visible=) { |_value| }
+engine_viewport = :kept
+engine_window.define_singleton_method(:mf_native_viewport=) { |value| engine_viewport = value }
 engine_window.define_singleton_method(:mf_ui?) { true }
 engine_window.define_singleton_method(:mf_share) { nil }
 drawn = Mod_Framework::Screen::DrawnWindow
@@ -700,6 +703,7 @@ skins_painted = 0
 drawn.send(:alias_method, :test_draw_skin, :draw_skin)
 drawn.send(:define_method, :draw_skin) { skins_painted += 1; test_draw_skin }
 game_window = drawn.new(engine_window)
+check("the engine's own window leaves its viewport as sprites draw it", engine_viewport, nil)
 game_window.y = 60
 frame += 1
 drawn.paint_waiting

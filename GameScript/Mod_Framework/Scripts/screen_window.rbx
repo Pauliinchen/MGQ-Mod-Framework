@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-26: Made a window's sprites only before the first frame that shows it
+#                            - Took a window drawn with sprites off the viewport of the engine
 #      Paulinchen  2026-12-25: Placed a window's sprites once before a frame shows, and only where they lie elsewhere than before
 #      Paulinchen  2026-12-24: Drew the frame, the back's pattern and the cursor in pieces that meet with no gap and no overlap at every scale, also while the window moves
 #                            - Kept a window whose skin cannot be painted on its own sprites without that skin, in place of handing it to the engine
@@ -175,6 +176,9 @@ module Mod_Framework
         repaint
         unplace
         window.mf_native_visible = false
+        # Only the sprites follow later changes of the viewport, and RGSS closes the game with a window
+        # whose viewport was freed or collected.
+        window.mf_native_viewport = nil
       rescue StandardError
         dispose
         raise

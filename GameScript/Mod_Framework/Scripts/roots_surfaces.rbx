@@ -2,6 +2,8 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-26: Kept a viewport alive as long as anything lies on it
+#                            - Skipped a tileset picture set for a tilemap freed before, logged with the script line and its mod
 #      Paulinchen  2026-12-25: Left a picture on a viewport alone too while it and the viewport stay where they are
 #      Paulinchen  2026-12-24: Left a picture alone that is placed where it lies already
 #                            - Rounded a box that shows nothing yet at its new place at once
@@ -181,8 +183,11 @@ module Mod_Framework
       #
       # RGSS ends the game without a word when it draws a sprite whose viewport was freed, when the
       # garbage collector frees a sprite, a window or a tilemap that was still on a viewport as it
-      # was freed (in RGSS301.dll at 0x111a1c), or when a sprite made on a freed viewport first moves
-      # (at 0x110f86).
+      # was freed (in RGSS301.dll at 0x111a1c), when a sprite made on a freed viewport first moves (at
+      # 0x110f86), or when the collector takes a viewport together with what lies on it (at 0x10ac8e),
+      # so a viewport stays alive as long as anything lies on it. It does so too when a script sets a picture
+      # in the list of a tilemap that was freed or collected (at 0x20e93 and near it), so the list keeps
+      # its tilemap alive and takes nothing once it was freed.
       module ViewportSprites
         # Who the hook on the freeing of a viewport is registered by.
         TAG = "Mod Framework viewport sprites"
@@ -209,11 +214,21 @@ module Mod_Framework
         @drawing = 0
         @places = 0
 
+        # The instance variable of a tilemap's list of pictures that holds the tilemap.
+        TILEMAP = :@mod_framework_tilemap
+
+        # What the log says of the later objects a place put on freed viewports, and of the later
+        # pictures one set for freed tilemaps.
+        MORE_PUT, MORE_SET = "put %d more onto the hidden viewport", "skipped %d more pictures of freed tilemaps"
+
         # The hidden viewport of what the game left or put on a freed viewport, nil before the first.
         @shelter = nil
 
-        # How many objects each place in the scripts put on a freed viewport after its first, by the
-        # place as place_of names it.
+        # The viewports something lies on, kept from the collector, by the viewport.
+        @in_use = {}.compare_by_identity
+
+        # How often each place in the scripts used something freed after its first time, by what the log
+        # says of it, MORE_PUT or MORE_SET, and the place as place_of names it.
         @again = {}
 
         # Notes something that lies on a viewport.
@@ -320,25 +335,39 @@ module Mod_Framework
         # @return [Object] What the engine's method returns.
         def self.put(object, args, original)
           if args[0] && UI.freed?(args[0])
-            log_freed(object, caller)
+            log_freed(MORE_PUT, "put a #{object.class.name} onto a hidden viewport, since the one it was given was freed before and moving it there would close the game", caller)
             args[0] = shelter
           end
           original.call
         end
 
-        # Logs an object put on a viewport freed before, once for each place in the scripts, and
-        # counts the later ones.
+        # Sets a picture in a tilemap's list, or skips it where the tilemap was freed before.
         #
-        # @param object [Sprite, Window, Plane, Tilemap] The object.
-        # @param trace [Array<String>] The backtrace of the call that put it there.
-        def self.log_freed(object, trace)
-          place = place_of(trace)
-          return @again[place] += 1 if @again[place]
+        # @param list [Tilemap::BitmapArray] The list.
+        # @param original [Hooks::Original] The engine's method.
+        # @return [Object, nil] What the engine's method returns, nil for a picture skipped.
+        def self.set_picture(list, original)
+          tilemap = list.instance_variable_get(TILEMAP)
+          return original.call unless tilemap && tilemap.disposed?
 
-          @again[place] = 0
-          Mod_Framework.log("put a #{object.class.name} onto a hidden viewport, since the one it was given was freed before and moving it there would close the game: #{place}")
+          log_freed(MORE_SET, "skipped a picture set for a tilemap that was freed before, since setting it would close the game", caller)
+          nil
+        end
+
+        # Logs the use of something freed before, once for each place in the scripts, and counts the
+        # later ones.
+        #
+        # @param more [String] What the log says of the later ones, MORE_PUT or MORE_SET.
+        # @param text [String] What the log says of the first.
+        # @param trace [Array<String>] The backtrace of the call that used it.
+        def self.log_freed(more, text, trace)
+          place = place_of(trace)
+          return @again[[more, place]] += 1 if @again[[more, place]]
+
+          @again[[more, place]] = 0
+          Mod_Framework.log("#{text}: #{place}")
         rescue StandardError => e
-          Mod_Framework.log("naming the script that used a freed viewport failed: #{Logging.failure(e)}") if Logging.first_time?(self, e.class)
+          Mod_Framework.log("naming the script that used something freed failed: #{Logging.failure(e)}") if Logging.first_time?(self, e.class)
         end
         private_class_method :log_freed
 
@@ -362,9 +391,9 @@ module Mod_Framework
         end
         private_class_method :place_of
 
-        # Logs how many more objects the places named before put on freed viewports, as the game closes.
+        # Logs how often the places named before used something freed again, as the game closes.
         def self.log_again
-          @again.each { |place, count| Mod_Framework.log("put #{count} more onto the hidden viewport: #{place}") if count > 0 }
+          @again.each { |(more, place), count| Mod_Framework.log("#{format(more, count)}: #{place}") if count > 0 }
         end
 
         # Notes a sprite, window, plane or tilemap of the game or of a mod on the viewport it was put
@@ -379,7 +408,32 @@ module Mod_Framework
 
           on_it = viewport.instance_variable_get(ON_IT) || viewport.instance_variable_set(ON_IT, Screen::IdList.new)
           on_it.add(object)
+          keep_in_use(viewport)
         end
+
+        # Keeps a viewport from the collector as long as something lies on it, and lets go of those
+        # nothing lies on any more.
+        #
+        # @remarks A viewport dropped with a color or a tone tints the screen until the next one is put
+        #   to use, such as at the next scene.
+        # @param viewport [Viewport] The viewport something was put on.
+        def self.keep_in_use(viewport)
+          return if @in_use[viewport]
+
+          @in_use[viewport] = true
+          @in_use.delete_if { |each, _| !in_use?(each) }
+        end
+        private_class_method :keep_in_use
+
+        # Tells whether anything lies on a viewport.
+        #
+        # @param viewport [Viewport] The viewport.
+        # @return [Boolean] Whether something does that was neither freed nor collected.
+        def self.in_use?(viewport)
+          on_it = viewport.instance_variable_get(ON_IT)
+          on_it ? on_it.any? { |each| each.viewport.equal?(viewport) } : false
+        end
+        private_class_method :in_use?
 
         # Moves what the game left on a viewport it frees onto the hidden shelter, where it stays
         # usable and the collector may free it, frees what cannot move, and logs both.
@@ -389,6 +443,7 @@ module Mod_Framework
         #
         # @param viewport [Viewport] The viewport.
         def self.shelter_left(viewport)
+          @in_use.delete(viewport)
           on_it = viewport.instance_variable_get(ON_IT)
           return unless on_it
 
@@ -427,8 +482,8 @@ module Mod_Framework
         end
         private_class_method :shelter
 
-        # Follows the freeing of every viewport, and the sprites, windows, planes and tilemaps put on
-        # one, once the game runs.
+        # Follows the freeing of every viewport, the sprites, windows, planes and tilemaps put on one,
+        # and the pictures set for tilemaps, once the game runs.
         def self.install
           return unless defined?(::Viewport) && ::Viewport.method_defined?(:dispose)
 
@@ -452,7 +507,15 @@ module Mod_Framework
             Hooks.after(klass, :viewport=, TAG) { |viewport| Mod_Framework::UI::Engine::ViewportSprites.note(self, viewport) }
             keep_off_freed(klass, :viewport=)
           end
+          keep_tilemaps if defined?(::Tilemap::BitmapArray)
         end
+
+        # Has the list of a tilemap's pictures keep the tilemap, and take no picture once it was freed.
+        def self.keep_tilemaps
+          Hooks.around(::Tilemap, :bitmaps, TAG) { |tilemap, _args, original| original.call.tap { |list| list.instance_variable_set(TILEMAP, tilemap) } }
+          Hooks.around(::Tilemap::BitmapArray, :[]=, TAG) { |list, _args, original| Mod_Framework::UI::Engine::ViewportSprites.set_picture(list, original) }
+        end
+        private_class_method :keep_tilemaps
 
         # Has a method that puts an object on a viewport take the hidden one for a freed one, see put.
         #
