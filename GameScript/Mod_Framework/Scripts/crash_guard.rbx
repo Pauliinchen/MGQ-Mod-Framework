@@ -2,7 +2,8 @@
 #  crash_guard.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Caught every error but the game's own quit and F12 reset, running out of memory too
+#      Paulinchen  2026-12-27: Named no mod for a full stack by the methods it hooks, and listed in the log the mods that change what the error passed
+#                            - Caught every error but the game's own quit and F12 reset, running out of memory too
 #                            - Said that the game ran out of memory, blamed no mod for it and freed memory before the way back
 #                            - Told in the report of a rescue when the game closed right after it
 #                            - Moved the error window to crash_window.rbx
@@ -176,8 +177,7 @@ module Mod_Framework
       # @return [Symbol] What named them: :raised (a mod's code raised the error, or called the
       #   framework's code that did), :called (a mod's code called the code that raised it), :screen
       #   (it came in a screen of the mod), :hooked (the mods' hooks ran before or around a method
-      #   of the trace, or of the screen's frame for a stack overflow), :framework (the framework's
-      #   code raised it, no mod having called it), :memory (the game ran out of memory, which every
+      #   of the trace), :framework (the framework's code raised it, no mod having called it), :memory (the game ran out of memory, which every
       #   mod and the game itself fill) or :none.
       attr_reader :evidence
 
@@ -482,10 +482,17 @@ module Mod_Framework
     end
 
     # Names in the log the innermost hooked methods the error of a full stack passed, which tell where
-    # an endless loop runs also outside an event, see Hooks.overflowed.
+    # an endless loop runs also outside an event, see Hooks.overflowed, and the mods that change them or
+    # what they call.
     def self.note_overflow
       methods = Hooks.take_overflow
-      log("the error of the full stack passed #{methods.join(', then ')}") unless methods.empty?
+      return if methods.empty?
+
+      log("the error of the full stack passed #{methods.join(', then ')}")
+      quietly("listing the mods that change what the full stack passed") do
+        mods = Candidates.of(methods).map { |mod, changed| "#{mod} (#{changed.join(', ')})" }
+        log("mods that change these methods or what they call, which does not show that one of them is at fault: #{mods.empty? ? 'none' : mods.join('; ')}")
+      end
     end
 
     # Lets the game's quit go on past an error of the screen it closes, such as one in its
@@ -1684,15 +1691,13 @@ module Mod_Framework
     # Puts an error down to a mod by the best evidence there is: the nearest frame of a mod's file in
     # the trace, which raised it or called the code that did; else the framework when its own code
     # raised it; else the mod whose screen it came in; else the mods whose hooks ran before or
-    # around the nearest method of the trace any mod hooks so; else, for a stack overflow, those of
-    # the screen's frame; else no mod.
+    # around the nearest method of the trace any mod hooks so; else no mod.
     #
     # @remarks A mod's wrap that only runs the wrapped method on is no caller of what failed there,
     #   so its frame is passed over and its mod comes in by its hook; the framework's call of a
     #   wrapped method's code only passes the run on too. A stack overflow raises wherever the stack
     #   ran out, and Ruby 1.9.2 may keep that one frame alone, so no frame of its trace raised it: a
-    #   mod's frame names the mod as likely, the framework's names nobody, and with no frame to go
-    #   by, the hooks of the screen's frame are the next best lead.
+    #   mod's frame names the mod as likely, and the framework's and hooks name nobody.
     # @param trace [Array<String>, nil] The error's backtrace.
     # @param scene [Scene_Base, nil] The screen it came in.
     # @param overflow [Boolean] Whether the error is a stack overflow.
@@ -1709,7 +1714,7 @@ module Mod_Framework
       owner = screen_owner(scene)
       return Blame.new([owner], :screen) if owner
 
-      mods, method = hooked(parts, scene) || (overflow ? frame_hooked(scene) : nil)
+      mods, method = overflow ? nil : hooked(parts, scene)
       mods ? Blame.new(mods, :hooked, method) : Blame.new([], :none)
     end
 
@@ -1788,20 +1793,6 @@ module Mod_Framework
         mods << Mods.mod_of(path)
       end
       mods.compact
-    end
-
-    # Names the mods whose hooks run before or around the frame of the screen a stack overflow came
-    # in, its update and its classes' update, as the next best lead when no frame of its trace
-    # names a method.
-    #
-    # @param scene [Scene_Base, nil] The screen.
-    # @return [Array(Array<String>, String), nil] The mods and the method; nil for none.
-    def self.frame_hooked(scene)
-      return nil unless scene
-
-      hooks = Hooks.hooks_named(:update).select { |owner, _location, _befores, _wraps| owner.is_a?(Class) && scene.is_a?(owner) }
-      mods = hooks.map { |_owner, _location, befores, wraps| mods_of(befores + wraps) }.flatten.uniq
-      mods.empty? ? nil : [mods, "#{scene.class.name}#update, the screen's frame"]
     end
 
     # Names the mods whose files hold blocks.
@@ -1957,6 +1948,26 @@ module Mod_Framework
     # @return [String] Its name, such as "Scene_Battle".
     def self.section_name(script)
       script[1].to_s.dup.force_encoding("UTF-8")
+    end
+
+    # Reads the text of a file of code.
+    #
+    # @param path [String] The file, or a section of the game's scripts as a frame names it, such as
+    #   "{0119}".
+    # @return [String, nil] The text; nil for code that is in no file.
+    def self.code_text(path)
+      script = game_script("#{path}:1")
+      return game_text(script) if script
+
+      File.file?(path) ? File.open(path, "rb") { |file| file.read } : nil
+    end
+
+    # Tells the text of a section of the game's scripts.
+    #
+    # @param script [Array] The section, as $RGSS_SCRIPTS holds it.
+    # @return [String] Its text.
+    def self.game_text(script)
+      script[3].is_a?(String) ? script[3] : Zlib::Inflate.inflate(script[2])
     end
 
     # Finds the game's script section a frame names.

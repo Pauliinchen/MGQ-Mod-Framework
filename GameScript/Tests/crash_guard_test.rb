@@ -2,7 +2,8 @@
 #  crash_guard_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked the words handed over for an error of the game's own program
+#      Paulinchen  2026-12-27: Checked that a full stack names no mod by its hooks and that the log leads to the mods on its way
+#                            - Checked the words handed over for an error of the game's own program
 #                            - Checked that running out of memory goes back to the map, blaming no mod
 #                            - Checked that the error window shows though no frame can be drawn and errors.txt cannot be written
 #      Paulinchen  2026-12-26: Checked that the log names the common events that ran as the stack was full
@@ -36,6 +37,43 @@ class TestSprite
     @disposed == true
   end
 end
+
+# A fight's start as the game writes it, in a file of its own whose text can be read.
+FIGHT = <<-RUBY
+  module FightManager
+    def self.setup(id)
+      $fight_troop.setup(id)
+    end
+  end
+  class FightTroop
+    def setup(id)
+      # The enemies come after leave().
+      @enemies = [FightEnemy.new(id)]
+    end
+    def leave; end
+  end
+  class FightEnemy
+    def initialize(id)
+      @id = id
+    end
+  end
+  $fight_troop = FightTroop.new
+RUBY
+
+# Mods on the way of that start, the first in an endless loop, and one that hooks the fight elsewhere.
+FIGHT_MODS = {
+  "Patch/Troop_Loop.rb" => <<-RUBY,
+    class FightTroop
+      alias troop_loop_setup setup
+      def setup(id)
+        setup(id) if id > 0
+        troop_loop_setup(id)
+      end
+    end
+  RUBY
+  "Patch/Enemy_Names.rb" => "Mod_Framework::Hooks.after(FightEnemy, :initialize, \"Enemy Names\") { |_id| }",
+  "Patch/Fight_End.rb" => "Mod_Framework::Hooks.after(FightTroop, :leave, \"Fight End\") { }"
+}
 
 # A mod whose screen fails as it makes its help window, and again as it closes.
 GEAR_COMPARE = <<-RUBY
@@ -919,14 +957,21 @@ in_game_folder do
         pass_time(60)
 
         # A stack overflow's trace may hold only the framework's call of a wrapped method's code,
-        # which passes the run on: never the framework, but the mods whose hooks run before or
-        # around the frame of the screen it came in may be involved, those after it not.
+        # which passes the run on: neither the framework nor the mods that hook the frame of the screen
+        # it came in, as that shows nothing about the loop.
         short = ["#{Mod_Framework::Mods.original_file}:185:in `call'"]
         leads = [SceneManager.scene, Scene_Menu.new, Scene_Config.new].map { |screen| guard.blame(short, screen, true) }
-        check("a trace of only the framework's call names the mods hooking the screen's frame before or around it, else none, never the framework",
-              leads.map { |blame| [blame.evidence, blame.mods, guard.from_text(blame)] },
-              [[:none, [], "No mod could be named from it."], [:hooked, ["Menu_Tint", "Camp_Notes"], "It may involve Menu Tint and Camp Notes."],
-               [:hooked, ["Menu_Tint"], "It may involve Menu Tint. Turning it off in the Mod List may help."]])
+        check("a full stack with only the framework's call in its trace names no mod, whatever mods hook the screen's frame",
+              leads.map { |blame| [blame.evidence, blame.mods, guard.from_text(blame)] }, [[:none, [], "No mod could be named from it."]] * 3)
+
+        # The log leads from the start of a fight to the mods on its way: one that defines the troop's
+        # setup again under an alias, one that hooks what makes an enemy; not one that hooks elsewhere.
+        files = { "Fight.rb" => FIGHT }.merge(FIGHT_MODS)
+        files.each { |file, code| File.write(file, code); load("./#{file}") }
+        check("the leads for a full stack at a fight's start are the mods that change what it calls, each with the methods",
+              guard::Candidates.of(["FightManager.setup", "Scene_Base#no_such"]),
+              { "Troop_Loop" => ["FightTroop#setup"], "Enemy_Names" => ["FightEnemy#initialize"] })
+        File.delete(*FIGHT_MODS.keys)
         # It may also hold only the frame where the stack ran out, which raised nothing: a mod's frame
         # names that mod as likely, a frame of the framework names nobody.
         overflows = [["Patch/Camp_Notes.rb:5:in `burn'"], ["Patch/Mod_Framework/Scripts/text.rbx:12:in `width'"]].map { |trace| guard.blame(trace, SceneManager.scene, true) }

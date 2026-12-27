@@ -2,7 +2,8 @@
 #  crash_report.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Listed the versions on their own, for the report of an error of the game's own program
+#      Paulinchen  2026-12-27: Left reading a file of code to the guard
+#                            - Listed the versions on their own, for the report of an error of the game's own program
 #      Paulinchen  2026-12-20: Created
 #
 #----------------------------------------------------------------
@@ -199,18 +200,10 @@ module Mod_Framework
         path, line, name = Logging.frame_parts(frame)
         if kind == :game
           script = CrashGuard.game_script(frame.to_s)
-          ["script #{CrashGuard.section_name(script)}, line #{line}#{name ? ", in #{name}" : ''}", read { source_line(game_text(script), line) }]
+          ["script #{CrashGuard.section_name(script)}, line #{line}#{name ? ", in #{name}" : ''}", read { source_line(CrashGuard.code_text(path), line) }]
         else
-          ["#{path}, line #{line}#{name ? ", in #{name}" : ''}", read { source_line(File.open(path, "rb") { |file| file.read }, line) }]
+          ["#{path}, line #{line}#{name ? ", in #{name}" : ''}", read { source_line(CrashGuard.code_text(path), line) }]
         end
-      end
-
-      # Tells the text of a section of the game's scripts.
-      #
-      # @param script [Array] The section, as $RGSS_SCRIPTS holds it.
-      # @return [String] Its text.
-      def game_text(script)
-        script[3].is_a?(String) ? script[3] : Zlib::Inflate.inflate(script[2])
       end
 
       # Finds a line of a text.

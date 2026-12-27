@@ -5,6 +5,8 @@
 #      Paulinchen  2026-12-27: Kept the hooks of methods whose code the framework replaces
 #                            - Handed the method's block to a wrap that runs it itself
 #      Paulinchen  2026-12-27: Had a hook of a method its class inherits run the method the parent has at the call, not at the hook
+#      Paulinchen  2026-12-27: Told where the definitions and the hooks of a method begin
+#                            - Had a hook of a method its class inherits run the method the parent has at the call, not at the hook
 #                            - Kept the hooks of methods whose code the framework replaces
 #      Paulinchen  2026-12-26: Ran a method's original from its wrapped code itself, which leaves one call of the hooks open around it
 #                            - Let an after block end what the block before the method began, however the call ends
@@ -970,9 +972,27 @@ module Mod_Framework
       chain = @chains[[owner, name]] || []
       blocks = @blocks[[owner, name]] || {}
       tags = chain.select { |wrap| wrap.respond_to?(:tag) }.map { |wrap| wrap.tag } + blocks.values.map { |each| each.keys }.flatten
-      between = chain.select { |wrap| wrap.over_foreign }.map { |wrap| owner.instance_method(wrap.original).source_location }
-      mods = defined?(Mods) ? [code_location(owner, name), *between].map { |place| Mods.mod_at(place) }.compact : []
+      mods = defined?(Mods) ? places(owner, name)[0].map { |place| Mods.mod_at(place) }.compact : []
       (tags + mods + (defined_again?(owner, name) ? [LATER_CODE] : [])).uniq
+    end
+
+    # Tells where the definitions of a method and the blocks that hook it begin, those of the class it
+    # is inherited from too.
+    #
+    # @param owner [Module] The class that has the method, as UnboundMethod#owner tells it.
+    # @param name [Symbol] The method.
+    # @return [Array(Array, Array)] The [file, line] of each definition and of each block.
+    def self.places(owner, name)
+      chain = @chains[[owner, name]] || []
+      inner = chain.empty? ? name : chain[0].original
+      originals = [inner] + chain.select { |wrap| wrap.over_foreign }.map { |wrap| wrap.original } + (defined_again?(owner, name) ? [name] : [])
+      definitions = originals.map { |each| owner.instance_method(each).source_location }.compact
+      blocks = (@blocks[[owner, name]] || {}).values.map { |each| each.values.map { |entry| entry[0] } }.flatten
+      hooks = (blocks + chain.select { |wrap| wrap.is_a?(Around) }.map { |wrap| wrap.body }).compact.map { |block| block.source_location }.compact
+      above = !chain.empty? && definitions[0] && definitions[0][0] == __FILE__ ? parent_with(owner, name) : nil
+      return [definitions, hooks] unless above
+
+      places(above, name).zip([definitions.drop(1), hooks]).map { |theirs, own| theirs + own }
     end
 
     # Lists the hooks of the methods of a name that run before or around its own code: each
