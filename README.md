@@ -23,6 +23,7 @@ keybinds in one place, and play every mod built on the framework in the look you
 - **The game's menus in your look:** *Game Screens* in *Settings → Display* shows them as windows over the map, on by default. The *Theme* window changes the colors of every part and saves your own themes.
 - **Bigger and sharper:** *Settings → Display* has the resolution up to 1280x960, fullscreen, the size of the interface, and sharp text and icons at every size. The mouse wheel zooms the map.
 - **Crash guard:** a script error takes you back to the map instead of closing the game, names the mod that likely caused it and offers to turn that mod off.
+- **Safe saves:** when saving fails, such as on a full drive, the save from before stays as it was and the game tells you why.
 - **Autosave:** *Autosave* in *Settings* picks how often opening the menu saves, every 5 minutes at most by default.
 - **Speech bubbles:** *Speech Bubbles* under *UI Additions* in *Settings → Mods*, experimental and off by default, shows the story's lines in a bubble pointing at the speaker, signs and other objects you check beside the party leader, and items you get, full heals and locked chests as small notices that need no key. It needs *New Look* in *Game Screens*.
 - **Message log:** its button on the Bar opens the last 300 story lines at any time on the map, and **Up** while a story line waits for a key; each save keeps them.

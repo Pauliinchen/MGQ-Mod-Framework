@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Kept the hooks of methods whose code the framework replaces
+#                            - Handed the method's block to a wrap that runs it itself
 #      Paulinchen  2026-12-26: Ran a method's original from its wrapped code itself, which leaves one call of the hooks open around it
 #                            - Let an after block end what the block before the method began, however the call ends
 #      Paulinchen  2026-12-25: Named who changes a method: the tags that hook it and the mods that define it
@@ -120,6 +121,9 @@ module Mod_Framework
 
       # @return [Array] The method's arguments.
       attr_reader :args
+
+      # @return [Proc, nil] The method's block, for a wrap that runs it itself in place of the original.
+      attr_reader :block
 
       # @return [Exception, nil] What the original raised, so the wrap does not log it as its block's
       #   failure.
