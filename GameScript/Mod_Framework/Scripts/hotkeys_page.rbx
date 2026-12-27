@@ -2,6 +2,7 @@
 #  hotkeys_page.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Added the rows Mouse and Click walk under Layout
 #      Paulinchen  2026-12-24: Asked for the installed mods once as the page opens
 #                            - Took the title of a group from Hotkeys, which knows the word its name ends with
 #      Paulinchen  2026-12-10: Let a fresh Up on the first row of the Keybinds tab go back to the tab row
@@ -20,7 +21,7 @@
 #----------------------------------------------------------------
 
 module Mod_Framework
-  # The Keybinds page: every hotkey in one list, Layout and Reset Keybinds first, then the game's own
+  # The Keybinds page: every hotkey in one list, Layout, Mouse, Click walk and Reset Keybinds first, then the game's own
   # jobs under their section's or screen's heading, then the framework's under "Mod Framework", then each mod's
   # under the title the website gives it, else under the group its rows carry, in load order, and
   # last those of no mod in the Mod List under their group. Layout switches the layout once the held keys are saved or dropped.
@@ -47,6 +48,18 @@ module Mod_Framework
     # The key and the name of the row Layout.
     LAYOUT_ROW = :mf_layout
     LAYOUT_NAME = "Layout"
+
+    # The rows that turn the mouse on and off, by the switch of UI::Engine::Mouse each turns, with its
+    # key, name and help.
+    MOUSE_ROWS = [
+      [:mouse, :mf_mouse, "Mouse", "Off: the mouse does nothing in the whole game. The Bar's buttons need it On."],
+      [:click_walk, :mf_click_walk, "Click walk", "On: a left click on the map walks the leader there. Off: it does not; clicks in windows and " \
+                                                  "on messages still work."]
+    ]
+
+    # The values of those rows.
+    ON = "On"
+    OFF = "Off"
 
     extend Logging
 
@@ -81,8 +94,8 @@ module Mod_Framework
                    on_enter: -> { HotkeysPage.opened(where, HotkeysPage.rows(title, listed)) }
     end
 
-    # Lists the page's rows: Layout and Reset Keybinds where the player picks a layout, the game
-    # hotkeys under their section's or screen's heading, then the framework's and each mod's under a heading
+    # Lists the page's rows: Layout, Mouse, Click walk and Reset Keybinds where the player picks a
+    # layout, the game hotkeys under their section's or screen's heading, then the framework's and each mod's under a heading
     # of its title, and at the title the note last.
     #
     # @param title [Boolean] Whether it shows at the title, with the remembered hotkeys of the
@@ -94,7 +107,7 @@ module Mod_Framework
       keys = source.select { |row| Options.key_row?(row) && Options.shown?(row) }
       game, others = keys.partition { |row| row[:action] && GameHotkeys.use(row[:action]) }
       framework, mods = others.partition { |row| Options.text(row[:name]).start_with?(Hotkeys::GROUP) }
-      rows = UI::Engine::Controls.supported? ? [layout_row(title), reset_row(title)] : []
+      rows = UI::Engine::Controls.supported? ? [layout_row(title)] + mouse_rows + [reset_row(title)] : []
       rows += screens(game)
       rows += [heading(TEXTS[:framework])] + framework unless framework.empty?
       blocks(mods, listed).each { |named, members| rows += [heading(named)] + members }
@@ -158,6 +171,18 @@ module Mod_Framework
         :on_change => lambda { |value| Mod_Framework::HotkeysPage.pick_layout(value, title) } }
     end
     private_class_method :layout_row
+
+    # Makes the rows of MOUSE_ROWS, each turning its switch at once.
+    #
+    # @return [Array<Hash>] The rows.
+    def self.mouse_rows
+      mouse = UI::Engine::Mouse
+      MOUSE_ROWS.map do |switch, key, name, help|
+        { :key => key, :name => name, :sub => true, :mod_stored => true, :help => help, :values => lambda { [ON, OFF] },
+          :value => lambda { mouse.on?(switch) ? ON : OFF }, :on_change => lambda { |value| mouse.turn(switch, value == ON) } }
+      end
+    end
+    private_class_method :mouse_rows
 
     # Makes Reset Keybinds, which also drops the held keys.
     #

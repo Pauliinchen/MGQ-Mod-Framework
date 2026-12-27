@@ -353,7 +353,9 @@ def tree_dll(tree)
     $ticks << request
     wheel = $wheel || 0
     $wheel = 0
-    fake.post("ui.input", "mouse" => $mouse_at, "buttons" => $mouse_buttons || 0, "double" => false, "wheel" => wheel, "keys" => $keys || {}, "front" => true, "pad" => $pad == true)
+    keys = $keys || {}
+    arranging = keys.key?(0xA4) ? 128 : 0
+    fake.post("ui.input", "mouse" => $mouse_at, "buttons" => ($mouse_buttons || 0) | arranging, "double" => false, "wheel" => wheel, "keys" => $keys || {}, "front" => true, "pad" => $pad == true)
     tree.apply(request["tree"]) if request["tree"]
     report = tree.report
     fake.post("ui.tree", report) unless report.empty?

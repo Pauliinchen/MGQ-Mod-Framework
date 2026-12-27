@@ -246,7 +246,7 @@ The screens' own rows take `:game_` and their job's name the same way, such as `
   A, D, E and Esc by default). They never lose their key, and no other keybind takes it: a keybind
   kept on such a key reads its default, logged. `UI::Game.key_name(:C)` and the key help name
   confirm and cancel by those keys.
-- *Reset Keybinds*, the second row of the Keybinds page, forgets every key bound in the layout in
+- *Reset Keybinds*, on the Keybinds page, forgets every key bound in the layout in
   use, the game keybinds' and the mods' alike, and keeps the other layout's.
 - The engine's own keys are game keybinds of *Game Window* too: Key Settings (F1), Frame Rate (F2),
   Back to Title (F12) and Engine Display Mode (Alt+Enter). The engine reads them past the game's

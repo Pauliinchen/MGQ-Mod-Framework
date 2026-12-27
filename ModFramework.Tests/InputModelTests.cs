@@ -2,6 +2,7 @@
 //  InputModelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Checked that the mouse off tells nobody a pointer, a button or the wheel
 //      Paulinchen  2026-11-15: Checked that the WASD layout moves up to the key bound to its row, which a key row then refuses while the freed W binds
 //                            - Checked that a game button is the gamepad's only while the plugged pad holds a button bound to it
 //      Paulinchen  2026-11-11: Checked keys whose key message comes while the poll misses them, and late messages of held keys
@@ -133,6 +134,32 @@ public sealed class InputModelTests
         swapped._input.Swapped = true;
         swapped._input.Down.Add(LeftButton);
         Assert.Equal(InputModel.RightHeld | InputModel.RightPressed, Buttons(swapped.Tick()));
+    }
+
+    /// <summary>
+    /// Asserts that with the mouse off neither the scripts nor the other models are told a pointer, a
+    /// button, the wheel or that the left Alt arranges the boxes while the keys still count, and that
+    /// turned on again Alt arranges them, a button held since then does not go down and no notch turned
+    /// meanwhile comes late.
+    /// </summary>
+    [Fact]
+    public void MouseOff_TellsNoPointerNoButtonAndNoWheel()
+    {
+        _input.Pointer = Over(100, 100);
+        Tick(new RubyHash { { "watch", new RubyArray { NumpadZero } } });
+        _ui.Call(InputModel.MouseTopic, false);
+        _input.Down.UnionWith([LeftButton, NumpadZero, InputModel.AltKey]);
+        _input.Notches = 2;
+        RubyHash off = Tick();
+        Assert.Equal((true, 0, 0), (off["mouse"].IsNil, Buttons(off), off["wheel"].AsInt()));
+        Assert.Equal(((int, int)?)null, _model.Pointer);
+        Assert.Equal((false, false, false, 0), (_model.LeftDown, _model.LeftWentDown, _model.Arranges, _model.Notches));
+        Assert.Equal(InputModel.KeyHeld | InputModel.KeyWentDown, off["keys"].AsHash()[NumpadZero].AsInt());
+
+        _ui.Call(InputModel.MouseTopic, true);
+        RubyHash on = Tick();
+        Assert.Equal(new RubyArray { 100, 100 }, on["mouse"]);
+        Assert.Equal((InputModel.LeftHeld | InputModel.Arranging, 0), (Buttons(on), on["wheel"].AsInt()));
     }
 
     /// <summary>

@@ -41,8 +41,8 @@ require_relative "layer_support"
 STANDALONE = "Patch/Mod_Framework"
 INI = "Patch/Mod_Framework/Mod_Framework.ini"
 
-# Windows' code of the left Alt.
-ALT = 0xA4
+# The tick's bit of the mouse while the left Alt is held to arrange the boxes.
+ALT_BIT = 128
 
 # Mod Config Remake, which reads the value of a row a mod keeps.
 module ModConfigRemake; def self.mod_stored?(entry); entry[:mod_stored] ? true : false; end; end
@@ -106,7 +106,7 @@ in_game_folder do
   fake.answer("ui.layout.reset") { |request| asked << [:reset, request]; [0, 0, 0, 0] }
   fake.answer("ui.tick") do |request|
     ticks << request
-    fake.post("ui.input", "mouse" => [150, 100], "buttons" => 1 | 4, "double" => false, "wheel" => 0, "keys" => $alt ? { ALT => 1 } : {}, "front" => true)
+    fake.post("ui.input", "mouse" => [150, 100], "buttons" => 1 | 4 | ($alt ? ALT_BIT : 0), "double" => false, "wheel" => 0, "keys" => {}, "front" => true)
     $posts.each { |topic, payload| fake.post(topic, payload) }
     nil
   end

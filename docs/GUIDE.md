@@ -33,7 +33,7 @@ Everything the MGQ Paradox Mod Framework does, for players. To install it, see t
 
 This guide names the default keybinds. To bind others, open the *Keybinds* tab of [Settings](#settings), at the title or in a game, confirm the keybind's row (*Accept Notification*, *Decline Notification*, *Move Up*, *Move Down* or *Jump Out of a List* under *Mod Framework*, or *Quickslot 1* to *Quickslot 10* under *UI Additions*) and press the new key; **Esc** keeps the old one. The new key shows yellow and counts nowhere yet: as you leave the page, the question *Save the keybinds you changed?* saves every change with *Save* or drops them all with *Cancel*. Pressing a row's old key again before that undoes its change.
 
-The Keybinds page lists every keybind on one page: *Layout* and *Reset Keybinds* first, then the game's own, then the framework's under *Mod Framework*, then each mod's under the mod's name, then the quickslots, the Message log and the Quests window under *UI Additions*.
+The Keybinds page lists every keybind on one page: *Layout*, *Mouse*, *Click walk* and *Reset Keybinds* first, then the game's own, then the framework's under *Mod Framework*, then each mod's under the mod's name, then the quickslots, the Message log and the Quests window under *UI Additions*.
 
 The game's own keybinds are rows by kind of job: one row does its job in every screen that has it, so one key moves it everywhere. Under *Menu*, *Previous* and *Next* (**S** and **D**) sort in Job Change and scroll the Library's text, *Use* (**Shift**) heals the party in the main menu and uses EXP items in Job Change, *Open* (**S**) opens the gems of an equipment slot, the ability sets in Abilities and the poker rules, and *Remove* (**Shift**) takes things off and hides a skill type.
 
@@ -41,7 +41,7 @@ The game's own keybinds are rows by kind of job: one row does its job in every s
 - The keybinds of your mods are bound the same way, under each mod's name.
 - Your keybinds are kept in the framework's settings, so they hold in every save.
 - The game's own jobs for its extra buttons, Ctrl and F5, F6 and F8 come first on the page, one row per job: under *Game Window*, *Movement* and *Menu*, then under the screens that have jobs of their own, such as *Skills*, then under *Dialogue*. A job the game does in several screens is one row, such as *Remove*, which takes off equipment, gems, abilities and party members. A row shows the keys it follows dim until you bind it one of your own, so several rows may show the same key. Moved, the job answers its new key where it acts alone, the game's help there names the key, and a gamepad still works; the old key goes on doing everything else. Rows of two different screens may share a key. On a row, pressing one of the keys it follows puts it back. Where a row names two keys, such as *S or D*, either key works. *Game Window* also moves the engine's own F1 (key settings), F2 (frame rate), F12 (back to the title) and Alt+Enter (*Engine Display Mode*): moved, the old key does nothing and the new one does its work; Alt+Enter on its row puts it back.
-- *Reset Keybinds*, the second row of the Keybinds page, forgets every key you bound in the layout in use, after a question, and drops the changes not saved yet; your keys of the other layout stay.
+- *Reset Keybinds*, the row under *Click walk*, forgets every key you bound in the layout in use, after a question, and drops the changes not saved yet; your keys of the other layout stay.
 - Each keybind has a key in Classic and a key in WASD, and binding one changes only the [layout](#layout) in use: a keybind you moved in Classic is back on its own WASD key in WASD. A keybind whose key WASD uses itself, such as one on **E**, shows *None* in WASD until you bind it there. On a row, pressing the keybind's own default key puts it back on that key.
 
 **Closing.** Every window of the framework and of the mods built on it closes with the game's cancel key of your [layout](#layout) (in Classic as you bound it in *F1*, **X** and **Esc** unless you changed them; in WASD **Esc**), with numpad **0** and with a gamepad's cancel. A question that has no cancel in the game closes too, and the mod asks again later. While you type into a text field, **Esc** and numpad **0** leave the field.
@@ -74,7 +74,7 @@ The game's own keybinds are rows by kind of job: one row does its job in every s
 - The game's help texts and the framework's hints name the keys of your layout, such as "Esc or Numpad 0: Close" in WASD, whatever the game's *Button Explanation* says.
 - Typing into a text field, W, A, S, D, E, R, Q, 1, 2 and 3 type their letters and digits. A field you walk onto with **W**, **A**, **S** or **D**, the arrows or Tab waits: **E**, Enter, Space or a click starts typing, and so does a key it types, such as **H**; **W A S D** and the arrows walk on past it, and Enter keeps the text and stops typing. A field you click, or one a screen opens ready to type, such as the chat by its keybind, types at once.
 - Where a part reads digits itself, such as the gem colors of the Equipment Window, **1**, **2** and **3** pick there.
-- Without the framework's DLL, and on JoiPlay, the game keeps Classic and the row *Layout* does not show.
+- Without the framework's DLL, and on JoiPlay, the game keeps Classic and the rows *Layout*, *Mouse* and *Click walk* do not show.
 
 ## The title's Mods box
 
@@ -162,7 +162,7 @@ A tab row runs over the rows: the game's rows first (*General*; the newest Engli
 
 ### Keybinds
 
-Every keybind of the game, the framework and your mods, see [Keybinds](#keybinds) and [Layout](#layout). At the title, a mod that loads only in a game shows its keybinds once it has run once, so you can bind them before a game starts; the page's last line says so. Leaving the tab with a changed keybind asks to save it first.
+Every keybind of the game, the framework and your mods, see [Keybinds](#keybinds) and [Layout](#layout), with the rows *Mouse* and *Click walk* (see [the mouse](#interface)). At the title, a mod that loads only in a game shows its keybinds once it has run once, so you can bind them before a game starts; the page's last line says so. Leaving the tab with a changed keybind asks to save it first.
 
 ### Mods
 
@@ -217,6 +217,11 @@ With Monarch or Legacy the game's Window Color has no effect. *Game Screens* *Ol
 **Message log.** Its button on the Bar opens the *Message log* on the map at any time, and **Up** opens it while a story line waits for a key: every line of the story, newest at the bottom, each with the speaker's face, or their map sprite, and name, and a faint marker with the place's name where the place changed: its title, or the map's own name where the game gives it none. The marker of the lines in view stays at the top as you scroll. Up and Down scroll a line, Page Up and Page Down a page, the mouse wheel and the scrollbar work too, and **Left** and **Right** go to the place before and after. Cancel, **Numpad 0** or a click outside closes it. Bind a key of your own to it in the *Message log* row of *Settings → Keybinds*. In a scene with a full-body picture, the *Log* button opens it too. The novel scenes keep the game's own backlog.
 
 The log has no limit. Each save remembers how far its story had got, so after you load it the log shows what was said up to that save. The lines lie in `Patch\Mod_Framework\Message_Log`, a file for each playthrough, about 7 MB for 50,000 lines; nothing deletes them. A save also keeps its last 300 lines itself, so a save you take to another computer without that folder still shows those.
+
+Two rows of the *Keybinds* tab of [Settings](#settings), under *Layout*, turn the mouse off; both are on at first and act at once:
+
+- *Mouse* off: no clicks, no pointing, no wheel and no moving of boxes with **Alt**. The keys turn it back on. The Bar's buttons need the mouse.
+- *Click walk* off: a click on the map walks nowhere. Clicks in windows and on messages still work, and so does the right click.
 
 On the map and on the game's messages the mouse plays too, in both layouts:
 

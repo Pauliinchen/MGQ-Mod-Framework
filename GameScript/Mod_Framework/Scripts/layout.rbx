@@ -2,6 +2,7 @@
 #  layout.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Took whether the left Alt arranges the boxes from the mouse, which tells nothing while the player has it off
 #      Paulinchen  2026-12-21: Handed C# the neighbor gap of a box of a zone
 #                            - Told the room the edge docks left free before the game showed a CG
 #                            - Told a root's place as the same list while it stays, as the Bar asks it every frame
@@ -68,9 +69,6 @@ module Mod_Framework
 
         # What starts this script's lines in the log.
         LOG_TAG = "layout"
-
-        # Windows' code of the left Alt; the right Alt is AltGr, which types characters.
-        ALT_KEY = 0xA4
 
         # What starts a box's setting, followed by its id: "zone,dx,dy,width,height".
         SETTING_PREFIX = "ui_"
@@ -413,11 +411,11 @@ module Mod_Framework
         end
 
         # Tells whether the player is arranging the boxes: the left Alt is held, so the mouse moves and
-        # resizes them instead of clicking.
+        # resizes them instead of clicking; never while the player has the mouse off.
         #
         # @return [Boolean] Whether they are.
         def self.arranging?
-          Key.down?(ALT_KEY) || @dragging ? true : false
+          Mouse.alt? || @dragging ? true : false
         end
 
         # Offers where a registered box drew this frame, so a drag can take it and the outline show it.
@@ -748,7 +746,6 @@ module Mod_Framework
 
         # Hands C# the boxes before every tick and offers the row, once the game runs with the DLL.
         def self.start
-          Key.watch(ALT_KEY)
           Tick.collect("Mod Framework layout") { Mod_Framework::UI::Engine::Layout.tick }
           add_option
         end

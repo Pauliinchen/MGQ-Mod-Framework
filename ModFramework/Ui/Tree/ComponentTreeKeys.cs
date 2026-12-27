@@ -1279,7 +1279,7 @@ internal sealed partial class ComponentTree
     private void FieldKeys(Node field, UiButtons buttons)
     {
         var claimed = new HashSet<int>();
-        bool alt = _input.KeyDown(LayoutModel.AltKey);
+        bool alt = _input.KeyDown(InputModel.AltKey);
         foreach (int code in field.Keys)
         {
             int key = code & ~Node.AltFlag;

@@ -22,6 +22,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui;
 using MGQParadox.ModFramework.Ui.Layout;
 using static MGQParadox.ModFramework.Tests.TreeHarness;
@@ -140,7 +141,7 @@ public sealed class PlacementTests
     private void AltDrag(string id, (int X, int Y) from, (int X, int Y) to, int node = 1)
     {
         RubyArray Offered() => [new RubyArray { id, _places[node][0], _places[node][1], _places[node][2], _places[node][3], 1 }];
-        _tree.Input.Down.Add(LayoutModel.AltKey);
+        _tree.Input.Down.Add(InputModel.AltKey);
         _tree.Point(from.X, from.Y);
         Track(_tree.Frame(offers: Offered()));
         _tree.Input.Down.Add(LeftButton);

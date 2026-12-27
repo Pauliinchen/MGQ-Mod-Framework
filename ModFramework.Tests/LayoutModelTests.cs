@@ -257,20 +257,20 @@ public sealed class LayoutModelTests
     {
         Register("box", 0, 0, 0, 0, "both", true, RubyNil.Value);
         _input.Pointer = new ClientPointer(50, 50, 640, 480);
-        _input.Down.UnionWith([LayoutModel.AltKey, LeftButton]);
+        _input.Down.UnionWith([InputModel.AltKey, LeftButton]);
         _input.Front = false;
         bool behind = Tick(Offer("box", new LayoutRect(10, 10, 100, 100))).Any(item => item.Topic == LayoutModel.EventTopic && item.Payload.AsHash().ContainsKey("dragging"));
         _input.Front = true;
         _input.Down.Clear();
         Tick(Offer("box", new LayoutRect(10, 10, 100, 100)));
-        _input.Down.UnionWith([LayoutModel.AltKey, LeftButton]);
+        _input.Down.UnionWith([InputModel.AltKey, LeftButton]);
         RubyHash started = Layout(Tick(Offer("box", new LayoutRect(10, 10, 100, 100))));
 
         Assert.False(behind);
         Assert.Equal((true, "box"), (started["dragging"].AsBool(), started["hot"].AsText()));
 
         var overlay = new LayoutModelTests();
-        overlay._input.Down.Add(LayoutModel.AltKey);
+        overlay._input.Down.Add(InputModel.AltKey);
         overlay._input.Pointer = new ClientPointer(20, 20, 640, 480);
         RubyHash shown = Layout(overlay.Tick(Offer("tip", new LayoutRect(10, 10, 100, 50))));
         overlay._input.Pointer = new ClientPointer(21, 20, 640, 480);

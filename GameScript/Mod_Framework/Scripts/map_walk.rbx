@@ -2,7 +2,8 @@
 #  map_walk.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Took the mark away before a battle opens over the map
+#      Paulinchen  2026-12-27: Left a click on the map without a walk while the player has Click walk off
+#                            - Took the mark away before a battle opens over the map
 #                            - Marked the goal of a walk on a left click until it ends
 #      Paulinchen  2026-12-02: Walked the leader on a left click on the free map, up to an event to act on it
 #                            - Followed the hero's move_by_input through a wrap that makes no object per call
@@ -203,11 +204,12 @@ module Mod_Framework
         # Walks the leader on a left click on the free map that no mod took: up to the event the
         # player can start drawn in front under the pointer, else one on the tile clicked, and acts
         # on it as confirm or a touch would; else up to an event that blocks that tile; else onto the
-        # tile. Called by MapClicks.
+        # tile; nowhere while the player has Click walk off or a mod holds it off. Called by MapClicks.
         #
         # @param position [Array<Integer>] Where the pointer is.
         # @return [String] What the click did, for the map click's log line.
         def self.click(position)
+          return "pressed nothing, Click walk is off" unless Mouse.on?(:click_walk)
           return "pressed nothing, the click walk is off for #{@click_off.join(', ')}" unless @click_off.empty?
 
           tile = MapHover.pointer_tile

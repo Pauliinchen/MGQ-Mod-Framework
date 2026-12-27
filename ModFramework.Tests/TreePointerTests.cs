@@ -242,11 +242,11 @@ public sealed class TreePointerTests
         }
 
         Assert.Equal(new RubyArray { 2, 10, 10 }, arranged.Frame()["tooltip"]);
-        arranged.Input.Down.Add(LayoutModel.AltKey);
+        arranged.Input.Down.Add(InputModel.AltKey);
         RubyHash held = arranged.Frame();
         Assert.True(held.ContainsKey("tooltip") && held["tooltip"].IsNil);
         Assert.DoesNotContain(Enumerable.Range(0, ComponentTree.TooltipFrames).Select(_ => arranged.Frame()), report => report.ContainsKey("tooltip"));
-        arranged.Input.Down.Remove(LayoutModel.AltKey);
+        arranged.Input.Down.Remove(InputModel.AltKey);
         Assert.DoesNotContain(Enumerable.Range(0, 2 * ComponentTree.TooltipFrames).Select(tick => arranged.Frame(Set(2, "offset", Pair(0, tick % 2)))),
             report => report.ContainsKey("tooltip") && !report["tooltip"].IsNil);
 

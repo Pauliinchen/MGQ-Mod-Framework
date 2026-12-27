@@ -282,11 +282,6 @@ internal sealed class LayoutModel : IUiModel
     public const string EventTopic = "ui.layout";
 
     /// <summary>
-    /// Windows' code of the left Alt; the right Alt is AltGr, which types characters.
-    /// </summary>
-    public const int AltKey = 0xA4;
-
-    /// <summary>
     /// Pixels inside a box's border on which a drag resizes it rather than moving it.
     /// </summary>
     public const int Grab = 8;
@@ -682,7 +677,7 @@ internal sealed class LayoutModel : IUiModel
     public void Tick(RubyValue input)
     {
         (int width, int height) = _input.ScreenSize;
-        Arrange(_input.KeyDown(AltKey), _input.LeftDown, _input.LeftWentDown, _input.Pointer, width, height, input);
+        Arrange(_input.Arranges, _input.LeftDown, _input.LeftWentDown, _input.Pointer, width, height, input);
     }
 
     /// <summary>

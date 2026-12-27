@@ -2,6 +2,7 @@
 #  input.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Kept whether the player has the mouse and the click walk on
 #      Paulinchen  2026-12-25: Had the gamepad plugin read the game's buttons without asking Windows for the keyboard while no gamepad is plugged in
 #      Paulinchen  2026-12-21: Let UI.free_rect tell the room before the game showed a CG
 #      Paulinchen  2026-12-20: Added UI.default_place, where a window opens by default
@@ -553,7 +554,8 @@ module Mod_Framework
       # The mouse over the game's window, as the DLL read it at the frame's tick: where it points on
       # the game's screen, its buttons with their clicks, double clicks and drags, and the wheel.
       # Every answer is the same however often it is asked in a frame, and quiet while another window
-      # is in front or the player arranges the boxes with Alt.
+      # is in front, the player arranges the boxes with Alt or has the mouse off. It also keeps the
+      # rows Mouse and Click walk of the Keybinds page.
       module Mouse
         # The bit of the tick's buttons while the left button is held, InputModel.LeftHeld in C#.
         LEFT_HELD = 1
@@ -576,6 +578,19 @@ module Mod_Framework
         # The bit while the held left button drags.
         DRAGGING = 64
 
+        # The bit while the left Alt is held to arrange the boxes.
+        ARRANGING = 128
+
+        # The settings of the player's switches in the framework's settings: the mouse in general and
+        # the walk on a click on the map.
+        SETTINGS = { :mouse => "ui_mouse", :click_walk => "ui_click_walk" }
+
+        # What a switch's setting holds while it is off.
+        KEPT_OFF = "0"
+
+        # The topic that tells C#'s input model whether the mouse is on, InputModel.MouseTopic in C#.
+        TOPIC = "input.mouse"
+
         # The bits that last only the frame of their tick.
         EDGES = LEFT_PRESSED | RIGHT_PRESSED | LEFT_RELEASED | RIGHT_RELEASED
 
@@ -593,6 +608,42 @@ module Mod_Framework
 
         # The wheel's notches of the last tick.
         @wheel = 0
+
+        # Whether each switch is on, once it was read.
+        @on = {}
+
+        extend Logging
+
+        # What starts this script's lines in the log.
+        LOG_TAG = "mouse"
+
+        # Tells whether one of the player's switches is on, as each is until the player turns it off.
+        #
+        # @param switch [Symbol] A key of SETTINGS.
+        # @return [Boolean] Whether it is.
+        def self.on?(switch)
+          @on[switch] = Settings.setting(SETTINGS[switch]).to_s != KEPT_OFF unless @on.key?(switch)
+          @on[switch]
+        end
+
+        # Turns one of the player's switches on or off at once and keeps it in the settings.
+        #
+        # @param switch [Symbol] A key of SETTINGS.
+        # @param on [Boolean] Whether it is on.
+        def self.turn(switch, on)
+          @on[switch] = on
+          kept = Settings.store(SETTINGS[switch], on ? 1 : KEPT_OFF)
+          log("#{switch} #{on ? 'on' : 'off'}, #{kept ? 'saved to' : 'NOT saved to'} Mod_Framework.ini")
+          tell if switch == :mouse
+        end
+
+        # Tells C#'s input model whether the mouse is on, without which it hands out no pointer, no
+        # button and no wheel. Called once the game runs too.
+        def self.tell
+          Mod_Framework.bridge.call(TOPIC, on?(:mouse))
+        rescue => e
+          log_once([:tell, e.class], "telling the DLL whether the mouse is on FAILED: #{Logging.failure(e)}")
+        end
 
         # Takes the mouse of the frame's tick.
         #
@@ -685,6 +736,14 @@ module Mod_Framework
         # @return [Integer] The notches, positive away from the player, negative towards.
         def self.wheel
           arranging? ? 0 : @wheel
+        end
+
+        # Tells whether the left Alt is held, with which the mouse arranges the boxes; never while the
+        # player has the mouse off.
+        #
+        # @return [Boolean] Whether it is.
+        def self.alt?
+          @buttons & ARRANGING != 0
         end
 
         # Tells whether the mouse moves and resizes the boxes instead of clicking, see Layout.
@@ -1598,6 +1657,9 @@ module Mod_Framework
 
     # Once the game runs with the DLL, the frame's tick follows Input.update and Input is wrapped.
     Run.on_start("input", :dll => true) { Mod_Framework::UI::Engine::Tick.install }
+
+    # The DLL learns whether the player has the mouse on.
+    Run.on_start("mouse", :dll => true) { Mod_Framework::UI::Engine::Mouse.tell }
 
     # F12 gives every root's buttons back and drops the marks.
     Run.on_reset("input") do

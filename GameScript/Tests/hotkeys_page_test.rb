@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Expected the Quests window's keybind after the Message log's
+#                            - Turned the mouse off and on by the keys on the row Mouse, and Click walk off
 #      Paulinchen  2026-12-24: Expected the Message log's keybind before the quickslots'
 #                            - Covered how often the Keybinds tab checks the mods' files as it opens
 #      Paulinchen  2026-12-21: Pressed H and G, as UI Additions' quickslots hold the digits, and expected its keybinds after the mods'
@@ -27,7 +28,7 @@
 
 # Covers hotkeys_page.rbx in a booted game against FakeTree, as the player rebinds at the title:
 # the Mods box holds Browser and Mods alone, and the Keybinds tab of Settings opens the page on
-# Layout and Reset Keybinds, then the game's jobs under Game Window,
+# Layout, Mouse, Click walk and Reset Keybinds, then the game's jobs under Game Window,
 # Movement and Menu, the
 # framework's hotkeys under its title and the mods' under their titles from the website, a remembered one of
 # a Regular mod that is on and that the website does not know among them under the group of its rows, not
@@ -39,7 +40,8 @@
 # key a bound hotkey has gets the warning too, and once confirmed Save takes it; Layout switches
 # after the save question while a key is held and at once without, WASD adding its rows Up, Down,
 # Left, Right, Confirm and Cancel, whose key held unsaved another WASD row refuses, a key that
-# follows its buttons drawn dim and a bound one not; without held keys cancel closes the window at once.
+# follows its buttons drawn dim and a bound one not; the row Mouse turned off tells the DLL at once, is kept and is turned back on by the
+# keys, the row Click walk is kept beside it; without held keys cancel closes the window at once.
 
 require_relative "mods_support"
 require_relative "layer_support"
@@ -183,6 +185,8 @@ in_game_folder do
     Object.send(:remove_const, :Scene_Map) if Object.const_defined?(:Scene_Map)
     Object.class_eval("class Scene_Map; def update_draw_map; end; def update_call_castle; end; def update_change_party; end; end")
   end
+  mouse_told = []
+  fake.answer("input.mouse") { |on| mouse_told << on; nil }
   boot_tree(fake, :game => game) do
     hotkeys = Mod_Framework::Hotkeys
     title = Mod_Framework::Mods::Title
@@ -225,9 +229,9 @@ in_game_folder do
     check("the Keybinds tab checks the mods' files once as it opens", checks_in { window, list = open.call }, ["mods.state"])
     shown = list.rows.map { |row| row[:heading] ? [:heading, row[:heading]] : row[:text] }
     framework = shown.index([:heading, "Mod Framework"])
-    check("the Keybinds tab opens the page on Layout, Reset Keybinds next, the game's jobs under Game Window, Movement and Menu by their names alone, Dialogue last, then the framework's hotkeys under its title",
-          [window.id, list.index, shown.first(5), shown[1...framework].grep(Array).values_at(0, 1, 2, -1), shown.include?("Movement: World Map"), shown[framework + 1]],
-          [:mf_hotkeys, 0, ["Layout", "Reset Keybinds", [:heading, "Game Window"], "Display Mode", "Window Size"],
+    check("the Keybinds tab opens the page on Layout, Mouse, Click walk and Reset Keybinds next, the game's jobs under Game Window, Movement and Menu by their names alone, Dialogue last, then the framework's hotkeys under its title",
+          [window.id, list.index, shown.first(7), shown[1...framework].grep(Array).values_at(0, 1, 2, -1), shown.include?("Movement: World Map"), shown[framework + 1]],
+          [:mf_hotkeys, 0, ["Layout", "Mouse", "Click walk", "Reset Keybinds", [:heading, "Game Window"], "Display Mode", "Window Size"],
            [[:heading, "Game Window"], [:heading, "Movement"], [:heading, "Menu"], [:heading, "Dialogue"]], false, "Accept Notification"])
     check("then the mods' hotkeys under their titles from the website in load order, the remembered one of the Regular mod that is on next, " \
           "under the group of its rows since the website does not know it, none of the mod that is off, UI Additions' own, and the note dim at the end",
@@ -343,6 +347,20 @@ in_game_folder do
           [question_text, Mod_Framework::UI::Engine::Controls.name, dims,
            ["World Map", "Dash"].map { |name| list.rows.find { |row| row[:text] == name }[:right_color] }, (list.rows.map { |row| row[:text] } & ["Up", "Cancel"])],
           [nil, "Classic", [:dim, :dim, nil], [nil, :dim], []])
+
+    # Mouse off and on again by Left and Right on its row, then Click walk off: each acts at once and
+    # is kept in the settings, the DLL told of the mouse.
+    mouse = Mod_Framework::UI::Engine::Mouse
+    switched = [[1, 1], [1, -1], [2, 1]].map do |place, step|
+      list.index = place
+      tell(tree, [[list.node, "side", place, step]])
+      frame
+      [mouse.on?(:mouse), mouse.on?(:click_walk), list.rows[place][:value]]
+    end
+    check("Mouse turns off and back on by the keys on its row, Click walk off on its own, each kept, the DLL told of the mouse at the start and each time " \
+          "[[mouse, click walk, the row's value] a step, told, kept]",
+          [switched, mouse_told, ["ui_mouse", "ui_click_walk"].map { |key| Mod_Framework::Settings.setting(key) }],
+          [[[false, true, "Off"], [true, true, "On"], [true, false, "Off"]], [true, false, true], ["1", "0"]])
     tell(tree, [[window.node, "cancel"]])
 
     window, list = open.call

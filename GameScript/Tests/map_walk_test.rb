@@ -2,7 +2,8 @@
 #  map_walk_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Covered the mark on the goal of a click walk
+#      Paulinchen  2026-12-27: Left a click without a walk while Click walk is off, a mod's walk going on
+#                            - Covered the mark on the goal of a click walk
 #      Paulinchen  2026-12-02: Covered the walk on a left click on the ground, a chest, a door and an event that does nothing
 #      Paulinchen  2026-11-18: Answered the window topic of a plan
 #      Paulinchen  2026-11-16: Created
@@ -14,8 +15,8 @@
 # presses confirm once, which talks to it, while the click that started the walk did not end it and
 # walked nothing itself; a left click on the ground walks there until a direction ends the walk with
 # :input and moves the hero that way; a click on a chest walks up and opens it, one on a door walks
-# onto it and it starts, one on an event that does nothing walks up to it, and a mod that holds the
-# click walk off leaves a click without a walk; an NPC stepping into the path makes a new plan around
+# onto it and it starts, one on an event that does nothing walks up to it, and Click walk off, or a
+# mod that holds the click walk off, leaves a click without a walk while a mod's own walk still runs; an NPC stepping into the path makes a new plan around
 # it; the target leaving the map ends the walk with :lost_target and an event starting with
 # :interruption; a walled-in tile answers false and runs nothing. Each start and end is logged. The
 # goal of a click walk is marked: round the tile or the NPC clicked, which the mark follows, until the
@@ -313,6 +314,18 @@ in_game_folder do
            $logged.grep(/map click: left at \(336, 112\) pressed nothing, the click walk is off for test_minigame/).size],
           [true, 0, false, [], true, 1, 1])
     $game_map.events.delete(11)
+
+    # With Click walk off a click on the ground walks nowhere, while a mod's walk_to still walks.
+    ui::Engine::Mouse.turn(:click_walk, false)
+    place_hero(6, 6)
+    click_frame([10 * 32 + 16, 3 * 32 + 16])
+    clicked = ui::Game.walking?
+    walked = ui::Game.walk_to([8, 6])
+    walk_on
+    ui::Engine::Mouse.turn(:click_walk, true)
+    check("Click walk off leaves a click on the ground without a walk, logged, a mod's walk going on [walking, a mod's walk, the hero's tile, logged]",
+          [clicked, walked, [$game_player.x, $game_player.y], $logged.grep(/map click: left at \(336, 112\) pressed nothing, Click walk is off/).size],
+          [false, true, [8, 6], 1])
 
     # An NPC steps into the path: the refused step makes a new plan around it.
     place_hero(1, 6)

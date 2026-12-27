@@ -49,7 +49,7 @@ with the tile outline of [Map characters](map_characters.md#an-npc-and-the-tile-
 ## Click walk
 
 A left click on a free map that no mod took walks the hero, in both layouts, at every size and map
-zoom:
+zoom, unless the player turned *Click walk* off in *Settings → Keybinds*, which leaves `walk_to` alone:
 
 - **On an event the player can start** (an NPC, a chest, a door, a sign: a page started by the
   action button or by touch, with commands), on its sprite or on its tile: the hero walks up to it

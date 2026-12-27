@@ -39,6 +39,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
+using MGQParadox.ModFramework.Input;
 using MGQParadox.ModFramework.Ui;
 using MGQParadox.ModFramework.Ui.Layout;
 using MGQParadox.ModFramework.Ui.Text;
@@ -955,7 +956,7 @@ public sealed class TreeLayoutTests
             Node(2, 1, "custom", ("measured", Pair(300, 10)))));
         Assert.Equal([0, 0, 150, 50], Rect(report, 1));
 
-        _tree.Input.Down.UnionWith([LayoutModel.AltKey, LeftButton]);
+        _tree.Input.Down.UnionWith([InputModel.AltKey, LeftButton]);
         _tree.Point(149, 49);
         _tree.Frame(offers: [new RubyArray { "sample", 0, 0, 150, 50, 200 }]);
         _tree.Point(349, 249);

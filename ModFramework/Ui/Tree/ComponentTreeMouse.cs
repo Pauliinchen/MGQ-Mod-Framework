@@ -331,7 +331,7 @@ internal sealed partial class ComponentTree
             return;
         }
 
-        bool arranging = _input.KeyDown(LayoutModel.AltKey);
+        bool arranging = _input.Arranges;
         Hit? hit = point is { } spot ? HitTest.At(TopFirst(), spot.X, spot.Y) : null;
         SetOver(hit?.Root.Id);
         Hit? target = hit is { } found && !Blocked(found.Root) && !arranging ? found : null;

@@ -2,6 +2,7 @@
 #  controls_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Expected the rows Mouse and Click walk under Layout
 #      Paulinchen  2026-12-24: Checked that a kept WASD is still WASD after the start
 #      Paulinchen  2026-12-21: Expected UI Additions' quickslots on the Keybinds page on JoiPlay
 #      Paulinchen  2026-11-15: Walked up with I once the WASD row Up holds it, W walking no more
@@ -63,8 +64,8 @@ in_game_folder do
     page = Mod_Framework::HotkeysPage.rows(false)
     row = page.first
     check("Layout is the Keybinds page's first row, on Classic, Options > Mods holds no Controls row, and C# is told so",
-          [page.first(2).map { |each| each[:name] }, Mod_Framework::Options.value_text(row), Mod_Framework::Options.rows.map { |each| each[:name] }.include?("[Mod Framework] Controls"), told],
-          [["Layout", "Reset Keybinds"], "Classic", false, [["classic", WASD_ROWS]]])
+          [page.first(4).map { |each| each[:name] }, Mod_Framework::Options.value_text(row), Mod_Framework::Options.rows.map { |each| each[:name] }.include?("[Mod Framework] Controls"), told],
+          [["Layout", "Mouse", "Click walk", "Reset Keybinds"], "Classic", false, [["classic", WASD_ROWS]]])
 
     # Classic is the game's own input: the engine's X for A is the game's X, and Z and X name confirm
     # and cancel.

@@ -2,6 +2,8 @@
 //  InputModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Read no pointer, no mouse button and no wheel while the player has the mouse off
+//                            - Told whether the left Alt is held to arrange the boxes, never while the mouse is off
 //      Paulinchen  2026-12-24: Told whether the character of a key came and what a key types
 //      Paulinchen  2026-11-15: Took the keys the player bound to the directions, confirm and cancel of WASD with the layout
 //                            - Told a button the gamepad's only while a plugged gamepad holds a button bound to it
@@ -65,6 +67,11 @@ internal sealed class InputModel : IUiModel
     public const string ControlsTopic = "input.controls";
 
     /// <summary>
+    /// The topic the scripts tell by whether the player has the mouse on: true or false.
+    /// </summary>
+    public const string MouseTopic = "input.mouse";
+
+    /// <summary>
     /// What <see cref="ControlsTopic"/> names the WASD layout by.
     /// </summary>
     public const string WasdName = "wasd";
@@ -119,6 +126,16 @@ internal sealed class InputModel : IUiModel
     /// <see cref="StillPixels"/> since it went down.
     /// </summary>
     public const int Dragging = 1 << 6;
+
+    /// <summary>
+    /// The bit while the player arranges the boxes, see <see cref="Arranges"/>.
+    /// </summary>
+    public const int Arranging = 1 << 7;
+
+    /// <summary>
+    /// Windows' code of the left Alt; the right Alt is AltGr, which types characters.
+    /// </summary>
+    public const int AltKey = 0xA4;
 
     /// <summary>
     /// The bit of a watched key's state while it is held.
@@ -288,6 +305,12 @@ internal sealed class InputModel : IUiModel
     private bool _swapped;
 
     /// <summary>
+    /// Whether the player has the mouse on, without which a tick tells no pointer, no mouse button, no
+    /// wheel and no arranging of the boxes to anyone.
+    /// </summary>
+    private bool _mouseOn = true;
+
+    /// <summary>
     /// Whether the left button was held at the last tick.
     /// </summary>
     private bool _left;
@@ -323,6 +346,11 @@ internal sealed class InputModel : IUiModel
         ArgumentNullException.ThrowIfNull(source);
         _host = host;
         _source = source;
+        host.Context.Register(MouseTopic, (_, request) =>
+        {
+            _mouseOn = request.AsBool();
+            return null;
+        });
         host.Context.Register(ControlsTopic, (_, request) =>
         {
             if (request is RubyArray told)
@@ -380,6 +408,12 @@ internal sealed class InputModel : IUiModel
     /// Gets whether the right button went down at the last tick while the game was in front.
     /// </summary>
     public bool RightWentDown { get; private set; }
+
+    /// <summary>
+    /// Gets whether the player arranges the boxes at the last tick: the left Alt was held, so the mouse
+    /// moves and resizes them instead of clicking.
+    /// </summary>
+    public bool Arranges { get; private set; }
 
     /// <summary>
     /// Gets whether the left press of the last tick is a double click.
@@ -660,6 +694,7 @@ internal sealed class InputModel : IUiModel
         LeftWentDown = false;
         LeftWentUp = false;
         RightWentDown = false;
+        Arranges = false;
         DoubleClicked = false;
         Notches = 0;
         if (!front)
@@ -672,10 +707,17 @@ internal sealed class InputModel : IUiModel
         }
 
         var place = Place();
+        if (!_mouseOn)
+        {
+            (place, left, right, notches) = (null, default, default, 0);
+        }
+
         (Pointer, LeftDown, LeftWentDown, RightWentDown) = (place, left.Held, left.Pressed, right.Pressed);
+        Arranges = _mouseOn && _source.KeyDown(AltKey);
         var buttons = (left.Held ? LeftHeld : 0) | (right.Held ? RightHeld : 0)
             | (left.Pressed ? LeftPressed : 0) | (right.Pressed ? RightPressed : 0)
-            | (left.Released ? LeftReleased : 0) | (right.Released ? RightReleased : 0);
+            | (left.Released ? LeftReleased : 0) | (right.Released ? RightReleased : 0)
+            | (Arranges ? Arranging : 0);
         var isDouble = left.Pressed && place is { } point && DoubleClick(point);
         (LeftWentUp, DoubleClicked, Notches) = (left.Released, isDouble, notches);
         if (Drags(left, place))
