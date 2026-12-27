@@ -2,6 +2,7 @@
 #  battle_start_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Covered the title, which has no frame count
 #      Paulinchen  2026-12-26: Created
 #
 #----------------------------------------------------------------
@@ -38,7 +39,7 @@ DEFINE_START = lambda do
         $game_party.in_battle = true
       end
     end
-    module Graphics; def self.frame_count; $frame; end; end
+    module Graphics; def self.frame_count; 0 + $frame; end; end
     class Game_Switches; def initialize; @data = [nil, false]; end; def on; @data[1] = true; end; def on?; @data[1]; end; end
     class Game_Variables; def initialize; @data = [nil, 3]; end; end
   RUBY
@@ -47,7 +48,7 @@ end
 # Defines the battle's scene, once the boot has set the game's scenes up.
 DEFINE_SCENE = lambda do
   Object.class_eval <<-RUBY
-    class Scene_Base; def post_start; $frame += 30; end; end
+    class Scene_Base; def post_start; $frame += 30 if $frame; end; end
     class Scene_Battle < Scene_Base
       attr_reader :moment
       def start; @moment = :made; end
@@ -70,6 +71,12 @@ in_game_folder do
       SceneManager.scene.post_start
       [:party, :moment].map { |part| Marshal.load(BattleManager.retry_data)[part] }.map { |part| part.is_a?(Symbol) ? part : part.gold }
     end
+    # The title, where the game's Graphics.frame_count raises as it has no count yet.
+    $scene_now = Scene_Base.new
+    SceneManager.scene.post_start
+    frame
+    check("the title notes no frame for a retry, which only a battle's copy needs [failures]", $logged.grep(/game battle failed/), [])
+
     $frame = 0
     $game_switches = Game_Switches.new
     $game_variables = Game_Variables.new

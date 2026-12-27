@@ -2,6 +2,7 @@
 #  game_battle.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Noted when a battle had faded in only while a copy of the game waits for its start
 #      Paulinchen  2026-12-26: Drew a line of the battle log's list with the game's codes in it through the game's own reading of them
 #                            - Copied the game for a retry as the battle's scene is made, not in its first moving frame
 #                            - Loaded the pictures behind the battle in the frames of the wipe before it
@@ -402,9 +403,12 @@ module Mod_Framework
         GameBattle.log("copying the game for a retry FAILED, so the battle's start does it: #{Logging.failure(e)}")
       end
 
-      # Notes the frame the scene had faded in by.
+      # Notes the frame the battle had faded in by, where a copy waits for its start.
+      #
+      # @remarks Asked in no other scene, since the game's Graphics.frame_count raises on the title until a
+      #   game starts.
       def self.shown
-        @shown_at = ::Graphics.frame_count
+        @shown_at = ::Graphics.frame_count if @copy
       end
 
       # Runs the battle's start, after which a copy it did not take is let go of.
