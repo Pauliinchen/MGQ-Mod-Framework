@@ -16,12 +16,17 @@ keybinds in one place, and play every mod built on the framework in the look you
 
 - **Mods from the title screen:** the Mods box left of the title's commands opens the *Browser*, which installs, updates and removes the mods of the [website](https://mgqonline.org/mods), and *Mods*, the Mod List, which turns your mods on and off and sets their order, before a game starts.
 - **One loader for every mod:** each mod loads when the tag in its own code says, after the mods it needs and in the order you set, and only while it is on. A save remembers its mods and offers to turn on or install the ones missing.
-- **Updates without trouble:** an update of the framework or of a mod that runs waits until the game starts again, and *Restart now* starts it for you.
-- **Settings:** the game's own Config remade as the place of every setting, at the title and in a game: the game's own rows, *Display*, every keybind of the game and of the mods on *Keybinds*, and the options of every mod on *Mods*, in place of Mod Config Remake; mods made for the Remake keep working.
-- **Your interface:** three looks for every mod built on the framework and for the game's own windows, Monarch, Legacy and the game's own window color. While you hold the left **Alt** you can move every box, the game's message on the map too, and resize many of them.
-- **Speech bubbles:** *Speech Bubbles* under *UI Additions* in *Settings → Mods*, experimental and off by default, shows the story's lines in a bubble pointing at the speaker, signs and other objects you check beside the party leader, and items you get, full heals and locked chests as small notices that need no key.
+- **Updates without trouble:** an update of the framework or of a mod that runs waits until the game starts again, and *Restart now* starts it for you. On JoiPlay the game closes and you start it again.
+- **Settings:** the game's own Config remade as the place of every setting, at the title and in a game: the game's own rows, *Display*, the keybinds of the game and of the mods on *Keybinds*, and the options of every mod on *Mods*, in place of Mod Config Remake; mods made for the Remake keep working.
+- **Your interface:** three looks for every mod built on the framework and for the game's own windows, Monarch, Legacy and the game's own window color. While you hold the left **Alt** you can move most boxes, the game's message on the map too, and resize many of them.
+- **WASD:** *Layout* in *Settings → Keybinds* switches from the game's own keys, *Classic*, to WASD. Mouse, arrow keys and gamepad work in both.
+- **The game's menus in your look:** *Game Screens* in *Settings → Display* shows them as windows over the map, on by default. The *Theme* window changes the colors of every part and saves your own themes.
+- **Bigger and sharper:** *Settings → Display* has the resolution up to 1280x960, fullscreen, the size of the interface, and sharp text and icons at every size. The mouse wheel zooms the map.
+- **Crash guard:** a script error takes you back to the map instead of closing the game, names the mod that likely caused it and offers to turn that mod off.
+- **Autosave:** *Autosave* in *Settings* picks how often opening the menu saves, every 5 minutes at most by default.
+- **Speech bubbles:** *Speech Bubbles* under *UI Additions* in *Settings → Mods*, experimental and off by default, shows the story's lines in a bubble pointing at the speaker, signs and other objects you check beside the party leader, and items you get, full heals and locked chests as small notices that need no key. It needs *New Look* in *Game Screens*.
 - **Message log:** its button on the Bar opens the last 300 story lines at any time on the map, and **Up** while a story line waits for a key; each save keeps them.
-- **UI Additions:** the Equipment Window in place of the game's equip screen, the Leader HUD with the party leader at the top left of the map, and the Bar along an edge of the map with ten quickslots on **1** to **0**, a button for the Message log and each window mods put on it, and the party's faces; each turns on and off in *Settings → Mods*.
+- **UI Additions:** the Equipment Window in place of the game's equip screen, the Leader HUD with the party leader at the top left of the map, and the Bar along an edge of the map with ten quickslots on **1** to **0**, a button for the Message log and each window mods put on it, and the faces of up to three characters of your frontline. Each has its row in *Settings → Mods*.
 - **The mouse on the game's menus:** point at a row, click to pick it, right-click to go back, and scroll with the wheel.
 - **Less lag in the game's menus:** quicker gear previews in the equip screen and the shop, a picture cache that no longer empties itself whole, long item lists that draw only the rows in view, and a party list in the menu that keeps its faces.
 - **For modders:** windows, dialogs, HUD boxes, lists, forms, notices, menus and wheels in a few lines of Ruby, with the keys, the mouse and a gamepad working by themselves.
@@ -30,7 +35,7 @@ keybinds in one place, and play every mod built on the framework in the look you
 
 - **Monster Girl Quest! Paradox RPG 3.06**, untranslated or with the English or Russian translation.
 - **The community's mod loader:** the `Patch.rb` from [*Patch.rb (enable Type 1 mods)*](https://mgq.miraheze.org/wiki/Paradox_mods#Patch.rb_(enable_Type_1_mods)) on the MGQ wiki, in your `Patch` folder. The Russian translation brings its own `Patch.rb`, which loads the framework too: keep it and skip the wiki one.
-- **Windows**, **Linux** with Wine or Proton, or **JoiPlay** on Android with the Android package.
+- **Windows**, **Linux** with Wine or Proton, or **JoiPlay** on Android with the Android package. WASD, HD Text, the screen sizes, fullscreen and the map zoom are not available on JoiPlay.
 
 ## Install
 
@@ -39,13 +44,13 @@ keybinds in one place, and play every mod built on the framework in the look you
 
 You then have `!Mod_Framework.rb` and a `Mod_Framework` folder in your `Patch` folder. The `!` puts the framework first, so it loads before every mod and then loads your mods itself. Your mods stay in the `Patch` folder as before. Your settings go into `Patch\Mod_Framework`, the logs into the `Logs` folder of the game folder.
 
-The Equipment Window, the Leader HUD and the Bar are part of the framework as its UI Additions and are on from the start: turn each off under *UI Additions* in *Settings → Mods*, or all of them with its first row. A released `Equipment_Window.rb` left in `Patch` from before is removed once as the game starts, and a notice says so; a copy you changed stays but no longer loads.
+The Equipment Window, the Leader HUD and the Bar are part of the framework as its UI Additions and are on from the start: turn the Leader HUD and the Bar off under *UI Additions* in *Settings → Mods*, set *Equip Command* there to *Game's Screen* for the game's own equip screen, or turn all of them off with the first row. A released `Equipment_Window.rb` left in `Patch` from before is removed once as the game starts, and a notice says so; a copy you changed stays but no longer loads.
 
 On Windows and Linux, the first time the game starts with the framework, it sets a mark in `Game.exe` that lets the game use up to 4 GB of memory from the next start. The old program stays beside it as `Game.exe.before-4gb`. See [4 GB for the game](docs/GUIDE.md#4-gb-for-the-game).
 
-**Update:** the framework looks for updates of itself and of your mods as the game starts and at the title, and *Browser* in the title's Mods box counts them. Its own update and that of a mod that runs download into `Patch\Mod_Framework\Waiting` and move into place as the game starts again, which the framework does for you. This is checked on Windows and should work under Wine and Proton too, but is not checked there yet: if an update does not move into place there, extract the framework's zip into the game folder by hand. If the game cannot start, download the framework again from the [website](https://mgqonline.org/mods) and extract it into the game folder; the website keeps every version, so you can also take the one before. Your settings, the mods you turned on and their order are kept.
+**Update:** the framework looks for updates of itself and of your mods as the game starts and at the title, and *Browser* in the title's Mods box counts them. Its own update and that of a mod that runs download into `Patch\Mod_Framework\Waiting` and move into place as the game starts again, which the framework does for you. On JoiPlay the game closes and you start it again. This is checked on Windows and should work under Wine and Proton too, but is not checked there yet: if an update does not move into place there, extract the framework's zip into the game folder by hand. If the game cannot start, download the framework again from the [website](https://mgqonline.org/mods) and extract it into the game folder; the website keeps every version, so you can also take the one before. Your settings, the mods you turned on and their order are kept.
 
-**Uninstall:** close the game and delete `!Mod_Framework.rb` and the `Mod_Framework` folder in `Patch`. Keep `Patch\Mod_Framework\Mod_Framework.ini` if you want your settings back after a later install. Mods built on the framework cannot run without it: left in `Patch`, each shows an error as the game starts. `Game.exe` keeps its 4 GB mark: to put the old program back, delete `Game.exe` and rename `Game.exe.before-4gb` to `Game.exe`, see [4 GB for the game](docs/GUIDE.md#4-gb-for-the-game).
+**Uninstall:** close the game and delete `!Mod_Framework.rb` and the `Mod_Framework` folder in `Patch`. To get everything back after a later install, keep `Mod_Framework.ini` (your settings) and `Mods.ini` (which mods are on and their order) from that folder. Mods built on the framework do not work without it: some show a message as the game starts, others only write it to their log. Mods you turned off load again, since only the framework keeps them off. `Game.exe` keeps its 4 GB mark: to put the old program back, delete `Game.exe` and rename `Game.exe.before-4gb` to `Game.exe`, see [4 GB for the game](docs/GUIDE.md#4-gb-for-the-game).
 
 ## Quick start
 
@@ -61,10 +66,10 @@ On Windows and Linux, the first time the game starts with the framework, it sets
 | **Y** / **N** | Accept / decline the first offer of the notices, or answer a question box |
 | **I** / **K** | Move the mod under the cursor up / down within its tag in the Mod List |
 | **1** to **0** | Use the quickslot of the Bar with that number |
-| **Up** | Open the Message log while a story line waits for a key |
+| **Up** (also **W** in the WASD layout) | Open the Message log while a story line waits for a key |
 | **Ctrl** + arrow | Jump out of a list, or out of a window's area that the plain arrows stay in, to the part beside it; on a gamepad, hold A with the d-pad |
 
-Rebind them in *Settings → Keybinds*, at the title or in a game, all but **Up**, which has a row there only in the WASD layout. The game's cancel key as you bound it in F1, and numpad **0**, close every window of the framework and of the mods built on it.
+Rebind them in *Settings → Keybinds*, at the title or in a game. In Classic, confirm, cancel and the directions, **Up** among them, stay in the game's F1 window. In WASD they have rows there too. The cancel key closes every window of the framework and of the mods built on it: in Classic the one you set in F1, in WASD **Esc** or the key you picked. Numpad **0** always works too.
 
 ## For modders
 
