@@ -2,6 +2,7 @@
 #  roots_surfaces.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Gave the views of the game's windows a viewport for each depth the game gives them
 #      Paulinchen  2026-12-26: Kept a viewport alive as long as anything lies on it
 #                            - Skipped a tileset picture set for a tilemap freed before, logged with the script line and its mod
 #      Paulinchen  2026-12-25: Left a picture on a viewport alone too while it and the viewport stay where they are
@@ -312,6 +313,7 @@ module Mod_Framework
         def self.freeing(viewport)
           return Screen::Layer.in_ui { freeing(viewport) } unless Screen::Layer.framework?
 
+          WindowViewports.leave(viewport)
           held = forget(viewport)
           held.each { |holder| holder.leave_viewport } if held
           shelter_left(viewport)
@@ -527,6 +529,61 @@ module Mod_Framework
           Hooks.around(klass, name, TAG, nil, :lend => true) { |object, args, original| Mod_Framework::UI::Engine::ViewportSprites.put(object, args, original) }
         end
         private_class_method :keep_off_freed
+      end
+
+      # The viewports the views of the game's windows lie on, over the scene's top viewport: one for each
+      # depth the game gives their windows, so the views lie among the game's pictures where the
+      # windows do and above the fade of the screen, which is the color of the top viewport.
+      #
+      # @remarks Of two viewports of one depth the engine draws the later one on top, so they are made
+      #   anew with every top viewport. On the screen itself the many views of one depth would reach
+      #   the game's next one.
+      module WindowViewports
+        # The viewports by their depth.
+        @viewports = {}
+
+        # The top viewport they were made over, nil while there are none.
+        @under = nil
+
+        # Finds the viewport of a depth, made at first need; a depth of the layer :over or above it
+        # counts as the one right under the layer.
+        #
+        # @param depth [Integer, nil] The depth, nil for the top viewport's own.
+        # @return [Viewport, nil] The viewport, nil in a scene without a top viewport.
+        def self.at(depth)
+          top = Game.top_viewport
+          free unless top.equal?(@under)
+          return nil unless top
+
+          @under = top
+          depth = [depth || top.z, BANDS[:over].first - 1].min
+          kept = @viewports[depth]
+          kept && !UI.freed?(kept) ? kept : @viewports[depth] = make(depth)
+        end
+
+        # Frees them as the top viewport they were made over is freed.
+        #
+        # @param viewport [Viewport] The viewport about to be freed.
+        def self.leave(viewport)
+          free if viewport.equal?(@under)
+        end
+
+        # Frees every one of them.
+        def self.free
+          made = @viewports.values
+          @viewports = {}
+          @under = nil
+          made.each { |viewport| viewport.dispose unless UI.freed?(viewport) }
+        end
+
+        # Makes the viewport of a depth, of the size of the game's own.
+        #
+        # @param depth [Integer] The depth.
+        # @return [Viewport] The viewport.
+        def self.make(depth)
+          Screen::Layer.in_space(false) { ::Viewport.new.tap { |viewport| viewport.z = depth } }
+        end
+        private_class_method :make
       end
 
       # A picture the components of a root draw on, on a sprite of its own: a floating box's, or the

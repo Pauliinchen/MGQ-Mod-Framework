@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-27: Ended the fade of a hidden root whose pictures are freed
 #                            - Left out the rows past the sight of a box that knows how many rows there are as it draws them anew
+#                            - Drew the view of a game window at the depth of the window, above the fade of the screen
 #      Paulinchen  2026-12-24: Hid the pictures of a hidden root once instead of on every frame, and looked through a root's parts for
 #                              pictures of their own only once its parts changed
 #                            - Went only through the parts with pictures of their own as it places them
@@ -222,8 +223,9 @@ module Mod_Framework
       # setting its place is kept under, and :stores_place => false keeps a place only while the game
       # runs. :under_windows draws a floating one under the game's windows, above the scene's pictures
       # and the screen's tone and flash, hidden while the game shows a CG (Game.cutscene?) unless it
-      # is :over_cg, as a view in the place of a game window, such as the message, which shows over a CG,
-      # :mouse => :parts lets the pointer through it but for its parts that take clicks or a right
+      # is :over_cg, as a view in the place of a game window, such as the message, which shows over a CG;
+      # :game_window names the window such a view draws, at whose depth it lies then, above the fade
+      # of the screen, see WindowViewports, :mouse => :parts lets the pointer through it but for its parts that take clicks or a right
       # click or show a tooltip, :place_name names it while the player arranges, and :menu opens a Window or Dialog in
       # a menu scene of its own outside one. :follow keeps it above, below or on a map character, the
       # player or a sprite, above the map's pictures and the screen's tone and flash, hidden while the character
@@ -255,7 +257,8 @@ module Mod_Framework
                      :side => nil, :follow_gap => 4, :flip => false, :on_screen => false, :hosts_scene => false, :lift => nil, :stacking => false, :anchor => nil, :edge => nil, :quiet_close => false,
                      :load_order => 0, :gives_room => false, :beside => nil, :beside_side => :right, :beside_flip => true, :beside_start => false, :place_key => nil,
                      :stores_place => true, :joined => false, :opened_from => nil, :enter_motion => :fade, :leave_motion => nil, :motion_frames => nil,
-                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :neighbor_gap => 0, :edges => nil, :scene_view => false }
+                     :column => nil, :elevation => 0, :owner => nil, :sizes => nil, :neighbor_gap => 0, :edges => nil, :scene_view => false,
+                     :game_window => nil }
 
         # The depths a root's pictures take, lowest first: its shadow, its picture and its parts.
         DEPTHS = 3
@@ -565,12 +568,35 @@ module Mod_Framework
           nil
         end
 
-        # Tells the viewport its pictures lie on: for a root drawn :under_windows the scene's top
-        # viewport, under the game's windows; for one that follows a character the one
-        # Game.follow_viewport picks for the character's; else the screen.
+        # Tells whether it draws one of the game's windows at the window's depth: it names the window,
+        # such as a bubble with the game's message, or lies in the band of the windows, see
+        # Placement.game_view?.
+        #
+        # @return [Boolean] Whether it does.
+        def game_view?
+          @options[:game_window] || (@options[:under_windows] && BANDS[:game_windows].include?(@options[:z].to_i)) ? true : false
+        end
+
+        # Tells the depth the game gives the window it draws: that of the viewport the window lies on,
+        # else the window's own.
+        #
+        # @return [Integer, nil] The depth, the last one once the window is gone, nil without a window.
+        def window_depth
+          window = @options[:game_window]
+          return @window_depth unless window && !window.disposed?
+
+          viewport = window.viewport
+          @window_depth = viewport && !UI.freed?(viewport) ? viewport.z : window.z
+        end
+
+        # Tells the viewport its pictures lie on: for the view of a game window the one of the window's
+        # depth, whether it follows a character or not; for any other root that follows a character the
+        # one Game.follow_viewport picks for the character's; for one drawn :under_windows the scene's
+        # top viewport, under the game's windows; else the screen.
         #
         # @return [Viewport, nil] The viewport, nil for the screen.
         def surface_viewport
+          return WindowViewports.at(window_depth) if game_view?
           return (UI.freed?(@follow_viewport) ? nil : Game.follow_viewport(@follow_viewport)) if @options[:follow]
 
           @options[:under_windows] ? Game.top_viewport : nil

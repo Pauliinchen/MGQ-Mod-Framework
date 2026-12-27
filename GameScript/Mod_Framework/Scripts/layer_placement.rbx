@@ -2,6 +2,7 @@
 #  layer_placement.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Gave the view of a game window its window, at whose depth it lies
 #      Paulinchen  2026-12-26: Let a column's spot count from the middle or the right edge of the screen (anchor: of UI.column)
 #      Paulinchen  2026-12-24: Began a hud with at: :game_window at the parts it shows, as large as they are
 #                            - Put a window with layer: :dialogs in the dialogs' band
@@ -191,7 +192,8 @@ module Mod_Framework
         end
 
         # Adds what places a root to the engine options its params give: a bubble's only where it
-        # stands at at:, at the depth its own options name.
+        # stands at at:, at the depth its own options name. A bubble and a hud under the game's windows
+        # name the game window they draw, at whose depth they lie.
         #
         # @param part [Layer::Part] The root's part.
         # @param options [Hash] The engine options.
@@ -200,6 +202,8 @@ module Mod_Framework
         def self.apply(part, options, params = part.node.params)
           type = part.node.type
           return options.merge(:at => game_window_spot(part)) if game_window_part?(part)
+
+          options = options.merge(:game_window => viewed_window(part)) if type == :bubble || (type == :hud && options[:under_windows])
           return options unless ROOTS.include?(type) || (type == :bubble && params[:at])
 
           z = if type == :bubble then options[:z]
@@ -603,11 +607,20 @@ module Mod_Framework
         # @return [Boolean] Whether it does.
         def self.game_view?(params, part)
           return true if params[:at] == Builtins::GAME_WINDOW_PLACE
-          return false unless part
 
-          replaced_window(part) || drawn_window(part.node) ? true : false
+          part && viewed_window(part) ? true : false
         end
         private_class_method :game_view?
+
+        # Finds the game window a root draws: the one it draws in place of, else the first one a part
+        # of it draws.
+        #
+        # @param part [Layer::Part] The root's part.
+        # @return [Window_Base, nil] The window, nil for none.
+        def self.viewed_window(part)
+          replaced_window(part) || drawn_window(part.node)
+        end
+        private_class_method :viewed_window
 
         # Tells a mod's place in the load order: the managed mods in the order they loaded, every
         # other mod after them.

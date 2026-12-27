@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Freed the viewports of the views of the game's windows as a scene ends and as F12 empties the tree
 #      Paulinchen  2026-12-25: Had the viewports looked at once for each frame the roots are drawn for
 #      Paulinchen  2026-12-24: Counted changes of the components the DLL does not hear of
 #                            - Told the topmost root that holds the game's buttons
@@ -978,11 +979,16 @@ module Mod_Framework
 
         # Closes the roots opened in a scene that ends, unless they keep through scene changes, before
         # the next scene's first frame shows them, and a root whose menu scene another scene replaced,
-        # see Scenes.scene_ended. Called after every Scene_Base#terminate.
+        # see Scenes.scene_ended, and frees the viewports of the views of the game's windows. Called
+        # after every Scene_Base#terminate.
+        #
+        # @remarks The map's own viewports may outlive it hidden, see InstantMenus, where a view that
+        #   still fades would show over the menu.
         #
         # @param scene [Scene_Base] The scene that ends.
         def self.scene_ended(scene)
           @roots.dup.each { |root| root.close(:scene) if !root.keep && root.scene && root.scene.equal?(scene) }
+          WindowViewports.free
           if defined?(::Scene_Title) && SceneManager.scene.is_a?(::Scene_Title)
             LabelCache.clear
             Scratch.clear
@@ -1030,6 +1036,7 @@ module Mod_Framework
           @gone = []
           LabelCache.clear
           Scratch.clear
+          WindowViewports.free
           Colors.reset
           Tooltip.hide
           Mod_Framework.bridge.call(RESET) if Mod_Framework.available?

@@ -2,7 +2,8 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked that a pick runs each wrap once where the menu is patched before every command window
+#      Paulinchen  2026-12-27: Checked that the views of a battle's windows lie at the depths of the windows, above the fade of the screen
+#                            - Checked that a pick runs each wrap once where the menu is patched before every command window
 #                            - Checked that a hidden frameless window keeps what the game sets its visible to and is drawn on a strip
 #                            - Told the Equipment Window's key help where cancel only goes back, as the DLL does
 #      Paulinchen  2026-12-26: Checked when the windows a scene makes at once get their views
@@ -53,7 +54,7 @@
 # help names the keys of the part in focus; mods give the rows of the battle
 # status, the menu status and the party edit looks, the party edit's class defined after its patch,
 # and the formation's swapped characters keep theirs; a mod draws the map name's window and one beside it
-# where the game places them; the windows a scene makes at once get their views as they come in sight,
+# where the game places them; a battle's views and a bubble with a window's text lie at the depths of their windows, above the fade; the windows a scene makes at once get their views as they come in sight,
 # the others one a frame; a mod lays out the Party Formation as a frame
 # with the key help at its pane's corner and the sort line hidden with its key.
 
@@ -1156,10 +1157,41 @@ in_game_folder do
   end
 end
 
-# Defines the windows of a battle, each of a class of its own, one of which may keep another.
+# A HUD box on the map, one over the game's windows and a bubble over a character, which may show a
+# game window's text.
+FADED_BOXES = <<-RUBY
+  module Faded_Boxes
+    class Under < Mod_Framework::UI::Component
+      def render
+        hud(id: :faded_under) { text "Under" }
+      end
+    end
+
+    class Over < Mod_Framework::UI::Component
+      def render
+        hud(id: :faded_over, layer: :over) { text "Over" }
+      end
+    end
+
+    class Said < Mod_Framework::UI::Component
+      param :game_window, nil
+      param :who
+
+      def render
+        bubble(follow: who, id: game_window ? :faded_said : :faded_plain) { text "Said" }
+      end
+    end
+  end
+RUBY
+
+# Defines the windows of a battle, each of a class of its own, one of which may keep another, and the
+# viewport's dispose as the engine has it, without the hooks of the framework booted before.
 DEFINE_BATTLE_WINDOW = lambda do
   define_game_lists
   Object.class_eval <<-RUBY
+    class Viewport
+      def dispose; @disposed = true; end
+    end
     class Window_Named < Window_Base
       attr_accessor :kept_window
       def initialize(openness)
@@ -1190,6 +1222,57 @@ in_game_folder do
     check("of six windows a scene makes at once the open one gets its view in the first frame, then one a frame, and one another keeps has its keeper's " \
           "as it opens, before its turn [the views after one, two and three frames, one that waits counts as drawn, after five frames]",
           [steps, promised, drawn.call], [[%w[Status], %w[Status Skills], %w[Status Skills Message]], true, %w[Status Skills Items Enemies Message]])
+
+    # The game fades the screen by the color of the scene's top viewport and gives each window a depth
+    # of its own or that of a viewport.
+    band = Viewport.new
+    windows[0].viewport = band
+    windows.zip([100, 100, 100, 400, 200, 200]) { |window, depth| window.z = depth }
+    with_fade = lambda do
+      fade = Viewport.new
+      fade.z = band.z = 100
+      $scene_now = Scene_Base.new
+      $scene_now.instance_variable_set(:@spriteset, Object.new.tap { |spriteset| spriteset.instance_variable_set(:@viewport3, fade) })
+      fade
+    end
+    fade = with_fade.call
+    load_mod("Patch/Faded_Boxes.rb", FADED_BOXES)
+    under, over = [Faded_Boxes::Under, Faded_Boxes::Over].map { |box| Mod_Framework::UI.show(box).id }
+    windows.each { |window| window.openness = 255 }
+    20.times { frame }
+    sprite_of = lambda { |id| Mod_Framework::UI::Engine::Layer.tops.find { |top| top.id == id }.root.engine.base_surface.instance_variable_get(:@sprite) }
+    viewports = lambda { windows.map { |window| window.instance_variable_get(:@mf_replacement) }.compact.map { |view| sprite_of.call(view.id).viewport } }
+    made = viewports.call
+    top = sprite_of.call(over)
+    check("the view of each window lies on a viewport of the window's depth, shared by the views of one depth and under :over, a HUD box on the viewport of the fade " \
+          "[the depths, how many viewports, one of them the fade's, the HUD box's the fade's, :over on the screen above all]",
+          [made.map(&:z), made.uniq.size, made.include?(fade), sprite_of.call(under).viewport.equal?(fade), top.viewport.nil? && top.z > made.map(&:z).max],
+          [[100, 100, 100, 299, 200], 3, false, true, true])
+
+    # A bubble over a character lies with the window whose text it shows, any other with the fade.
+    walker = Sprite.new(Viewport.new.tap { |map| map.visible = true })
+    $scene_now.instance_variable_get(:@spriteset).instance_variable_set(:@viewport1, walker.viewport)
+    handle = Object.new.tap { |shown| shown.define_singleton_method(:__window) { message } }
+    said, plain = [handle, nil].map { |shown| Mod_Framework::UI.show(Faded_Boxes::Said, game_window: shown, who: walker) }
+    2.times { frame }
+    check("a bubble that shows a game window's text lies on the viewport of the window's depth, one that shows none on the fade's",
+          [sprite_of.call(said.id).viewport.z, made.include?(sprite_of.call(said.id).viewport), sprite_of.call(plain.id).viewport.equal?(fade)], [200, true, true])
+    [said, plain].each { |bubble| bubble.hide }
+
+    # A map transfer frees the viewport of the fade and makes another one.
+    fade.dispose
+    freed = made.uniq.map { |viewport| Mod_Framework::UI.freed?(viewport) }
+    with_fade.call
+    frame
+    check("as the viewport of the fade is freed the views' viewports go with it, and the next frame has the views on new ones [freed, the depths, new ones]",
+          [freed, viewports.call.map(&:z), (viewports.call & made).empty?], [[true] * 3, [100, 100, 100, 299, 200], true])
+
+    # A map that ends for a menu may keep its own viewports, hidden.
+    made = viewports.call.uniq
+    kept = $scene_now.instance_variable_get(:@spriteset).instance_variable_get(:@viewport3)
+    Mod_Framework::UI::Engine::Tree.scene_ended($scene_now)
+    check("the views' viewports end with the scene also where the viewport of the fade stays [freed, the fade's]",
+          [made.map { |viewport| Mod_Framework::UI.freed?(viewport) }, Mod_Framework::UI.freed?(kept)], [[true] * 3, false])
   end
 end
 
