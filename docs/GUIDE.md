@@ -285,8 +285,11 @@ A script error that would close the game takes it back to the map instead:
   defeat, and the event that started it goes on as after an escape. A battle that cannot be fled,
   or whose party has fallen, counts as lost, as the game's own defeat has it: the event goes on as
   after a defeat, or the defeat scene plays. An error while the battle is already being won counts
-  as won, and what was handed out stays; one while it is being lost counts as lost, without the
-  defeat scene.
+  as won, and what was handed out stays; one while it is being lost counts as lost, and the game
+  goes on as after a defeat scene.
+- **In a defeat scene**, the rest of the scene is skipped, and the game goes on as after every
+  defeat, usually to Hades. Whatever the scene sets back for another try at the fight is set back;
+  Ilias' evaluation and the choice of another difficulty are skipped.
 - **In a scene the Library replays**, the replay ends and the Library comes back, with your game as
   you left it.
 

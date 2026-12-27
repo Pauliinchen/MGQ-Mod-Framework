@@ -2,7 +2,8 @@
 #  crash_guard_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked that a full stack names no mod by its hooks and that the log leads to the mods on its way
+#      Paulinchen  2026-12-27: Checked that a defeat scene that fails goes on after its last question, each of its steps once
+#                            - Checked that a full stack names no mod by its hooks and that the log leads to the mods on its way
 #                            - Checked the words handed over for an error of the game's own program
 #                            - Checked that running out of memory goes back to the map, blaming no mod
 #                            - Checked that the error window shows though no frame can be drawn and errors.txt cannot be written
@@ -19,7 +20,8 @@
 # keeps the map, cancel included, or reloads it, and one that starts by itself stays held off until
 # the player leaves the map; a battle that fails ends as fleeing it would, also
 # from a screen it opened and from its start, and an end of its own the game had begun ends as that,
-# its dialog waiting through game over; a rescue whose own steps fail ends as without the guard; and
+# its dialog waiting through game over; a defeat scene that fails, in its text, in its steps or before
+# it begins, plays its steps after the last question once and leads where a defeat leads; a rescue whose own steps fail ends as without the guard; and
 # a stack overflow right after a rescue closes the game, whose log names the common events that ran,
 # whose error window then shows plain words and whose crash report holds the whole trace.
 
@@ -322,6 +324,63 @@ GAME_SCRIPTS = <<-'RUBY'
   module NWConst; module Sw; LIBRARY_H_MEMORY = 443; end; end
   class Scene_Library_H < Scene_Base; end
 RUBY
+
+# The game's story scenes, which play the scene after a lost battle over the map, as far as the way on
+# from one that failed needs them.
+STORY_SCRIPTS = <<-RUBY
+  class Game_Novel
+    attr_reader :interpreter, :screen, :event_id
+    attr_accessor :bg_data
+    def initialize; @screen = Game_Screen.new; @interpreter = Game_Interpreter.new; clear; end
+    def clear; @interpreter.clear; @event_id = 0; @bg_data = nil; end
+    def setup(event_id); @event_id = event_id; @interpreter.setup($data_common_events[event_id].list); end
+  end
+  class Scene_Novel < Scene_Base
+    def update
+      super
+      return unless SceneManager.scene.equal?(self)
+      $game_novel.interpreter.update
+      SceneManager.return unless $game_novel.interpreter.running?
+    rescue
+      # The game's memory may be collected at any time, and nothing of the game holds a called event.
+      GC.start
+      raise
+    end
+    def terminate; super; $game_novel.clear; end
+  end
+  class Game_Interpreter
+    def command_102; end
+    def command_404; end
+    def command_111; @branch[@indent] = true; end
+    def command_115; @index = @list.size; end
+    def command_411; command_skip if @branch[@indent]; end
+    def command_412; end
+    def indirect_check(list); called = list.find { |each| each.code == 117 && $scenes.include?(each.parameters[0]) }; called ? $data_common_events[called.parameters[0]].list : list; end
+  end
+  def BattleManager.change_novel_scene
+    $game_map.interpreter.clear
+    SceneManager.clear
+    SceneManager.push(Scene_Map)
+    raise NameError, "no defeat scene" if $failing.delete(:setup)
+    $game_novel.setup($game_temp.lose_event_id)
+    SceneManager.goto(Scene_Novel)
+  end
+RUBY
+
+# Loses a battle for good whose defeat scene fails, and lets the game go on until the map runs again.
+#
+# @param event [Integer] The common event of the defeat scene.
+# @param failing [Array<Symbol>] Where it fails: :setup, :text, :step and :leading, each once.
+# @return [Array] What the scene's steps did, in their order.
+def lose_with_scene(event, *failing)
+  pass_time(60)
+  $failing = failing
+  $game_temp.lose_event_id = event
+  fight(:lose, true, false)
+  wait_until { !SceneManager.scene.is_a?(Scene_Map) }
+  wait_until { SceneManager.scene.is_a?(Scene_Map) }
+  $switches.dup
+end
 
 # Defines what the game has before its mods load: its error log, which names each frame's script
 # section inside the trace itself as the game's does, and its error window.
@@ -889,6 +948,58 @@ in_game_folder do
         SceneManager.goto(Scene_Map)
         check("a battle that cannot be fled nor lost ends in game over, its dialog waiting for the map, which it does not call the way back",
               [$battle_ends, gameover, wait_dialog(tree)[0]], [[2, 2], nil, "A script error stopped the battle, which counts as lost. No mod could be named from it. #{report_sentence}"])
+        answer_dialog(tree, 0)
+
+        # A defeat scene: text, the question, the steps that set the story back, one of them under a
+        # condition's indent, and the event every defeat ends with. A second enemy's scene only calls it.
+        Object.class_eval(STORY_SCRIPTS)
+        $game_novel = Game_Novel.new
+        $game_temp = Struct.new(:lose_event_id).new(0)
+        after = $data_common_events.size
+        # As the game's own lookup does, it takes the event a scene ends with for another's scene too.
+        $scenes = [after, after + 1]
+        fail_at = lambda { |place| "raise ArgumentError, 'no picture' if $failing.delete(:#{place})" }
+        $data_common_events << RPG::CommonEvent.new("After Defeat", event_list([[355, 0, fail_at.call(:leading)], [121, 0, "Hades"]]))
+        $data_common_events << RPG::CommonEvent.new("Defeat", event_list([[121, 0, "scene"], [355, 0, fail_at.call(:text)], [102, 0, nil], [404, 0, nil], [121, 0, "card taken"],
+                                                                          [355, 0, fail_at.call(:step)], [121, 0, "story back"], [117, 0, after]]))
+        $data_common_events << RPG::CommonEvent.new("Defeat of another", event_list([[117, 0, after + 1]]))
+        steps = ["card taken", "story back", "Hades"]
+        check("a defeat scene that does not fail plays as the game plays it", [lose_with_scene(after + 1), question(guard::QUESTION_ID)], [["scene"] + steps, nil])
+        rest = "The rest of the defeat scene was skipped, and the game went on as after every defeat, usually to Hades."
+        [["in its text", [:text]], ["in a step after its question", [:step]], ["in its text and again in a step", [:text, :step]]].each do |where, failing|
+          played = [after + 1, after + 2].map do |event|
+            done = lose_with_scene(event, *failing)
+            said = wait_dialog(tree)[0]
+            answer_dialog(tree, 0)
+            [done, said[0, said.index(" No mod")]]
+          end
+          check("a defeat scene that fails #{where} plays its steps once and leads where a defeat leads, also one another enemy's scene calls", played,
+                [[["scene"] + steps, "A script error stopped the story scene. #{rest}"]] * 2)
+        end
+        check("a defeat scene that fails before it begins plays its steps alone", [lose_with_scene(after + 1, :setup), wait_dialog(tree)[0][/\A.*Hades\./]],
+              [steps, "A script error stopped the battle, which counts as lost. The defeat scene was skipped, and the game went on as after every defeat, usually to Hades."])
+        answer_dialog(tree, 0)
+        check("where the event every defeat ends with fails too, the game goes back to the map",
+              [lose_with_scene(after + 1, :text, :leading), wait_dialog(tree)[0][/\A.*the map\./]],
+              [["scene", "card taken", "story back"], "A script error stopped the story scene. The game went back to the map."])
+        answer_dialog(tree, 0)
+
+        # A scene with a condition whose first branch fails: the other branch does not run.
+        condition = event_list([[102, 0, nil], [111, 0, nil], [355, 1, fail_at.call(:step)], [0, 1], [411, 0], [121, 1, "other branch"], [0, 1], [412, 0], [117, 0, after]])
+        $data_common_events << RPG::CommonEvent.new("Defeat with a condition", condition)
+        check("a defeat scene that fails in a branch does not run the other branch", lose_with_scene($data_common_events.size - 1, :step), ["Hades"])
+        answer_dialog(tree, 0)
+
+        # A fixed party's scene, whose end stands in a branch before a command that ends the event.
+        ending = event_list([[102, 0, nil], [111, 0, nil], [117, 1, after], [115, 1], [0, 1], [412, 0], [121, 0, "own end"]])
+        $data_common_events << RPG::CommonEvent.new("Defeat of a fixed party", ending)
+        check("where nothing but the event's end is left, the dialog says that the game went back to the map",
+              [lose_with_scene($data_common_events.size - 1, :leading), wait_dialog(tree)[0][/\A.*the map\./]], [[], "A script error stopped the story scene. The game went back to the map."])
+        answer_dialog(tree, 0)
+
+        # The scene that opens for a battle the guard just ended fails too, within seconds of that rescue.
+        guard.instance_variable_set(:@back_at, Time.now + 60)
+        check("a defeat scene that fails right after another rescue is rescued too", [lose_with_scene(after + 1, :text), guard.instance_variable_get(:@back_at).nil?], [["scene"] + steps, false])
         answer_dialog(tree, 0)
 
         # A rescue whose own steps fail ends as without the guard: the error goes on, as it came, to

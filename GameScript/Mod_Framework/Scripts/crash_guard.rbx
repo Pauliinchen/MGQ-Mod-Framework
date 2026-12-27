@@ -2,7 +2,8 @@
 #  crash_guard.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Named no mod for a full stack by the methods it hooks, and listed in the log the mods that change what the error passed
+#      Paulinchen  2026-12-27: Went on after the last question of a defeat scene that failed, instead of back to the map
+#                            - Named no mod for a full stack by the methods it hooks, and listed in the log the mods that change what the error passed
 #                            - Caught every error but the game's own quit and F12 reset, running out of memory too
 #                            - Said that the game ran out of memory, blamed no mod for it and freed memory before the way back
 #                            - Told in the report of a rescue when the game closed right after it
@@ -20,7 +21,8 @@ module Mod_Framework
   # loop, the failing screen is left and the game goes back to the map. A battle ends as fleeing it
   # would: as an escape, or as a defeat when it cannot be fled; an end of its own the game had begun
   # ends as that. An event on the map ends, and one that would start again by itself stays held off
-  # until the player leaves the map. A dialog then tells what stopped and names the mod the trace
+  # until the player leaves the map. A defeat scene that fails goes on after its last question, where
+  # every defeat leads (AfterDefeat). A dialog then tells what stopped and names the mod the trace
   # points at, offering to turn it off for the next start, and to reload the map after an event. A
   # second error right after closes the game as before, and the game's error window then shows
   # plain words instead of the trace, which errors.txt and the crash report keep whole.
@@ -129,6 +131,7 @@ module Mod_Framework
       :event => "the event",
       :map => "the map",
       :menu => "the screen",
+      :story => "the story scene",
       :stopped => "A script error stopped %s.",
       :stopped_in => "A script error in %s stopped %s.",
       :stopped_likely => "A script error, likely in %s, stopped %s.",
@@ -136,6 +139,8 @@ module Mod_Framework
       :no_mod => "No mod could be named from it.",
       :back => "The game went back to the map.",
       :back_library => "The game went back to the Library.",
+      :scene_skipped => "The defeat scene was skipped, and the game went on as after every defeat, usually to Hades.",
+      :rest_skipped => "The rest of the defeat scene was skipped, and the game went on as after every defeat, usually to Hades.",
       :turn_off => "Turn off %s",
       :keep => "Keep it",
       :ok => "OK",
@@ -269,6 +274,13 @@ module Mod_Framework
       # @return [Boolean] Whether the game went back to the Library, ending a scene it replayed.
       attr_accessor :to_library
 
+      # @return [Array<RPG::EventCommand>, nil] What is left to play of the defeat scene of a battle lost
+      #   for good; nil for none.
+      attr_accessor :defeat_rest
+
+      # @return [Boolean] Whether that rest plays, in place of the way back to the map.
+      attr_accessor :after_defeat
+
       # @return [String, nil] The file of the rescue's crash report, relative to the game folder; nil
       #   until it was written and when it could not be.
       attr_accessor :report_file
@@ -302,6 +314,8 @@ module Mod_Framework
         @battle_result = nil
         @to_map = true
         @to_library = false
+        @defeat_rest = nil
+        @after_defeat = false
         @outcome = nil
         @report_file = nil
         @drew_message = false
@@ -344,7 +358,8 @@ module Mod_Framework
     # cancel choice, what each choice does]; nil for none.
     @telling = nil
 
-    # The interpreter whose event failed, with the error, [interpreter, error]; nil for none.
+    # The interpreter whose event failed, with the error and the interpreters of the event and of the
+    # common events it was in, [interpreter, error, interpreters]; nil for none.
     @failed = nil
 
     # The end of the battle the game began and has not finished, :victory, :defeat or :abort; nil
@@ -559,28 +574,38 @@ module Mod_Framework
       nil
     end
 
-    # Notes the interpreter whose run an error left as the failed one.
+    # Notes the interpreter whose run an error left as the failed one, with the common events it was
+    # in. Never raises, so the error goes on whatever fails here.
     #
+    # @remarks Called as the error leaves the event, since the game keeps the interpreter of a called
+    #   common event nowhere and the next collection may take it.
     # @param interpreter [Game_Interpreter] The interpreter.
     # @param error [Exception] The error.
     def self.event_failed(interpreter, error)
-      @failed = [interpreter, error]
+      @failed = [interpreter, error, [interpreter]]
+      @failed[2] = nested_events(interpreter)
       note_full_stack(interpreter) if error.is_a?(SystemStackError)
+    rescue Exception => e
+      log("naming the events that ran as the error came failed: #{e.class}")
+    end
+
+    # Lists the interpreters of an event an error left and of the common events it was in then.
+    #
+    # @param interpreter [Game_Interpreter] The event's interpreter.
+    # @return [Array<Game_Interpreter>] The interpreters, those that run now for an event whose own
+    #   run raised nothing.
+    def self.failed_events(interpreter)
+      @failed && @failed[0].equal?(interpreter) ? @failed[2] : nested_events(interpreter)
     end
 
     # How many of the outermost and of the innermost common events of a long chain the log names.
     OUTERMOST_NAMED, INNERMOST_NAMED = 3, 2
 
-    # Names in the log the events that ran as the stack was full. Never raises, so the error goes on
-    # whatever fails here.
+    # Names in the log the events that ran as the stack was full.
     #
-    # @remarks Called as the error leaves the event, since the game keeps the interpreter of a called
-    #   common event nowhere and the next collection may take it.
     # @param interpreter [Game_Interpreter] The interpreter whose run the error left.
     def self.note_full_stack(interpreter)
       log("the stack was full as these events ran: #{running_events(interpreter)}")
-    rescue Exception => e
-      log("naming the events that ran as the stack was full failed: #{e.class}")
     end
 
     # Describes an event and the common events it was in, from outermost to innermost, one that ran
@@ -592,7 +617,7 @@ module Mod_Framework
     def self.running_events(outermost)
       event_id = outermost.event_id.to_i
       depths = Hash.new { |all, list| all[list] = [] }.compare_by_identity
-      nested_events(outermost).each { |interpreter| depths[interpreter.instance_variable_get(:@list)] << depth_of(interpreter) }
+      failed_events(outermost).each { |interpreter| depths[interpreter.instance_variable_get(:@list)] << depth_of(interpreter) }
       # The page of a map event is named by the event.
       page = outermost.instance_variable_get(:@list)
       depths.delete(page) if event_id > 0 && !UI::Game.common_event_of(page)
@@ -666,6 +691,7 @@ module Mod_Framework
       @ending = nil
       @returning = false
       @reloading = false
+      AfterDefeat.over
       release("the game went to the title")
       return unless @telling
 
@@ -755,7 +781,10 @@ module Mod_Framework
     def self.start_rescue(scene, error)
       write_errors(error)
       drew = drew_message?(error, scene)
-      failed = failed_interpreter(error) || (drew ? message_event(scene) : novel_event(scene))
+      raised = failed_interpreter(error)
+      failed = raised || (drew ? message_event(scene) : novel_event(scene))
+      rest = nil
+      quietly("finding what is left of the defeat scene") { rest = AfterDefeat.after_scene(scene, failed, raised ? true : false) }
       @failed = nil
       blame = blame_of(error, scene)
       @report = Report.new(error, scene, failed)
@@ -765,6 +794,7 @@ module Mod_Framework
       screen = screen_of(scene, battle)
       rescued = @current = Rescue.new(error, blame, scene, battle, screen, ending_of(battle, screen), failed ? [failed] : [])
       rescued.drew_message = drew
+      rescued.defeat_rest = rest
       if battle
         down_to(battle)
         hush(battle)
@@ -849,7 +879,8 @@ module Mod_Framework
       else
         @back_at = Time.now
       end
-      did = "#{rescued.to_map ? 'back to the map' : "on to #{::SceneManager.scene.class.name}"}: #{stopped_what(rescued)}" \
+      went = rescued.to_map ? "back to the map" : rescued.after_defeat ? "on as after a defeat" : "on to #{::SceneManager.scene.class.name}"
+      did = "#{went}: #{stopped_what(rescued)}" \
             "#{rescued.ended.empty? ? '' : ", #{rescued.ended.size} event(s) ended"}"
       log(did)
       rescued.report_file = @rescue_report = write_report(rescued.error, "Rescued, #{did}.", stopped_sentence(rescued), rescued.notes)
@@ -897,7 +928,7 @@ module Mod_Framework
     # @param scene [Scene_Base] The scene the error ended.
     # @return [String, Symbol, nil] Why, :second for an error right after a rescue; nil to rescue.
     def self.refusal(scene)
-      return :second if @returning || (@back_at && Time.now - @back_at < SECOND_ERROR_SECONDS)
+      return :second if (@returning || (@back_at && Time.now - @back_at < SECOND_ERROR_SECONDS)) && !AfterDefeat.defeat_scene?(scene)
       return "the framework runs without its DLL, so no dialog could tell the player" unless Mod_Framework.available?
       return "a battle test has no map" if $BTEST
       return "#{scene.class.name} has no way back to the map" if unguarded?(scene)
@@ -1071,7 +1102,8 @@ module Mod_Framework
     end
 
     # Leaves the failing screen: ends the battle and the events the rescue ends, then lets the screen
-    # go as the game lets a screen go, for the map unless the battle's end chose another screen.
+    # go as the game lets a screen go, for the rest of a defeat scene, else for the map, unless the
+    # battle's end chose another screen.
     #
     # @param scene [Scene_Base] The scene.
     # @param rescued [Rescue] The rescue.
@@ -1083,14 +1115,16 @@ module Mod_Framework
       current = ::SceneManager.scene
       if replay
         back_to_library(rescued)
-      elsif current.nil? || current.equal?(scene) || current.equal?(rescued.battle)
+      elsif current.nil? || current.equal?(scene) || current.equal?(rescued.battle) || (rescued.defeat_rest && current.is_a?(::Scene_Map))
         ::SceneManager.clear
-        ::SceneManager.goto(::Scene_Map)
+        rescued.after_defeat = !rescued.defeat_rest.nil?
+        rescued.after_defeat ? AfterDefeat.open : ::SceneManager.goto(::Scene_Map)
       end
       rescued.to_map = ::SceneManager.scene.is_a?(::Scene_Map)
       [:pre_terminate, :terminate].each { |step| close_step(scene, step) }
       sweep(scene)
       dispose_unmade
+      AfterDefeat.play(rescued.defeat_rest) if rescued.after_defeat
     end
 
     # Tells whether an interpreter is the one whose messages the screen shows: the map's, or the
@@ -1181,8 +1215,8 @@ module Mod_Framework
     # Finishes an end of the battle the game had begun, or ends a battle whose screen no longer
     # runs, with the last steps of the game's own ends: its head, which counts the battle and hands
     # out rewards, ran already or never runs. A defeat revives the party and, as the game's defeat
-    # of a battle that cannot be lost does, stops the event that started it; the defeat scene,
-    # which may be what failed, does not play.
+    # of a battle that cannot be lost does, stops the event that started it; of the defeat scene,
+    # which may be what failed, only the rest after its last question plays.
     #
     # @param kind [Symbol] :victory, :defeat or :abort.
     # @param rescued [Rescue] The rescue.
@@ -1191,7 +1225,10 @@ module Mod_Framework
       $game_temp.in_victory_message = false if kind == :victory && $game_temp.respond_to?(:in_victory_message=)
       if kind == :defeat
         ::BattleManager.revive_battle_members
-        stop_event(rescued) unless may_lose? || memory_battle?
+        unless may_lose? || memory_battle?
+          stop_event(rescued)
+          quietly("finding the way on after the defeat") { rescued.defeat_rest = AfterDefeat.after_battle }
+        end
       end
       quietly("bringing the map's music back") { ::BattleManager.replay_bgm_and_bgs }
       battle = rescued.battle
@@ -1461,7 +1498,10 @@ module Mod_Framework
     def self.screen_started(scene)
       keep_room unless @room
       release("another game runs on the map") if @held_map && !$game_map.equal?(@held_map)
-      back_on_map if @returning && scene.is_a?(::Scene_Map)
+      if scene.is_a?(::Scene_Map)
+        AfterDefeat.over
+        back_on_map if @returning
+      end
       show_dialog(scene) if @telling
     rescue StandardError => e
       log("showing what stopped failed: #{Logging.failure(e)}")
@@ -1478,7 +1518,8 @@ module Mod_Framework
     #
     # @param rescued [Rescue] The rescue.
     def self.tell_player(rescued)
-      back = rescued.to_map ? " #{TEXTS[:back]}" : rescued.to_library ? " #{TEXTS[:back_library]}" : ""
+      back = went_on(rescued)
+      back = " #{back}" unless back.empty?
       file = rescued.report_file
       where = file ? format(TEXTS[:report], file.tr("/", "\\")) : TEXTS[:report_errors]
       blame = rescued.blame
@@ -1489,6 +1530,18 @@ module Mod_Framework
       @telling = ["#{said} #{where}", choices.map { |text, _does| text }, cancel, choices.map { |_text, does| does }]
     rescue StandardError => e
       log("making the dialog that tells what stopped failed: #{Logging.failure(e)}")
+    end
+
+    # Tells where the game went on after a rescue, as the dialog words it.
+    #
+    # @param rescued [Rescue] The rescue.
+    # @return [String] Such as "The game went back to the map."; empty where the battle's own end leads.
+    def self.went_on(rescued)
+      return TEXTS[:back] if rescued.to_map
+      return TEXTS[:back_library] if rescued.to_library
+      return "" unless rescued.after_defeat
+
+      TEXTS[rescued.screen == :battle ? :scene_skipped : :rest_skipped]
     end
 
     # Lists the dialog's choices: after an event ended on the map, End event and Reload map; else
@@ -1594,7 +1647,7 @@ module Mod_Framework
       return TEXTS[:event] if rescued.screen == :map && !rescued.ended.empty?
       return TEXTS[rescued.battle_result] || TEXTS[:battle] if rescued.screen == :battle
 
-      TEXTS[rescued.screen]
+      TEXTS[novel_scene?(rescued.scene) ? :story : rescued.screen]
     end
 
     # Reloads the map the player stands on through a new map screen, which sets the map up anew as
