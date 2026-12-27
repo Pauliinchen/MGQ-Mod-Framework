@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Read the map's name through UI::Game
+#                            - Showed the mod's method that refused the arguments of a call as the mod's code
 #                            - Left reading a file of code to the guard
 #                            - Listed the versions on their own, for the report of an error of the game's own program
 #      Paulinchen  2026-12-20: Created
@@ -135,7 +136,7 @@ module Mod_Framework
         @time = Time.now
         trace = Array(error.backtrace)
         @failed = read { Logging.failure(error) }
-        @mod_code = read { place_of(trace[Mods.nearest_mod_frame(trace.map { |frame| Logging.frame_parts(frame) }) || trace.size], :mod) }
+        @mod_code = read { place_of(Mods.frame_in(trace, error), :mod) }
         @game_code = read { place_of(trace.find { |frame| CrashGuard.game_script(frame.to_s) }, :game) }
         @screens = read { screens(scene) }
         @map = read { map }

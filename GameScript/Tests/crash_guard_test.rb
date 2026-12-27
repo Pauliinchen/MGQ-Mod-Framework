@@ -2,7 +2,8 @@
 #  crash_guard_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked that a defeat scene that fails goes on after its last question, each of its steps once
+#      Paulinchen  2026-12-27: Checked that a wrong number of arguments names the mod whose method refused them, and a mod's own wrap no mod
+#                            - Checked that a defeat scene that fails goes on after its last question, each of its steps once
 #                            - Checked that a full stack names no mod by its hooks and that the log leads to the mods on its way
 #                            - Checked the words handed over for an error of the game's own program
 #                            - Checked that running out of memory goes back to the map, blaming no mod
@@ -61,6 +62,133 @@ FIGHT = <<-RUBY
   end
   $fight_troop = FightTroop.new
 RUBY
+
+# A lamp of the game, whose frame lights it, in a file of its own whose text can be read.
+LAMP = <<-RUBY
+  class Lamp
+    def update
+      raise IndexError, "no oil" if @empty
+      light(:warm)
+    end
+    def light(color)
+      @color = color
+    end
+    def burn_out
+      @empty = true
+      self
+    end
+    def shine(wick)
+      dim(wick.trim(1, 2, 3))
+    end
+    def glow
+      light = @color
+      $lamp_glow = light
+    end
+    def dim(level)
+      @level = level
+    end
+  end
+  class LampWick
+    def initialize(length)
+      raise RangeError, "no length" unless length
+    end
+    def trim(first, second)
+    end
+  end
+RUBY
+
+# The game's own lines that give a window what Auto Battle runs, and lines like them: one that gives the
+# window as many arguments as Auto Battle gets, one with a splat, one without brackets and one whose
+# arguments hold commas and brackets of their own.
+AUTO_BATTLE = <<-'RUBY'
+  class AutoBattle
+    def create_window
+      @auto_battle_command_window.set_handler(:attack_only, proc { auto_battle :attack_only })
+      @auto_battle_command_window.set_handler(proc { auto_battle :attack_only })
+      @auto_battle_command_window.set_handler(*@handled, proc { auto_battle :attack_only })
+      @auto_battle_command_window.set_handler :attack_only, proc { auto_battle :attack_only }
+      @auto_battle_command_window.set_handler("all, (#{@kind}", [1, 2].map { |one, two| one }) { auto_battle(:attack_only) }
+    end
+    def auto_battle(kind)
+      @kind = kind
+    end
+  end
+  class AutoBattleWindow
+    def set_handler(symbol, method)
+    end
+  end
+RUBY
+
+# A mod that defines the game's Auto Battle anew without its argument.
+QUICK_AUTO = <<-RUBY
+  class AutoBattle
+    def auto_battle
+    end
+  end
+RUBY
+
+# Mods around the lamp: two that only wrap its frame, by an alias and by define_method, two whose own
+# frame runs the lamp's, by name and by send, one whose lamps make a wick with no length, and one that
+# lights and dims it with other arguments.
+LAMP_MODS = {
+  "Patch/Lamp_Count.rb" => <<-RUBY,
+    class Lamp
+      alias lamp_count_update update
+      def update
+        $lamp_frames = $lamp_frames.to_i + 1
+        lamp_count_update
+      end
+    end
+  RUBY
+  "Patch/Lamp_Sound.rb" => <<-RUBY,
+    module Lamp_Sound
+      def self.install
+        Lamp.class_eval do
+          lamp_update = instance_method(:update)
+          define_method(:update) do
+            lamp_update.bind(self).call
+          end
+        end
+      end
+    end
+    Lamp_Sound.install
+  RUBY
+  "Patch/Lamp_Post.rb" => <<-RUBY,
+    class LampPost
+      def initialize(lamp)
+        @lamp = lamp
+      end
+      def update
+        @lamp.update
+      end
+    end
+  RUBY
+  "Patch/Lamp_Relay.rb" => <<-RUBY,
+    class LampRelay < LampPost
+      def update
+        @lamp.send(:update)
+      end
+    end
+  RUBY
+  "Patch/Lamp_Wick.rb" => <<-RUBY,
+    class WickedLamp < Lamp
+      def initialize
+        super()
+        @wick = LampWick.new(nil)
+      end
+    end
+  RUBY
+  "Patch/Plain_Lamp.rb" => <<-RUBY
+    class Lamp
+      def light
+        @color = :white
+      end
+      def dim(level)
+        @level = level
+      end
+    end
+  RUBY
+}
 
 # Mods on the way of that start, the first in an endless loop, and one that hooks the fight elsewhere.
 FIGHT_MODS = {
@@ -1096,6 +1224,49 @@ in_game_folder do
         end
         check("code a hooked class shares with a class beside it names the hook's mod only for the hooked class",
               gauges.map { |blame| [blame.evidence, blame.mods] }, [[:hooked, ["Menu_Tint"]], [:none, []]])
+
+        # A mod's own wrap of the method that failed is no caller of it, by an alias or by
+        # define_method, while a frame of the same name that starts another object's method is one.
+        { "Lamp.rb" => LAMP }.merge(LAMP_MODS).each { |file, code| File.write(file, code); load("./#{file}") }
+        fail_with = lambda { |lamp| begin; lamp.update; rescue StandardError => e; e; end }
+        dark = Lamp.new.burn_out
+        check("an error under two mods' wraps names no mod, under a mod's frame that calls the failed method that mod",
+              [dark, LampPost.new(dark), LampRelay.new(dark)].map { |lamp| guard.blame_or_none(fail_with.call(lamp), nil).mods }, [[], ["Lamp_Post"], ["Lamp_Relay"]])
+        made = begin; WickedLamp.new; rescue RangeError => e; e; end
+        check("a mod's constructor that makes another object, whose own constructor fails, names that mod", guard.blame_or_none(made, nil).mods, ["Lamp_Wick"])
+
+        # The game's Ruby raises a wrong number of arguments on the line of the call, one frame farther
+        # out than the Ruby of these tests, so the mod whose method refused them is not in the trace.
+        real = fail_with.call(LampPost.new(Lamp.new))
+        refused = ArgumentError.new("wrong number of arguments (1 for 0)")
+        refused.set_backtrace(real.backtrace.drop(1))
+        blame = guard.blame_or_none(refused, nil)
+        report = guard::Report.new(refused, nil, nil).lines("", "", []).grep(/\AMod code/)[0][%r{Patch/.*}]
+        check("a wrong number of arguments names the mod that defined the called method with fewer, and its line [the mod, the evidence, the report's line]",
+              [blame.mods, blame.to_s, report],
+              [["Plain_Lamp"], "the mod Plain_Lamp, whose light does not take the arguments it was called with", "Patch/Plain_Lamp.rb, line 2, in light"])
+        # The same error on a line that also calls what another object gave, or that reads a local
+        # variable of the method's name: what refused cannot be told, so no mod is named.
+        lines = File.readlines("Lamp.rb")
+        unsure = [["dim(wick.trim", "3 for 2", "shine"], ["$lamp_glow = light", "0 for 1", "glow"]].map do |code, counts, name|
+          error = ArgumentError.new("wrong number of arguments (#{counts})")
+          error.set_backtrace(["#{Lamp.instance_method(:shine).source_location[0]}:#{lines.index { |line| line.include?(code) } + 1}:in `#{name}'"])
+          guard.blame_or_none(error, nil).mods
+        end
+        check("a wrong number of arguments on a line with a call that cannot be told names no mod by it [a call on another object, a local variable]", unsure, [[], []])
+        File.delete(*LAMP_MODS.keys)
+
+        # A call in doubt that gets another number of arguments than the error says is out of it.
+        { "Auto_Battle.rb" => AUTO_BATTLE, "Patch/Quick_Auto.rb" => QUICK_AUTO }.each { |file, code| File.write(file, code); load("./#{file}") }
+        path, first = AutoBattle.instance_method(:create_window).source_location
+        counted = (1..5).map do |line|
+          error = ArgumentError.new("wrong number of arguments (1 for 0)")
+          error.set_backtrace(["#{path}:#{first + line}:in `block in create_window'"])
+          guard.blame_or_none(error, nil).mods
+        end
+        check("a call in doubt keeps the mod from being named only where it may get as many arguments [two, one, a splat, two without brackets, two that hold commas]",
+              counted, [["Quick_Auto"], [], [], ["Quick_Auto"], ["Quick_Auto"]])
+        File.delete("Patch/Quick_Auto.rb")
 
         # A screen the title opened has no map to go back to: the error closes the game as before.
         SceneManager.instance_variable_get(:@stack).push(Scene_Title.new)

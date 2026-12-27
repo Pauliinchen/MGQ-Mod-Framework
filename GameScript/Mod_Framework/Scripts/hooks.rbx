@@ -2,7 +2,8 @@
 #  hooks.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Kept the hooks of methods whose code the framework replaces
+#      Paulinchen  2026-12-27: Listed the definitions of a method past its hooks
+#                            - Kept the hooks of methods whose code the framework replaces
 #                            - Handed the method's block to a wrap that runs it itself
 #      Paulinchen  2026-12-27: Had a hook of a method its class inherits run the method the parent has at the call, not at the hook
 #      Paulinchen  2026-12-27: Told where the definitions and the hooks of a method begin
@@ -976,6 +977,32 @@ module Mod_Framework
       (tags + mods + (defined_again?(owner, name) ? [LATER_CODE] : [])).uniq
     end
 
+    # Lists the definitions of a method past every hook, those of the class it is inherited from too.
+    #
+    # @param owner [Module] The class that has the method, as UnboundMethod#owner tells it.
+    # @param name [Symbol] The method.
+    # @return [Array<UnboundMethod>] The definitions.
+    def self.definitions(owner, name)
+      chain = @chains[[owner, name]] || []
+      inner = chain.empty? ? name : chain[0].original
+      originals = [inner] + chain.select { |wrap| wrap.over_foreign }.map { |wrap| wrap.original } + (defined_again?(owner, name) ? [name] : [])
+      above = passed_from(owner, name)
+      found = originals.map { |each| owner.instance_method(each) }
+      above ? definitions(above, name) + found.drop(1) : found
+    end
+
+    # Finds the class a hooked method that only runs the one it inherits is inherited from, see
+    # pass_up.
+    #
+    # @param owner [Module] The class that has the method.
+    # @param name [Symbol] The method.
+    # @return [Module, nil] The class; nil for a method of the class itself.
+    def self.passed_from(owner, name)
+      chain = @chains[[owner, name]]
+      place = chain && owner.instance_method(chain[0].original).source_location
+      place && place[0] == __FILE__ ? parent_with(owner, name) : nil
+    end
+
     # Tells where the definitions of a method and the blocks that hook it begin, those of the class it
     # is inherited from too.
     #
@@ -984,15 +1011,10 @@ module Mod_Framework
     # @return [Array(Array, Array)] The [file, line] of each definition and of each block.
     def self.places(owner, name)
       chain = @chains[[owner, name]] || []
-      inner = chain.empty? ? name : chain[0].original
-      originals = [inner] + chain.select { |wrap| wrap.over_foreign }.map { |wrap| wrap.original } + (defined_again?(owner, name) ? [name] : [])
-      definitions = originals.map { |each| owner.instance_method(each).source_location }.compact
       blocks = (@blocks[[owner, name]] || {}).values.map { |each| each.values.map { |entry| entry[0] } }.flatten
       hooks = (blocks + chain.select { |wrap| wrap.is_a?(Around) }.map { |wrap| wrap.body }).compact.map { |block| block.source_location }.compact
-      above = !chain.empty? && definitions[0] && definitions[0][0] == __FILE__ ? parent_with(owner, name) : nil
-      return [definitions, hooks] unless above
-
-      places(above, name).zip([definitions.drop(1), hooks]).map { |theirs, own| theirs + own }
+      above = passed_from(owner, name)
+      [definitions(owner, name).map { |each| each.source_location }.compact, (above ? places(above, name)[1] : []) + hooks]
     end
 
     # Lists the hooks of the methods of a name that run before or around its own code: each

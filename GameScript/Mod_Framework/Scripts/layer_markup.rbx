@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Put a built-in's block inside the markup a lambda of its :around writes, such as a title over it
+#                            - Named the mod whose method refused the arguments of a call in a UI error
 #      Paulinchen  2026-12-21: Named the mod of a backtrace through the lookup the crash guard uses, titled in the toast of a UI error
 #                            - Named UI Additions the mod of the code of the framework's UI Additions, so its places are kept under it
 #                            - Filled a built-in with the markup a lambda of its :filled writes, so a built-in holds others nested in stacks
@@ -516,9 +517,10 @@ module Mod_Framework
         # @remarks It gives the mod's name, not its title, since components, places and patches are
         #   kept under it, and a title can change with the Mod List.
         # @param trace [Array<String>] The backtrace.
+        # @param error [Exception, nil] The error the backtrace is of, nil for none.
         # @return [String] Its name, as the mod's script or folder names it with spaces.
-        def self.mod(trace)
-          name = Mod_Framework::Mods.mod_in(trace)
+        def self.mod(trace, error = nil)
+          name = Mod_Framework::Mods.mod_in(trace, error)
           return name.tr("_", " ") if name
 
           frame = Array(trace).find { |line| !Logging.own_frame?(line) }.to_s
@@ -549,11 +551,11 @@ module Mod_Framework
           trace = Array(error.backtrace)
           place = site(trace)
           message = error.message.to_s.sub(/ \(\S+:\d+\)\z/, "")
-          name = mod(trace)
+          name = mod(trace, error)
           return unless Mod_Framework::Logging.first_time?(self, [place, error.class, message])
 
           log("#{name}#{place ? " (#{place})" : ''}: #{what} failed: #{message}#{hint ? "; #{hint}" : ''}")
-          titled = Mod_Framework::Mods.mod_in(trace)
+          titled = Mod_Framework::Mods.mod_in(trace, error)
           Mod_Framework.toast("UI error in #{titled ? Mod_Framework::Mods.title_of(titled) : name}. See the log.", :severity => :error) if shown?
         end
 

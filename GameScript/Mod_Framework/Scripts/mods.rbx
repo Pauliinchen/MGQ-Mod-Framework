@@ -2,6 +2,8 @@
 #  mods.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Named the mod whose method refused the arguments of an error's call, and passed over a mod's own wrap of the
+#                              method the next frame runs
 #      Paulinchen  2026-12-25: Named the mod whose file a method or a block begins in for every caller
 #      Paulinchen  2026-12-24: Took the plan and the names of the mods that are on from a state asked before
 #      Paulinchen  2026-12-21: Named the mod of a backtrace's file and the mod nearest its raise for every caller
@@ -324,39 +326,98 @@ module Mod_Framework
       location ? mod_of(location[0].tr("\\", "/")) : nil
     end
 
-    # Names the mod whose code is nearest the raise in a backtrace, see nearest_mod_frame.
+    # Names the mod a backtrace points at, see frame_in.
     #
     # @param trace [Array<String>, nil] The backtrace, such as an error's or caller.
+    # @param error [Exception, nil] The error the backtrace is of, nil for none.
     # @return [String, nil] The mod's name, nil for a trace of no mod's code.
-    def self.mod_in(trace)
-      parts = Array(trace).map { |frame| Logging.frame_parts(frame) }
-      index = nearest_mod_frame(parts)
-      index ? mod_of(parts[index][0]) : nil
+    def self.mod_in(trace, error = nil)
+      frame = frame_in(trace, error)
+      frame ? mod_of(Logging.frame_parts(frame)[0]) : nil
+    end
+
+    # Finds the mod's code a backtrace points at: the method that refused the arguments of the call
+    # that raised the error, which the trace does not hold, else the frame nearest the raise, see
+    # nearest_mod_frame.
+    #
+    # @param trace [Array<String>, nil] The backtrace, such as an error's or caller.
+    # @param error [Exception, nil] The error the backtrace is of, nil for none.
+    # @return [String, nil] The place as a frame, nil for a trace of no mod's code.
+    def self.frame_in(trace, error = nil)
+      refused = error && CrashGuard::Refused.frame(error)
+      return refused if refused
+
+      frames = Array(trace)
+      index = nearest_mod_frame(frames.map { |frame| Logging.frame_parts(frame) })
+      index ? frames[index] : nil
     end
 
     # Finds the frame of a mod's code nearest the raise that does more than run a wrapped method
     # on.
     #
-    # @remarks A mod's wrap whose next frame toward the raise is the framework's call of the
-    #   wrapped method's code only passes the call on, so it is no caller of what failed there.
+    # @remarks A mod's wrap only passes the call on, so it is no caller of what failed in the method
+    #   it wraps.
     # @param parts [Array<Array>] The trace's frames, as Logging.frame_parts gives each.
     # @return [Integer, nil] The frame's index, nil for none.
     def self.nearest_mod_frame(parts)
       (0...parts.size).find { |index| mod_of(parts[index][0]) && !passes_on?(parts, index) }
     end
 
-    # Tells whether a frame only ran a wrapped method on: the frame toward the raise is the
-    # framework's call of the method's code.
+    # Tells whether a frame only ran a wrapped method on, by a hook or by a wrap of the mod's own.
     #
     # @param parts [Array<Array>] The trace's frames, as Logging.frame_parts gives each.
     # @param index [Integer] The frame.
     # @return [Boolean] Whether it did.
     def self.passes_on?(parts, index)
+      hook_passes_on?(parts, index) || wraps?(parts, index)
+    end
+
+    # Tells whether a frame ran a hooked method on: the frame toward the raise is the framework's
+    # call of the method's code.
+    #
+    # @param parts [Array<Array>] The trace's frames, as Logging.frame_parts gives each.
+    # @param index [Integer] The frame.
+    # @return [Boolean] Whether it did.
+    def self.hook_passes_on?(parts, index)
       return false if index.zero?
 
       path, _line, name = parts[index - 1]
       name == "call" && path == original_file
     end
+
+    # Tells whether a frame is a mod's own wrap of the method that ran toward the raise: both are of
+    # one name and the frame's line runs that method on its own object, see Code.runs_on?, or it holds
+    # the block whose line does.
+    #
+    # @param parts [Array<Array>] The trace's frames, as Logging.frame_parts gives each.
+    # @param index [Integer] The frame.
+    # @return [Boolean] Whether it is.
+    def self.wraps?(parts, index)
+      path, line = parts[index]
+      # A method of the engine called on the line, such as the call of a method object, has a frame of the line.
+      inner = parts.first(index).reverse.find { |each| each.first(2) != [path, line] }
+      return false if inner.nil? || (inner[0] =~ Logging::OWN_FILES && inner[0] != original_file)
+
+      name = method_of(inner)
+      return false unless name && method_of(parts[index]) == name
+
+      code = CrashGuard::Code
+      begun = code.method_at(path, line)
+      (inner[0] == path && begun && begun == code.method_at(path, inner[1])) || code.runs_on?(path, line, inner, name)
+    end
+    private_class_method :wraps?
+
+    # Tells the method a frame runs, by its text where the trace names a block's surroundings or a
+    # method of the engine called on the line.
+    #
+    # @param frame [Array] The frame, as Logging.frame_parts gives it.
+    # @return [String, nil] The method's name, nil for a frame of none.
+    def self.method_of(frame)
+      path, line, name = frame
+      found = path == original_file ? nil : CrashGuard::Code.method_at(path, line)
+      found ? found[0] : name
+    end
+    private_class_method :method_of
 
     # Tells the file of the framework's call of a wrapped method's code, read once.
     #

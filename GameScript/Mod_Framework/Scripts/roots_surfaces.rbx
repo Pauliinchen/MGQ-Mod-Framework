@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Gave the views of the game's windows a viewport for each depth the game gives them
+#                            - Passed over a mod's own wrap of the method that used something freed, as the crash guard does
 #      Paulinchen  2026-12-26: Kept a viewport alive as long as anything lies on it
 #                            - Skipped a tileset picture set for a tilemap freed before, logged with the script line and its mod
 #      Paulinchen  2026-12-25: Left a picture on a viewport alone too while it and the viewport stay where they are
@@ -384,12 +385,11 @@ module Mod_Framework
                  elsif CrashGuard.game_script(outside) then CrashGuard.section_named(outside)
                  else Logging.site([outside])
                  end
-          parts = trace.map { |frame| Logging.frame_parts(frame) }
-          nearest = Mods.nearest_mod_frame(parts)
+          nearest = Mods.frame_in(trace)
           return "#{line} (no mod)" unless nearest
 
-          called = Logging.site([trace[nearest]])
-          "#{line} (#{"called by #{called} of " unless called == line}the mod #{Mods.mod_of(parts[nearest][0])})"
+          called = Logging.site([nearest])
+          "#{line} (#{"called by #{called} of " unless called == line}the mod #{Mods.mod_in([nearest])})"
         end
         private_class_method :place_of
 

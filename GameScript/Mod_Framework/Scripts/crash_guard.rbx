@@ -2,7 +2,8 @@
 #  crash_guard.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Went on after the last question of a defeat scene that failed, instead of back to the map
+#      Paulinchen  2026-12-27: Put a wrong number of arguments down to the mod whose method refused them
+#                            - Went on after the last question of a defeat scene that failed, instead of back to the map
 #                            - Named no mod for a full stack by the methods it hooks, and listed in the log the mods that change what the error passed
 #                            - Caught every error but the game's own quit and F12 reset, running out of memory too
 #                            - Said that the game ran out of memory, blamed no mod for it and freed memory before the way back
@@ -180,17 +181,18 @@ module Mod_Framework
       attr_reader :mods
 
       # @return [Symbol] What named them: :raised (a mod's code raised the error, or called the
-      #   framework's code that did), :called (a mod's code called the code that raised it), :screen
-      #   (it came in a screen of the mod), :hooked (the mods' hooks ran before or around a method
-      #   of the trace), :framework (the framework's code raised it, no mod having called it), :memory (the game ran out of memory, which every
-      #   mod and the game itself fill) or :none.
+      #   framework's code that did), :called (a mod's code called the code that raised it), :refused (a
+      #   mod's method does not take the arguments of the call that raised it), :screen (it came in a
+      #   screen of the mod), :hooked (the mods' hooks ran before or around a method of the trace),
+      #   :framework (the framework's code raised it, no mod having called it), :memory (the game ran
+      #   out of memory, which every mod and the game itself fill) or :none.
       attr_reader :evidence
 
       # Keeps whom an error is put down to.
       #
       # @param mods [Array<String>] The mods named.
       # @param evidence [Symbol] What named them.
-      # @param method [String, nil] The method the mods hook, for :hooked.
+      # @param method [String, nil] The method the mods hook, for :hooked, or the one that refused, for :refused.
       def initialize(mods, evidence, method = nil)
         @mods = mods
         @evidence = evidence
@@ -222,6 +224,7 @@ module Mod_Framework
         case @evidence
         when :raised then "the mod #{@mods[0]}, whose code raised it"
         when :called then "the mod #{@mods[0]}, whose code called the code that raised it"
+        when :refused then "the mod #{@mods[0]}, whose #{@method} does not take the arguments it was called with"
         when :screen then "the mod #{@mods[0]}, whose screen it came in"
         when :hooked then "#{@mods.size == 1 ? 'the mod' : 'the mods'} #{@mods.join(', ')}, whose hooks run before or around #{@method}"
         when :framework then "the Mod Framework, whose code raised it"
@@ -1721,6 +1724,9 @@ module Mod_Framework
     def self.blame_or_none(error, scene)
       return Blame.new([], :memory) if out_of_memory?(error)
 
+      refused = Refused.frame(error)
+      return Blame.new([Mods.mod_in([refused])], :refused, Logging.frame_parts(refused)[2]) if refused
+
       blame(error.backtrace, scene, error.is_a?(SystemStackError))
     rescue StandardError => e
       log("naming the mod failed, so none is named: #{Logging.failure(e)}")
@@ -1830,7 +1836,7 @@ module Mod_Framework
     end
 
     # Names the mods whose wraps of a method run around a frame of its code: going out from the
-    # frame, each mod's frame that only passes the call on, past the framework's own frames, up to
+    # frame, each mod's frame that a hook runs around it, past the framework's own frames, up to
     # the first frame that is neither.
     #
     # @param parts [Array<Array>] The trace's frames, see Logging.frame_parts.
@@ -1841,7 +1847,7 @@ module Mod_Framework
       (index + 1...parts.size).each do |outer|
         path = parts[outer][0]
         next if path =~ Logging::OWN_FILES
-        break unless Mods.passes_on?(parts, outer)
+        break unless Mods.hook_passes_on?(parts, outer)
 
         mods << Mods.mod_of(path)
       end
