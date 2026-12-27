@@ -4,6 +4,8 @@
 //  Changelog:
 //      Paulinchen  2026-12-27: Asked the scripts for the rows a box that scrolls them needs
 //                            - Told the scripts the least length of a scrollbar's thumb
+//                            - Scrolled a list back to its cursor by confirm and the arrows instead of moving the cursor with
+//                              the wheel
 //      Paulinchen  2026-12-26: Placed the columns by the screen's width
 //      Paulinchen  2026-12-24: Gave the focus back below once a root's focused part went and the root holds no buttons
 //                            - Put a root of the UI layer on top as it rises to a greater depth, and back at its place as it goes down
@@ -418,7 +420,8 @@ internal sealed partial class ComponentTree : IUiModel
     private long _settledLearned = -1;
 
     /// <summary>
-    /// The lists whose cursor, rows or columns the scripts set, scrolled to show the cursor after the layout.
+    /// The lists whose cursor, rows or columns the scripts set, scrolled to show the cursor after the
+    /// layout; not one the player scrolled away from its cursor while the cursor stays on its row.
     /// </summary>
     private readonly HashSet<Node> _cursorsSet = [];
 
@@ -1065,8 +1068,9 @@ internal sealed partial class ComponentTree : IUiModel
         {
             bool hidden = !node.Visible;
             int z = node.Z;
+            int? leftAt = Scroll.ShowsCursor(node) ? null : node.Cursor;
             Refuse(node.Id, node.Apply(props), false);
-            if (props.ContainsKey("index") || props.ContainsKey("rows") || props.ContainsKey("row_cells"))
+            if ((props.ContainsKey("index") || props.ContainsKey("rows") || props.ContainsKey("row_cells")) && node.Cursor != leftAt)
             {
                 _cursorsSet.Add(node);
             }
@@ -1933,25 +1937,33 @@ internal sealed partial class ComponentTree : IUiModel
     private void Page(Node node, int direction) => Scrolled(node, Scroll.By(node, direction * Scroll.PageStep(node)));
 
     /// <summary>
-    /// Follows a scroll: a list's cursor stays in sight, and what a box holds is laid out again.
+    /// Follows a scroll: what a box holds is laid out again, while a list's cursor stays on its row.
     /// </summary>
     /// <param name="node">The list or box.</param>
     /// <param name="moved">Whether it scrolled.</param>
     private void Scrolled(Node node, bool moved)
     {
-        if (!moved)
-        {
-            return;
-        }
-
-        if (node.Kind != NodeKind.List)
+        if (moved && node.Kind != NodeKind.List)
         {
             _relayout = true;
         }
-        else if (Scroll.CursorInSight(node) is int row)
+    }
+
+    /// <summary>
+    /// Scrolls a list back to its cursor once the player scrolled it out of sight, so a key never acts
+    /// on a row the player does not see.
+    /// </summary>
+    /// <param name="node">The component a key is for.</param>
+    /// <returns>Whether it is a list whose cursor was out of sight.</returns>
+    private static bool BroughtBack(Node node)
+    {
+        bool away = node.Kind == NodeKind.List && node.Acts && !Scroll.ShowsCursor(node);
+        if (away)
         {
-            MoveCursor(node, row, false);
+            Scroll.ShowCursor(node);
         }
+
+        return away;
     }
 
     /// <summary>
@@ -2172,12 +2184,12 @@ internal sealed partial class ComponentTree : IUiModel
 
     /// <summary>
     /// Takes confirm on the focused component: a list submits its cursor row, any other is clicked,
-    /// a disabled one buzzes.
+    /// a disabled one buzzes; a list scrolled away from its cursor only comes back to it.
     /// </summary>
     /// <param name="focus">The focused component.</param>
     private void Confirm(Node focus)
     {
-        if (ConfirmDrag(focus))
+        if (ConfirmDrag(focus) || BroughtBack(focus))
         {
         }
         else if (!Focus.Enabled(focus))

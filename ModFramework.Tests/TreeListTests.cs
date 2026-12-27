@@ -2,6 +2,7 @@
 //  TreeListTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Checked that the wheel leaves the cursor and the keys come back to it
 //      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
 //                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-12-10: Checked that a fresh UP on the first line of a list that up_cancels takes cancel
@@ -81,8 +82,9 @@ public sealed class TreeListTests
     private readonly TreeHarness _tree = new();
 
     /// <summary>
-    /// Asserts that a list scrolls by the wheel, Page Down and its dragged thumb with its cursor kept
-    /// in sight, also as its columns change; that the scripts scroll a box back to its top and a box emptied of its last child
+    /// Asserts that a list whose cursor follows the pointer scrolls by the wheel with the cursor under
+    /// the pointer, by Page Down with it and by its dragged thumb without it; that the cursor stays in
+    /// sight as the columns change; that the scripts scroll a box back to its top and a box emptied of its last child
     /// scrolls nothing any more; that DOWN scrolls a focused box by a line, while one that keeps its
     /// ends keeps the focus at its top; and that a part that takes the wheel itself is told its
     /// notches, unless it is disabled.
@@ -106,7 +108,7 @@ public sealed class TreeListTests
         _tree.Point(195, 98);
         report = _tree.Frame();
         Assert.Equal(new RubyArray { 15, 5, 20 }, report["scroll"].AsHash()[2]);
-        Assert.Equal(["2 change 15"], Events(report));
+        Assert.Empty(Events(report));
 
         var cards = new TreeHarness();
         cards.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 9), ("size", Pair(300, 100)), ("row_height", 50), ("row_cells", 3), ("index", 8))));
@@ -139,6 +141,40 @@ public sealed class TreeListTests
         box.Frame(Set(11, "enabled", false));
         box.Input.Notches = 1;
         Assert.DoesNotContain(Events(box.Frame()), text => text.Contains("wheel", System.StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Asserts that the wheel leaves the cursor of a list in a window on its row, also while its rows
+    /// come from the scripts again; that confirm then only brings the cursor back into sight; and that
+    /// an arrow comes back to it and moves on from there.
+    /// </summary>
+    [Fact]
+    public void Wheel_LeavesTheCursorAndTheKeysComeBackToIt()
+    {
+        RubyHash opened = _tree.Frame(Adds(
+            Node(1, null, "window", ("layer", true), ("captures", true)),
+            Node(2, 1, "list", ("rows", 20), ("index", 0), Measured(200, 120))));
+        int[] list = Rect(opened, 2);
+        _tree.Point(list[0] + 10, list[1] + 10);
+        _tree.Frame();
+        RubyHash Turn()
+        {
+            _tree.Input.Notches = -4;
+            return _tree.Frame();
+        }
+
+        RubyHash turned = Turn();
+        Assert.Equal(new RubyArray { 4, 5, 20 }, turned["scroll"].AsHash()[2]);
+        Assert.DoesNotContain(Events(turned), text => text.StartsWith("2 change", System.StringComparison.Ordinal));
+        Assert.True(_tree.Frame(Set(2, "rows", 21))["scroll"].AsHash()[2].AsArray()[0].AsInt() == 4);
+        RubyHash confirmed = _tree.Press(UiButton.Confirm);
+        Assert.Equal(new RubyArray { 0, 5, 21 }, confirmed["scroll"].AsHash()[2]);
+        Assert.DoesNotContain("2 submit 0", Events(confirmed));
+        Assert.Contains("2 submit 0", Events(_tree.Press(UiButton.Confirm)));
+        Turn();
+        RubyHash moved = _tree.Press(UiButton.Down);
+        Assert.Equal(new RubyArray { 0, 5, 21 }, moved["scroll"].AsHash()[2]);
+        Assert.Contains("2 change 1", Events(moved));
     }
 
     /// <summary>

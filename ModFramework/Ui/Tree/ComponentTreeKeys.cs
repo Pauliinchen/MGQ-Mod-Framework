@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-27: Told LEFT and RIGHT to a box that scrolls and asks for them
+//                            - Scrolled a list back to its cursor before an arrow or a page moves it
 //      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
 //      Paulinchen  2026-12-10: Took a fresh UP on the first line of a list that up_cancels as cancel
 //                            - Kept the plain arrows' ways back, slides and tabs inside the area the focus lies in
@@ -396,8 +397,10 @@ internal sealed partial class ComponentTree
             return;
         }
 
-        Scroll.To(list, list.ScrollTop + step * System.Math.Max(list.ScrollShown, 1));
-        StepCursor(list, step * System.Math.Max(list.ScrollShown, 1) * list.RowCells);
+        BroughtBack(list);
+        int lines = step * Scroll.PageStep(list);
+        Scroll.By(list, lines);
+        StepCursor(list, lines * list.RowCells);
     }
 
     /// <summary>
@@ -1711,7 +1714,8 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Takes the arrows and the shoulders in a focused list. LEFT and RIGHT, which a list does not
+    /// Takes the arrows and the shoulders in a focused list, which first comes back to its cursor
+    /// where the player scrolled it away. LEFT and RIGHT, which a list does not
     /// use, move the focus out of it. A list of a root of the UI layer wraps on a fresh press at its
     /// end and stops for a held arrow, but at the edge an arrow brought the focus in from a fresh
     /// press of the opposite arrow walks back, a fresh UP on the first line of a list that
@@ -1725,6 +1729,11 @@ internal sealed partial class ComponentTree
     /// <param name="carrying">Whether the list carries a row.</param>
     private void ListArrows(Node focus, UiButtons buttons, int vertical, int horizontal, int page, bool carrying)
     {
+        if (vertical != 0 || horizontal != 0)
+        {
+            BroughtBack(focus);
+        }
+
         if (page != 0)
         {
             if (focus.ShoulderPages)
@@ -2511,13 +2520,15 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Moves the focus to a component a key found, with the cursor sound, and shows its tooltip.
+    /// Moves the focus to a component a key found, with the cursor sound, a list scrolled back to its
+    /// cursor, and shows its tooltip.
     /// </summary>
     /// <param name="node">The component, null for none.</param>
     private void MoveFocus(Node? node)
     {
         if (node is not null && node != _focus && TryFocus(node))
         {
+            BroughtBack(node);
             Cue(UiCue.Cursor);
             Reveal(node);
             ShowFocusTip(node);

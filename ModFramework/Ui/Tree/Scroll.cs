@@ -5,6 +5,7 @@
 //      Paulinchen  2026-12-27: Scrolled a box by the number of its rows
 //                            - Kept the thumb long enough to take
 //                            - Moved a list or a box by a step and told how long a page is
+//                            - Told whether a list shows its cursor in place of moving the cursor into sight
 //      Paulinchen  2026-12-22: Let a box that kept to its end go once the player scrolls it
 //      Paulinchen  2026-11-15: Kept the heading rows after a list's last row in sight with the cursor on that row
 //      Paulinchen  2026-11-09: Found rows and tracks inside what is left of a list's or a box's padding
@@ -247,23 +248,14 @@ internal static class Scroll
     }
 
     /// <summary>
-    /// Moves a list's cursor onto the lines it shows, in the same column, after the list scrolled
-    /// away from it.
+    /// Tells whether a component shows its cursor's line.
     /// </summary>
-    /// <param name="list">The list.</param>
-    /// <returns>The row the cursor moves to, null when it stays.</returns>
-    public static int? CursorInSight(Node list)
+    /// <param name="node">The component, a list or another one.</param>
+    /// <returns>Whether it does; true for one without a cursor or not laid out yet.</returns>
+    public static bool ShowsCursor(Node node)
     {
-        if (list.Cursor < 0 || list.ScrollShown <= 0)
-        {
-            return null;
-        }
-
-        int line = Math.Min(Math.Max(list.Cursor / list.RowCells, list.ScrollTop), list.ScrollTop + list.ScrollShown - 1);
-        int row = Math.Min(line * list.RowCells + list.Cursor % list.RowCells, list.Rows - 1);
-        int toward = row < list.Cursor ? 1 : -1;
-        row = StopFrom(list, row, toward) ?? StopFrom(list, row, -toward) ?? list.Cursor;
-        return row == list.Cursor ? null : row;
+        int line = node.Cursor / node.RowCells;
+        return node.Cursor < 0 || node.ScrollShown <= 0 || (line >= node.ScrollTop && line < node.ScrollTop + node.ScrollShown);
     }
 
     /// <summary>

@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-27: Scrolled a dragged thumb only as the pointer moved
+//                            - Left the cursor of a list on its row as the wheel or the scrollbar scrolls it
 //      Paulinchen  2026-12-14: Hid the tooltip while the player arranges the boxes
 //      Paulinchen  2026-12-11: Eased a text that scrolls by itself a line a notch of the wheel
 //      Paulinchen  2026-12-02: Picked the spot of a plane under the pointer by a press and a drag, told as done once the drag ended,
@@ -157,7 +158,7 @@ internal sealed partial class ComponentTree
             return;
         }
 
-        int? row = target is { Node.Kind: NodeKind.List } onList ? Scroll.RowAt(onList.Node, LocalX(onList.Node, point.X), LocalY(onList.Node, point.Y)) : null;
+        int? row = target is { Node.Kind: NodeKind.List } onList ? RowUnder(onList.Node, point) : null;
         if (target is { } refused && !Fresh(refused.Root) && InRightPart(refused.Node)
             && (!Focus.Enabled(refused.Node) || (row is int at && refused.Node.DisabledRows.Contains(at))))
         {
@@ -270,6 +271,11 @@ internal sealed partial class ComponentTree
     /// <param name="focus">The focused component.</param>
     private void OpenContext(Node part, Node focus)
     {
+        if (BroughtBack(focus))
+        {
+            return;
+        }
+
         if (focus.Kind == NodeKind.List && focus.DisabledRows.Contains(focus.Cursor))
         {
             Cue(UiCue.Buzzer);
@@ -295,7 +301,7 @@ internal sealed partial class ComponentTree
     /// Follows the pointer and the mouse: the root and the component under it, a list's row under a
     /// pointer that moved, which takes the cursor or, in a list whose cursor does not follow the
     /// pointer, a frame, and nothing in a list to read, presses and clicks, a row the pointer drags out of its place in a list that
-    /// lets it, the wheel, the scrollbar's thumb, a slider's knob, the cell under the pointer on a rating and the tooltip.
+    /// lets it, the wheel, which leaves the cursor but in a list where it follows the pointer, the scrollbar's thumb, a slider's knob, the cell under the pointer on a rating and the tooltip.
     /// While the left Alt is held the player arranges the boxes, so presses go to the layout and no
     /// tooltip shows.
     /// </summary>
@@ -323,7 +329,7 @@ internal sealed partial class ComponentTree
         SetHover(target?.Node);
         FollowPreview(target?.Node, point);
         (Node List, int Row)? framed = null;
-        if (target is { Node.Kind: NodeKind.List, Node.Acts: true, OnBar: false } onList && Focus.Enabled(onList.Node) && Scroll.RowAt(onList.Node, LocalX(onList.Node, point!.Value.X), LocalY(onList.Node, point!.Value.Y)) is int row)
+        if (target is { Node.Kind: NodeKind.List, Node.Acts: true, OnBar: false } onList && Focus.Enabled(onList.Node) && RowUnder(onList.Node, point!.Value) is int row)
         {
             if (moved && _pressed == onList.Node && onList.Node is { Reorder: true, Moving: false } && _pressedRow >= 0 && row != _pressedRow && _input.LeftDown
                 && !onList.Node.DisabledRows.Contains(_pressedRow))
@@ -372,6 +378,10 @@ internal sealed partial class ComponentTree
         if (_input.Notches != 0 && target is { } wheeled)
         {
             Wheel(wheeled.Node, _input.Notches);
+            if (wheeled.Node is { Kind: NodeKind.List, Acts: true } turned && (turned.Moving || FollowsPointer(turned)) && RowUnder(turned, point!.Value) is int under)
+            {
+                MoveCursor(turned, under, false);
+            }
         }
 
         FollowTip(target, point, moved);
@@ -398,6 +408,14 @@ internal sealed partial class ComponentTree
             HideTip();
         }
     }
+
+    /// <summary>
+    /// Tells which row of a list lies under a point of the screen.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    /// <param name="point">The point.</param>
+    /// <returns>The row, null outside its rows.</returns>
+    private static int? RowUnder(Node list, (int X, int Y) point) => Scroll.RowAt(list, LocalX(list, point.X), LocalY(list, point.Y));
 
     /// <summary>
     /// Takes a left press: on a component, its root comes to the top of its depth, a disabled one
@@ -495,7 +513,7 @@ internal sealed partial class ComponentTree
         PressDrag(node, point);
         _pressed = node;
         _pressedTwice = _input.DoubleClicked;
-        if (node is { Kind: NodeKind.List, Acts: true } && Scroll.RowAt(node, LocalX(node, point.X), LocalY(node, point.Y)) is int row)
+        if (node is { Kind: NodeKind.List, Acts: true } && RowUnder(node, point) is int row)
         {
             _pressedRow = row;
             _pressedOnCursor = row == node.Cursor || node.ClickPicks;
@@ -603,21 +621,21 @@ internal sealed partial class ComponentTree
         }
 
         int row = _pressedRow;
-        if (row >= 0 && point is { } onBox && Scroll.RowAt(pressed, LocalX(pressed, onBox.X), LocalY(pressed, onBox.Y)) == row
+        if (row >= 0 && point is { } onBox && RowUnder(pressed, onBox) == row
             && pressed.BoxEnds.TryGetValue(row, out int boxEnd) && Scroll.XInCell(pressed, LocalX(pressed, onBox.X)) < boxEnd)
         {
             SubmitOnce(pressed, row);
             return;
         }
 
-        if (row >= 0 && pressed.ToggleRows.ContainsKey(row) && point is { } clicked && Scroll.RowAt(pressed, LocalX(pressed, clicked.X), LocalY(pressed, clicked.Y)) == row)
+        if (row >= 0 && pressed.ToggleRows.ContainsKey(row) && point is { } clicked && RowUnder(pressed, clicked) == row)
         {
             Event(pressed.Id, "row_click", row);
             _events[^1].AsArray().Add(_pressedOnCursor);
             return;
         }
 
-        if (row < 0 || !_pressedOnCursor || point is not { } spot || Scroll.RowAt(pressed, LocalX(pressed, spot.X), LocalY(pressed, spot.Y)) != row)
+        if (row < 0 || !_pressedOnCursor || point is not { } spot || RowUnder(pressed, spot) != row)
         {
             return;
         }
@@ -865,7 +883,7 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Scrolls the nearest list, box or text the pointer is in whose content outgrows it by the
-    /// wheel's notches, passing over the disabled ones; a text that scrolls by itself eases there, a
+    /// wheel's notches, a list's cursor staying on its row, passing over the disabled ones; a text that scrolls by itself eases there, a
     /// line a notch.
     /// </summary>
     /// <param name="node">The component under the pointer.</param>

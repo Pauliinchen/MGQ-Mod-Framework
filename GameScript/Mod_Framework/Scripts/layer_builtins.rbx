@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-27: Let a paper scroll any number of rows with row_count: and rows_from:, go to one with scroll_to_row and take Left and Right by on_side
 #                            - Gave a paper spacing:
+#                            - Told that the wheel leaves a list's cursor on its row
 #      Paulinchen  2026-12-26: Told that columns of a stack in game: end at the right edge as the game ends them there
 #      Paulinchen  2026-12-24: Let a window lie with the dialogs by layer: :dialogs
 #                            - Took theme: :player, the player's pick, on every built-in and on a patched game window
@@ -2033,7 +2034,7 @@ module Mod_Framework
                             :pad => "the d-pad moves; A picks",
                             :mouse => "a click moves the cursor there, and a click on the cursor's row picks it, with click_picks: a click on any row; a click on a row's box moves the cursor there and picks at once; a click on a toggle presses it; " \
                                       "a click on the left or right half of a row's value steps it; " \
-                                      "with reorder:, a drag moves a row within its group; the wheel scrolls",
+                                      "with reorder:, a drag moves a row within its group; the wheel scrolls and leaves the cursor on its row, to which an arrow or confirm comes back",
                             :make => lambda { |options| List.new(options) },
                             :reads => GAME_PANE_READS, :follow => GAME_PANE_FOLLOW,
                             :options => lambda do |params|
