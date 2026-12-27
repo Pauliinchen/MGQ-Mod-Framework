@@ -1958,8 +1958,8 @@ internal sealed partial class ComponentTree : IUiModel
     }
 
     /// <summary>
-    /// Scrolls a list back to its cursor once the player scrolled it out of sight, so confirm, an arrow
-    /// or a context menu by a key never acts on a row the player does not see.
+    /// Scrolls a list back to its cursor once the player scrolled it out of sight, so no key acts on a
+    /// row the player does not see.
     /// </summary>
     /// <param name="node">The component a key is for.</param>
     /// <returns>Whether it is a list whose cursor was out of sight.</returns>

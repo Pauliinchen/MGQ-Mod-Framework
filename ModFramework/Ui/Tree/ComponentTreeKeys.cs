@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-27: Told LEFT and RIGHT to a box that scrolls and asks for them
 //                            - Scrolled a list back to its cursor before an arrow or a page moves it
+//                            - Only brought back a cursor out of sight by LEFT and RIGHT, a button a part takes and Move Up and Move Down
 //      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
 //      Paulinchen  2026-12-10: Took a fresh UP on the first line of a list that up_cancels as cancel
 //                            - Kept the plain arrows' ways back, slides and tabs inside the area the focus lies in
@@ -408,6 +409,7 @@ internal sealed partial class ComponentTree
     /// went down, in a root of the UI layer, and marks the keys that pressed it taken; a button held
     /// since before its root opened acts only once pressed again. While the game hotkey the part
     /// names for the button is bound, its key presses it and of the button only a gamepad's press.
+    /// With the focus on a list whose cursor is out of sight the press only comes back to it.
     /// </summary>
     private void PressExtraButtons()
     {
@@ -434,7 +436,11 @@ internal sealed partial class ComponentTree
                 continue;
             }
 
-            Event(part.Id, "button", button.ToString());
+            if (_focus is not { } focus || !BroughtBack(focus))
+            {
+                Event(part.Id, "button", button.ToString());
+            }
+
             if (byButton)
             {
                 foreach (int code in Keys().Binding.KeysOf(button.ToString()))
@@ -1032,7 +1038,8 @@ internal sealed partial class ComponentTree
     /// Moves the cursor's row of the focused list one place up or down within its group by the
     /// framework's move hotkeys, in a root of the UI layer whose list takes them and carries no
     /// row: the row and the cursor go together, with the cursor sound; a heading, a disabled row and
-    /// a row at its group's end stay, with the buzzer.
+    /// a row at its group's end stay, with the buzzer; a list scrolled away from its cursor only comes
+    /// back to it.
     /// </summary>
     /// <remarks>Only the framework's mod list takes them; other lists move their rows by a drag.</remarks>
     /// <param name="name">The hotkey's name.</param>
@@ -1059,6 +1066,11 @@ internal sealed partial class ComponentTree
         }
 
         _taken.Add(code);
+        if (BroughtBack(list))
+        {
+            return true;
+        }
+
         int from = list.Cursor;
         int to = from + step;
         if (MoveRefusal(list, from, to) is { } why)
@@ -1715,8 +1727,8 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Takes the arrows and the shoulders in a focused list, which first comes back to its cursor
-    /// where the player scrolled it away. LEFT and RIGHT, which a list does not
-    /// use, move the focus out of it. A list of a root of the UI layer wraps on a fresh press at its
+    /// where the player scrolled it away, and does nothing else for LEFT and RIGHT then. Those, which a
+    /// list does not use, move the focus out of it. A list of a root of the UI layer wraps on a fresh press at its
     /// end and stops for a held arrow, but at the edge an arrow brought the focus in from a fresh
     /// press of the opposite arrow walks back, a fresh UP on the first line of a list that
     /// up_cancels takes cancel, and a row there that uses LEFT and RIGHT keeps the focus at its ends.
@@ -1729,9 +1741,9 @@ internal sealed partial class ComponentTree
     /// <param name="carrying">Whether the list carries a row.</param>
     private void ListArrows(Node focus, UiButtons buttons, int vertical, int horizontal, int page, bool carrying)
     {
-        if (vertical != 0 || horizontal != 0)
+        if ((vertical != 0 || horizontal != 0) && BroughtBack(focus) && vertical == 0)
         {
-            BroughtBack(focus);
+            return;
         }
 
         if (page != 0)

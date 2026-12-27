@@ -403,7 +403,7 @@ Written `list items, ...`.
 
 **Pad:** the d-pad moves; A picks
 
-**Mouse:** a click moves the cursor there, and a click on the cursor's row picks it, with click_picks: a click on any row; a click on a row's box moves the cursor there and picks at once; a click on a toggle presses it; a click on the left or right half of a row's value steps it; with reorder:, a drag moves a row within its group; the wheel scrolls and leaves the cursor on its row, to which an arrow or confirm comes back
+**Mouse:** a click moves the cursor there, and a click on the cursor's row picks it, with click_picks: a click on any row; a click on a row's box moves the cursor there and picks at once; a click on a toggle presses it; a click on the left or right half of a row's value steps it; with reorder:, a drag moves a row within its group; the wheel scrolls and leaves the cursor on its row, to which an arrow, confirm, a button of on_button: or Move Up and Move Down come back
 <!-- /generated -->
 
 <!-- nav -->

@@ -406,8 +406,9 @@ end
   Cancel on the part the window opened on closes it at once, whichever way the player came back.
 - A window ignores a press that began before it opened, so a held message skip never answers it.
 - Inside a window the pointer lights only the row of a list under it. The wheel and the
-  scrollbar scroll a list and leave its cursor on its row; the next arrow comes back to the cursor
-  and moves on from there, and confirm only comes back to it. `context_menu:` on any part
+  scrollbar scroll a list and leave its cursor on its row; Up or Down comes back to the cursor
+  and moves on from there, while Left, Right, confirm, a button of `on_button:` and Move Up or Move
+  Down only come back to it. `context_menu:` on any part
   opens a menu on a right click, the Menu key or a gamepad's confirm held half a second;
   `on_right_click:` on a part takes the right click itself instead. A right click anywhere else, or
   on a part whose menu has no choices at that moment, is cancel, one step; while a text field

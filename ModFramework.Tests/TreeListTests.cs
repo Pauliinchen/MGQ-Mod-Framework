@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-27: Checked that the wheel leaves the cursor and the keys come back to it
+//                            - Checked that RIGHT, a button and Move Down only bring back a cursor out of sight
 //      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
 //                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-12-10: Checked that a fresh UP on the first line of a list that up_cancels takes cancel
@@ -180,6 +181,42 @@ public sealed class TreeListTests
         RubyHash moved = _tree.Press(UiButton.Down);
         Assert.Equal(new RubyArray { 0, 5, 21 }, moved["scroll"].AsHash()[2]);
         Assert.Contains("2 change 1", Events(moved));
+    }
+
+    /// <summary>
+    /// Asserts that a button of the game a list or the window around it takes, RIGHT on a row's value and
+    /// Move Down act on the cursor's row only while it shows: with the row scrolled away the press only
+    /// brings it back, and the next one acts.
+    /// </summary>
+    [Fact]
+    public void ButtonsOfARow_OnlyBringBackACursorOutOfSight()
+    {
+        const int PressedZ = (1 << (int)UiExtraButton.Z) | (1 << ((2 * UiExtraButtons.Count) + (int)UiExtraButton.Z));
+        const int PressedY = (1 << (int)UiExtraButton.Y) | (1 << ((2 * UiExtraButtons.Count) + (int)UiExtraButton.Y));
+        RubyHash tree = Adds(
+            Node(1, null, "window", ("layer", true), ("captures", true), ("extra_buttons", new RubyArray { "Y" })),
+            Node(2, 1, "list", ("rows", 20), ("index", 0), ("reorder", true), ("move_hotkeys", true), ("sides", true), ("value_rows", new RubyArray { 0 }), ("extra_buttons", new RubyArray { "Z" }), Measured(200, 120)));
+        tree["hotkeys"] = Hotkeys(("list_move_down", MoveDownKey))["hotkeys"];
+        int[] list = Rect(_tree.Frame(tree), 2);
+        _tree.Point(list[0] + 10, list[1] + 10);
+        _tree.Frame();
+        foreach ((System.Func<RubyHash> press, string acted) in new (System.Func<RubyHash>, string)[]
+        {
+            (() => _tree.Frame(extra: PressedZ), "2 button Z"),
+            (() => _tree.Frame(extra: PressedY), "1 button Y"),
+            (() => _tree.Press(UiButton.Right), "2 side 0 1"),
+            (() => _tree.Key(MoveDownKey), "2 reorder 0 1"),
+        })
+        {
+            _tree.Input.Notches = -4;
+            _tree.Frame();
+            RubyHash back = press();
+            Assert.DoesNotContain(acted, Events(back));
+            Assert.Equal(new RubyArray { 0, 5, 20 }, back["scroll"].AsHash()[2]);
+            _tree.Frame();
+            Assert.Contains(acted, Events(press()));
+            _tree.Frame();
+        }
     }
 
     /// <summary>
