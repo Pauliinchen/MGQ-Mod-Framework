@@ -2,6 +2,8 @@
 #  layer_builtins_pages.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Gave a page view groups:, each with its title, its items, its none line and how it starts
+#                            - Gave its head and its pane a title and a picture, the head a note and the pane its paragraphs
 #      Paulinchen  2026-11-20: Documented the id an expansion panel's title row takes
 #      Paulinchen  2026-11-09: Gave a page view label_width: and documented its entries' label:
 #      Paulinchen  2026-11-07: Gave a table highlight:, a text drawn on the picked color wherever it occurs
@@ -120,22 +122,24 @@ module Mod_Framework
                             :args => [:items], :content => true,
                             :params => { :items => { :type => :array, :default => [], :doc => "the items, one entry each" },
                                          :group => { :kind => :item,
-                                                     :doc => "an item's group, such as \"Seeds\": its items stand under its row, which counts them, \"Seeds (2)\"; the groups in the order of their first items, items without one above every group; " \
-                                                             "an owner who keeps the folds or shows empty groups lays its groups out through row: instead" },
+                                                     :doc => "an item's group, such as \"Seeds\": its items stand under its row, which counts them, \"Seeds (2)\"; the groups in the order of their first items, items without one above every group" },
+                                         :groups => { :type => :array,
+                                                      :doc => "groups handed whole, under the items without one, each { title: \"Seeds\", items: [...] }: its row counts its items, \"Seeds (2)\", an empty group's too; " \
+                                                              "none: is a dim line under an empty one, such as \"None right now.\", folded: true starts it folded, and key: names it for on_fold in place of its title" },
                                          :text => { :kind => :item, :doc => "an item's entry text; the item itself by default" },
                                          :icon => { :kind => :item, :doc => "an item's icon before its text" },
                                          :right => { :kind => :item, :doc => "what an item's entry says at its right end, such as \"68%\"" },
                                          :row => { :kind => :item,
-                                                   :doc => "an item's whole entry, a list row such as { text:, right:, gauge: 0.68, faint: true }, its label: a caption in the system color in a column before its text; for groups the owner lays out itself, " \
+                                                   :doc => "an item's whole entry, a list row such as { text:, right:, gauge: 0.68, faint: true }, its label: a caption in the system color in a column before its text; where a mod keeps a group's fold itself, " \
                                                            "a group's row { group: key, text: \"Passed (3)\", open: false }, which folds the entries after it up to the next group " \
                                                            "and whose open: wins over the player's fold, or a dim line the cursor passes, { none: \"None right now.\" }, such as " \
                                                            "under a group without entries" },
-                                         :label_width => { :type => :measure, :doc => "the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default" },
+                                         :label_width => { :type => :measure, :doc => "the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default, those of folded groups too" },
                                          :bind => { :kind => :bind, :doc => "the state that holds the picked item, or the pick: of page_head, both ways" },
                                          :head => { :kind => :content, :doc => "markup of the head over the list and the pane, as page_head holds it" },
                                          :pane => { :kind => :content, :doc => "markup of what the pane shows, as page_pane holds it" } },
                             :events => { :change => "the item the cursor moved to, or the pick: of page_head as the head took the focus",
-                                         :fold => "the group the player folded or opened, and whether it is open now" },
+                                         :fold => "the group the player folded or opened, its key: or its title, and whether it is open now; a page view with an id: keeps its folds while the game runs" },
                             :keys => "Up and Down pick an entry or a group and wrap at the ends on a fresh press; confirm folds a group, or moves the focus into the pane " \
                                      "onto its first part that takes the keys, or onto the pane itself while it holds none, where Up and Down scroll it; cancel there goes " \
                                      "back to the list; Page Up and Page Down scroll the pane a page, also from the list; Q and W never scroll it, they reach the " \
@@ -144,33 +148,89 @@ module Mod_Framework
                                     "the shoulders step the tabs in view, else the window's on_page, else scroll the pane a page",
                             :mouse => "a click picks an entry or folds a group, a click on the picked entry goes into the pane; the wheel scrolls the list or the pane under the pointer",
                             :places => "`page_head` (the head over the list and the pane), `page_pane` (what the pane shows)",
-                            :make => lambda do |options|
-                              view = PageView.new(options)
-                              view.list.round = nil
-                              view.list.leave_ends = false
-                              view.list.acts = true
-                              view
-                            end,
-                            :options => lambda do |params|
-                              common(params).merge(:root_pages => false, :label_width => params[:label_width])
-                            end,
+                            :make => lambda { |options| PageView.new(options) },
+                            :options => lambda { |params| common(params).merge(:label_width => params[:label_width]) },
                             :wire => lambda { |part| Layer.wire_page_view(part) },
                             :sync => lambda { |part, wanted| Layer.sync_page_view(part, wanted) },
                             :synced => lambda { |part| Layer.show_page_view(part) })
+
+        # The side of the picture of a page's head.
+        PAGE_HEAD_PICTURE = 64
+
+        # The room between two paragraphs of a page's pane, beside the spacing of its parts.
+        PARAGRAPH_ROOM = 8
+
+        # Writes a page view's head: its picture or icon, then its title with its note over what its
+        # block holds.
+        #
+        # @param markup [Object] What writes the markup.
+        # @param params [Hash] The head's params.
+        # @param content [Proc, nil] Its block.
+        def self.page_head(markup, params, content)
+          markup.stack(:row => true) do
+            if params[:avatar]
+              markup.avatar({ :shape => :box, :width => PAGE_HEAD_PICTURE, :height => PAGE_HEAD_PICTURE }.merge(params[:avatar]))
+            elsif params[:icon]
+              markup.icon(params[:icon])
+            end
+            markup.stack(:grow => 1) do
+              if params[:title] || params[:note]
+                markup.stack(:row => true) do
+                  markup.text(params[:title].to_s, :typo => :subtitle1, :most_lines => 1, :grow => 1)
+                  markup.text(params[:note].to_s, :color => :dim) if params[:note]
+                end
+              end
+              content.call if content
+            end
+          end
+        end
+
+        # Writes what a page view's pane shows: its picture beside its title, its paragraphs, then
+        # what its block holds.
+        #
+        # @param markup [Object] What writes the markup.
+        # @param params [Hash] The pane's params.
+        # @param content [Proc, nil] Its block.
+        def self.page_pane(markup, params, content)
+          if params[:title] || params[:avatar]
+            markup.stack(:row => true) do
+              markup.avatar({ :size => :medium }.merge(params[:avatar])) if params[:avatar]
+              markup.text(params[:title].to_s, :typo => :subtitle2, :wrap => true, :grow => 1)
+            end
+          end
+          Array(params[:texts]).each_with_index do |paragraph, place|
+            markup.stack(:height => PARAGRAPH_ROOM) {} if place > 0
+            markup.text(paragraph.to_s, :wrap => true)
+          end
+          content.call if content
+        end
 
         Declarations.define(:page_head,
                             :summary => "The head of a page view over its list and its pane, such as what the page is about.", :content => true, :inside => [:page_view],
                             :params => { :pick => { :doc => "what the head stands for: it is then a stop of the keys over the list, and taking the focus or a click " \
                                                              "tells on_change of its page view with it, such as the party's gold the pane then shows" },
+                                         :title => { :type => :text, :doc => "its title, over what its block holds" },
+                                         :note => { :type => :text, :doc => "a dim note at the right end of its title" },
+                                         :avatar => { :doc => "who it is about, left of its title and its block: the params of an avatar, such as { character: 1, image: :sprite }, in a square of 64 px unless they say otherwise" },
+                                         :icon => { :type => :icon, :doc => "an icon in place of avatar:" },
                                          :spacing => { :values => (0..6).to_a, :default => 1, :doc => "room between its parts, 4 px a unit" } },
                             :make => lambda { |options| Stack.new(options) },
-                            :options => lambda { |params| common(params).merge(:layout => :column, :gap => spacing(params[:spacing] || 1), :grow => 1) })
+                            :options => lambda { |params| common(params).merge(:layout => :column, :gap => spacing(params[:spacing] || 1), :grow => 1) },
+                            :around => lambda do |params, content|
+                              [:title, :avatar, :icon].any? { |name| params[name] } ? lambda { Builtins.page_head(self, params, content) } : nil
+                            end)
 
         Declarations.define(:page_pane,
                             :summary => "What the pane of a page view shows, such as the item picked in its list; it scrolls.", :content => true, :inside => [:page_view],
-                            :params => { :spacing => { :values => (0..6).to_a, :default => 2, :doc => "room between its parts, 4 px a unit" } },
+                            :params => { :title => { :type => :text, :doc => "its title, over its texts: and what its block holds" },
+                                         :avatar => { :doc => "who it is about, left of its title: the params of an avatar, such as { character: 1, image: :sprite }, 48 px unless they say otherwise" },
+                                         :texts => { :type => :array, :doc => "its paragraphs, each wrapped, with room between two" },
+                                         :spacing => { :values => (0..6).to_a, :default => 2, :doc => "room between its parts, 4 px a unit" } },
                             :make => lambda { |options| Stack.new(options) },
-                            :options => lambda { |params| common(params).merge(:layout => :column, :gap => spacing(params[:spacing] || 2)) })
+                            :options => lambda { |params| common(params).merge(:layout => :column, :gap => spacing(params[:spacing] || 2)) },
+                            :around => lambda do |params, content|
+                              [:title, :avatar, :texts].any? { |name| params[name] } ? lambda { Builtins.page_pane(self, params, content) } : nil
+                            end)
 
         Declarations.define(:breadcrumbs,
                             :summary => "The way to the place shown, as MudBlazor's breadcrumbs: links the player follows back, and the place shown at the end, such as Menu / Equip / Luka.",

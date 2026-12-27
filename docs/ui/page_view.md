@@ -32,31 +32,43 @@ An entry's `row:` takes a `label:` too, a caption in the system color in a colum
 as a [list](list.md#labels-and-notes-in-columns)'s rows do; `label_width:` sets that column in
 pixels or by texts of which the widest sets it, else the widest label of all entries does.
 
-### Groups the owner keeps
+### Groups handed whole
 
 <!-- example: page_view-owner-groups -->
 ```ruby
 # The party's items under "Items", its key items under "Key Items", a dim line under a group with none.
-items = $game_party.items
-groups = [["Items", items.reject { |item| item.key_item? }], ["Key Items", items.select { |item| item.key_item? }]]
-rows = groups.flat_map { |group, kept| [[:group, group, kept.size]] + (kept.empty? ? [[:none]] : kept) }
-shown = lambda do |row|
-  next row.name if row.is_a?(RPG::BaseItem)
-  next { none: "None right now." } if row == [:none]
-
-  { group: row[1], text: "#{row[1]} (#{row[2]})", open: !shut.include?(row[1]) }
-end
-page_view rows, row: shown, bind: :picked, height: 220,
-                on_fold: ->(group, open) { self.shut = open ? shut - [group] : shut + [group] } do
-  page_pane { text picked.is_a?(RPG::BaseItem) ? picked.description : "", wrap: true }
+keys, items = $game_party.items.partition { |item| item.key_item? }
+groups = [{ title: "Items", items: items, none: "None right now." },
+          { title: "Key Items", items: keys, none: "None right now." }]
+page_view groups: groups, text: :name, bind: :picked, id: :bag, height: 220 do
+  page_pane { text picked ? picked.description : "", wrap: true }
 end
 ```
 ![The party's items and key items, each under its group with its count](images/page_view-owner-groups.png)
 
-Without `group:` the owner lays its groups out itself through `row:`: a group's row
-`{ group:, text:, open: }` folds the entries after it, up to the next group, and a `{ none: }` line
-is a dim line the cursor passes, such as under a group with no entries. `open:` wins over the
-player's fold, so keep it with `on_fold`, as the owner here keeps the groups shut for the session.
+`groups:` takes the groups themselves, in their order: each has its `title:` and its `items:`, and its
+row counts them, "Items (3)". A group without items keeps its row; `none:` is a dim line under it, which
+the cursor passes. `folded: true` starts a group folded. A page view with an `id:` keeps what the player
+folded and opened while the game runs, also from one opening of its window to the next. Give a group a
+`key:` when its title can change, such as with the language: its fold is kept by it, and `on_fold` tells
+it. Items the page view takes besides stand above the groups, such as the objective of a chapter.
+
+A mod that keeps a group's fold itself writes the group's row through `row:` instead, see the table below.
+
+### Titles, pictures and paragraphs
+
+```ruby
+page_view items, group: :kind, text: :name, bind: :picked, height: 260 do
+  page_head title: "Shopping list", note: "#{UI::Game.gold} G", avatar: { character: :party_leader, image: :sprite } do
+    text "What the camp still needs.", typo: :body2, wrap: true
+  end
+  page_pane title: picked ? picked.name : "", texts: picked ? [picked.description, "It costs #{picked.price} G."] : []
+end
+```
+
+`page_head` and `page_pane` write the usual layout themselves: `title:` with the picture of `avatar:` left
+of it, in the head a dim `note:` at the right end, and in the pane the paragraphs of `texts:` with room
+between them. Their block stands under it, for anything else, such as fields, a grid or a progress bar.
 
 ### A head the keys pick
 
@@ -127,12 +139,13 @@ Written `page_view items, ...` with a `do ... end` block of markup.
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
 | `items:` | an Array | `[]` |  | the items, one entry each |
-| `group:` | a lambda of one item, or its method name |  |  | an item's group, such as "Seeds": its items stand under its row, which counts them, "Seeds (2)"; the groups in the order of their first items, items without one above every group; an owner who keeps the folds or shows empty groups lays its groups out through row: instead |
+| `group:` | a lambda of one item, or its method name |  |  | an item's group, such as "Seeds": its items stand under its row, which counts them, "Seeds (2)"; the groups in the order of their first items, items without one above every group |
+| `groups:` | an Array |  |  | groups handed whole, under the items without one, each { title: "Seeds", items: [...] }: its row counts its items, "Seeds (2)", an empty group's too; none: is a dim line under an empty one, such as "None right now.", folded: true starts it folded, and key: names it for on_fold in place of its title |
 | `text:` | a lambda of one item, or its method name |  |  | an item's entry text; the item itself by default |
 | `icon:` | a lambda of one item, or its method name |  |  | an item's icon before its text |
 | `right:` | a lambda of one item, or its method name |  |  | what an item's entry says at its right end, such as "68%" |
-| `row:` | a lambda of one item, or its method name |  |  | an item's whole entry, a list row such as { text:, right:, gauge: 0.68, faint: true }, its label: a caption in the system color in a column before its text; for groups the owner lays out itself, a group's row { group: key, text: "Passed (3)", open: false }, which folds the entries after it up to the next group and whose open: wins over the player's fold, or a dim line the cursor passes, { none: "None right now." }, such as under a group without entries |
-| `label_width:` | pixels, or an Array of texts of which the widest sets it |  |  | the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default |
+| `row:` | a lambda of one item, or its method name |  |  | an item's whole entry, a list row such as { text:, right:, gauge: 0.68, faint: true }, its label: a caption in the system color in a column before its text; where a mod keeps a group's fold itself, a group's row { group: key, text: "Passed (3)", open: false }, which folds the entries after it up to the next group and whose open: wins over the player's fold, or a dim line the cursor passes, { none: "None right now." }, such as under a group without entries |
+| `label_width:` | pixels, or an Array of texts of which the widest sets it |  |  | the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default, those of folded groups too |
 | `bind:` | the name of a state |  |  | the state that holds the picked item, or the pick: of page_head, both ways |
 | `head:` | markup as a lambda |  |  | markup of the head over the list and the pane, as page_head holds it |
 | `pane:` | markup as a lambda |  |  | markup of what the pane shows, as page_pane holds it |
@@ -140,7 +153,7 @@ Written `page_view items, ...` with a `do ... end` block of markup.
 | Event | Tells |
 |---|---|
 | `on_change` | the item the cursor moved to, or the pick: of page_head as the head took the focus |
-| `on_fold` | the group the player folded or opened, and whether it is open now |
+| `on_fold` | the group the player folded or opened, its key: or its title, and whether it is open now; a page view with an id: keeps its folds while the game runs |
 
 **Keys:** Up and Down pick an entry or a group and wrap at the ends on a fresh press; confirm folds a group, or moves the focus into the pane onto its first part that takes the keys, or onto the pane itself while it holds none, where Up and Down scroll it; cancel there goes back to the list; Page Up and Page Down scroll the pane a page, also from the list; Q and W never scroll it, they reach the window's on_page only; Ctrl and Up from the list reach a head with pick:; the cursor passes a none: line
 
@@ -162,6 +175,10 @@ It goes inside `page_view`.
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
 | `pick:` | any value |  |  | what the head stands for: it is then a stop of the keys over the list, and taking the focus or a click tells on_change of its page view with it, such as the party's gold the pane then shows |
+| `title:` | a text |  |  | its title, over what its block holds |
+| `note:` | a text |  |  | a dim note at the right end of its title |
+| `avatar:` | any value |  |  | who it is about, left of its title and its block: the params of an avatar, such as { character: 1, image: :sprite }, in a square of 64 px unless they say otherwise |
+| `icon:` | an IconSet index, a name UI.icon gave one, or { file: "Graphics/Pictures/x" } |  |  | an icon in place of avatar: |
 | `spacing:` | `0`, `1`, `2`, `3`, `4`, `5`, `6` | `1` |  | room between its parts, 4 px a unit |
 <!-- /generated -->
 
@@ -173,6 +190,9 @@ It goes inside `page_view`.
 
 | Param | Takes | Default | Live | About |
 |---|---|---|---|---|
+| `title:` | a text |  |  | its title, over its texts: and what its block holds |
+| `avatar:` | any value |  |  | who it is about, left of its title: the params of an avatar, such as { character: 1, image: :sprite }, 48 px unless they say otherwise |
+| `texts:` | an Array |  |  | its paragraphs, each wrapped, with room between two |
 | `spacing:` | `0`, `1`, `2`, `3`, `4`, `5`, `6` | `2` |  | room between its parts, 4 px a unit |
 <!-- /generated -->
 

@@ -2,6 +2,8 @@
 #  layer_pages.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Showed the groups a page view is handed under its items, and kept its folds while the game runs
+#                            - Left a page view's cursor on its entry while that entry holds the bound item, which another group may hold too
 #      Paulinchen  2026-11-07: Kept the sort and the open given last on the part
 #      Paulinchen  2026-11-06: Kept the group rows and none lines a page view's owner lays out apart from its items
 #      Paulinchen  2026-11-05: Showed the items of a page view under their groups, its head and its pane, and handed its pick and its folds on
@@ -287,6 +289,8 @@ module Mod_Framework
         # @param part [Part] The page view's part.
         def self.wire_page_view(part)
           engine = part.engine
+          id = part.node.params[:id]
+          engine.folds = ((@page_folds ||= {})[[part.node.owner.class, id]] ||= {}) if id
           engine.on(:change) do |data|
             next if @applying || part.gone
 
@@ -321,47 +325,60 @@ module Mod_Framework
         # Shows a page view's items as entries under their groups, and puts the cursor on its bound
         # item; a bound state that holds no item there takes the item picked.
         #
+        # @remarks Two groups may hold the same item, so the cursor stays where the entry under it is
+        #   the bound item: on the first one of them, Down would never get past the second.
         # @param part [Part] The page view's part.
         def self.show_page_view(part)
           params = part.node.params
-          items = Array(params[:items])
+          groups = page_groups(params)
+          items = groups.map { |group| group[:items] }.flatten(1)
           part.items = items
           engine = part.engine
-          quietly { engine.rows = page_rows(params, items) }
+          quietly { engine.rows = page_rows(params, groups) }
           bind = params[:bind]
           owner = part.node.owner
           return unless bind && bound_state?(owner, bind)
 
           wanted = owner.__send__(bind)
           head = engine.head_pick
-          place = items.index(wanted)
-          data = head && head[1] == wanted && !wanted.nil? ? head : (place ? [:page_item, place] : nil)
+          held = engine.entry
+          if head && head[1] == wanted && !wanted.nil?
+            data = head
+          elsif held && page_item(part, held) == wanted
+            data = held
+          elsif (place = items.index(wanted))
+            data = [:page_item, place]
+          end
           quietly { engine.pick(data) } if data
         end
 
-        # Makes a page view's rows: the items without a group first, then each group's row followed
-        # by its items, each item's entry carrying its place.
+        # Lists a page view's groups: the items without a group first, under no title, then those
+        # group: names in the order of their first items, then those of groups:.
         #
         # @param params [Hash] The page view's params.
-        # @param items [Array] The items.
-        # @return [Array<Hash, String>] The rows.
-        def self.page_rows(params, items)
-          groups = []
-          members = {}
-          loose = []
-          items.each_with_index do |item, place|
-            group = params[:group] ? Builtins.per_item(params[:group], item) : nil
-            next loose << place if group.nil?
+        # @return [Array<Hash>] Each group's :items, with its :key, :title, :none and :folded.
+        def self.page_groups(params)
+          named = params[:group]
+          members = Array(params[:items]).group_by { |item| named ? Builtins.per_item(named, item) : nil }
+          loose = { :items => members.delete(nil) || [] }
+          [loose] + members.map { |key, items| { :key => key, :items => items } } + Array(params[:groups]).map { |group| group.merge(:items => Array(group[:items])) }
+        end
+        private_class_method :page_groups
 
-            groups << group unless members.key?(group)
-            (members[group] ||= []) << place
-          end
-          rows = loose.map { |place| page_entry(params, items[place], place) }
-          groups.each do |group|
-            rows << { :group => group, :text => format(GROUP_TEXT, group, members[group].size) }
-            members[group].each { |place| rows << page_entry(params, items[place], place) }
-          end
-          rows
+        # Makes a page view's rows: each group's row, but for the items without one, followed by its
+        # items, each item's entry carrying its place among all of them, or by its none line.
+        #
+        # @param params [Hash] The page view's params.
+        # @param groups [Array<Hash>] The groups, see page_groups.
+        # @return [Array<Hash, String>] The rows.
+        def self.page_rows(params, groups)
+          place = -1
+          groups.map do |group|
+            title = group[:title] || group[:key]
+            rows = title.nil? ? [] : [{ :group => group[:key] || title, :text => format(GROUP_TEXT, title, group[:items].size), :folded => group[:folded] ? true : false }]
+            rows << { :none => group[:none] } if group[:items].empty? && group[:none]
+            rows + group[:items].map { |item| page_entry(params, item, place += 1) }
+          end.flatten(1)
         end
         private_class_method :page_rows
 

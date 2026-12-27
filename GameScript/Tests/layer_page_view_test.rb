@@ -2,6 +2,8 @@
 #  layer_page_view_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked a journal that hands its groups whole, with titles, paragraphs and folds kept from one opening to the next
+#                            - Checked that Down passes an item two groups hold
 #      Paulinchen  2026-11-06: Checked that the pane keeps room for its focus frame around its text
 #                            - Removed the backdrop
 #                            - Checked a log whose owner lays its groups out with their folds and a none line
@@ -14,8 +16,10 @@
 # Covers page_view, page_head and page_pane of the UI layer (design v2 section 5.5) in a booted game
 # against FakeTree, through a mod's quest page: the main quest in the head, the side and companion
 # quests in groups that fold, the pane showing the quest picked, bound both ways, with room for its
-# focus frame around its text, over a faint picture; then a log whose owner lays its groups out, keeps their folds and shows a none line.
-# page_view_test.rb covers the engine's keys of the pane.
+# focus frame around its text, over a faint picture; then a journal that
+# hands its groups whole and keeps its folds from one opening to the next, and a log whose owner lays
+# its groups out, keeps their folds and shows a none line; and a bag whose favorites stand in a group
+# of their own too, through which Down reaches the last item.
 
 require_relative "layer_support"
 
@@ -87,6 +91,50 @@ QUEST_LOG = <<-RUBY
   end
 RUBY
 
+JOURNAL = <<-RUBY
+  module Journal
+    UI = Mod_Framework::UI
+
+    class Pages < UI::Component
+      LABELS = { "To the village" => "Main", "Bring herbs" => "Ana", "The lost ring" => "Finished" }
+      state :picked
+      state(:folds) { [] }
+
+      def render
+        window "Journal", id: :journal, width: 480, height: 300 do
+          page_view ["To the village"], id: :journal_page, bind: :picked, row: ->(name) { { text: name, label: LABELS[name] } },
+                    groups: [{ title: "Open", items: ["Bring herbs"] }, { title: "Failed", items: [], none: "None right now." },
+                             { title: "Done", items: ["The lost ring"], folded: true }],
+                    on_fold: ->(group, open) { self.folds = folds + [[group, open]] } do
+            page_head title: "Journal", note: "Day 3" do
+              text "Read on below."
+            end
+            page_pane title: picked.to_s, texts: ["First page.", "Second page."] do
+              text "Third of all."
+            end
+          end
+        end
+      end
+    end
+  end
+RUBY
+
+BAG = <<-RUBY
+  module Bag
+    class Items < Mod_Framework::UI::Component
+      state :picked
+
+      def render
+        window "Bag", id: :bag, width: 480, height: 300 do
+          page_view id: :bag_page, bind: :picked, groups: [{ title: "Favorites", items: %w[herb ring] }, { title: "All", items: %w[apple herb ring sword] }] do
+            page_pane title: picked.to_s
+          end
+        end
+      end
+    end
+  end
+RUBY
+
 in_game_folder do
   tree = FakeTree.new
   boot_tree(tree_dll(tree)) do
@@ -144,6 +192,33 @@ in_game_folder do
     Graphics.update
     check("the lost ring bound by the owner once its group is open [cursor's row]", view.list.rows[view.list.index][:text], "Find the lost ring")
 
+    # A journal hands its groups whole: Failed is empty and Done starts folded; its head and its pane
+    # write their titles, their note and their paragraphs over their blocks.
+    load_mod("Patch/Journal.rb", JOURNAL)
+    open_journal = lambda do
+      ui.open(Journal::Pages)
+      frame
+      Graphics.update
+      [ui::Engine::Layer.tops.last.mount.component, ui::Engine::Tree.roots.last.find(:journal_page)]
+    end
+    journal, journal_view = open_journal.call
+    shown = lambda { |part| part.respond_to?(:children) && !part.children.empty? ? part.children.map { |child| shown.call(child) }.flatten : (part.respond_to?(:text) ? [part.text] : []) }
+    entries = lambda { |part| part.list.rows.map { |row| row[:text] || row[:heading] } }
+    check("the journal as it opens [entries, the labels' column, head]",
+          [entries.call(journal_view), journal_view.list.label_width, shown.call(journal_view.instance_variable_get(:@head))],
+          [["To the village", "▾ Open (1)", "Bring herbs", "▾ Failed (0)", "None right now.", "▸ Done (1)"], %w[Main Ana Finished], ["Journal", "Day 3", "Read on below."]])
+    tell(tree, [[journal_view.list.node, "submit", 5]])
+    tell(tree, [[journal_view.list.node, "change", 6]])
+    check("the group folded at the start opened and its entry picked [bound, on_fold, pane]", [journal.picked, journal.folds, shown.call(journal_view.pane)],
+          ["The lost ring", [["Done", true]], ["The lost ring", "First page.", "Second page.", "Third of all."]])
+    tell(tree, [[journal_view.list.node, "submit", 1]])
+    journal.close
+    frame
+    Graphics.update
+    _again, again_view = open_journal.call
+    check("the journal opened again keeps its folds", entries.call(again_view),
+          ["To the village", "▸ Open (1)", "▾ Failed (0)", "None right now.", "▾ Done (1)", "The lost ring"])
+
     # A log whose owner lays its groups out and keeps their folds: Done starts shut, Failed shows
     # its none line; the player opens Done, which the owner keeps, and picks the herbs.
     load_mod("Patch/Quest_Log.rb", QUEST_LOG)
@@ -159,5 +234,28 @@ in_game_folder do
           [["▾ Active", "Find the lost ring", "▾ Failed", "None right now.", "▾ Done", "Bring herbs"], []])
     tell(tree, [[log_view.list.node, "change", 5]])
     check("the herbs picked [bound, pane]", [log.picked, ui::Engine::Tree.roots.last.find(:log_pane).text], ["Bring herbs", "Bring herbs"])
+
+    # Down moves the cursor a row each, as C# does from the row it was put on last.
+    load_mod("Patch/Bag.rb", BAG)
+    ui.open(Bag::Items)
+    frame
+    Graphics.update
+    bag = ui::Engine::Layer.tops.last.mount.component
+    list = ui::Engine::Tree.roots.last.find(:bag_page).list
+    list.index = 1
+    passed = []
+    8.times do
+      break if list.index + 1 >= list.rows.size
+
+      tell(tree, [[list.node, "change", list.index + 1]])
+      frame
+      Graphics.update
+      passed << bag.picked
+    end
+    check("Down reaches the sword past the herb and the ring that Favorites holds too", passed.last(4), %w[apple herb ring sword])
+    bag.picked = "herb"
+    frame
+    Graphics.update
+    check("an item the owner binds gets the cursor at its first entry", list.index, 1)
   end
 end

@@ -2,6 +2,7 @@
 #  layer_markup.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Put a built-in's block inside the markup a lambda of its :around writes, such as a title over it
 #      Paulinchen  2026-12-21: Named the mod of a backtrace through the lookup the crash guard uses, titled in the toast of a UI error
 #                            - Named UI Additions the mod of the code of the framework's UI Additions, so its places are kept under it
 #                            - Filled a built-in with the markup a lambda of its :filled writes, so a built-in holds others nested in stacks
@@ -239,8 +240,9 @@ module Mod_Framework
           filled = declaration.spec[:filled] && !block ? declaration.spec[:filled].call(node.params) : nil
           if declaration.spec[:each]
             fill(node, lambda { build_each(node, block, owner) })
-          elsif block
-            fill(node, block)
+          elsif block || declaration.spec[:around]
+            around = declaration.spec[:around] ? declaration.spec[:around].call(node.params, block) : nil
+            fill(node, around ? lambda { MarkupProxy.new(owner).instance_exec(&around) } : block) if around || block
           elsif filled.respond_to?(:call)
             fill(node, lambda { MarkupProxy.new(owner).instance_exec(&filled) })
           elsif filled
