@@ -72,7 +72,7 @@ progress value: 40, size: :medium, color: :info, border: :text
 
 ### The text that fits
 
-`text:` takes ever shorter texts; the first that fits the bar shows.
+`text:` and `value_text:` take ever shorter texts; the first that fits the bar shows.
 
 <!-- example: progress-texts -->
 ```ruby
@@ -118,7 +118,7 @@ Written `progress ...`.
 | `size:` | `:small`, `:medium`, `:large` |  |  | the font of its texts, tiny, small or normal, and without texts its height, 4, 8 or 12 pixels; without size: 12 pixels and the small font |
 | `font_size:` | a whole number |  |  | the size of its texts in pixels, any whole size, such as 20 for the HP of a large box; it wins over size:'s font, and the bar grows with it |
 | `label:` | a text |  | yes | a text inside it at its left, such as "HP" |
-| `value_text:` | a text |  | yes | a text inside it at its right, such as "189 / 252" |
+| `value_text:` | a text, or an Array of ever shorter texts |  | yes | a text inside it at its right, such as "189 / 252", or an Array of ever shorter texts of which the first that fits shows |
 | `text:` | a text, or an Array of ever shorter texts |  | yes | a text in its middle, or an Array of ever shorter texts of which the first that fits shows |
 | `trail:` | true, false | `false` |  | what the value lost in the last two seconds stays in a darker shade, then drains away; a rise shows at once |
 | `vertical:` | true, false | `false` |  | its colors: run from top to bottom |

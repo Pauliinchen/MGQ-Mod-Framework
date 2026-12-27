@@ -2,6 +2,7 @@
 #  game_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Covered big HP numbers in the game's units
 #      Paulinchen  2026-11-11: Removed the check of the engine list's text filter, which is gone
 #      Paulinchen  2026-11-09: Covered a window showing an item's gem count, which renders again after a gem set
 #                            - Moved the gem changes, the equip writer and the gem tooltips to the test of the Equipment Window
@@ -109,6 +110,12 @@ in_game_folder do
     Integer.class_eval { def give_unit; abs < 1_000_000 ? to_s : format("%.3fMil.", self / 1_000_000.0); end }
     def hero.param(id); [0, 0, 953_492_000, 0, 0, 0, 0, 0][id]; end
     check("a big number carries ever shorter forms", game.stat_rows(hero, :params => [2], :rates => [])[0][:shorter], ["953.492Mil.", "953.49Mil.", "953.5Mil.", "953Mil."])
+    check("HP numbers of a unit frame [ten million and more in the game's units, less in digits]",
+          [game.points_text(25_966_485, 289_660_000), game.points_text(189, 9_999_999)], ["25.966Mil. / 289.660Mil.", "189 / 9999999"])
+    check("the same ever shorter for a narrow bar [both big, one in digits, both in digits]",
+          [game.points_texts(25_966_485, 289_660_000), game.points_texts(189, 12_345_678), game.points_texts(189, 252)],
+          [["25.966Mil. / 289.660Mil.", "25.97Mil. / 289.66Mil.", "26.0Mil. / 289.7Mil.", "26Mil. / 290Mil."],
+           ["189 / 12.346Mil.", "189 / 12.35Mil.", "189 / 12.3Mil.", "189 / 12Mil."], ["189 / 252"]])
     Integer.send(:remove_method, :give_unit)
 
     # A tooltip and Lines read a weapon with a gem.

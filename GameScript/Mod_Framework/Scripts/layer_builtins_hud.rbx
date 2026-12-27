@@ -2,6 +2,7 @@
 #  layer_builtins_hud.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Took ever shorter texts for a progress bar's value, which a unit frame hands it for big HP and MP
 #      Paulinchen  2026-12-24: Framed a unit frame's HP and MP bars in a darker shade of their own color, as the Leader HUD its level bars
 #      Paulinchen  2026-12-23: Gave a bubble line_room:, the rows its text's lines leave round their letters, which the cut round its pin may reach into
 #                            - Let a bubble stand at at: in place of following a character, moved with Alt, and stay where it was with stay:
@@ -68,13 +69,13 @@ module Mod_Framework
           colors = params[:colors] || (params[:color] && [params[:color]])
           options[:colors] = colors.map { |each| color(each) } if colors
           options[:label] = params[:label].to_s unless params[:label].nil?
-          options[:value] = params[:value_text].to_s unless params[:value_text].nil?
-          text = params[:text]
-          options[:text] = text.is_a?(Array) ? text.map { |each| each.to_s } : text.to_s unless text.nil?
+          { :value => params[:value_text], :text => params[:text] }.each do |option, text|
+            options[option] = text.is_a?(Array) ? text.map { |each| each.to_s } : text.to_s unless text.nil?
+          end
           height, font = PROGRESS_SIZES[params[:size]]
           font = [params[:font_size], 1].max if params[:font_size]
           options[:font_size] = font if font
-          texts = [params[:label], params[:value_text]] + Array(text)
+          texts = [params[:label]] + Array(params[:value_text]) + Array(params[:text])
           options[:height] = height if height && !options[:height] && texts.all? { |each| each.to_s.empty? }
           options
         end
@@ -92,7 +93,8 @@ module Mod_Framework
                                          :font_size => { :type => :int,
                                                          :doc => "the size of its texts in pixels, any whole size, such as 20 for the HP of a large box; it wins over size:'s font, and the bar grows with it" },
                                          :label => { :kind => :live, :type => :text, :doc => "a text inside it at its left, such as \"HP\"" },
-                                         :value_text => { :kind => :live, :type => :text, :doc => "a text inside it at its right, such as \"189 / 252\"" },
+                                         :value_text => { :kind => :live, :type => :texts,
+                                                          :doc => "a text inside it at its right, such as \"189 / 252\", or an Array of ever shorter texts of which the first that fits shows" },
                                          :text => { :kind => :live, :type => :texts, :doc => "a text in its middle, or an Array of ever shorter texts of which the first that fits shows" },
                                          :trail => { :type => :bool, :default => false,
                                                      :doc => "what the value lost in the last two seconds stays in a darker shade, then drains away; a rise shows at once" },
@@ -216,7 +218,7 @@ module Mod_Framework
         UNIT_FRAME_LOOKS = [:auto, :small, :large]
 
         # What a unit frame may write inside its HP and MP bars in the Large look, by texts:: the
-        # numbers as UI::Game.points_text writes them, or the share in percent.
+        # numbers as UI::Game.points_texts writes them, or the share in percent.
         UNIT_FRAME_TEXTS = [:numbers, :percent]
 
         # How a unit frame writes the share of HP or MP in percent.
@@ -379,7 +381,7 @@ module Mod_Framework
               now, most = pair.call
               next "" if now.nil?
 
-              texts == :percent ? format(UNIT_FRAME_PERCENT, (share.call * 100).round) : UI::Game.points_text(now, most)
+              texts == :percent ? format(UNIT_FRAME_PERCENT, (share.call * 100).round) : UI::Game.points_texts(now, most)
             end
             bar.update(:label => UI::Game.points_name(kind), :value_text => written)
           else

@@ -2,6 +2,7 @@
 #  game_serials.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Shortened big HP and MP numbers with the game's units
 #      Paulinchen  2026-12-24: Renewed the kept max HP and MP at every change the game works them out from: buffs cleared, the raises of the values, the game's feature cache, a battle's start and end and its members
 #                            - Renewed everyone's kept max values with one character's in a battle, where the members raise each other's
 #                            - Added the drawings' serial, which a game window a part follows bumps as it draws into its contents
@@ -383,7 +384,7 @@ module Mod_Framework
       LEVEL_TEXT = "Lv %d"
 
       # How the framework's boxes write HP or MP numbers, the value before the max.
-      POINTS_TEXT = "%d / %d"
+      POINTS_TEXT = "%s / %s"
 
       # Writes a level as the framework's boxes write it.
       #
@@ -393,13 +394,28 @@ module Mod_Framework
         format(LEVEL_TEXT, level.to_i)
       end
 
-      # Writes HP or MP numbers as the framework's boxes write them.
+      # Writes HP or MP numbers as the framework's boxes write them, big ones shortened as number does.
       #
       # @param now [Integer] The value.
       # @param most [Integer] The max.
       # @return [String] Such as "189 / 252".
       def self.points_text(now, most)
-        format(POINTS_TEXT, now.to_i, most.to_i)
+        format(POINTS_TEXT, number(now.to_i), number(most.to_i))
+      end
+
+      # Writes HP or MP numbers ever shorter, for a bar too narrow for points_text: big ones with one
+      # decimal fewer each time (shorter_numbers).
+      #
+      # @param now [Integer] The value.
+      # @param most [Integer] The max.
+      # @return [Array<String>] Such as ["2.597Trl. / 2.897Trl.", "2.60Trl. / 2.90Trl.", ...]; one text
+      #   for numbers written in digits.
+      def self.points_texts(now, most)
+        big = [now.to_i, most.to_i].map { |value| value.abs >= BIG_NUMBER ? shorter_numbers(value) : [] }
+        return [points_text(now, most)] if big.all? { |texts| texts.empty? }
+
+        texts = big.zip([now, most]).map { |shorter, value| shorter.empty? ? [number(value.to_i)] : shorter }
+        (0...texts.map { |each| each.size }.max).map { |at| format(POINTS_TEXT, *texts.map { |each| each[at] || each.last }) }
       end
 
       # Names the HP or the MP as the game does, its short name without the game's words.

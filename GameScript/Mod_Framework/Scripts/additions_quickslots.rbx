@@ -2,6 +2,7 @@
 #  additions_quickslots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Wrote the HP or MP of the characters to pick from as the framework's boxes write them
 #      Paulinchen  2026-12-24: Held the slots back during an event or a message while a window of the Bar is open, which a refused press leaves open
 #      Paulinchen  2026-12-21: Moved into the Mod Framework's UI Additions, the slots kept in the save's @mf_quickslots and their keybinds the framework's
 #                            - Drew a slot's key through the key label the Bar's window buttons share, at the bottom right in the theme's highlight color
@@ -735,7 +736,7 @@ module Mod_Framework
         mp = mp_only?(item)
         $game_party.members.map do |actor|
           works = user ? actor.item_test(user, item) : false
-          value = mp ? "MP #{actor.mp} / #{actor.mmp}" : "HP #{actor.hp} / #{actor.mhp}"
+          value = mp ? "MP #{UI::Game.points_text(actor.mp, actor.mmp)}" : "HP #{UI::Game.points_text(actor.hp, actor.mhp)}"
           row = { :cells => [{ :avatar => { :character => actor, :shape => :box, :width => FACE_SIDE, :height => FACE_SIDE }, :text => actor.name.to_s },
                              { :text => value, :align => :end }], :data => [actor, works] }
           row.merge!(:disabled => true, :tooltip => "No effect on #{actor.name}.") unless works

@@ -2,6 +2,7 @@
 #  components_stats.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Let a bar's value be ever shorter texts, of which the first that fits beside its label shows
 #      Paulinchen  2026-12-22: Drew a divider at half its opacity with :faint
 #                            - Drew a divider as a line of the canvas, one real pixel per pixel of its thickness above scale 1
 #      Paulinchen  2026-12-21: Drew a bar's box on whole real pixels, so bars of one size draw equally thick, and filled a bar from the bottom by :fill_from
@@ -22,8 +23,8 @@ module Mod_Framework
     module Engine
       # A bar filled by a rate, in one color or running between two, with a text in its middle.
       #
-      # Besides its centered :text (an Array: the first that fits shows) it takes a :label at its
-      # left and a :value at its right inside the bar, in :font_size, each in the plain text color or
+      # Besides its centered :text it takes a :label at its left and a :value at its right inside the
+      # bar (the text and the value each an Array too: the first that fits shows), in :font_size, each in the plain text color or
       # under contrast in the text that contrasts with the part of the bar under it. Without :colors it fills in the theme's primary
       # color. Its fill drains toward a lower rate at the trail's pace while animations run, and a
       # rise shows at once. :trail shows what the rate lost in a darker shade that stays two seconds
@@ -145,7 +146,7 @@ module Mod_Framework
         #
         # @return [Array<Integer>] Its width and height.
         def measure
-          texts = Array(@options[:text]) + [@options[:label], @options[:value]]
+          texts = Array(@options[:text]) + [@options[:label]] + Array(@options[:value])
           [MIN_WIDTH, texts.all? { |text| text.to_s.empty? } ? BAR : UI.line_height_of(@options[:font_size])]
         end
 
@@ -165,7 +166,8 @@ module Mod_Framework
           size = UI.font_px(@options[:font_size])
           inset = Style::PAD
           label = @options[:label].to_s
-          value = @options[:value].to_s
+          beside = label.empty? ? 0 : canvas.text_width(label, size) + inset
+          value = first_fitting(canvas, @options[:value], width - 2 * inset - beside, size)
           edge = fill_edge(canvas, [left, top, width, height], rate)
           unless label.empty?
             spot = (inset + canvas.text_width(label, size) / 2).to_f / width
@@ -177,11 +179,23 @@ module Mod_Framework
           end
           sides = [label, value].map { |text| text.empty? ? 0 : canvas.text_width(text, size) + inset }.max
           room = width - 2 * (inset + sides)
-          text = Array(@options[:text]).map { |each| each.to_s }.find { |each| canvas.text_width(each, size) <= room } || Array(@options[:text]).last.to_s
+          text = first_fitting(canvas, @options[:text], room, size)
           bar_text(canvas, [left, top, width, height], text, { :size => size, :align => :center }, rate, 0.5, edge) unless text.empty?
         end
 
         private
+
+        # Picks the first of ever shorter texts that fits a room.
+        #
+        # @param canvas [Canvas] Where it draws.
+        # @param given [String, Array<String>, nil] The texts, or one.
+        # @param room [Integer] The room's width.
+        # @param size [Integer] The pixels of the font.
+        # @return [String] The text, the last where none fits; empty for none.
+        def first_fitting(canvas, given, room, size)
+          texts = Array(given).map { |each| each.to_s }
+          texts.find { |each| canvas.text_width(each, size) <= room } || texts.last.to_s
+        end
 
         # Tells where the fill ends, as Canvas#gauge fills it inside its frame.
         #
