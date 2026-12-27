@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-27: Walked the game's own look: an own Primary applied over and over, Reset after Apply, Monarch and back
 #                            - Checked that the game's settings keep the player's window color
+#                            - Checked that the theme select opens on the theme shown
 #      Paulinchen  2026-12-11: Checked every part drawn in its examples, the arrow gone
 #      Paulinchen  2026-12-10: Expected the theme select, the parts, the buttons and each of the Recent and Saved rows as areas, the
 #                              parts marked for the focus to start on and the window to move the focus back home on cancel
@@ -396,6 +397,13 @@ in_game_folder do
     check("Reset after Apply [usable, the back shown the game's own, the one in use as before, usable, Apply takes input, then in use, own colors, kept]",
           [before] + shown + [[engine::ColorPicker.hex(:back), tone.call], engine::ThemeColors.edits_of(GAME_LOOK), Mod_Framework::Settings.setting("theme_colors.#{GAME_LOOK}")],
           [true, [blue[0][1, 6]].pack("H*").unpack("C3"), true, false, true, blue, {}, nil])
+
+    # The theme select opens on the theme shown.
+    select = nodes_of(tree, "button").map { |node| engine::Tree.component(node) }.find { |part| part.is_a?(engine::Dropdown) }
+    select.open_menu
+    list = select.instance_variable_get(:@menu).list
+    check("the entry under the cursor as the theme select opens", [list.index, list.rows[list.index][:text]], [2, GAME_LOOK])
+    select.close_menu
 
     engine::Theme.choose("Monarch")
     frame

@@ -2,6 +2,7 @@
 #  dropdown.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Opened its menu with the cursor on the first entry that is on
 #      Paulinchen  2026-12-11: Drew the focus line while it holds the keys, as a field
 #                            - Took the room of its menu's scrollbar from the list
 #      Paulinchen  2026-12-08: Measured its menu's entries in the font they draw in, the game's in the look of its windows
@@ -316,7 +317,8 @@ module Mod_Framework
         attr_reader :list
 
         # Makes the menu below a Dropdown, or above it where more of its lines show there, in its look,
-        # as wide as its columns and the Dropdown and on the screen, the key focus on its first entry.
+        # as wide as its columns and the Dropdown and on the screen, the key focus in it on the first
+        # entry that is on, else on its first.
         #
         # @param dropdown [Dropdown] The Dropdown, laid out.
         def initialize(dropdown)
@@ -339,7 +341,7 @@ module Mod_Framework
           @fresh = true
           @held = dropdown.button && GameHotkeys.part_says?(dropdown.button, :press?)
           @by_hotkey = GameHotkeys.extra_button(dropdown.button) ? dropdown.button : nil
-          @list = add(List.new(:rows => rows, :columns => across, :rows_shown => shown, :shoulder_pages => false,
+          @list = add(List.new(:rows => rows, :index => rows.index { |row| row[:checked] } || 0, :columns => across, :rows_shown => shown, :shoulder_pages => false,
                                :buttons => @by_hotkey ? [] : [dropdown.button].compact))
           @list.on(:submit) do |_row, place|
             dropdown.toggle(place)
