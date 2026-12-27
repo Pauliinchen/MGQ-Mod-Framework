@@ -43,13 +43,13 @@ there.
 
 A theme or a color picked shows in the Examples alone. **Apply** puts the theme to use with the
 colors shown, in every window at once, the game's own windows too, and keeps them once for every
-save. **Reset** loads the theme in use again into the pickers and the Examples. Closing the window
-without Apply leaves everything as it was. A theme or part marked `*` has colors of the player's
-own.
+save. **Reset** takes input while the theme shown has colors of the player's own: it shows the theme
+in its original colors, and Apply confirms them. Closing the window without Apply leaves everything
+as it was. A theme or part marked `*` has colors of the player's own.
 
 | Part | Role it sets | Roles worked out from it |
 |---|---|---|
-| Primary | `primary` | the shades `back`, `plate`, `well`, `field` and `track`, and `own`; the game's own windows take `back` too, through the game's window color that tints their skin |
+| Primary | `primary` | the shades `back`, `plate`, `well`, `field` and `track`, and `own`; the game's own windows show `back` too, through the window color they read; the player's own window color stays as it is, and Game's Default starts from it |
 | Secondary | `secondary` | |
 | Tertiary | `tertiary` | `gold` follows `tertiary` |
 | Info, Success, Warning, Error | `info`, `success`, `warning`, `error` | `ally` follows `success` |

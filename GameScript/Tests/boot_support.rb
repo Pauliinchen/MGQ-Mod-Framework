@@ -2,6 +2,7 @@
 #  boot_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Dropped the game's system of the session before, which the framework hooks
 #      Paulinchen  2026-12-03: Put the theme's roles that follow another into a real copy
 #                            - Put every file of the copy's folder into a real copy, as a release ships them
 #      Paulinchen  2026-11-18: Stated a mod's tag in its code instead of its line of Mods.ini
@@ -92,6 +93,7 @@ def new_session
   define_game_windows
   Mod_Framework::Mods::Hold.stop if defined?(Mod_Framework::Mods::Hold)
   Object.send(:remove_const, :Mod_Framework) if defined?(Mod_Framework)
+  Object.send(:remove_const, :Game_System) if defined?(Game_System)
   Object.send(:remove_const, :SceneManager) if defined?(SceneManager)
   Object.send(:remove_const, :Graphics) if defined?(Graphics)
   Object.send(:remove_const, :Input) if defined?(Input)

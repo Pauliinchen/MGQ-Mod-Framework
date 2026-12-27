@@ -2,6 +2,7 @@
 #  game_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Stood in for the game's system with its window color and its settings
 #      Paulinchen  2026-12-24: Gave the font its shadow and a picture's font its outline color, as RGSS has them
 #                            - Made a window whole, as RGSS makes it
 #      Paulinchen  2026-12-22: Gave a window its pause sign shown, as RGSS has it
@@ -416,6 +417,21 @@ module Cache
   def self.system(name)
     name == "Window" ? SKIN : Bitmap.new(24, 24)
   end
+end
+
+# Makes the game's system and a game in a window color.
+#
+# @param tone [Array<Numeric>] The window color's red, green, blue and gray.
+# @param conf [Hash] The game's settings, those of the window color by default.
+# @return [Game_System] The game's system.
+def define_game_system(tone, conf = nil)
+  Object.class_eval <<-RUBY
+    class Game_System
+      attr_accessor :window_tone, :conf
+      def initialize(tone, conf); @window_tone, @conf = Tone.new(*tone), conf; end
+    end
+  RUBY
+  $game_system = Game_System.new(tone, conf || { :tone_r => tone[0], :tone_g => tone[1], :tone_b => tone[2] })
 end
 
 # Makes the game's Window_Base and DataManager anew, without what an earlier session hooked into

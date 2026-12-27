@@ -2,6 +2,8 @@
 #  theme_tone.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Handed the color of the look in use out where the game's windows read theirs, the player's own left alone
+#                            - Gave the game's default window color back where a look's color was kept as the player's own
 #      Paulinchen  2026-12-03: Logged the window back the game's windows follow, a shade of Primary now
 #                            - Drew the game's window with sprites, as its commands never showed where the engine drew it
 #      Paulinchen  2026-12-02: Logged the window color that follows Background with the script's tag once
@@ -19,11 +21,12 @@
 module Mod_Framework
   module UI
     module Engine
-      # The game's window color, which follows the window back of the look in use: the color a game
-      # window's back shows in the game's skin, which the window color is worked out from as the
-      # inverse of Theme.toned, so the game's windows show the same back as the framework's. It
-      # follows each look put to use and each new game's settings. Settings keeps the window color
-      # for every save, as the game's own settings.
+      # The window color the game's windows show: the one that shows the window back of the look in
+      # use on the game's skin, worked out as the inverse of Theme.toned, so the game's windows show
+      # the same back as the framework's; the player's own color where the look leaves its back to
+      # the game. The windows read it from Game_System#window_tone, which answers it while the look
+      # is in use. The player's own color, which the game's settings and every save hold, is never
+      # written for a look, and a script that puts the look's color back puts the player's back.
       module ThemeTone
         extend Logging
 
@@ -33,11 +36,115 @@ module Mod_Framework
         # The most a part of the window color moves the skin's color, either way.
         MOST = 255
 
-        # Tells the color a game window's back shows in the window color now.
+        # The setting that tells that the kept window color was looked at once for one the game's own
+        # look wrote, see drifted?.
+        CHECKED = "window_color_checked"
+
+        # What Game_System#window_tone runs before the game's own, which answers the player's own color
+        # while own_tone asks.
+        HAND_OUT = <<-RUBY
+          return ::Mod_Framework::UI::Engine::ThemeTone.handed unless ::Mod_Framework::UI::Engine::ThemeTone.own_asked?
+        RUBY
+
+        # The window color of the look in use, nil where that leaves it to the player, with its red,
+        # green, blue and gray, and Theme.serial it was worked out at.
+        @look_tone = nil
+        @look_values = nil
+        @look_serial = nil
+
+        # The one Tone every reader is handed, and the look's or the player's own it was made from.
+        @handed = nil
+        @handed_from = nil
+
+        # Whether own_tone asks now.
+        @own_asked = false
+
+        # Hands out the window color the game's windows show.
+        #
+        # @remarks The Tone handed out is a copy set anew on each read, so a caller that changes it in
+        #   place changes neither the look's color nor the player's own; another color gets a Tone of
+        #   its own, so one a script kept to put back stays as it was.
+        # @return [Tone] The window color.
+        def self.handed
+          from = look_tone || own_tone
+          @handed, @handed_from = Tone.new(0, 0, 0, 0), from unless from.equal?(@handed_from)
+          @handed.set(from)
+          @handed
+        end
+
+        # Tells what the game keeps as the player's own window color once a script sets one: the color
+        # of the game's settings where the script puts the look's color back, else a copy of the color
+        # set.
+        #
+        # @param tone [Tone, nil] The window color set.
+        # @return [Tone, nil] The window color to keep.
+        def self.kept_for(tone)
+          return tone unless tone.is_a?(Tone)
+
+          values = [tone.red, tone.green, tone.blue, tone.gray]
+          conf = look_tone && values == @look_values ? Theme.game_options : nil
+          color = conf ? Theme::COLOR_KEYS.map { |key| conf[key] } : []
+          color.any? && color.all? ? Tone.new(*color) : Tone.new(*values)
+        end
+
+        # Hands out the player's own window color as the game keeps it.
+        #
+        # @return [Tone, nil] The game's own Tone, only to be read.
+        def self.own_tone
+          @own_asked = true
+          $game_system.window_tone
+        ensure
+          @own_asked = false
+        end
+
+        # Tells whether the player's own window color is asked for.
+        #
+        # @return [Boolean] Whether it is.
+        def self.own_asked?
+          @own_asked
+        end
+
+        # Tells the window color that shows the window back of the look in use, worked out once per
+        # change of the look.
+        #
+        # @return [Tone, nil] The window color, nil where the look leaves its back to the game.
+        def self.look_tone
+          serial = Theme.serial
+          return @look_tone if @look_serial == serial
+
+          @look_serial = serial
+          tone = tone_of(Theme.current)
+          values = tone && (tone + [0]).map { |part| part.to_f }
+          return @look_tone if values == @look_values
+
+          @look_values = values
+          @look_tone = values && Tone.new(*values)
+          log("the game's windows show #{tone ? "the window back of #{Theme.current.name}, window color #{tone.join(', ')}" : "the player's own window color"}")
+          @look_tone
+        end
+
+        # Tells the window color that shows a look's window back.
+        #
+        # @param look [Theme::Preset] The look.
+        # @return [Array<Integer>, nil] Red, green and blue; nil where the look leaves its back to the
+        #   game.
+        def self.tone_of(look)
+          back = look.colors[:BACK]
+          back && tone_for(ColorPicker.hex(back[0, 3]))
+        end
+
+        # Tells the window color the game's windows show as numbers.
+        #
+        # @return [Array<Float>] Red, green, blue and gray.
+        def self.values
+          look_tone ? @look_values : Theme.window_tone
+        end
+
+        # Tells the color a game window's back shows now.
         #
         # @return [String] The color as "#RRGGBB".
         def self.color
-          ColorPicker.hex(Theme.toned(back, Theme.window_tone))
+          ColorPicker.hex(Theme.toned(back, values))
         end
 
         # Tells the window color that shows a color on a game window's back: each part the color's
@@ -50,42 +157,86 @@ module Mod_Framework
           [wanted.red, wanted.green, wanted.blue].zip(back).map { |part, skin| UI.within(part.to_i - skin, -MOST, MOST) }
         end
 
-        # Gives the game's windows the window color that shows the window back of the look in use,
-        # kept for every save, unless they show it already or the game's settings are not made yet.
-        #
-        # @return [Boolean] Whether it was put on.
-        def self.follow
-          conf = Theme.game_options
-          color = ColorPicker.hex(:back)
-          return false unless conf && color
-
-          tone = tone_for(color)
-          return false if Theme::COLOR_KEYS.each_with_index.all? { |key, at| conf[key] == tone[at] }
-
-          before = self.color
-          Theme::COLOR_KEYS.each_with_index { |key, at| conf[key] = tone[at] }
-          SettingsValues.keep(Hash[Theme::COLOR_KEYS.zip(tone)]) if defined?(SettingsValues)
-          Theme.wear_window_color(tone)
-          log("the game's windows follow the window back #{color} (were #{before}), window color #{tone.join(', ')}")
-          true
+        # Gives the game's default window color back where Settings keeps one a look wrote as the
+        # player's own; the check for one the game's own look wrote runs once.
+        def self.repair_kept
+          kept = SettingsValues.copy
+          color = Theme::COLOR_KEYS.map { |key| kept[key] }
+          unchecked = Settings.setting(CHECKED).nil?
+          give_back(color, "the settings") if color.all? && (written_by_look?(color) || (unchecked && drifted?(color)))
+          Settings.store(CHECKED, "1") if unchecked
         rescue => e
-          log_once(:follow, "putting the window color on FAILED: #{e.class}: #{e.message}")
-          false
+          log("looking at the window color kept FAILED: #{e.class}: #{e.message}")
         end
 
-        # Follows the window back once the game made its settings anew, as for a new game or a save
-        # loaded. Called after every Graphics.update.
-        def self.follow_new_game
+        # Gives the game's default window color back to a game whose settings hold one a look wrote,
+        # once the game made its settings anew, as for a new game or a save loaded. Called after every
+        # Graphics.update.
+        def self.repair_game
           return if $game_system.equal?(@system_seen)
 
           @system_seen = $game_system
-          follow
+          conf = Theme.game_options
+          color = conf && Theme::COLOR_KEYS.map { |key| conf[key] }
+          return unless color && color.all? && written_by_look?(color)
+
+          give_back(color, "the game's settings")
+          Theme.wear_window_color(default)
+        rescue => e
+          log_once(:repair, "looking at the game's window color FAILED: #{e.class}: #{e.message}")
         end
 
-        # Follows every look put to use and every new game's settings.
+        # Puts the game's default window color in place of another, in the settings and in the game's.
+        #
+        # @param color [Array<Integer>] The color before.
+        # @param where [String] Where it was found, for the log.
+        def self.give_back(color, where)
+          values = Hash[Theme::COLOR_KEYS.zip(default)]
+          conf = Theme.game_options
+          conf.update(values) if conf
+          kept = SettingsValues.keep(values)
+          log("gave the game's default window color #{default.join(', ')} back in #{where}, which held #{color.join(', ')} of a look#{kept ? '' : ', which the settings could not keep'}")
+        end
+
+        # Tells the window color the game starts with.
+        #
+        # @return [Array<Integer>] Red, green and blue.
+        def self.default
+          ::NWConst::Config::DEFAULT.values_at(*Theme::COLOR_KEYS)
+        end
+
+        # Tells whether a window color is the one that shows the window back of a look, which the
+        # player's steps in the game's options never reach. The game's own look is left out, since its
+        # back comes from the window color.
+        #
+        # @param color [Array<Integer>] Red, green and blue.
+        # @return [Boolean] Whether it is.
+        def self.written_by_look?(color)
+          return false if color == default
+
+          Theme.names.any? { |name| name != Theme::GAME_LOOK && tone_of(Theme.find(name)) == color }
+        end
+
+        # Tells whether a window color kept is one the game's own look wrote with a color of the
+        # player's own its back is a shade of, which no look gives again.
+        #
+        # @param color [Array<Integer>] Red, green and blue.
+        # @return [Boolean] Whether it is.
+        def self.drifted?(color)
+          color != default && Theme.current.name == Theme::GAME_LOOK && Theme.current.colors.key?(:BACK)
+        end
+
+        # Hands the look's window color out from now on, and gives the game's default back where a
+        # look's was kept.
         def self.start
-          Hooks.after(Theme.singleton_class, :apply, LOG_TAG) { Mod_Framework::UI::Engine::ThemeTone.follow }
-          Hooks.after(Theme.singleton_class, :notice_window_color, LOG_TAG) { Mod_Framework::UI::Engine::ThemeTone.follow_new_game }
+          if defined?(::Game_System)
+            Hooks.inline(::Game_System, :window_tone, LOG_TAG, :before => HAND_OUT)
+            Hooks.around(::Game_System, :window_tone=, LOG_TAG) { |_system, args, original| original.call(Mod_Framework::UI::Engine::ThemeTone.kept_for(args[0])) }
+          end
+          return unless defined?(SettingsValues) && defined?(::NWConst::Config::DEFAULT)
+
+          repair_kept
+          Hooks.after(Theme.singleton_class, :notice_window_color, LOG_TAG) { Mod_Framework::UI::Engine::ThemeTone.repair_game }
         end
 
         # Tells the color of the skin's back the window color moves, averaged once per skin.

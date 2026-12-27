@@ -2,6 +2,8 @@
 #  theme.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Worked the game's own look out from the player's own window color alone, never the one a look gives
+#                            - Drew what lies on the game's own windows in the game's plain skin and the color those windows show
 #      Paulinchen  2026-12-24: Worked a window's look out again only once the look or its theme changed
 #                            - Named the player's pick as a theme, for a part inside one of the look of the game's windows
 #      Paulinchen  2026-12-22: Painted the game's own window skin at the screen's scale above 1, and drew the pause sign and the
@@ -260,8 +262,13 @@ module Mod_Framework
         # The palette of each preset with colors besides the player's, by the preset itself.
         @palettes = {}.compare_by_identity
 
-        # The game's look as a palette, worked out for the window color it holds: [tone, palette].
-        @game_palette = nil
+        # The palette of each preset with the game's own look on its chain besides the player's, with
+        # the window color it was worked out for, by the preset itself: [tone, palette].
+        @game_palettes = {}.compare_by_identity
+
+        # The look of the game's own windows with the preset it was made from, see windows_look; nil
+        # until asked.
+        @windows_look = nil
 
         # The pace C# last had for the toasts, [fade, slide] in percent; nil until handed.
         @toast_motion = nil
@@ -395,7 +402,7 @@ module Mod_Framework
           @looks = {}
           @shown_looks = nil
           @palettes = {}.compare_by_identity
-          @game_palette = nil
+          @game_palettes = {}.compare_by_identity
         end
 
         # Writes a Hash for C#: its keys as texts, its colors as C# reads them.
@@ -460,9 +467,10 @@ module Mod_Framework
         # game's for the box colors it leaves out.
         #
         # @param preset [Preset] The preset.
+        # @param tone [Array<Float>] The window color the game's are in, the player's own by default.
         # @return [Hash{Symbol => Array<Integer>}] Each color by the constant's name.
-        def self.colors_of(preset)
-          preset.game ? game_colors.merge(preset.colors) : preset.colors
+        def self.colors_of(preset, tone = window_tone)
+          preset.game ? game_colors(tone).merge(preset.colors) : preset.colors
         end
 
         # Tells whether a preset is the game's own look as it is, drawn in the game's window skin.
@@ -472,6 +480,21 @@ module Mod_Framework
         def self.plain_game?(preset)
           colors = preset.colors
           preset.game && Palette::ROLES.none? { |role| colors.key?(role) }
+        end
+
+        # Finds the look the game's own windows wear, in the game's plain skin and the window color
+        # they show (ThemeTone.values): the game's own look without the box colors the player gave it.
+        #
+        # @return [Preset] The look; the one in use where that is the same, Monarch without the DLL.
+        def self.windows_look
+          look = find(GAME_LOOK)
+          return look if !look.game || (look.equal?(current) && plain_game?(look))
+          return @windows_look[1] if @windows_look && @windows_look[0].equal?(look)
+
+          plain = look.dup
+          plain.colors = look.colors.reject { |constant, _rgba| Palette::ROLES.include?(constant) }
+          @windows_look = [look, plain]
+          plain
         end
 
         # Tells the preset in use.
@@ -547,7 +570,7 @@ module Mod_Framework
           @tone_handed = tone
           @found.delete_if { |_key, preset| preset.game }
           @looks = {}
-          @game_palette = nil
+          @game_palettes = {}.compare_by_identity
           refused = ask(GAME_TOPIC, Hash[game_colors.map { |constant, rgba| [CONSTANTS.key(constant), rgba] }])
           log_once(:game_colors, "the game's window colors were refused: #{refused}") if refused
           true
@@ -854,7 +877,7 @@ module Mod_Framework
           true
         end
 
-        # Reads the game's window color, once a frame unless the game puts another Tone in place, as
+        # Reads the player's own window color, once a frame unless the game puts another Tone in place, as
         # every window dressed in the frame asks for it.
         #
         # @return [Array<Float>] Red, green, blue and gray, all 0 before the game's data loaded.
@@ -867,21 +890,23 @@ module Mod_Framework
           @tone_read = (tone ? [tone.red, tone.green, tone.blue, tone.gray] : [0.0, 0.0, 0.0, 0.0]).freeze
         end
 
-        # Finds the game's window color as the game keeps it, without reading its values, which
+        # Finds the player's own window color as the game keeps it, without reading its values, which
         # makes a Float of each in the game's Ruby.
         #
         # @return [Tone, nil] The tone, nil before the game's data loaded.
         def self.window_tone_object
-          $game_system ? $game_system.window_tone : ($data_system && $data_system.window_tone)
+          $game_system ? ThemeTone.own_tone : ($data_system && $data_system.window_tone)
         end
 
-        # Works out Style's box colors from the game's window skin in the game's window color: the
-        # background and its shades, the frame's line and rim, the palette's text colors.
+        # Works out Style's box colors from the game's window skin in a window color: the background
+        # and its shades, the frame's line and rim, the palette's text colors.
         #
+        # @param tone [Array<Float>] The window color's red, green, blue and gray, the player's own by
+        #   default.
         # @return [Hash{Symbol => Array<Integer>}] Each color by the constant's name.
-        def self.game_colors
+        def self.game_colors(tone = window_tone)
           skin = Cache.system(GAME_SKIN)
-          back = toned(average(skin, *SKIN_BACK), window_tone)
+          back = toned(average(skin, *SKIN_BACK), tone)
           rim, edge = frame_line(skin)
           cursor = skin.get_pixel(SKIN_CURSOR[0] + SKIN_CURSOR[2] / 2, SKIN_CURSOR[1] + SKIN_CURSOR[3] / 2)
           picked = mix(back, [cursor.red, cursor.green, cursor.blue], PICKED_LIFT)
@@ -966,17 +991,17 @@ module Mod_Framework
           value == PLAYER ? true : value
         end
 
-        # Finds the preset a theme names: nil and true name the player's, false the game's own look,
-        # and :game the look the game's own windows wear: the player's while Game Screens says New
-        # Look, else the game's own look.
+        # Finds the preset a theme names: nil and true name the player's, false the look of the
+        # game's own windows (windows_look), and :game the look the game's windows wear now: the
+        # player's while Game Screens says New Look, else that of the game's own windows.
         #
         # @param theme [nil, Boolean, Symbol, String, Preset, Palette] The theme, as a window or
         #   component carries it; a palette names its preset.
         # @return [Preset] The preset.
         def self.preset_of(theme)
           return current if theme.nil? || theme == true
-          return find(GAME_LOOK) if theme == false
-          return game_windows? ? current : find(GAME_LOOK) if theme == GAME_WINDOWS
+          return windows_look if theme == false
+          return game_windows? ? current : windows_look if theme == GAME_WINDOWS
           return theme if theme.is_a?(Preset)
           return theme.preset || current if theme.is_a?(Palette)
 
@@ -1018,14 +1043,16 @@ module Mod_Framework
         end
 
         # Hands out a preset with the game's own look on its chain as a palette, worked out anew once
-        # the window color changed.
+        # its window color changed: the one the game's windows show for the look of those windows,
+        # else the player's own.
         #
         # @param preset [Preset] The preset.
         # @return [Palette] The palette.
         def self.game_palette(preset)
-          tone = window_tone
-          @game_palette = [tone, preset, Palette.of(preset)] unless @game_palette && @game_palette[0] == tone && @game_palette[1].equal?(preset)
-          @game_palette[2]
+          tone = @windows_look && preset.equal?(@windows_look[1]) ? ThemeTone.values : window_tone
+          kept = @game_palettes[preset]
+          kept = @game_palettes[preset] = [tone, Palette.of(preset, colors_of(preset, tone))] unless kept && kept[0] == tone
+          kept[1]
         end
 
         # Hands out the window skin of a palette's preset, painted once per preset and scale of the
@@ -1150,7 +1177,7 @@ module Mod_Framework
         # Screens says New Look, else the game's skin; true the player's preset always; false the
         # game's skin and window color; a preset or its name that preset. A preset's skin wears no tone, which would
         # tint it; a window with a theme of its own also takes its look's background alpha as its
-        # back_opacity. The skin changes once per change of what the window wears; the tone every
+        # back_opacity, and in the game's own look the player's own window color. The skin changes once per change of what the window wears; the tone every
         # time, since the game sets it on every update.
         #
         # A window that wears the look of the game's windows keeps the serial it was dressed at, so its
@@ -1168,7 +1195,11 @@ module Mod_Framework
           wear_skin(window, preset, look)
           window.back_opacity = look.back.alpha.to_i if own
           # Tone#set makes 16 objects from four numbers in the game, none from a Tone.
-          window.tone.set(SpriteSurface.untoned) if preset
+          if preset
+            window.tone.set(SpriteSurface.untoned)
+          elsif own && (tone = window_tone_object)
+            window.tone.set(tone)
+          end
           dressed_itself = window.respond_to?(:wear_own_look)
           window.wear_own_look if dressed_itself
           follows = !own && theme != false && !dressed_itself && window.class.instance_method(:ui_theme).owner == ::Window_Base

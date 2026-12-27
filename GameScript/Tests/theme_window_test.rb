@@ -2,6 +2,8 @@
 #  theme_window_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Walked the game's own look: an own Primary applied over and over, Reset after Apply, Monarch and back
+#                            - Checked that the game's settings keep the player's window color
 #      Paulinchen  2026-12-11: Checked every part drawn in its examples, the arrow gone
 #      Paulinchen  2026-12-10: Expected the theme select, the parts, the buttons and each of the Recent and Saved rows as areas, the
 #                              parts marked for the focus to start on and the window to move the focus back home on cancel
@@ -31,7 +33,7 @@
 # Examples only,
 # and Apply in every window and in the game's windows, kept for every save and logged; a theme
 # picked shows in the Examples only until Apply, the game's windows then following its window back;
-# a click on an example picks its part, the game's window among the Examples picking Primary, the focus going to the parts as after Apply; Reset loads the theme in use again;
+# a click on an example picks its part, the game's window among the Examples picking Primary, the focus going to the parts as after Apply; Reset shows the theme in its original colors;
 # New makes a theme of the look and the colors shown, kept for every save and put back as the game
 # starts; and closing the window without Apply leaves everything as it was.
 
@@ -45,6 +47,10 @@ LOOKS = { "Monarch" => { "back" => [36, 10, 14, 235], "plate" => [36, 10, 14, 20
                          "primary" => [200, 160, 80, 255], "secondary" => [255, 200, 64, 255], "tertiary" => [214, 112, 128, 255],
                          "info" => [240, 204, 130, 255], "success" => [92, 184, 92, 255], "warning" => [255, 224, 96, 255], "error" => [255, 96, 96, 255] },
           "Legacy" => { "back" => [0, 0, 0, 170], "picked" => [48, 96, 176, 220], "primary" => [160, 200, 255, 255] } }
+
+# The game's own look, which leaves its window back and the other box colors to the game.
+GAME_LOOK = "Game's Default"
+LOOKS[GAME_LOOK] = LOOKS["Monarch"].reject { |role, _color| %w[back plate well field picked edge tab rim title heading].include?(role) }
 
 # The parts as C# lists them.
 PARTS = [["Accents", "Primary", "primary", "Filled buttons, bars, checks, sliders, the selected tab, counts and the window backs."],
@@ -156,6 +162,7 @@ HIVE = { "size" => [3000, 4000], "side" => 5000, "cells" => [[10_000, 10_000, 0,
 def own_colors(fake, asked)
   own = Hash.new { |hash, look| hash[look] = {} }
   looks = LOOKS.dup
+  game_back = nil
   $made = []
   rgba = lambda { |text, alpha| [text[1, 6]].pack("H*").unpack("C3") + [alpha] }
   fake.answer("ui.theme.preset") do |request|
@@ -165,13 +172,17 @@ def own_colors(fake, asked)
     looks[request["name"]] = looks[request["from"]].merge(request["palette"] || {})
     nil
   end
-  fake.answer("ui.theme.game") { |_colors| nil }
+  fake.answer("ui.theme.game") { |colors| game_back = colors["back"]; nil }
   fake.answer("ui.theme.names") { |_request| [looks.keys, []] }
   fake.answer("ui.theme.pick") { |name| [looks.key?(name) ? name : "Monarch", nil] }
   resolve = lambda do |name, roles|
     roles = roles["primary"] ? { "back" => roles["primary"] }.merge(roles) : roles
     palette = Hash[looks[name].map { |role, color| [role, roles[role] ? rgba.call(roles[role], color[3]) : color] }]
-    { "name" => name, "palette" => palette, "colors" => {}, "typography" => {}, "spacing" => 4, "rows" => [24, 20] }
+    # The game's own look shades its back from the game's window: here halfway to Primary.
+    if name == GAME_LOOK && roles["primary"] && game_back
+      palette["back"] = game_back.zip(rgba.call(roles["primary"], 0)).map { |part, wanted| (part + wanted) / 2 }.first(3) + [192]
+    end
+    { "name" => name, "game" => name == GAME_LOOK, "palette" => palette, "colors" => {}, "typography" => {}, "spacing" => 4, "rows" => [24, 20] }
   end
   fake.answer("ui.theme.resolve") { |name| resolve.call(name, own[name]) }
   fake.answer("ui.theme.look") do |request|
@@ -203,10 +214,9 @@ in_game_folder do
   dll = tree_dll(tree)
   asked = []
   own_colors(dll, asked)
-  boot_tree(dll, :game => lambda { define_command_row }) do
+  boot_tree(dll, :game => lambda { define_command_row; define_game_system([-34, 0, 68, 0]) }) do
     ui = Mod_Framework::UI
     engine = ui::Engine
-    $game_system = Struct.new(:window_tone, :conf).new(Tone.new(-34, 0, 68, 0), { :tone_r => -34, :tone_g => 0, :tone_b => 68 })
     engine::Theme.forget
     engine::Theme.apply("Monarch", "the test")
     engine::Component.send(:prepend, DrawnBy)
@@ -231,7 +241,8 @@ in_game_folder do
     check("the game's window [as its window hid at once, a frame later]", [hidden, sample_window(tree)[1].visible], [false, true])
     window = engine::Layer.tops.last.mount.component
     pickers = nodes_of(tree, "stack").map { |node| engine::Tree.component(node) }.select { |part| part.is_a?(engine::ColorPicker) }
-    tone = lambda { [:tone_r, :tone_g, :tone_b].map { |key| $game_system.conf[key] } }
+    tone = lambda { $game_system.window_tone.to_a[0, 3] }
+    own = lambda { $game_system.conf.values_at(:tone_r, :tone_g, :tone_b) }
     shown_back = lambda { window.send(:shown_palette).back.to_a[0, 3] }
     button = lambda { |text| nodes_of(tree, "button").find { |node| engine::Tree.component(node).respond_to?(:text) && engine::Tree.component(node).text == text } }
     focused = lambda { (change = tree.changes.reverse.find { |each| each["focus"] }) && change["focus"] }
@@ -310,7 +321,7 @@ in_game_folder do
     frame
     check("after a click on the game's window [the part, the focus on the parts and no example]", [window.picked_part.name, focused.call], ["Primary", parts_list])
 
-    # A grey for Primary, then Reset: the Examples and the pickers show Legacy as it is in use again.
+    # A grey for Primary, then Reset: the Examples and the pickers show Legacy in its original colors.
     pickers[0].send(:pick, "#3C3C3C")
     frame
     tell(tree, [[button.call("Reset"), "click"]])
@@ -322,8 +333,7 @@ in_game_folder do
     frame
     tell(tree, [[button.call("Apply"), "click"]])
     frame
-    check("after a grey picked and Apply [the game's settings, the windows' tone]",
-          [tone.call, [$game_system.window_tone.red, $game_system.window_tone.blue]], [[0, 0, 0], [0.0, 0.0]])
+    check("after a grey picked and Apply [the game's settings, the windows' tone]", [own.call, tone.call], [[-34, 0, 68], [0, 0, 0]])
 
     # New with Highlight picked and not applied makes Dusk of Legacy with the colors shown: kept, in use, and Legacy has its own colors back.
     tell(tree, [[example_nodes(tree, "Highlight").first, "click"]])
@@ -355,5 +365,45 @@ in_game_folder do
     frame
     check("after red picked and the window closed without Apply [Dusk's own colors, the look's back, kept]",
           [engine::ThemeColors.edits_of("Dusk"), engine::ColorPicker.hex(:back), Mod_Framework::Settings.setting("theme_colors.Dusk")], [{}, "#3C3C3C", nil])
+
+    # The game's own look: two reds in turn for Primary, each applied three times, show the same two window backs.
+    engine::Theme.choose(GAME_LOOK)
+    frame
+    Graphics.update
+    blue = [engine::ColorPicker.hex(:back), tone.call]
+    Mod_Framework::ThemeWindow.open
+    frame
+    window = engine::Layer.tops.last.mount.component
+    press = lambda do |text|
+      tell(tree, [[button.call(text), "click"]])
+      frame
+    end
+    backs = (["#FF5959", "#FF5A5A"] * 3).map do |color|
+      window.send(:take, color)
+      frame
+      press.call("Apply")
+      [engine::ColorPicker.hex(:back), tone.call]
+    end
+    check("an own Primary applied six times on the game's own look [window backs and windows' tones, each red's always the same, the game's settings]",
+          [backs.each_slice(2).to_a.uniq.size, backs.uniq.size, own.call], [1, 2, [-34, 0, 68]])
+
+    # Reset stays usable after Apply, shows the look without its own colors and changes nothing until Apply.
+    usable = lambda { tree.nodes[button.call("Reset")][:props]["enabled"] }
+    before = usable.call
+    press.call("Reset")
+    shown = [shown_back.call.map(&:to_i), engine::ColorPicker.hex(:back) == backs.last[0], usable.call, tree.nodes[button.call("Apply")][:props]["enabled"]]
+    press.call("Apply")
+    check("Reset after Apply [usable, the back shown the game's own, the one in use as before, usable, Apply takes input, then in use, own colors, kept]",
+          [before] + shown + [[engine::ColorPicker.hex(:back), tone.call], engine::ThemeColors.edits_of(GAME_LOOK), Mod_Framework::Settings.setting("theme_colors.#{GAME_LOOK}")],
+          [true, [blue[0][1, 6]].pack("H*").unpack("C3"), true, false, true, blue, {}, nil])
+
+    engine::Theme.choose("Monarch")
+    frame
+    Graphics.update
+    monarch = tone.call
+    engine::Theme.choose(GAME_LOOK)
+    frame
+    Graphics.update
+    check("Monarch and back [the windows in Monarch's, then the back and the windows' tone]", [monarch == blue[1], [engine::ColorPicker.hex(:back), tone.call]], [false, blue])
   end
 end

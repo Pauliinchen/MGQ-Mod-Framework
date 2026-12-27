@@ -2,6 +2,7 @@
 #  theme_window.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Kept Reset usable while the theme shown has colors of the player's own, and had it show the theme without them
 #      Paulinchen  2026-12-11: Showed each role on the real parts that use it in their own default role, without the arrow, the Secondary and Tertiary chips, the badge on Skills in the info color
 #                            - Made the badge beside Skills an example of its own, which picks Info
 #      Paulinchen  2026-12-10: Opened on the parts, made the theme select, the parts and the buttons areas of their own and
@@ -36,8 +37,8 @@ module Mod_Framework
   # the picker of Windows 11, the help line under both, on the right the Examples of every part in
   # its colors, each a real part in its own default role. The two pickers share one state, so they
   # always show the same color. A theme or a color picked shows only in the Examples; Apply puts the
-  # theme to use with the colors shown, in every window at once and kept for every save, Reset loads
-  # the theme in use again, and closing without Apply leaves everything as it was. It opens on the
+  # theme to use with the colors shown, in every window at once and kept for every save, Reset shows
+  # the theme in its original colors, and closing without Apply leaves everything as it was. It opens on the
   # parts; the arrows stay inside an area and the jump keybind moves between the areas; cancel and
   # Numpad 0 move the focus back to the parts, and close the window there.
   class ThemeWindow < UI::Component
@@ -171,7 +172,7 @@ module Mod_Framework
                    on_change: ->(picked) { take(picked) }
       stack row: true, spacing: 1, area: true do
         button "New", variant: :outlined, id: :mf_theme_make, on_click: -> { make_theme }
-        button "Reset", variant: :outlined, id: :mf_theme_reset, disabled: !pending?, on_click: -> { reset_theme }
+        button "Reset", variant: :outlined, id: :mf_theme_reset, disabled: edits.empty?, on_click: -> { reset_theme }
         button "Apply", variant: :filled, id: :mf_theme_apply, disabled: !pending?, on_click: -> { apply_theme }
       end
     end
@@ -231,7 +232,7 @@ module Mod_Framework
 
       answer = colors.preview(look_name, edits)
       look = answer && answer["resolved"] ? UI::Engine::Theme.preset_from(answer["resolved"]) : UI::Engine::Theme.current
-      look.shown = edits.empty? ? nil : edits if answer && answer["resolved"]
+      look.shown = edits == colors.edits_of(look_name) ? nil : edits if answer && answer["resolved"]
       @shown = [key, look, UI::Engine::Palette.of(look)]
       look
     end
@@ -323,11 +324,11 @@ module Mod_Framework
       show(name, colors.edits_of(name))
     end
 
-    # Loads the theme in use again into the pickers and the Examples, dropping the colors shown; the
-    # focus goes to the parts' list, as Reset takes no input then.
+    # Shows the theme shown in its original colors, in the pickers and the Examples only until Apply;
+    # the focus goes to the parts' list, as Reset takes no input then.
     def reset_theme
-      ThemeWindow.log("reset to #{UI::Engine::Theme.current.name}, #{edits.size} color(s) shown dropped")
-      show(UI::Engine::Theme.current.name, colors.edits_of(UI::Engine::Theme.current.name))
+      ThemeWindow.log("reset #{look_name} to its original colors, #{edits.size} own color(s) dropped until Apply")
+      show(look_name, {})
       part(PARTS_ID).focus
     end
 

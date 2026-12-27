@@ -2,6 +2,9 @@
 #  theme_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a look's color reaches the game's windows and never the player's own window color
+#                            - Checked the game's default color given back where a look's was kept
+#                            - Checked that a script that sets a window color and puts the one before back leaves the player's own
 #      Paulinchen  2026-12-11: Checked that gold follows Monarch's tertiary
 #      Paulinchen  2026-12-03: Checked that Game Screens alone decides the look of the game's windows and the Theme window alone picks the look
 #      Paulinchen  2026-12-02: Checked the game's windows in the window color that shows Monarch's Background
@@ -50,10 +53,10 @@ def boot_theme(fake, options = {})
   new_session
   Object.send(:remove_const, :NWConst) if defined?(NWConst)
   Object.class_eval <<-RUBY
-    module NWConst; module Config; MOD_CONTENTS = [{ :key => :return }]; end; end
+    module NWConst; module Config; MOD_CONTENTS = [{ :key => :return }]; DEFAULT = { :tone_r => -34, :tone_g => 0, :tone_b => 68 }; end; end
   RUBY
   $dll = fake
-  $game_system = Struct.new(:window_tone, :conf).new(Tone.new(*GAME_TONE), {})
+  define_game_system(GAME_TONE, {})
   install_stub
   install_copy(STANDALONE, "0.1.0", :real => true, :dll => options[:dll])
   run_patch_loader
@@ -78,8 +81,9 @@ end
 # while the game's own look leaves the box colors to the game's window.
 #
 # @param fake [FakeBridge] The DLL's side.
+# @param shaded [Hash] The box colors the game's own look takes from a color of the player's own.
 # @return [FakeBridge] The same.
-def theme_topics(fake)
+def theme_topics(fake, shaded = {})
   looks = []
   fake.answer("ui.theme.preset") { |request| looks << request; nil }
   fake.answer("ui.theme.names") { |_request| [looks.map { |each| each["name"] }, []] }
@@ -91,7 +95,7 @@ def theme_topics(fake)
   fake.answer("ui.theme.resolve") do |name|
     look = looks.find { |each| each["name"] == name }
     from = looks.find { |each| each["name"] == look["from"] }
-    palette = look["game"] ? {} : (from ? from["palette"] : {}).merge(look["palette"] || {})
+    palette = look["game"] ? shaded : (from ? from["palette"] : {}).merge(look["palette"] || {})
     { "name" => name, "game" => look["game"] == true, "palette" => palette, "colors" => {}, "typography" => {}, "spacing" => 4, "rows" => [24, 20] }
   end
   fake
@@ -167,17 +171,79 @@ in_game_folder do
   Graphics.update
   check("Game Screens Old Look gives a game window the game's look back",
         [game_window.windowskin.equal?(Cache::SKIN), game_window.tone.to_a], [true, MONARCH_TONE])
+  $game_system.window_tone.set(1, 2, 3, 0)
+  check("a caller that changes the window color it was handed changes neither what the windows show nor the player's own [read again, own]",
+        [$game_system.window_tone.to_a, theme.window_tone], [MONARCH_TONE, GAME_TONE])
+  # A script keeps the window color, sets others and puts back what it kept, while windows read it in between.
+  settings = Hash[[:tone_r, :tone_g, :tone_b].zip(GAME_TONE)]
+  rounds = ["Monarch", "Game's Default"].map do |look|
+    theme.apply(look, "a test")
+    $game_system.conf = settings.dup
+    Graphics.update
+    $game_system.window_tone = Tone.new(*GAME_TONE)
+    [lambda { |tone| tone }, lambda { |tone| Tone.new(*tone.to_a) }].map do |kept|
+      before = kept.call($game_system.window_tone)
+      $game_system.window_tone = before
+      put_back = theme.window_tone_object.to_a
+      own = [[90, 0, 0, 0], [0, 90, 0, 0]].map do |color|
+        $game_system.window_tone = Tone.new(*color)
+        Graphics.update
+        game_window.update
+        theme.window_tone_object.to_a
+      end
+      $game_system.window_tone = before
+      $game_system.window_tone.set(1, 2, 3, 0)
+      [put_back, own, theme.window_tone_object.to_a]
+    end
+  end
+  check("a script's round under Monarch and in the game's own look, with the Tone it was handed and with a copy " \
+        "[own after the put-back alone, after each color set, after the put-back]",
+        rounds, [[[GAME_TONE, [[90, 0, 0, 0], [0, 90, 0, 0]], GAME_TONE]] * 2] * 2)
+  theme.apply("Monarch", "a test")
   screens[:on_change].call("New Look")
 
-  # The window color kept before went to the game settings Settings keeps for every save, which now
-  # keep the one that follows Monarch's Background.
+  # The window color kept before went to the game settings Settings keeps for every save.
   check("the window color kept for every save [the old setting, red, green, blue]",
-        $files[INI].values_at("window_color", "game_setting.tone_r", "game_setting.tone_g", "game_setting.tone_b"), [nil, "i:-24", "i:-50", "i:-46"])
+        $files[INI].values_at("window_color", "game_setting.tone_r", "game_setting.tone_g", "game_setting.tone_b"), [nil, "i:10", "i:-20", "i:30"])
 
   # The translation's Options > Default sets the options' values back without putting the color on.
   $game_system.conf = { :tone_r => 10, :tone_g => -20, :tone_b => 30 }
   Graphics.update
   { :tone_r => -34, :tone_g => 0, :tone_b => 68 }.each { |key, value| $game_system.conf[key] = value }
   2.times { Graphics.update }
-  check("a plugin's Options > Default puts the default color on", $game_system.window_tone.to_a.first(3), GAME_TONE.first(3))
+  check("a plugin's Options > Default puts the default color on", theme.window_tone.first(3), GAME_TONE.first(3))
 end
+
+# Boots with a window color Settings keeps for every save.
+#
+# @param look [String] The look in use.
+# @param color [Array<Integer>] The window color kept.
+# @param shaded [Hash] The box colors of the game's own look, see theme_topics.
+# @param checked [Boolean] Whether the color was looked at in an earlier start.
+# @return [Array<String>] The window color kept once the game runs.
+def kept_after_boot(look, color, shaded = {}, checked = false)
+  keys = %w[game_setting.tone_r game_setting.tone_g game_setting.tone_b]
+  in_game_folder do
+    $files = { INI => { "ui_preset" => look }.merge(Hash[keys.zip(color.map { |part| "i:#{part}" })]) }
+    $files[INI]["window_color_checked"] = "1" if checked
+    boot_theme(theme_topics(theme_dll, shaded))
+    Graphics.update
+    yield if block_given?
+    $files[INI].values_at(*keys).map { |value| value[2..-1].to_i }
+  end
+end
+
+# A window color a look wrote gives way to the game's default, in the settings and in a save loaded.
+loaded = nil
+kept = kept_after_boot("Monarch", MONARCH_TONE.first(3)) do
+  $game_system = Game_System.new(MONARCH_TONE, { :tone_r => -24, :tone_g => -50, :tone_b => -46 })
+  Graphics.update
+  loaded = [$game_system.conf.values_at(:tone_r, :tone_g, :tone_b), Mod_Framework::UI::Engine::Theme.window_tone, $game_system.window_tone.to_a]
+end
+check("Monarch's color kept as the player's own [the settings, a save's settings, its own color, what its windows show]",
+      [kept] + loaded, [GAME_TONE.first(3), GAME_TONE.first(3), GAME_TONE, MONARCH_TONE])
+shaded = { "back" => [20, 0, 0, 192] }
+drifted = [-60, -20, 10]
+check("a color no look gives [the game's own look with an own Primary at the first start and at a later one, the plain look]",
+      [kept_after_boot(Mod_Framework::UI::Engine::Theme::GAME_LOOK, drifted, shaded), kept_after_boot("Game's Default", drifted, shaded, true),
+       kept_after_boot("Game's Default", drifted)], [GAME_TONE.first(3), drifted, drifted])

@@ -2,6 +2,7 @@
 #  settings_values_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Read the player's own window color, which a look no longer changes
 #      Paulinchen  2026-12-21: Listed UI Additions before the remembered mods at the title
 #      Paulinchen  2026-12-02: Checked that a kept setting the game has no row or value for stays out of the game and in the ini
 #                            - Checked that the Mods tab lists the remembered mods at the title in the order they load
@@ -87,7 +88,7 @@ in_game_folder do
     change_in_settings(:tone_r => -20)
     DataManager.extract_save_contents(save_with(:volume_bgm => 70, :tone_r => 30))
     check("a setting changed in one game counts in another save too, whose windows take their color from it",
-          [$game_system.conf.values_at(:volume_bgm, :tone_r), $game_system.window_tone], [[50, -20], [-20, 0, 0]])
+          [$game_system.conf.values_at(:volume_bgm, :tone_r), Mod_Framework::UI::Engine::ThemeTone.own_tone], [[50, -20], [-20, 0, 0]])
 
     DataManager.create_game_objects
     check("a new game starts with the kept settings", $game_system.conf.values_at(:volume_bgm, :tone_r, :key_text), [50, -20, :gamepad])

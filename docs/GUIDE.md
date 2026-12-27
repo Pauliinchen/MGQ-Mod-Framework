@@ -210,7 +210,7 @@ The quickslots are kept in each save.
 - **Game's Default**: the game's own windows in the game's *Window Color* (*Settings → Display → Theme*), and the mods' boxes in the same colors.
 - Mods may add looks of their own.
 
-With Monarch or Legacy the game's Window Color has no effect. *Game Screens* *Old Look* keeps the game's own windows in its Window Color, and only the mods' windows and boxes wear the look. Texts are outlined in black in every look.
+With Monarch or Legacy the game's Window Color has no effect. *Game Screens* *Old Look* keeps the game's own window skin, in the look's window back, and only the mods' windows and boxes wear the whole look. Texts are outlined in black in every look.
 
 **The mouse.** The mouse works every window of the framework: hover, click, double click, drag and the wheel, which scrolls the list or text it points at. On the game's own lists and menus, point at a row to move the cursor, click to pick it, right-click to go back and scroll with the wheel. A right click on some parts opens a menu of what you can do with them.
 
