@@ -2,6 +2,7 @@
 #  game_drawing.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Shrank a text no further than the smallest font size the engine takes
 #      Paulinchen  2026-12-26: Read no drawings of a window whose contents are still put off
 #                            - Had the rows of a list wait while its scene is still being made or nobody sees it
 #                            - Measured the rows of a game list on one spare picture that nothing is painted on
@@ -126,6 +127,9 @@ module Mod_Framework
         # companions at x -1, whose window cuts only their outline; cut at the part's edge, at a
         # scale below 1 the cut took the first stroke of a letter.
         EDGE_ROOM = 2
+
+        # The smallest font size the engine takes.
+        SMALLEST_FONT = 6
 
         # The most answers of drawn_whole? kept; past that they are forgotten.
         WHOLE_KEPT = 256
@@ -1596,7 +1600,7 @@ module Mod_Framework
         # @return [Integer] The font size.
         def self.fitting_size(op, room)
           size = op[8]
-          size -= 1 while size > 1 && !drawn_whole?(op[5], size, room)
+          size -= 1 while size > SMALLEST_FONT && !drawn_whole?(op[5], size, room)
           size
         end
 
