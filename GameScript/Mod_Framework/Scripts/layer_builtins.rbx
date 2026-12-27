@@ -1968,7 +1968,8 @@ module Mod_Framework
                                          :note_at => { :type => :measure,
                                                        :doc => "where the rows' notes start, so they stand in one column: pixels from a row's left, or texts, of which the widest fits before the notes after a row's box, label and icon; " \
                                                                "half the row by default; a long text pushes its note on" },
-                                         :label_width => { :type => :measure, :doc => "the width of the rows' label: column: pixels, or texts of which the widest sets it; the widest label of all rows by default, so a filter never moves it" },
+                                         :label_width => { :type => :measure, :doc => "the width of the rows' label: column: pixels, or texts of which the widest sets it; the widest label of all rows by default, so a filter never moves it; " \
+                                                                              "a row without a label: starts at the left, and label: \"\" keeps the column" },
                                          :most_rows => { :type => :int, :doc => "the most rows, with look: :cards lines of cards, before it scrolls; 6 rows or 2 lines" },
                                          :rows_shown => { :type => :count, :values => [:fill],
                                                           :doc => "instead of most_rows:, a count of rows that share its height between them, each at least as high as its own, such as 6 rows of mods that fill a box, " \

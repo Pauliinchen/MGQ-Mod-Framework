@@ -2,6 +2,7 @@
 #  layer_list_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked where rows with, without and with an empty label start
 #      Paulinchen  2026-11-11: Checked the labels' column against a filter: that hides the widest label
 #      Paulinchen  2026-11-10: Covered a step of a dim arrow, which tells on_refuse the herb and the step
 #                            - Covered a heading in a color given as [r, g, b] and a row that names no color
@@ -155,7 +156,8 @@ end
 
 # The party's members with their place as a label and their level as a note: the labels' column as
 # wide as the widest label of all members, also while a filter: hides that member; the notes after
-# the widest name note_at: gives, and label_width: given as texts; last, races under a heading in a
+# the widest name note_at: gives, and label_width: given as texts; then a place without a label, which
+# starts where the row starts, beside one with an empty label, which keeps the column; last, races under a heading in a
 # color given as [r, g, b], and a row whose color is misspelt.
 in_game_folder do
   tree = FakeTree.new
@@ -211,6 +213,40 @@ in_game_folder do
     party.label_width = ["Reserve member"]
     lefts = draw.call
     check("label_width: given as texts sets the labels' column", lefts["Luka"] - lefts["Leader"], widest.call(["Reserve member"]) + gap)
+
+    load_mod("Patch/Place_Rows.rb", <<-RUBY)
+      module Place_Rows
+        UI = Mod_Framework::UI
+
+        class Places < UI::Component
+          state(:rows) { [{ label: "Objective", text: "Iliasburg", note: "1" }, { text: "Harpy Village", note: "2" }, { label: "", text: "Pornof", note: "3" }] }
+
+          def render
+            window "Places" do
+              list rows, id: :places, bind_index: :picked, note_at: ["Harpy Village"]
+            end
+          end
+        end
+      end
+    RUBY
+    frame
+    ui.open(Place_Rows::Places)
+    frame
+    places = ui::Engine::Layer.tops.last.mount.component
+    list = ui::Engine::Tree.roots.last.find(:places)
+    lefts = draw.call
+    column = widest.call(%w(Objective)) + gap
+    check("a row without a label starts where the labels do, one with an empty label after their column [texts, notes]",
+          [%w(Iliasburg Pornof).map { |text| lefts[text] - lefts["Objective"] }, lefts["Harpy Village"] - lefts["Objective"],
+           [lefts["1"] - lefts["Iliasburg"], lefts["2"] - lefts["Harpy Village"]]],
+          [[column, column], 0, [widest.call(["Harpy Village"]) + gap] * 2])
+    long = "The road to the harpies in the mountains behind the village"
+    wide = [{ text: long }, { label: nil, text: long }, { label: "", text: long }].map do |row|
+      places.rows = [{ label: "Objective", text: "Iliasburg" }, row]
+      frame
+      list.measure[0]
+    end
+    check("a list is as wide as its widest row draws, with the labels' column for a row that keeps it", wide.map { |width| width - wide[0] }, [0, 0, column])
 
     load_mod("Patch/Race_Rows.rb", <<-RUBY)
       module Race_Rows

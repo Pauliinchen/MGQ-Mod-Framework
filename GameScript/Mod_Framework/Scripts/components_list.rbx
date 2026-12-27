@@ -2,6 +2,7 @@
 #  components_list.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Started a row without a label where the row starts instead of after the labels' column
 #      Paulinchen  2026-12-23: Pointed a pin avatar in a cell toward its point:
 #      Paulinchen  2026-12-14: Kept a row's text a pixel past the frame of the cursor's plate, so its outline keeps off it
 #      Paulinchen  2026-12-11: Drew a stepping value of :game_rows between its arrows, and a value with :arrows false without them
@@ -44,7 +45,8 @@ module Mod_Framework
     module Engine
       # Rows with an icon, a name, a text at the right and small icons before it; a String row is its
       # text alone, a Hash row takes :label (a name in a column of its own, :label_width wide, as wide
-      # as the widest label of all rows by default), :icon, :text, :right, :icons, :color, :faint (its
+      # as the widest label of all rows by default; a row without one starts where the row starts, and
+      # an empty one keeps the column), :icon, :text, :right, :icons, :color, :faint (its
       # text at half its opacity, such as an empty slot), :note (a small dim text after its text, from
       # the column :note_at on, half the row by default, which gives way to the text and is cut first),
       # :disabled (true greys it, picking it buzzes and the cursor's
@@ -1285,14 +1287,14 @@ module Mod_Framework
         def natural_width(rows, shown)
           icons = rows.any? { |row| row.is_a?(Hash) && (row[:icon] || row[:item]) }
           checks = rows.any? { |row| row.is_a?(Hash) && !row[:checked].nil? }
-          lead = 2 * row_inset + label_room + (icons ? ICON_STEP : 0) + (checks ? CHECK + Style::GAP : 0)
+          lead = 2 * row_inset + (icons ? ICON_STEP : 0) + (checks ? CHECK + Style::GAP : 0)
           widths = row_widths
           widest = rows.map do |row|
             next 0 if card?(row)
             next 2 * row_inset + INSET + text_width(row[:heading], row[:size] || :small) + Canvas::OUTLINE_ROOM if heading?(row)
 
             entry = shown_row(row)
-            lead + entry[:indent].to_i + (entry[:cells] && @options[:cells] ? cells_width(entry) : widths[entry.hash] ||= row_width(entry))
+            lead + entry[:indent].to_i + label_lead(entry) + (entry[:cells] && @options[:cells] ? cells_width(entry) : widths[entry.hash] ||= row_width(entry))
           end.max.to_i
           widest * across + UI.whole(@options[:cell_gap]) * (across - 1) + (lines_of(rows.size) > shown ? BAR_ROOM : 0)
         end
@@ -1431,6 +1433,15 @@ module Mod_Framework
           texts = Array(labels).compact.map { |label| plain(label.to_s) }.reject { |label| label.empty? }
           @label_room = [rows, given, px, texts.empty? ? 0 : UI.measured_width(texts, px) + Style::GAP]
           @label_room[3]
+        end
+
+        # Tells the room a row keeps before its icon and text for its label: the labels' column with a
+        # label, an empty one too, none without.
+        #
+        # @param entry [Hash] The row as it draws.
+        # @return [Integer] The pixels.
+        def label_lead(entry)
+          entry[:label].nil? ? 0 : label_room
         end
 
         # Tells where the notes start after the room before a row's text, as :note_at gives it in
@@ -1644,7 +1655,7 @@ module Mod_Framework
             draw_check(canvas, left, y, entry[:checked]) unless entry[:checked].nil?
             left += CHECK + Style::GAP
           end
-          room = label_room
+          room = label_lead(entry)
           if room > 0
             label = entry[:label].to_s
             unless label.empty?

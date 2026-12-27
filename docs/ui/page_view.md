@@ -31,7 +31,8 @@ item picked, and the page renders the pane anew for it.
 
 An entry's `row:` takes a `label:` too, a caption in the system color in a column before its text,
 as a [list](list.md#labels-and-notes-in-columns)'s rows do; `label_width:` sets that column in
-pixels or by texts of which the widest sets it, else the widest label of all entries does.
+pixels or by texts of which the widest sets it, else the widest label of all entries does. A row
+without a label, such as a group's, starts at the left, and `label: ""` keeps the column.
 
 ### Groups handed whole
 
@@ -146,7 +147,7 @@ Written `page_view items, ...` with a `do ... end` block of markup.
 | `icon:` | a lambda of one item, or its method name |  |  | an item's icon before its text |
 | `right:` | a lambda of one item, or its method name |  |  | what an item's entry says at its right end, such as "68%" |
 | `row:` | a lambda of one item, or its method name |  |  | an item's whole entry, a list row such as { text:, right:, gauge: 0.68, faint: true }, its label: a caption in the system color in a column before its text; where a mod keeps a group's fold itself, a group's row { group: key, text: "Passed (3)", open: false }, which folds the entries after it up to the next group and whose open: wins over the player's fold, or a dim line the cursor passes, { none: "None right now." }, such as under a group without entries |
-| `label_width:` | pixels, or an Array of texts of which the widest sets it |  |  | the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default, those of folded groups too |
+| `label_width:` | pixels, or an Array of texts of which the widest sets it |  |  | the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default, those of folded groups too; a row without a label:, such as a group's, starts at the left, and label: "" keeps the column |
 | `bind:` | the name of a state |  |  | the state that holds the picked item, or the pick: of page_head, both ways |
 | `head:` | markup as a lambda |  |  | markup of the head over the list and the pane, as page_head holds it |
 | `pane:` | markup as a lambda |  |  | markup of what the pane shows, as page_pane holds it |

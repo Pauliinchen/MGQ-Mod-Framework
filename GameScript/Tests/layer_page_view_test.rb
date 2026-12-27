@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-27: Checked a journal that hands its groups whole, with titles, paragraphs and folds kept from one opening to the next
 #                            - Checked that Down passes an item two groups hold
+#                            - Checked where a group's row and its labelled entry start
 #      Paulinchen  2026-11-06: Checked that the pane keeps room for its focus frame around its text
 #                            - Removed the backdrop
 #                            - Checked a log whose owner lays its groups out with their folds and a none line
@@ -207,6 +208,14 @@ in_game_folder do
     check("the journal as it opens [entries, the labels' column, head]",
           [entries.call(journal_view), journal_view.list.label_width, shown.call(journal_view.instance_variable_get(:@head))],
           [["To the village", "▾ Open (1)", "Bring herbs", "▾ Failed (0)", "None right now.", "▸ Done (1)"], %w[Main Ana Finished], ["Journal", "Day 3", "Read on below."]])
+    tree.rects[journal_view.list.node] = [0, 0, 400, 144]
+    journal_view.list.placed([0, 0, 400, 144])
+    frame
+    Graphics.update
+    lefts = journal_view.list.inner_surface.bitmap.texts.each_with_object({}) { |(x, _y, text), found| found[text] = x }
+    check("a group starts at the left of the list, its entry's label the indent in from it and its text after the labels' column",
+          [lefts["▾ Open (1)"] - lefts["Main"], lefts["Ana"] - lefts["▾ Open (1)"], lefts["Bring herbs"] - lefts["Ana"]],
+          [0, 8, ui.measured_width(%w(Main Ana Finished), ui.font_px(:normal)) + ui::Engine::Style::GAP])
     tell(tree, [[journal_view.list.node, "submit", 5]])
     tell(tree, [[journal_view.list.node, "change", 6]])
     check("the group folded at the start opened and its entry picked [bound, on_fold, pane]", [journal.picked, journal.folds, shown.call(journal_view.pane)],

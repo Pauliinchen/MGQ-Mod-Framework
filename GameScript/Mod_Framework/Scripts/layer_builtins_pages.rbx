@@ -134,7 +134,8 @@ module Mod_Framework
                                                            "a group's row { group: key, text: \"Passed (3)\", open: false }, which folds the entries after it up to the next group " \
                                                            "and whose open: wins over the player's fold, or a dim line the cursor passes, { none: \"None right now.\" }, such as " \
                                                            "under a group without entries" },
-                                         :label_width => { :type => :measure, :doc => "the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default, those of folded groups too" },
+                                         :label_width => { :type => :measure, :doc => "the width of the entries' label: column: pixels, or texts of which the widest sets it; the widest label of all entries by default, those of folded groups too; " \
+                                                                              "a row without a label:, such as a group's, starts at the left, and label: \"\" keeps the column" },
                                          :bind => { :kind => :bind, :doc => "the state that holds the picked item, or the pick: of page_head, both ways" },
                                          :head => { :kind => :content, :doc => "markup of the head over the list and the pane, as page_head holds it" },
                                          :pane => { :kind => :content, :doc => "markup of what the pane shows, as page_pane holds it" } },

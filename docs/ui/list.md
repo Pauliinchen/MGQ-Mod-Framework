@@ -141,8 +141,10 @@ list $game_party.members, bind: :member, note_at: $game_party.members.map(&:name
 
 A row's `label:` is a caption in the system color in a column before its text. The column is as
 wide as the widest label of all rows, the ones a search hides too, so it never moves; `label_width:`
-sets it in pixels, or as texts of which the widest sets it. `note_at:` takes texts the same way:
-here every name, so the levels start in one column after the longest name.
+sets it in pixels, or as texts of which the widest sets it. A row without a `label:` starts at the
+left of the list, and one with `label: ""` keeps the column, its text in line with the others.
+`note_at:` takes texts the same way: here every name, so the levels start in one column after the
+longest name.
 
 ### Badges
 
@@ -367,7 +369,7 @@ Written `list items, ...`.
 | `no_match:` | a text |  |  | a dim row that shows once filter: keeps none of the items it was asked about, such as "No item matches" |
 | `submit_to:` | a Symbol or a text |  |  | the id: of another part of its window that a pick moves the focus to once on_submit heard it, such as the slots of the character picked |
 | `note_at:` | pixels, or an Array of texts of which the widest sets it |  |  | where the rows' notes start, so they stand in one column: pixels from a row's left, or texts, of which the widest fits before the notes after a row's box, label and icon; half the row by default; a long text pushes its note on |
-| `label_width:` | pixels, or an Array of texts of which the widest sets it |  |  | the width of the rows' label: column: pixels, or texts of which the widest sets it; the widest label of all rows by default, so a filter never moves it |
+| `label_width:` | pixels, or an Array of texts of which the widest sets it |  |  | the width of the rows' label: column: pixels, or texts of which the widest sets it; the widest label of all rows by default, so a filter never moves it; a row without a label: starts at the left, and label: "" keeps the column |
 | `most_rows:` | a whole number |  |  | the most rows, with look: :cards lines of cards, before it scrolls; 6 rows or 2 lines |
 | `rows_shown:` | a whole number, `:fill` |  |  | instead of most_rows:, a count of rows that share its height between them, each at least as high as its own, such as 6 rows of mods that fill a box, with look: :cards a count of lines that share its height:; :fill shows as many whole rows as the room its column leaves holds |
 | `toggles:` | a lambda of one item, or its method name |  |  | an item's toggles, small on/off buttons at its row's end: an Array of { text:, on:, tooltip:, color: }, filled while on; a row Hash takes toggles: too |
