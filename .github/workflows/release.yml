@@ -1,6 +1,5 @@
 # Publishing a release on GitHub (tag e.g. v0.1.0) runs every test, builds the framework at that
-# tag and attaches MGQ-Mod-Framework-<version>.zip and the package for Android,
-# MGQ-Mod-Framework-<version>-android.zip, to that release. Nothing to upload by hand.
+# tag and attaches MGQ-Mod-Framework-<version>.zip to that release. Nothing to upload by hand.
 #
 # Run it by hand from the Actions tab with a release's tag to build and attach the zip again, for
 # example after a failed run. It builds the code at that tag with this workflow from main, so the
@@ -77,35 +76,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload $env:TAG "ModFramework/bin/Release/MGQ-Mod-Framework-$env:VERSION.zip" --clobber
-
-  # The package for JoiPlay on Android: the same code built for linux-bionic-arm64 with the NDK by
-  # Android/build.sh, which checks the zip, attached as MGQ-Mod-Framework-<version>-android.zip.
-  # It waits for the build above, so a failing test attaches neither zip.
-  android:
-    needs: build
-    runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: r28c
-
-      - name: Build and check
-        env:
-          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
-        run: bash Android/build.sh "${TAG#v}"
-
-      - name: Attach zip to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "ModFramework/bin/Release/MGQ-Mod-Framework-${TAG#v}-android.zip" --clobber
