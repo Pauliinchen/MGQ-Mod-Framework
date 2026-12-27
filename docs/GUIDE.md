@@ -257,19 +257,21 @@ The framework's windows need its `ModFramework.dll`. Where the DLL cannot run, s
 
 The game is a 32-bit program, which Windows gives 2 GB of memory unless its program says it can
 use 4 GB. A long session with many mods can need more than 2 GB, and then the game closes without a
-message. So the first time the game starts with the framework on Windows or Linux, the framework
-tries to set that mark in your `Game.exe`; from the next start on the game can use up to 4 GB. You
-do nothing. Your old program stays beside it as `Game.exe.before-4gb`, and the log tells what
-happened. Where the game folder cannot be written to, `Game.exe` stays as it is. This is checked
-on Windows; under Wine and Proton it should work too but is not checked yet.
+message. So each time the game starts on Windows or Linux, the framework checks your `Game.exe` and
+sets that mark where it is missing. It counts from the next start on, so the title asks whether to
+start the game again now or later. Your old program stays beside it as `Game.exe.before-4gb`. Where
+`Game.exe` cannot be changed, such as in a game folder that cannot be written to, a message at the
+title tells why, once for each reason. This is checked on Windows; under Wine and Proton it should
+work too but is not checked yet.
 
 While Windows 11's Smart App Control is on, or still in its evaluation mode, the framework leaves
 `Game.exe` as it is, since Windows would block the changed program. The game then keeps using up to
-2 GB, and the log says the change was skipped. The framework tries again at every start, so once
-Smart App Control is off, it sets the mark at the next start.
+2 GB, and the title tells so once. Once Smart App Control is off, the framework sets the mark at the
+next start.
 
-To undo it, close the game, delete `Game.exe` and rename `Game.exe.before-4gb` to `Game.exe`. The
-framework leaves it that way from then on.
+If an antivirus blocks or removes the changed `Game.exe`, allow it there. To put the old program
+back, close the game, delete `Game.exe` and rename `Game.exe.before-4gb` to `Game.exe`. The framework
+sets the mark again at the next start.
 
 ## Script errors
 
@@ -335,5 +337,5 @@ The framework writes what it does into the `Logs` folder of the game folder, one
 | "A script error in \<mod> stopped …" | A mod's script failed and the game went back to the map, see [Script errors](#script-errors). Turn the mod off if it happens again, and send its author the crash report the dialog names. |
 | "The game has to close because of a script error." | A second error came right after the way back to the map, or the error came where there is no way back. Start the game again; the window names the mod it came from, if any. |
 | "UI error in \<mod>. See the log." | A mod's window went wrong. Send that mod's author the log of the day. Turn the message off with *Show UI Errors*. |
-| Windows blocks `Game.exe`, or an antivirus removes it | Put back the program from before, as [4 GB for the game](#4-gb-for-the-game) tells. |
+| Windows blocks `Game.exe`, or an antivirus removes it | Allow it in the antivirus, or put back the program from before, as [4 GB for the game](#4-gb-for-the-game) tells. |
 | A save asks to turn on or install mods | It was made with mods that are off or missing now, see [A save's mods](#a-saves-mods). |

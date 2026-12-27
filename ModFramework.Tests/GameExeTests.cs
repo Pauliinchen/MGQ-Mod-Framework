@@ -2,6 +2,7 @@
 //  GameExeTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Checked that a program put back gets the flag again over the backup beside it
 //      Paulinchen  2026-11-09: Checked that Smart App Control leaves the program alone and that a copy a scanner holds is renamed again
 //                            - Created
 //
@@ -35,10 +36,10 @@ public sealed class GameExeTests
     /// Asserts that Smart App Control leaves the program as it is; that otherwise the flag is set in a
     /// copy that takes the program's name, every other byte as it was, with the program before kept
     /// beside it and no copy left, though a virus scanner held the copy for a moment; that a second
-    /// try finds it set; and that once the player put the program from before back, it stays so.
+    /// try finds it set; and that a program without the flag gets it again, kept as the new backup.
     /// </summary>
     [Fact]
-    public void Apply_SetsTheFlagOnceAndKeepsTheProgramBefore()
+    public void Apply_SetsTheFlagWheneverItIsMissingAndKeepsTheProgramBefore()
     {
         using var game = new TempFolder();
         var original = SampleProgram();
@@ -46,9 +47,9 @@ public sealed class GameExeTests
         var exe = Path.Combine(game.Path, "Game.exe");
         var scanned = false;
 
-        var blocked = GameExe.Apply(exe, game.Path, smartAppControl: true);
+        var blocked = GameExe.Apply(exe, GameExe.Outcome.SmartAppControl);
         var unchanged = game.Read("Game.exe");
-        var first = GameExe.Apply(exe, game.Path, move: (from, to) =>
+        var first = GameExe.Apply(exe, move: (from, to) =>
         {
             if (from.EndsWith(GameExe.NewSuffix, StringComparison.Ordinal) && !scanned)
             {
@@ -59,7 +60,7 @@ public sealed class GameExeTests
             File.Move(from, to);
         });
         var changed = game.Read("Game.exe");
-        var second = GameExe.Apply(exe, game.Path);
+        var second = GameExe.Apply(exe);
 
         Assert.Equal((GameExe.Outcome.SmartAppControl, GameExe.Outcome.Set, GameExe.Outcome.AlreadySet), (blocked.Outcome, first.Outcome, second.Outcome));
         Assert.Equal(original, unchanged);
@@ -69,12 +70,14 @@ public sealed class GameExeTests
         Assert.Equal(original, game.Read("Game.exe" + GameExe.BackupSuffix));
         Assert.False(game.Has("Game.exe" + GameExe.NewSuffix));
 
-        // The player takes it back as the guide tells: deletes Game.exe and renames the backup.
-        File.Delete(exe);
-        File.Move(exe + GameExe.BackupSuffix, exe);
+        // A copy of the game put over this one brings a program without the flag, beside the backup.
+        var newer = SampleProgram();
+        newer[^1] = 0xCD;
+        game.Put("Game.exe", newer);
 
-        Assert.Equal(GameExe.Outcome.TakenBack, GameExe.Apply(exe, game.Path).Outcome);
-        Assert.Equal(original, game.Read("Game.exe"));
+        Assert.Equal(GameExe.Outcome.Set, GameExe.Apply(exe).Outcome);
+        Assert.Equal(changed.AsSpan(..^1).ToArray(), game.Read("Game.exe").AsSpan(..^1).ToArray());
+        Assert.Equal(newer, game.Read("Game.exe" + GameExe.BackupSuffix));
     }
 
     /// <summary>
@@ -92,8 +95,8 @@ public sealed class GameExeTests
         game.Put("Game.exe", original);
         var exe = Path.Combine(game.Path, "Game.exe");
 
-        var notProgram = GameExe.Apply(Path.Combine(game.Path, "Text.exe"), game.Path);
-        var failed = GameExe.Apply(exe, game.Path, move: (from, to) =>
+        var notProgram = GameExe.Apply(Path.Combine(game.Path, "Text.exe"));
+        var failed = GameExe.Apply(exe, move: (from, to) =>
         {
             if (from.EndsWith(GameExe.NewSuffix, StringComparison.Ordinal))
             {
@@ -103,9 +106,9 @@ public sealed class GameExeTests
             File.Move(from, to);
         });
 
-        Assert.Equal(GameExe.Outcome.NotProgram, notProgram.Outcome);
+        Assert.Equal(GameExe.Outcome.UnknownProgram, notProgram.Outcome);
         Assert.Equal(text, game.Read("Text.exe"));
-        Assert.Equal((GameExe.Outcome.Failed, "UnauthorizedAccessException: blocked by a virus scanner"), failed);
+        Assert.Equal((GameExe.Outcome.Failed, "blocked by a virus scanner"), (failed.Outcome, failed.Error?.Message));
         Assert.Equal(original, game.Read("Game.exe"));
         Assert.False(game.Has("Game.exe" + GameExe.BackupSuffix) || game.Has("Game.exe" + GameExe.NewSuffix));
     }

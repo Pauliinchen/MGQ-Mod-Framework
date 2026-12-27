@@ -65,10 +65,10 @@ equip screen, or turn all of them off with the first row. A released Equipment_W
 before is removed once as the game starts, and a notice says so; a copy
 you changed stays but no longer loads.
 
-On Windows and Linux, the first time the game starts with the
-framework, it sets a mark in Game.exe that lets the game use up to
-4 GB of memory from the next start. The old program stays beside it as
-Game.exe.before-4gb. See "4 GB for the game" in the guide.
+On Windows and Linux, the framework sets a mark in Game.exe that lets
+the game use up to 4 GB of memory from the next start, and asks at the
+title whether to start the game again now. The old program stays beside
+it as Game.exe.before-4gb. See "4 GB for the game" in the guide.
 
 
 UPDATE

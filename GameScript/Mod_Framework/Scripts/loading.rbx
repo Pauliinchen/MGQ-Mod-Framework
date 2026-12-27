@@ -2,6 +2,7 @@
 #  loading.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Ran what waits for the title's commands once they opened, through Loading.once_over
 #      Paulinchen  2026-12-10: Created
 #
 #----------------------------------------------------------------
@@ -48,7 +49,7 @@ module Mod_Framework
     RESET_COLLECTION = "an F12 reset during the start's loading"
 
     # The steps that end the start's loading, in their order.
-    FINISH_STEPS = [:hide_bar, :end_pause, :open_commands, :hold_back_buttons]
+    FINISH_STEPS = [:hide_bar, :end_pause, :open_commands, :hold_back_buttons, :run_once_over]
 
     # One owner's registered work: its units, the block that does one, and what they took.
     class Work
@@ -178,6 +179,9 @@ module Mod_Framework
     # The bar's handle, nil while it does not show.
     @bar = nil
 
+    # The blocks that wait for the title's commands, see once_over.
+    @once_over = []
+
     # The frames and the time the bar showed, and the presses of the buttons ignored meanwhile.
     @frames = 0
     @started = nil
@@ -233,6 +237,14 @@ module Mod_Framework
       @phase != :over && !@works.empty?
     end
 
+    # Runs a block once the title's commands opened: at once when they did, else as the start's
+    # loading ends.
+    #
+    # @yield Runs once.
+    def self.once_over(&block)
+      @phase == :over ? block.call : @once_over << block
+    end
+
     # Tells the share of the units done that the bar shows, which never goes down.
     #
     # @return [Float] 0.0 to 1.0.
@@ -280,6 +292,7 @@ module Mod_Framework
       unless left?
         @phase = :over
         open_commands
+        finish_step(:run_once_over)
         return log("no start's work waits, so the title shows no bar")
       end
 
@@ -414,6 +427,14 @@ module Mod_Framework
       commands.activate
     end
     private_class_method :open_commands
+
+    # Runs the blocks that waited for the title's commands.
+    def self.run_once_over
+      waiting = @once_over
+      @once_over = []
+      waiting.each { |block| block.call }
+    end
+    private_class_method :run_once_over
 
     # Starts gathering again at an F12 reset, whose title carries on with the work left and shows
     # the bar again for work the reset brings back, such as the database read again.

@@ -2,6 +2,7 @@
 #  mods_restart.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Asked Restart now or Later for a change on its own through Mods.ask_restart
 #      Paulinchen  2026-12-24: Told the lines of the restart bar from the mods the closing screen asked for
 #      Paulinchen  2026-11-18: Went back to the title without starting the game again, and asked Restart now or Later as the
 #                              Mod List or the mod browser closes with a change that waits for it
@@ -120,12 +121,21 @@ module Mod_Framework
       return false if (lines - @known_lines).empty?
 
       log("#{who} closed with #{lines.size == 1 ? 'a change' : "#{lines.size} changes"} that wait for the game to start again: #{lines.join(' ')}")
-      question = format(RESTART_QUESTION[:question], restart_text(lines))
-      UI.confirm(question, :yes => RESTART_QUESTION[:restart_now], :no => RESTART_QUESTION[:later]) do |yes|
-        Mod_Framework::Mods.know_restart_lines(mods)
-        yes ? Mod_Framework::Mods.restart("the player restarted as #{who} closed") : Mod_Framework::Mods.log("the player starts the game again later")
-      end
+      ask_restart(restart_text(lines), "the player restarted as #{who} closed") { Mod_Framework::Mods.know_restart_lines(mods) }
       true
+    end
+
+    # Asks whether to start the game again now, Later lit first: Restart now starts it again.
+    #
+    # @param text [String] What waits for it, a line of the restart bar.
+    # @param reason [String] Why it restarts, for the log.
+    # @yield Runs once the player answered, before the restart.
+    # @return [Object, false] The question's handle, false when it did not open, see UI.confirm.
+    def self.ask_restart(text, reason, &answered)
+      UI.confirm(format(RESTART_QUESTION[:question], text), :yes => RESTART_QUESTION[:restart_now], :no => RESTART_QUESTION[:later]) do |yes|
+        answered.call if answered
+        yes ? Mod_Framework::Mods.restart(reason) : Mod_Framework::Mods.log("the player starts the game again later")
+      end
     end
 
     # Tells whether a mod is turned off but runs until the game starts again, see running?; never

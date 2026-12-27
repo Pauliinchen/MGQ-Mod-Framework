@@ -2,6 +2,8 @@
 //  GameExe.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Set the flag again at every start that finds it missing, over a program kept from before
+//                            - Answered how the try ended
 //      Paulinchen  2026-11-09: Left the program as it is while Smart App Control is on
 //                            - Logged the flag as set when noting it in Install.ini fails
 //                            - Tried the second rename again while a virus scanner holds the copy
@@ -21,8 +23,9 @@ namespace MGQParadox.ModFramework.Windows;
 
 /// <summary>
 /// Lets the game's own Game.exe use up to 4 GB of address space instead of 2 GB, by setting the
-/// large address aware flag in its header once: a changed copy takes the program's name, and the
-/// program before stays beside it as <c>Game.exe.before-4gb</c>. It takes effect at the next start.
+/// large address aware flag in its header at each start that finds it missing: a changed copy takes
+/// the program's name, and the program before stays beside it as <c>Game.exe.before-4gb</c>. It takes
+/// effect at the next start.
 /// </summary>
 /// <remarks>
 /// The header's checksum stays as it is, since Windows checks it only for drivers and system DLLs.
@@ -120,17 +123,11 @@ internal static partial class GameExe
         /// <summary>The program has the flag already.</summary>
         AlreadySet,
 
-        /// <summary>The framework set the flag once and the player took it back, which stays so.</summary>
-        TakenBack,
-
         /// <summary>Smart App Control is on or evaluating, and would block the changed program.</summary>
         SmartAppControl,
 
-        /// <summary>The file is no 32-bit Windows program.</summary>
-        NotProgram,
-
-        /// <summary>A program kept from before lies beside it, which nothing replaces.</summary>
-        BackupExists,
+        /// <summary>The program is not the game's own: no 32-bit RGSS3 program in the game's folder.</summary>
+        UnknownProgram,
 
         /// <summary>A step failed and the program stays as it was.</summary>
         Failed,
@@ -141,55 +138,47 @@ internal static partial class GameExe
     /// and logs how it ended.
     /// </summary>
     /// <param name="gameFolder">The game's folder, where the running program must lie.</param>
-    public static void AtBoot(string gameFolder)
+    /// <returns>How it ended and what failed; <see langword="null"/> on JoiPlay and for a second call in the same start.</returns>
+    public static (Outcome Outcome, Exception? Error)? AtBoot(string gameFolder)
     {
         if (Interlocked.Exchange(ref _tried, 1) == 1 || Platforms.Current == GamePlatform.JoiPlay)
         {
-            return;
+            return null;
         }
+
+        var exe = Environment.ProcessPath ?? "?";
+        (Outcome Outcome, Exception? Error) tried;
 
         try
         {
-            var exe = Environment.ProcessPath;
-
-            if (exe == null || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(exe)), Path.GetFullPath(gameFolder), StringComparison.OrdinalIgnoreCase))
-            {
-                Log.Write($"the game's program {exe ?? "?"} lies outside the game's folder, so it keeps using up to 2 GB");
-                return;
-            }
-
-            if (!IsRgss3(exe))
-            {
-                Log.Write($"{Path.GetFileName(exe)} names no RGSS3 library in its ini, so it stays as it is");
-                return;
-            }
-
-            var (outcome, error) = Apply(exe, gameFolder, SmartAppControlOn());
-            Log.Write(Describe(Path.GetFileName(exe), outcome, error));
+            tried = Apply(exe, RefusalOf(exe, gameFolder));
         }
         catch (Exception ex)
         {
-            Log.Write($"could not let the game's program use up to 4 GB, so it stays as it was: {ex.GetType().Name}: {ex.Message}");
+            tried = (Outcome.Failed, ex);
         }
+
+        Log.Write(Describe(exe, tried.Outcome, tried.Error));
+        return tried;
     }
 
     /// <summary>
     /// Sets the flag of a program: writes a changed copy beside it, moves the program to its backup
-    /// name and the copy to its name, and puts the program back when a step fails.
+    /// name, over a backup from before, and the copy to its name, and puts the program back when a
+    /// step fails.
     /// </summary>
     /// <param name="exe">The program's full path.</param>
-    /// <param name="gameFolder">The game's folder, whose Install.ini notes that the flag was set.</param>
-    /// <param name="smartAppControl">Whether Smart App Control is on or evaluating, which leaves the program as it is.</param>
-    /// <param name="move">Renames a file; <see cref="File.Move(string, string)"/> when none is given.</param>
-    /// <returns>How it ended, and why it failed or what failed after the flag was set.</returns>
-    internal static (Outcome Outcome, string? Error) Apply(string exe, string gameFolder, bool smartAppControl = false, Action<string, string>? move = null)
+    /// <param name="refusal">Why a program without the flag stays as it is; <see langword="null"/> to set it.</param>
+    /// <param name="move">Renames a file over one of its new name; <see cref="File.Move(string, string, bool)"/> when none is given.</param>
+    /// <returns>How it ended, and what failed.</returns>
+    internal static (Outcome Outcome, Exception? Error) Apply(string exe, Outcome? refusal = null, Action<string, string>? move = null)
     {
-        move ??= File.Move;
+        move ??= (from, to) => File.Move(from, to, true);
         var bytes = File.ReadAllBytes(exe);
 
         if (CharacteristicsOf(bytes) is not { } at)
         {
-            return (Outcome.NotProgram, null);
+            return (Outcome.UnknownProgram, null);
         }
 
         var characteristics = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(at));
@@ -199,24 +188,13 @@ internal static partial class GameExe
             return (Outcome.AlreadySet, null);
         }
 
-        if (InstallKey.LargeAddressSetOnce(gameFolder))
+        if (refusal is { } refused)
         {
-            return (Outcome.TakenBack, null);
-        }
-
-        if (smartAppControl)
-        {
-            return (Outcome.SmartAppControl, null);
+            return (refused, null);
         }
 
         var backup = exe + BackupSuffix;
         var fresh = exe + NewSuffix;
-
-        if (File.Exists(backup))
-        {
-            return (Outcome.BackupExists, null);
-        }
-
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), (ushort)(characteristics | LargeAddressAware));
         var movedAside = false;
 
@@ -240,19 +218,28 @@ internal static partial class GameExe
             }
 
             TryDelete(fresh);
-            return (Outcome.Failed, $"{ex.GetType().Name}: {ex.Message}");
-        }
-
-        try
-        {
-            InstallKey.NoteLargeAddressSet(gameFolder);
-        }
-        catch (Exception ex)
-        {
-            return (Outcome.Set, $"{ex.GetType().Name}: {ex.Message}");
+            return (Outcome.Failed, ex);
         }
 
         return (Outcome.Set, null);
+    }
+
+    /// <summary>
+    /// Tells why the running program must stay as it is.
+    /// </summary>
+    /// <param name="exe">The program's full path.</param>
+    /// <param name="gameFolder">The game's folder.</param>
+    /// <returns>Why; <see langword="null"/> when its flag may be set.</returns>
+    private static Outcome? RefusalOf(string exe, string gameFolder)
+    {
+        var inside = string.Equals(Path.GetDirectoryName(Path.GetFullPath(exe)), Path.GetFullPath(gameFolder), StringComparison.OrdinalIgnoreCase);
+
+        if (!inside || !IsRgss3(exe))
+        {
+            return Outcome.UnknownProgram;
+        }
+
+        return SmartAppControlOn() ? Outcome.SmartAppControl : null;
     }
 
     /// <summary>
@@ -378,22 +365,22 @@ internal static partial class GameExe
     /// <summary>
     /// Writes the log line of how a try ended.
     /// </summary>
-    /// <param name="name">The program's file name, such as Game.exe.</param>
+    /// <param name="exe">The program's full path.</param>
     /// <param name="outcome">How it ended.</param>
-    /// <param name="error">Why it failed.</param>
+    /// <param name="error">What failed.</param>
     /// <returns>The line.</returns>
-    private static string Describe(string name, Outcome outcome, string? error) => outcome switch
+    private static string Describe(string exe, Outcome outcome, Exception? error)
     {
-        Outcome.Set when error != null => $"{name} now uses up to 4 GB from its next start; the program before is kept as {name}{BackupSuffix}; " +
-            $"noting this in Install.ini failed, so if the program before is put back, the next start sets 4 GB again: {error}",
-        Outcome.Set => $"{name} now uses up to 4 GB from its next start; the program before is kept as {name}{BackupSuffix}",
-        Outcome.AlreadySet => $"{name} uses up to 4 GB",
-        Outcome.TakenBack => $"{name} uses up to 2 GB, since the player put back the program from before the framework set it to 4 GB",
-        Outcome.SmartAppControl => $"skipped letting {name} use up to 4 GB, since Windows' Smart App Control is on and would block the changed program; it keeps using up to 2 GB",
-        Outcome.NotProgram => $"{name} is no 32-bit Windows program, so it stays as it is",
-        Outcome.BackupExists => $"{name} keeps using up to 2 GB, since {name}{BackupSuffix} lies beside it already",
-        _ => $"could not let {name} use up to 4 GB, so it stays as it was: {error}",
-    };
+        var name = Path.GetFileName(exe);
+        return outcome switch
+        {
+            Outcome.Set => $"{name} used up to 2 GB and uses up to 4 GB from its next start; the program before is kept as {name}{BackupSuffix}",
+            Outcome.AlreadySet => $"{name} uses up to 4 GB",
+            Outcome.SmartAppControl => $"skipped letting {name} use up to 4 GB, since Windows' Smart App Control is on and would block the changed program; it keeps using up to 2 GB",
+            Outcome.UnknownProgram => $"{exe} is no 32-bit RGSS3 program in the game's folder, so it stays as it is and uses up to 2 GB",
+            _ => $"could not let {name} use up to 4 GB, so it stays as it was: {error?.GetType().Name}: {error?.Message}",
+        };
+    }
 
     /// <summary>
     /// Reads a value of the registry.

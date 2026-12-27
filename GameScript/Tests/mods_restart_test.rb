@@ -2,6 +2,7 @@
 #  mods_restart_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked the question and the message of the memory limit at the title
 #      Paulinchen  2026-11-18: Went back to the title without a restart and restarted as the Mod List's Restart now does
 #      Paulinchen  2026-11-07: Checked that the game starts again as the last of the closing work, and a start that fails
 #      Paulinchen  2026-11-04: Kept a few flows of the restart and checked each outcome on its own
@@ -15,8 +16,9 @@
 
 # Covers mods_restart.rbx in a booted game: To Title after a Regular mod loaded keeps the game
 # running; a restart starts the game again through the DLL as the game closes or, when it cannot
-# start or without the DLL, asks the player to; and the load action a restart carried loads a save
-# at the first title.
+# start or without the DLL, asks the player to; the load action a restart carried loads a save at the
+# first title; and memory_limit.rbx: the title asks for the restart that 4 GB of memory waits for, and
+# tells once why the limit stays at 2 GB.
 
 require_relative "game_lists_support"
 
@@ -165,4 +167,58 @@ in_game_folder do
   end
   SceneManager.run
   check("the load action loads the save and goes to the map", [$loads, $after_title.class], [[3], Scene_Map])
+end
+
+# Boots with the DLL's answer to the memory limit and shows a title twice.
+#
+# @param answer [Hash] The DLL's answer.
+# @param settings [Hash] The settings stored before.
+# @param options [Hash] :yes (whether the player takes Restart now), :action (see boot_with_mods).
+# @return [Array] The questions and messages shown, and the settings stored.
+def titles_with_limit(answer, settings, options = {})
+  shown = []
+  dll = fake_dll
+  dll.answer("game_exe.large_address") { |_request| answer }
+  dll.answer("ini.read") { |_request| settings }
+  boot_with_mods(dll, :action => options[:action])
+  ui = Mod_Framework::UI
+  ui.define_singleton_method(:confirm) { |question, _params, &block| shown << question; block.call(options[:yes]); true }
+  ui.define_singleton_method(:message) { |text, _params = {}| shown << text; true }
+  stored = {}
+  Mod_Framework::Settings.define_singleton_method(:store) { |key, value| stored[key] = value; true }
+  $scenes = lambda do
+    2.times do
+      SceneManager.goto(Scene_Title)
+      SceneManager.scene.post_start
+    end
+  end
+  SceneManager.run
+  [shown, stored]
+end
+
+# A limit just raised: the title asks once, and only Restart now starts the game again.
+QUESTION = "The game can use 4 GB of memory instead of 2 GB once it starts again. Start it again now?"
+[[false, 0], [true, 1]].each do |yes, restarts|
+  in_game_folder do
+    shown, _stored = titles_with_limit({ "outcome" => "set", "error" => nil }, {}, :yes => yes)
+    check("a raised limit asks once at the title; #{yes ? 'Restart now' : 'Later'} restarts #{restarts} times",
+          [shown, $restarts.size, Mod_Framework::Mods.restart_waits.size], [[QUESTION], restarts, 1])
+  end
+end
+
+# A save loaded right after a restart leaves the question to the next title.
+in_game_folder do
+  shown, _stored = titles_with_limit({ "outcome" => "set", "error" => nil }, {}, :action => "load:3")
+  check("a load after a restart comes first, the question at the next title", [$loads, shown], [[3], [QUESTION]])
+end
+
+# A limit that stays: the title tells the reason once, and the next start does not repeat it.
+in_game_folder do
+  refused = { "outcome" => "failed", "error" => "Access is denied." }
+  shown, stored = titles_with_limit(refused, {})
+  check("a limit that cannot be raised tells why once", [shown.size, shown.first.include?("Access is denied."), stored], [1, true, { "memory_limit_told" => "failed" }])
+end
+in_game_folder do
+  shown, _stored = titles_with_limit({ "outcome" => "failed", "error" => "Access is denied." }, { "memory_limit_told" => "failed" })
+  check("the next start does not tell the same reason again", shown, [])
 end

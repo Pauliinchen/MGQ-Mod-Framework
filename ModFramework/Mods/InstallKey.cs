@@ -2,6 +2,7 @@
 //  InstallKey.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Noted no longer whether the framework once let the game's program use up to 4 GB
 //      Paulinchen  2026-11-09: Noted whether the framework once let the game's program use up to 4 GB
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-10-30: Named its paths with forward slashes, which JoiPlay reads too
@@ -21,8 +22,7 @@ namespace MGQParadox.ModFramework.Mods;
 /// <summary>
 /// Keeps the anonymous install key this game rates the website's mods with, made once per install,
 /// whether the player rates at all, and the mods this install downloaded from the website, which
-/// are the only ones the website takes its votes on; and whether the framework once let the game's
-/// program use up to 4 GB.
+/// are the only ones the website takes its votes on.
 /// </summary>
 /// <remarks>
 /// The key goes to the website alone, as the bearer value of downloads and votes, and is never
@@ -61,19 +61,9 @@ internal static class InstallKey
     private const string DownloadedLine = "downloaded";
 
     /// <summary>
-    /// The line that tells the framework once let the game's program use up to 4 GB: "set".
-    /// </summary>
-    private const string LargeAddressLine = "large_address";
-
-    /// <summary>
     /// The value of <see cref="RatingsLine"/> while the player rates no mods.
     /// </summary>
     private const string Off = "off";
-
-    /// <summary>
-    /// The value of <see cref="LargeAddressLine"/> once the framework set the flag.
-    /// </summary>
-    private const string Set = "set";
 
     /// <summary>
     /// Keeps the file to one reader and writer at a time, for the game's threads.
@@ -230,34 +220,6 @@ internal static class InstallKey
             {
                 Write(gameFolder, lines);
             }
-        }
-    }
-
-    /// <summary>
-    /// Tells whether the framework once let the game's program use up to 4 GB, so a player who put
-    /// the program from before back keeps it.
-    /// </summary>
-    /// <param name="gameFolder">The game's folder.</param>
-    /// <returns>Whether it did.</returns>
-    public static bool LargeAddressSetOnce(string gameFolder)
-    {
-        lock (Gate)
-        {
-            return Read(gameFolder).GetValueOrDefault(LargeAddressLine) == Set;
-        }
-    }
-
-    /// <summary>
-    /// Notes that the framework let the game's program use up to 4 GB.
-    /// </summary>
-    /// <param name="gameFolder">The game's folder.</param>
-    public static void NoteLargeAddressSet(string gameFolder)
-    {
-        lock (Gate)
-        {
-            var lines = Read(gameFolder);
-            lines[LargeAddressLine] = Set;
-            Write(gameFolder, lines);
         }
     }
 

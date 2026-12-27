@@ -2,6 +2,7 @@
 #  collector.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Moved the 4 GB of the game's program to memory_limit.rbx
 #      Paulinchen  2026-12-24: Drew the new map in the hold of a map change, before the collection there
 #      Paulinchen  2026-12-10: Held the collections while the work given to Collector.collect runs, so one collection follows it
 #                            - Added Collector.pause, which holds the collections across frames until the next collect
@@ -279,16 +280,5 @@ module Mod_Framework
   #   "private" bytes; nil without the DLL and on JoiPlay.
   def self.memory
     bridge.has?(MEMORY_TOPIC) ? bridge.call(MEMORY_TOPIC) : nil
-  end
-
-  # The topic that lets the game's program use up to 4 GB from its next start,
-  # GameExeTopics.LargeAddressTopic in C#.
-  LARGE_ADDRESS_TOPIC = "game_exe.large_address"
-
-  # Once the game runs on the PC, the DLL lets its program use up to 4 GB from the next start;
-  # JoiPlay runs no Game.exe.
-  Run.on_start("game exe 4 GB", :dll => true) do
-    bridge = Mod_Framework.bridge
-    bridge.call(LARGE_ADDRESS_TOPIC) if Mod_Framework.platform != Mod_Framework::JOIPLAY && bridge.has?(LARGE_ADDRESS_TOPIC)
   end
 end
