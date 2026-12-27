@@ -6,8 +6,8 @@ Install, update and turn your mods on and off from the title screen,
 set their options and keybinds in one place, and play every mod built on
 the framework in the look you pick. It also lets the mouse work the
 game's own menus, takes lag out of them, and adds the Equipment
-Window, the Leader HUD and the Bar with its quickslots to the game's
-screens.
+Window, the Leader HUD, the Bar with its quickslots and the Quests
+window to the game's screens.
 
 "Speech Bubbles" under "UI Additions" on the "Mods" tab of "Settings",
 experimental and off by default, shows the story's lines in a bubble
@@ -57,13 +57,14 @@ Your mods stay in the Patch folder as before, and the framework loads
 them itself. Your settings go into Patch\Mod_Framework, the logs into
 the Logs folder of the game folder.
 
-The Equipment Window, the Leader HUD and the Bar are part of the
-framework as its UI Additions and are on from the start. Under "UI
-Additions" on the "Mods" tab of "Settings" you turn the Leader HUD and
-the Bar off, set "Equip Command" to "Game's Screen" for the game's own
-equip screen, or turn all of them off with the first row. A released Equipment_Window.rb left in Patch from
-before is removed once as the game starts, and a notice says so; a copy
-you changed stays but no longer loads.
+The Equipment Window, the Leader HUD, the Bar and the Quests window are
+part of the framework as its UI Additions and are on from the start.
+Under "UI Additions" on the "Mods" tab of "Settings" you turn the Leader
+HUD, the Bar and the Quests window off, set "Equip Command" to "Game's
+Screen" for the game's own equip screen, or turn all of them off with
+the first row. A released Equipment_Window.rb left in Patch from before
+is removed once as the game starts, and a notice says so; a copy you
+changed stays but no longer loads.
 
 On Windows and Linux, the framework sets a mark in Game.exe that lets
 the game use up to 4 GB of memory from the next start, and asks at the

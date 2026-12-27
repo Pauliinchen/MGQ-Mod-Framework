@@ -2,6 +2,7 @@
 //  SpokenName.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Read a command as the scripts send it here, for the quests too
 //      Paulinchen  2026-12-23: Read a name in a message's first row in every game, where it has no name box code
 //                            - Joined the speakers a page names in two languages
 //                            - Told how many branches a page's command lies in
@@ -32,6 +33,13 @@ internal readonly record struct LineFace(string File, int Index);
 /// <param name="Indent">How many branches it lies in.</param>
 internal readonly record struct PageCommand(int Code, RubyArray Parameters, int Indent = 0)
 {
+    /// <summary>
+    /// Reads a command as the scripts send it.
+    /// </summary>
+    /// <param name="command">[code, parameters], and how many branches it lies in where a topic asks for it.</param>
+    /// <returns>The command.</returns>
+    public static PageCommand Of(RubyArray command) => new(command[0].AsInt(), command[1].AsArray(), command.Count > 2 ? command[2].AsInt() : 0);
+
     /// <summary>
     /// Reads a parameter that is a text.
     /// </summary>

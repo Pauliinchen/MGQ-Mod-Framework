@@ -2,6 +2,7 @@
 #  hotkeys.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Let a mod forget a remembered hotkey it no longer defines before all of it loads
 #      Paulinchen  2026-12-24: Took a hotkey defined without a key, by :key => :none, which the player binds
 #                            - Kept every hotkey quiet while an open menu or a select's list holds the game's buttons
 #                            - Kept a hotkey quiet while a window of another mod holds the game's buttons, logged with the window
@@ -600,13 +601,29 @@ module Mod_Framework
 
       names = mods.map { |name| name.to_s.downcase }
       remembered.each do |entry|
-        next if @hotkeys.key?(entry[:action]) || !names.include?(entry[:mod].downcase)
-
-        Settings.change(REMEMBERED + entry[:action].to_s => nil, BOUND_LATER + entry[:action].to_s => nil, BOUND_LATER_WASD + entry[:action].to_s => nil)
-        log("forgot #{entry[:name]} (#{entry[:action]}) of #{entry[:mod]}, which the mod no longer defines")
+        forget(entry[:action]) if !@hotkeys.key?(entry[:action]) && names.include?(entry[:mod].downcase)
       end
     rescue => e
       log("forgetting the hotkeys the mods no longer define FAILED: #{Logging.failure(e)}")
+    end
+
+    # Forgets a remembered hotkey its mod no longer defines, with the keys bound to it for later.
+    #
+    # A mod in parts calls it as its title part loads, since forget_undefined waits for all of the mod.
+    #
+    # @param action [Symbol, String] The hotkey.
+    # @return [Boolean] Whether it was remembered and is forgotten; false for a hotkey defined now.
+    def self.forget(action)
+      entry = remembered_entry(action)
+      return false unless entry
+
+      if @hotkeys.key?(entry[:action])
+        log("did not forget #{entry[:name]} (#{action}), which is defined")
+        return false
+      end
+      kept = Settings.change(REMEMBERED + action.to_s => nil, BOUND_LATER + action.to_s => nil, BOUND_LATER_WASD + action.to_s => nil) ? true : false
+      log("forgot #{entry[:name]} (#{action}) of #{entry[:mod]}, which the mod no longer defines#{kept ? '' : ', which the settings did not keep'}")
+      kept
     end
 
     # Makes key rows of the remembered hotkeys not defined now, as the rows of Options > Mods, whose

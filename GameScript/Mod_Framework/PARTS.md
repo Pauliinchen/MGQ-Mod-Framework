@@ -164,9 +164,23 @@ Exposed values: none.
 | `#bar_slots` | stack |
 | `#bar_buttons` | stack |
 | `#mf_message_log_button` | Mod_Framework::Additions::Bar::BarButton |
+| `#quests_button` | Mod_Framework::Additions::Bar::BarButton |
 | `#bar_party` | stack |
 
 Types: `Mod_Framework::Additions::Bar::BarButton`, `Mod_Framework::Additions::Bar::BoxShadow`, `Mod_Framework::Additions::Bar::View`, `Mod_Framework::Additions::PartyFrames::FrameRow`, `Mod_Framework::Additions::PartyFrames::PartyFrame`, `Mod_Framework::Additions::Quickslots::KeyLabel`, `Mod_Framework::Additions::Quickslots::Quickslot`, `Mod_Framework::Additions::Quickslots::QuickslotFace`, `avatar`, `divider`, `drawn_part`, `hud`, `icon`, `paper`, `progress`, `slot`, `stack`, `text`, `tooltip`.
+
+Exposed values: none.
+
+## Quests
+
+`UI.patch "#mf_quests"`
+
+| Id | Type |
+|---|---|
+| `#mf_quests` | window |
+| `#mf_quests_page` | page_view |
+
+Types: `Mod_Framework::Additions::Quests::QuestsWindow`, `key_help`, `page_head`, `page_pane`, `page_view`, `stack`, `text`, `window`.
 
 Exposed values: none.
 

@@ -2,6 +2,7 @@
 #  hotkeys_page_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Expected the Quests window's keybind after the Message log's
 #      Paulinchen  2026-12-24: Expected the Message log's keybind before the quickslots'
 #                            - Covered how often the Keybinds tab checks the mods' files as it opens
 #      Paulinchen  2026-12-21: Pressed H and G, as UI Additions' quickslots hold the digits, and expected its keybinds after the mods'
@@ -229,10 +230,10 @@ in_game_folder do
           [:mf_hotkeys, 0, ["Layout", "Reset Keybinds", [:heading, "Game Window"], "Display Mode", "Window Size"],
            [[:heading, "Game Window"], [:heading, "Movement"], [:heading, "Menu"], [:heading, "Dialogue"]], false, "Accept Notification"])
     check("then the mods' hotkeys under their titles from the website in load order, the remembered one of the Regular mod that is on next, " \
-          "under the group of its rows since the website does not know it, none of the mod that is off, UI Additions' quickslots, and the note dim at the end",
+          "under the group of its rows since the website does not know it, none of the mod that is off, UI Additions' own, and the note dim at the end",
           [shown[shown.index([:heading, "Online Arena"])..-1], list.rows.last[:color]],
           [[[:heading, "Online Arena"], "Open Arena", [:heading, "Discord"], "Post", [:heading, "Level Cap"], "Open",
-            [:heading, "UI Additions"], "Message log"] + (1..10).map { |slot| "Quickslot #{slot}" } + [[:heading, "A mod's keybinds show here once it has run once."]], :dim])
+            [:heading, "UI Additions"], "Message log", "Quests"] + (1..10).map { |slot| "Quickslot #{slot}" } + [[:heading, "A mod's keybinds show here once it has run once."]], :dim])
 
     # A free key is held yellow, nothing saved; a key World Map has asks in the warning first.
     party = press_on(tree, list, "Shortcut", KEY_G)

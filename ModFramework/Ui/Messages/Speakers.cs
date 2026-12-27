@@ -2,6 +2,7 @@
 //  Speakers.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Parted a message as its page holds it into its speaker and its text, for the quests too
 //      Paulinchen  2026-12-23: Read a name in a message's first row in every game, where it has no name box code, its affection in either kind of brackets
 //                            - Knew an actor by the Japanese name of the lines a translation has not reached yet
 //                            - Handed each half's bubble to the pick of the place that covers fewest as a place of one box
@@ -362,11 +363,18 @@ internal static partial class Speakers
     /// </summary>
     /// <param name="message">The message's rows as the page holds them, their codes written with a backslash.</param>
     /// <returns>The plain name, "" for a message that names none.</returns>
-    public static string NamedIn(string message)
+    public static string NamedIn(string message) => Parted(message).Name;
+
+    /// <summary>
+    /// Parts a message into the speaker it names, see <see cref="NamedIn"/>, and its text without that name.
+    /// </summary>
+    /// <param name="message">The message's rows as the page holds them, their codes written with a backslash.</param>
+    /// <returns>The plain name, "" for a message that names none, and the text with its codes as <c>\e</c> codes.</returns>
+    public static (string Name, string Text) Parted(string message)
     {
         string text = message.Replace('\\', (char)Escapes.EscapePoint);
         Match named = Named().Match(text);
-        return named.Success ? PlainName(named.Groups[1].Value) : FirstRow(text).Name;
+        return named.Success ? (PlainName(named.Groups[1].Value), text.Remove(named.Index, named.Length)) : FirstRow(text);
     }
 
     /// <summary>

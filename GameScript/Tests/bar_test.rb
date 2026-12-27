@@ -2,7 +2,8 @@
 #  bar_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked that a mod's button takes the place of an addition's by its id, whichever joined first, and gives it back
+#      Paulinchen  2026-12-27: Counted the Quests window's button among the Bar's
+#                            - Checked that a mod's button takes the place of an addition's by its id, whichever joined first, and gives it back
 #      Paulinchen  2026-12-24: Covered the Message log's button, and that a log opened during a message lets no other button or slot through
 #      Paulinchen  2026-12-21: Checked that the Bar and the Leader HUD keep the gaps C# counts their sizes with in a look whose spacing
 #                              unit is 5 px
@@ -12,7 +13,7 @@
 #----------------------------------------------------------------
 
 # Covers the Bar of UI Additions, additions_bar.rbx, in one player's way: with no mod filling it the
-# Bar shows on the map with the ten quickslots, one empty button cell and the own party, the second
+# Bar shows on the map with the ten quickslots, the Quests window's button and the own party, the second
 # to fourth character while the Leader HUD shows the lead, the first to third while it is off; a mod
 # puts two window buttons on it, each named with its keybind in its tooltip and on its cell, a
 # rebound key at once, opened and closed by a press and by its keybind, one press switching to the
@@ -143,7 +144,7 @@ in_game_folder do
     texts = lambda { drawn.call(quickslots::QuickslotFace).map { |face| face.key_label } + drawn.call(quickslots::KeyLabel).map { |label| label.key_name } }
     registered = $registered.find { |request| request[0].to_s.include?("/bar") }
     check("with no mod filling it the Bar shows on the map along the bottom edge, its place kept under UI Additions, " \
-          "its shapes asked for the ten slots, one empty button cell and three frames, and the slots' keys 1 to 0 written",
+          "its shapes asked for the ten slots, the cell of the Quests button and three frames, and the slots' keys 1 to 0 written",
           [props.call.values_at("layout_id", "visible"), shapes_asked.last.values_at("slots", "icons", "frames"), texts.call & %w[1 5 0]],
           [["UI_Additions/bar", true], [10, [22], 3], %w[1 5 0]])
     off = lambda { |row| options.step(bar_row(row), 1) }
@@ -160,7 +161,7 @@ in_game_folder do
     3.times { step.call }
     check("the mod's buttons widen the Bar's cells, each named with its keybind, the key written on its cell",
           [shapes_asked.last["icons"], bar.tooltip(Bar_Test::Notes), bar.tooltip(Bar_Test::Map), texts.call & %w[K J]],
-          [[29, 22], "Notes (K)", "Map (J)", %w[K J]])
+          [[22, 29, 22], "Notes (K)", "Map (J)", %w[K J]])
     Mod_Framework::Hotkeys.bind(:bar_test_notes, 0x76)
     Mod_Framework::Hotkeys.unbind(:bar_test_map)
     step.call
@@ -202,7 +203,7 @@ in_game_folder do
     check("the badge shows its dot, a click on its room presses its button, and a window whose on_bar? says false leaves the Bar, " \
           "its cell gone and a press refused",
           [dots.map { |dot| dot.shown }, by_dot, shapes_asked.last["icons"], bar.open_window, $logged.grep(/\Abar: Notes \(K\) refused/)],
-          [[true], Bar_Test::Notes, [22], nil, ["bar: Notes (K) refused by click: not on the Bar now"]])
+          [[true], Bar_Test::Notes, [22, 22], nil, ["bar: Notes (K) refused by click: not on the Bar now"]])
     $notes_on_bar = true
 
     hud_on = frame_names
@@ -228,7 +229,7 @@ in_game_folder do
     check("the Message log's button is the Bar's first, without a key until one is bound, opens the log, which says it has no lines, and " \
           "switches to another window [cells, first, tooltip, bound, opened, switched]",
           [shapes_asked.last["icons"].size, bar.entries.first.window, unbound, bar.tooltip(log::LogWindow), opened, bar.open_window],
-          [3, log::LogWindow, "Message log", "Message log (F7)", [log::LogWindow, true], Bar_Test::Map])
+          [4, log::LogWindow, "Message log", "Message log (F7)", [log::LogWindow, true], Bar_Test::Map])
     bar.close("the test")
 
     # During a message Up opens the log over it: no other button and no slot gets through.

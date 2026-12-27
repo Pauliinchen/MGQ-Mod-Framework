@@ -194,10 +194,13 @@ end
   since the menu lies above everything the keybind could open.
 - **A keybind of a mod that is not loaded is remembered,** so the Keybinds tab at the title lists it
   while the mod is on, and a key the player binds there reaches it once the mod defines it again. Once
-  the mod loads without defining it, it is forgotten.
+  the mod loads without defining it, it is forgotten. A mod with a part for the title loads the rest
+  only as a game is entered; that part calls `Hotkeys.forget(name)` for a keybind the mod no longer
+  defines, so the title does not list it.
 - `Hotkeys.pressed?(name)`, `held?(name)`, `code(name)`, `label(name)` and `bind(name, code)` read
   and change a keybind from your code, in the layout in use. A key bound to the keybind's own default
-  forgets the binding, so the keybind follows its default again.
+  forgets the binding, so the keybind follows its default again. `bind(name, code, :classic)` or
+  `:wasd` binds it in one layout.
 
 ## The game's own uses: Game Hotkeys
 

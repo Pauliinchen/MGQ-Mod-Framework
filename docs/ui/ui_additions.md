@@ -6,9 +6,10 @@
 
 UI Additions is the part of the framework that adds to the game's own screens: the Equipment
 Window in place of the game's equip screen, the Leader HUD at the top left of the map, and the Bar
-along an edge of the map with ten quickslots, a button for the Message log and each window
-mods put on it, and the party's faces; and the Speech Bubbles, off until the player turns them on. The player sets each on
-the Mods tab of Settings:
+along an edge of the map with ten quickslots, a button for the Message log, the Quests window and each
+window mods put on it, and the party's faces; the Quests window with the main quest, the side quests and
+what the companions ask for; and the Speech Bubbles, off until the player turns them on. The player sets
+each on the Mods tab of Settings:
 
 | Row | Values | What it does |
 |---|---|---|
@@ -17,6 +18,8 @@ the Mods tab of Settings:
 | Leader HUD | On, Off | the frame with the party leader's picture, name, level, HP, MP and level bars |
 | Leader HUD Look | Auto, Small, Large | the map sprite while the frame is narrow and the face once it is wide, or one of them at every size |
 | Bar | On, Off | the Bar; its windows' keybinds open them also while it is off |
+| Quests | On, Off | the Quests window, its button on the Bar and its keybind |
+| Quest Portraits | Sprites, Faces | whether the Quests window shows its characters by their map sprite or their face |
 | Speech Bubbles | On, Off | the story's lines in a [bubble](bubble.md) beside the character who speaks, and those of a sign or another object the player checks beside the party leader |
 
 A save or a world that lists the Equipment Window as a mod counts it as installed, since it is
@@ -33,10 +36,12 @@ additions.equipment_window?  # Equip opens the Equipment Window
 additions.leader_hud?        # the Leader HUD shows
 additions.leader_hud_look    # :auto, :small or :large
 additions.bar?               # the Bar shows
+additions.quests?            # the Quests window is there
+additions.quest_faces?       # it shows faces instead of map sprites
 ```
 
 Each answers the row as the player set it now, and `false` for every addition while the UI
-Additions row is Off.
+Additions row is Off; the two looks answer their row alone.
 
 ### A box beside the Leader HUD
 
@@ -58,6 +63,43 @@ It names the colors of its bars, so a box of yours can match them: `:lh_hp_left`
 `:lh_mp_left` and `:lh_mp_right` for HP and MP, which every unit frame takes, and `:lh_base_left`,
 `:lh_base_right`, `:lh_job_left`, `:lh_job_right`, `:lh_race_left` and `:lh_race_right` for its
 level bars. The names are the Leader HUD's: a mod that names one of them again is refused.
+
+### Quests
+
+The Quests window is a [page view](page_view.md): the main quest with Amira in its head, her side quests
+and the companions' requests in two groups, and the quest picked in its pane. **L** and its button on the
+Bar open it. It shows the game's own words, in the language of the game: what Amira would tell in the
+Pocket Castle now, and what the board there would list.
+
+![The Quests window with a companion's request picked: the main quest above, the groups on the left, the request on the right](images/ui_additions-quests.png)
+
+A mod reads the same quests, such as for a box with the main quest on the map:
+
+```ruby
+main = Mod_Framework::Additions::Quests.page["main"]
+text main["first"], wrap: true if main
+```
+
+| Key of the page | What it holds |
+|---|---|
+| `"main"` | the main quest, `nil` while Amira tells none |
+| `"title"`, `"text"` | what the window's head says |
+| `"groups"` | the side and the companion quests, each group with its `"key"` (`"side"` or `"companion"`), its `"title"`, its `"quests"`, and `"none"`, what it says without any |
+
+A quest holds its `"title"`, such as "Side quest 2 · Amira", its `"label"` in the list, its `"first"`
+sentence, its `"speaker"`, all its `"texts"`, and `"portrait"`, whether the window shows the speaker
+beside it.
+
+The quests are read at most every three seconds, and only while the player stands free on the map: during
+an event, a message, a fight or in a menu, `page` answers what it read last. From a new game or a load
+until the first reading, and after a reading that failed, its `"main"` is `nil` and its `"groups"` are
+empty. So ask it as often as you like; `Additions::Quests.serial` counts its changes, such as for the
+`watch` of a component that shows a quest. `Additions::Quests::QuestsWindow` is the window, which
+`Bar.press` opens.
+
+`Additions::Quests.portrait(actor)` answers the params of an `avatar` that shows a character as the
+Quest Portraits row picks it. The row keeps its pick in the setting `ui_additions_quest_portraits`:
+`0` for Faces, `1` or unset for Sprites.
 
 ### A window on the Bar
 
@@ -94,7 +136,7 @@ end
 ```
 
 `Bar.button(id, name, icon_index, window_class, keybind = nil)` puts a button after those there, the
-framework's own for the Message log first;
+framework's own for the Message log and the Quests window first;
 a second call for the same window takes the first one's place. The button shows the icon of the
 IconSet in a small box with the keybind's key at its bottom right, and its tooltip reads
 "Journal (J)". A click opens the window with `UI.open`, a click on its button again closes it, and
@@ -131,6 +173,7 @@ bar.button(:camp_log_mf_message_log_button, "Camp log", 4, CampLogWindow, :camp_
 | Button of the framework | Its id |
 |---|---|
 | Message log | `:mf_message_log_button` |
+| Quests | `:quests_button` |
 
 While your button is on the Bar, the framework's is off it and its keybind rests, also while the Bar's row
 is off, so the player sees one button and one window. It does not matter which of the two joined first,
@@ -202,6 +245,9 @@ The Bar claims the band along its whole edge, and the game's message keeps out o
 [The room of the game's message](game_windows.md#the-room-of-the-games-message).
 
 ## Logs
+
+The Quests window logs under `quests:` when it hands the game's event lists over, with how long that
+took, each time the quests changed or were forgotten, and what failed.
 
 The Bar logs under `bar:` in the framework's log: each button a mod adds with its keybind, each
 window it opens, switches and closes with its id and why, each refused press with why, each

@@ -2,6 +2,7 @@
 #  options_list_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Opened the online keybind by O, as the Quests window of UI Additions has L
 #      Paulinchen  2026-12-24: Named a mod's group Hotkeys, which its heading and the refusal of a key show as Keybinds
 #      Paulinchen  2026-12-08: Checked that the list of a row with list: true opens under its value with every value whole in the game's font
 #      Paulinchen  2026-12-02: Checked that a row with list: true shows its value with a small down arrow
@@ -42,7 +43,7 @@ $sounds = []
 ENTER = 0x0D
 ESCAPE = 0x1B
 KEY_T = 0x54
-KEY_L = 0x4C
+KEY_O = 0x4F
 
 # The game's options with a few mods' rows in Options > Mods.
 GAME = lambda do
@@ -65,8 +66,8 @@ def with_options_topics(fake)
     end
     groups
   end
-  fake.answer("keys.names") { |codes| codes.map { |code| { ENTER => "Enter", ESCAPE => "Esc", KEY_T => "T", KEY_L => "L" }[code] || "F5" } }
-  fake.answer("keys.bindable") { |_request| [ENTER, ESCAPE, KEY_T, KEY_L] }
+  fake.answer("keys.names") { |codes| codes.map { |code| { ENTER => "Enter", ESCAPE => "Esc", KEY_T => "T", KEY_O => "O" }[code] || "F5" } }
+  fake.answer("keys.bindable") { |_request| [ENTER, ESCAPE, KEY_T, KEY_O] }
   fake.answer("keys.judge") { |code| { ENTER => "game", ESCAPE => "keep" }[code] || "bind" }
   fake
 end
@@ -90,7 +91,7 @@ in_game_folder do
     menu.insert(-2, { :key => :mod_speed, :name => "[Online Hotkeys] Speed", :sub => true, :help => "How fast." })
     menu.insert(-2, { :key => :mod_chat, :name => "[Online Hotkeys] Chat", :keybind => true, :help => "Opens the chat.",
                       :value => lambda { $chat_key }, :on_change => lambda { |code| $chat_key = code } })
-    menu.insert(-2, { :key => :mod_open, :name => "[Online Hotkeys] Open", :keybind => true, :help => "Opens it.", :value => lambda { KEY_L } })
+    menu.insert(-2, { :key => :mod_open, :name => "[Online Hotkeys] Open", :keybind => true, :help => "Opens it.", :value => lambda { KEY_O } })
     frame
 
     # The player opens the mods' rows, steps a value and presses a button row.
@@ -101,7 +102,7 @@ in_game_folder do
     frame
     list = options.list
     check("the mods' rows show under a heading per mod in their order with their values", list.rows.map { |row| row[:heading] || [row[:text], row[:value]] },
-          ["Level Cap", ["Level Cap", "On"], ["     -> Write Now", nil], "Online Keybinds", ["Speed", "1"], ["Chat", "F5"], ["Open", "L"]])
+          ["Level Cap", ["Level Cap", "On"], ["     -> Write Now", nil], "Online Keybinds", ["Speed", "1"], ["Chat", "F5"], ["Open", "O"]])
     props = tree.nodes[list.node][:props]
     check("the rows ask for the room of all seven and give back what the window lacks [height, gives back]", [props["measured"][1], props["shrink"]],
           [7 * props["row_height"], true])
@@ -120,7 +121,7 @@ in_game_folder do
     frame
     Graphics.update
     taken = tree.nodes[list.node][:props]["capture"]
-    check("the wait C#'s tree runs, with the keys the other rows have [Open's, Chat's own]", [taken[KEY_L], taken[0x74]], ["[Online Hotkeys] Open", nil])
+    check("the wait C#'s tree runs, with the keys the other rows have [Open's, Chat's own]", [taken[KEY_O], taken[0x74]], ["[Online Hotkeys] Open", nil])
     refused = logged_lines do
       tree.post("events", [[list.node, "refused", ENTER, "game", nil]])
       frame
@@ -128,9 +129,9 @@ in_game_folder do
     check("a key of the game is refused", options.help.text, "Enter is one of the game's own keys.\r\nPress another key, or Esc to keep F5.")
     check("the refusal is logged with the row, the key and its owner", refused.grep(/key capture/),
           ["key capture: :mod_chat refused Enter in Classic (key code 13): one of the game's keys"])
-    tree.post("events", [[list.node, "refused", KEY_L, "hotkey", "[Online Hotkeys] Open"]])
+    tree.post("events", [[list.node, "refused", KEY_O, "hotkey", "[Online Hotkeys] Open"]])
     frame
-    check("a key another row has is refused", options.help.text, "L is already the key of [Online Keybinds] Open.\r\nPress another key, or Esc to keep F5.")
+    check("a key another row has is refused", options.help.text, "O is already the key of [Online Keybinds] Open.\r\nPress another key, or Esc to keep F5.")
     tree.post("events", [[list.node, "captured", KEY_T]])
     frame
     check("a free key binds", [$chat_key, list.row_at(5)[:value]], [KEY_T, "T"])

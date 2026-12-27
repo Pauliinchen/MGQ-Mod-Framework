@@ -2,6 +2,7 @@
 #  parts_table_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Noted the parts of the Quests window
 #      Paulinchen  2026-12-21: Noted the parts of the Equipment Window, the Leader HUD and the Bar
 #                            - Named the pages after the Mods and Keybinds tabs of Settings
 #      Paulinchen  2026-12-02: Noted the Display tab of Settings and no longer the title's Mod Configuration and Keybinds window
@@ -172,6 +173,8 @@ in_game_folder do
   fake = bar_dll(FakeTree.new)
   fake.answer("quickslots.read") { |_request| Array.new(10) }
   fake.answer("quickslots.look") { |_request| Array.new(10) { [nil, nil, []] } }
+  fake.answer("quests.lists") { |_request| { "codes" => [], "commons" => [], "board" => nil, "requests" => true, "switches" => [], "variables" => [], "party" => [], "items" => [] } }
+  fake.answer("quests.read") { |_request| { "main" => nil, "title" => "Main quest", "text" => "None right now.", "groups" => [] } }
   boot_tree(fake, :game => BAR_GAME) do
     party = %w[Alice Tamamo Alma Erubetie].each_with_index.map { |name, place| BarActor.new(place + 1, name) }
     $game_party = Struct.new(:leader, :all_members).new(party[0], party)
@@ -181,6 +184,11 @@ in_game_folder do
     tops = Mod_Framework::UI::Engine::Layer.tops
     note_screen("Leader HUD", tops.find { |top| top.id.to_s == Mod_Framework::Additions::LeaderHud::ID.to_s })
     note_screen("Bar", tops.find { |top| top.id.to_s == Mod_Framework::Additions::Bar::ID.to_s })
+    $data_common_events = []
+    $data_actors = []
+    Mod_Framework::UI.open(Mod_Framework::Additions::Quests::QuestsWindow)
+    frame
+    note_screen("Quests", tops.find { |top| top.id.to_s == Mod_Framework::Additions::Quests::ID.to_s })
   end
 end
 

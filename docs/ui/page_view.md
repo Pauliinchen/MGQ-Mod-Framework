@@ -7,7 +7,8 @@
 `page_view` is a page of a head, a list of items in groups that fold, and a reading pane beside the
 list that shows the item picked, such as a page of a shop's items or of what a level brings.
 `page_head` holds the head over the list and the pane, `page_pane` what the pane shows. The list
-stays one part with its items as data; the pane scrolls.
+stays one part with its items as data; the pane scrolls. The [Quests window](ui_additions.md#quests)
+of UI Additions is one: the main quest in its head, the side and companion quests in two groups.
 
 ## Examples
 

@@ -2,6 +2,7 @@
 #  additions.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Added the Quests and Quest Portraits rows and told whether the Quests window is there and shows faces
 #      Paulinchen  2026-12-21: Added the Leader HUD and Leader HUD Look rows and told whether the Leader HUD shows and its look
 #                            - Added the Bar row and told whether the Bar shows
 #                            - Read the rows and the look without making an object, as the map asks them every frame
@@ -77,6 +78,27 @@ module Mod_Framework
                "mods put on it and the party's faces. Alt and drag moves or reshapes it.\nOff: the map shows no such bar; " \
                "the keybinds of its windows still open them."
 
+    # The setting that keeps whether the Quests window is there, 1 or 0.
+    QUESTS_SETTING = "ui_additions_quests"
+
+    # The Quests row's key, name and help.
+    QUESTS_OPTION = :mf_ui_additions_quests
+    QUESTS_NAME = "Quests"
+    QUESTS_HELP = "On: a window shows the main quest, the side quests and what your companions ask for. Its button on the Bar " \
+                  "and its keybind open it.\nOff: the window is gone, and so is its button."
+
+    # The setting that keeps how the Quests window shows its characters, 1 for their map sprite or 0
+    # for their face.
+    PORTRAITS_SETTING = "ui_additions_quest_portraits"
+
+    # The Quest Portraits row's key, name, help and values.
+    PORTRAITS_OPTION = :mf_ui_additions_quest_portraits
+    PORTRAITS_NAME = "Quest Portraits"
+    PORTRAITS_HELP = "How the Quests window shows Amira and the companions asking for help:\n" \
+                     "Sprites by their map sprite, Faces by their face."
+    SPRITES = "Sprites"
+    FACES = "Faces"
+
     # The look the Leader HUD Look row picked as read last, and the Settings.serial it was read at.
     @look = nil
     @look_serial = nil
@@ -124,6 +146,21 @@ module Mod_Framework
       on? && kept_on?(BAR_SETTING)
     end
 
+    # Tells whether the Quests window is there: while UI Additions and its Quests row are on.
+    #
+    # @return [Boolean] Whether it is.
+    def self.quests?
+      on? && kept_on?(QUESTS_SETTING)
+    end
+
+    # Tells whether the Quests window shows its characters by their face, as the Quest Portraits row
+    # says.
+    #
+    # @return [Boolean] Whether it does; by their map sprite until the player picks faces.
+    def self.quest_faces?
+      !kept_on?(PORTRAITS_SETTING)
+    end
+
     # Tells the look the Leader HUD Look row picked, which a box that takes the Leader HUD's steps
     # follows too.
     #
@@ -168,7 +205,12 @@ module Mod_Framework
               Options.keep(LOOK_OPTION, GROUP + LOOK_NAME, LOOK_HELP, lambda { LOOKS.keys },
                            lambda { LOOKS.key(leader_hud_look) }, lambda { |value| pick_look(value) }),
               Options.keep(BAR_OPTION, GROUP + BAR_NAME, BAR_HELP, on_off, lambda { kept_on?(BAR_SETTING) ? ON : OFF },
-                           lambda { |value| turn(BAR_SETTING, value == ON, ["Bar on", "Bar off"]) })]
+                           lambda { |value| turn(BAR_SETTING, value == ON, ["Bar on", "Bar off"]) }),
+              Options.keep(QUESTS_OPTION, GROUP + QUESTS_NAME, QUESTS_HELP, on_off, lambda { kept_on?(QUESTS_SETTING) ? ON : OFF },
+                           lambda { |value| turn(QUESTS_SETTING, value == ON, ["Quests on", "Quests off"]) }),
+              Options.keep(PORTRAITS_OPTION, GROUP + PORTRAITS_NAME, PORTRAITS_HELP, lambda { [SPRITES, FACES] },
+                           lambda { quest_faces? ? FACES : SPRITES },
+                           lambda { |value| turn(PORTRAITS_SETTING, value == SPRITES, ["Quest Portraits by map sprites", "Quest Portraits by faces"]) })]
       log("no rows of UI Additions in Settings > Mods, see the options lines") unless rows.all?
     end
 

@@ -2,6 +2,7 @@
 #  layer_hotkey_claim_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Opened the ledger by O, as the Quests window of UI Additions has L
 #      Paulinchen  2026-12-24: Checked that every keybind stays quiet while a menu holds the keys, and works while one the keys never reach shows
 #                            - Checked that another mod's keybind stays quiet over an open window unless it is defined to work there, and the window's own mod keeps its keybinds
 #      Paulinchen  2026-12-20: Created
@@ -39,7 +40,7 @@ LEDGER = <<-RUBY
       @shut ? "the ledger is shut" : nil
     end
 
-    Mod_Framework::Hotkeys.define(:camp_ledger_open, :key => "L", :name => "[Camp Ledger] Ledger", :log => self, :buzz => true)
+    Mod_Framework::Hotkeys.define(:camp_ledger_open, :key => "O", :name => "[Camp Ledger] Ledger", :log => self, :buzz => true)
 
     Mod_Framework::Hotkeys.define(:camp_ledger_count, :key => "T", :name => "[Camp Ledger] Count") { $counted = $counted.to_i + 1 }
 
@@ -75,8 +76,8 @@ SHEETS = <<-RUBY
   end
 RUBY
 
-# Windows' codes of L, the ledger's key, of T, which counts in it, and of the sheets' P, U and R.
-KEY_L = 0x4C
+# Windows' codes of O, the ledger's key, of T, which counts in it, and of the sheets' P, U and R.
+KEY_O = 0x4F
 KEY_T = 0x54
 KEY_P = 0x50
 KEY_U = 0x55
@@ -88,7 +89,7 @@ KEY_R = 0x52
 # @param key [Integer] Windows' code of the key.
 # @yield Runs in the frame the key went down.
 # @return [Object] What the block answered.
-def press_ledger_key(key = KEY_L)
+def press_ledger_key(key = KEY_O)
   $keys = { key => 3 }
   frame
   read = block_given? ? yield : nil
@@ -111,7 +112,7 @@ in_game_folder do
     frame
     window_hotkey = lambda { tree.nodes[nodes_of(tree, "window").last][:props]["hotkey"] }
 
-    # L opens the ledger, whose window closes by L.
+    # O opens the ledger, whose window closes by O.
     press_ledger_key
     check("L opens the ledger, its window closing by L", [Camp_Ledger.open?, window_hotkey.call], [true, "camp_ledger_open"])
     tell(tree, [[nodes_of(tree, "window").last, "close", "hotkey"]])
@@ -122,7 +123,7 @@ in_game_folder do
     $sounds = []
     press_ledger_key
     check("a press the gate refuses buzzes, opens nothing and is logged in the mod's log",
-          [Camp_Ledger.open?, $sounds, Camp_Ledger.lines.last], [false, [:buzzer], "hotkey L did not reach Camp_Ledger::LedgerWindow: the ledger is shut"])
+          [Camp_Ledger.open?, $sounds, Camp_Ledger.lines.last], [false, [:buzzer], "hotkey O did not reach Camp_Ledger::LedgerWindow: the ledger is shut"])
     Camp_Ledger.shut = false
 
     # Over the open ledger P and U of another mod do nothing, though its code ran around the press that
@@ -186,22 +187,22 @@ in_game_folder do
           "[U read, sheets written: open, closed; counted]", [over, sheets.call, counted], [[false, 0], [true, 1], 1])
     check("the log says which window kept each quiet", [quiet.size, quiet.first.to_s[/ignored: .*/]], [2, "ignored: the open window camp_ledger holds the game's buttons"])
 
-    # A bar claims L: it reads the press, the hotkey opens nothing, and the window the bar opens
-    # leaves L to the bar.
+    # A bar claims O: it reads the press, the hotkey opens nothing, and the window the bar opens
+    # leaves O to the bar.
     hotkeys.claim(:camp_ledger_open, "the Camp Bar")
     bar_read = press_ledger_key { hotkeys.pressed?(:camp_ledger_open) }
-    check("while the bar claims L, the bar reads the press and the hotkey opens nothing", [bar_read, Camp_Ledger.open?], [true, false])
+    check("while the bar claims O, the bar reads the press and the hotkey opens nothing", [bar_read, Camp_Ledger.open?], [true, false])
     handle = Mod_Framework::UI.open(Camp_Ledger::LedgerWindow)
     frame
     Graphics.update
     bar_read = press_ledger_key { hotkeys.pressed?(:camp_ledger_open) }
-    check("the window the bar opens leaves L to the bar, which reads it over the window too", [Camp_Ledger.open?, window_hotkey.call, bar_read], [true, "", true])
+    check("the window the bar opens leaves O to the bar, which reads it over the window too", [Camp_Ledger.open?, window_hotkey.call, bar_read], [true, "", true])
     handle.close
     frame
 
-    # Released, L opens the ledger again.
+    # Released, O opens the ledger again.
     hotkeys.release(:camp_ledger_open, "the Camp Bar")
     press_ledger_key
-    check("released, L opens the ledger again", [hotkeys.claimed_by(:camp_ledger_open), Camp_Ledger.open?], [nil, true])
+    check("released, O opens the ledger again", [hotkeys.claimed_by(:camp_ledger_open), Camp_Ledger.open?], [nil, true])
   end
 end

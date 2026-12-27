@@ -31,6 +31,8 @@ end
 - `Settings.store(key, value)` keeps one and `Settings.forget(key)` removes it; each answers whether
   the change will be written. The file is written after the frame of the change and as the game
   closes.
+- `Settings.flush(true)` writes the file at once and answers whether no change waits any more, such
+  as before you delete the old copy of a value you stored here.
 - `Settings.readable?` tells whether the file's values are known: false without the DLL or while
   the file cannot be read, when every change is refused.
 - Start every key with your mod's name: the file is shared by every mod.

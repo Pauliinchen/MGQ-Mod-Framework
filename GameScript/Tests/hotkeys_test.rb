@@ -2,6 +2,8 @@
 #  hotkeys_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Broke a keybind on O, as the Quests window of UI Additions has L
+#                            - Covered a remembered hotkey its mod forgets before all of it loads
 #      Paulinchen  2026-11-15: Expected the remembered rows with the folders of their mods
 #      Paulinchen  2026-11-14: Expected the remembered line with the keys of both layouts
 #      Paulinchen  2026-11-08: Covered the remembered hotkeys forgotten once their mod loads without them
@@ -38,10 +40,10 @@ require_relative "tree_support"
 # The framework's ini in the standalone's folder.
 INI = "Patch/Mod_Framework/Mod_Framework.ini"
 
-# Windows' codes of K, J, L, P, D, V and Tab.
+# Windows' codes of K, J, O, P, D, V and Tab.
 KEY_K = 0x4B
 KEY_J = 0x4A
-KEY_L = 0x4C
+KEY_O = 0x4F
 KEY_P = 0x50
 KEY_D = 0x44
 KEY_V = 0x56
@@ -57,7 +59,7 @@ SAMPLE_MOD = <<-RUBY
   $opened = []
   Mod_Framework::Hotkeys.define(:sample_open, :key => 0x4B, :name => "[Sample] Open", :help => "Opens the sample.",
                                     :scenes => [Scene_Map], :log => SampleHotkeys) { $opened << :open }
-  Mod_Framework::Hotkeys.define(:sample_broken, :key => 0x4C, :name => "[Sample] Broken", :log => SampleHotkeys) { raise "broken on purpose" }
+  Mod_Framework::Hotkeys.define(:sample_broken, :key => 0x4F, :name => "[Sample] Broken", :log => SampleHotkeys) { raise "broken on purpose" }
 RUBY
 
 # A mod in Patch with a hotkey whose help has two lines.
@@ -166,7 +168,7 @@ in_game_folder do
     check("a hotkey stays quiet while a field types or a question box is open", $opened, [:open, :open])
 
     # A failing block is logged in the log of its mod.
-    press(KEY_L)
+    press(KEY_O)
     check("a failing block is logged in the log of its mod",
           SampleHotkeys.lines.grep(/the block of the hotkey sample_broken .* failed: RuntimeError: broken on purpose/).size, 1)
 
@@ -189,7 +191,7 @@ in_game_folder do
     frame
     check("a framework key is refused as a default and ignored as a kept key",
           [refused, $logged.grep(/refused: sample_tab \(\[Sample\] Tab\) has Tab, one of the framework's own keys/).size, hotkeys.code(:sample_broken)],
-          [false, 1, KEY_L])
+          [false, 1, KEY_O])
 
     # A kept key refused while another hotkey holds the default leaves the hotkey unbound, so one
     # press never fires two hotkeys (the doubled F11 of 2026-11-06).
@@ -211,8 +213,8 @@ in_game_folder do
     fallen = [hotkeys.code(:sample_broken), hotkeys.for_tree["sample_broken"].first]
     frame
     check("a kept key F1 binds cancel to later is ignored, the hotkey falls back to its default, logged",
-          [kept, fallen, $logged.grep(/key_sample_broken=86 is one of the framework's own keys, sample_broken keeps L/).size],
-          [KEY_V, [KEY_L, KEY_L], 1])
+          [kept, fallen, $logged.grep(/key_sample_broken=86 is one of the framework's own keys, sample_broken keeps O/).size],
+          [KEY_V, [KEY_O, KEY_O], 1])
   end
 end
 
@@ -242,6 +244,12 @@ in_game_folder do
     eval(MAP_MOD, TOPLEVEL_BINDING, "Patch/Map_Display.rb")
     frame
     check("a key bound there applies once the mod loads", hotkeys.code(:map_display_open), KEY_P)
+    Mod_Framework::Settings.change("hotkey.map_display_gone" => "Map_Display\t75\t75\t[Map Display] Gone\tGone.\t75\t75", "hotkey_bound.map_display_gone" => "80")
+    check("a mod forgets a remembered hotkey it no longer defines, once, and none it defines",
+          [hotkeys.forget(:map_display_gone), hotkeys.forget(:map_display_gone), hotkeys.forget(:map_display_open),
+           hotkeys.remembered.map { |entry| entry[:action] }.grep(/map_display/)], [true, false, false, [:map_display_open]])
+    frame
+    check("the settings file keeps nothing of it", $files[INI].keys.grep(/map_display_gone/), [])
   end
 end
 

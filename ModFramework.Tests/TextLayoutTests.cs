@@ -2,6 +2,7 @@
 //  TextLayoutTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Checked that the game's \* code is dropped
 //      Paulinchen  2026-11-11: Checked the rows of a log laid out through its topic
 //      Paulinchen  2026-11-07: Wrote the cases of cutting and breaking a text in the tests instead of reading a fixture
 //                            - Used the bridge and the runtime under the framework's namespace
@@ -90,7 +91,7 @@ public sealed class TextLayoutTests
     public void Escapes_ColorTheTextPlaceTheIconsAndDropTheRest()
     {
         TextLine colored = Assert.Single(Escapes.Lines(AsciiFont(), "a\eC[2]bc\eC[Legendary]d\eI[187]e", null));
-        TextLine dropped = Assert.Single(Escapes.Lines(AsciiFont(), "\e{a\e}\e.b\eFS[20]c\e!\e", null));
+        TextLine dropped = Assert.Single(Escapes.Lines(AsciiFont(), "\e{a\e}\e.b\e*\eFS[20]c\e!\e", null));
         List<TextLine> broken = Escapes.Lines(AsciiFont(), "\eC[3]ab\n\ncd", null);
         TextLine empty = Assert.Single(Escapes.Lines(AsciiFont(), string.Empty, null));
 

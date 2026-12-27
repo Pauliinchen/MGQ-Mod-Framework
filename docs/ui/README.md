@@ -53,7 +53,7 @@ The calls beyond the parts, each on a page of its own:
 - [Screen](screen.md): `Screen.on_change`, `Screen.size`, `ui_size`, `factor`, and the map zoom, `MapZoom.allow`
 - [Pictures](pictures.md): `UI::Pictures.grey`, a picture greyed as a part that takes no input, and a picture's pixels for a DLL of your own
 - [Loading](loading.md): `Loading.add`, the work of the start run on the title behind its bar
-- [UI Additions](ui_additions.md): `Additions.on?`, the Bar's buttons and party source, and the room the game's message takes
+- [UI Additions](ui_additions.md): `Additions.on?`, the quests, the Bar's buttons and party source, and the room the game's message takes
 -->
 <!-- grid -->
 <table>
@@ -73,7 +73,7 @@ The calls beyond the parts, each on a page of its own:
 <td align="center" valign="top" width="33%"><a href="loading.md"><b>Loading</b></a><br><code>Loading.add</code>, the work of the start run on the title behind its bar</td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="ui_additions.md"><b>UI Additions</b></a><br><code>Additions.on?</code>, the Bar's buttons and party source, and the room the game's message takes</td>
+<td align="center" valign="top" width="33%"><a href="ui_additions.md"><img src="images/ui_additions-quests.png" width="165" height="120" alt="UI Additions"></a><br><a href="ui_additions.md"><b>UI Additions</b></a><br><code>Additions.on?</code>, the quests, the Bar's buttons and party source, and the room the game's message takes</td>
 </tr>
 </table>
 <!-- /grid -->

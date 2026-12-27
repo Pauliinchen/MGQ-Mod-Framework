@@ -2,6 +2,7 @@
 //  MessageNotices.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Named the event commands the quests read too by their shared codes
 //      Paulinchen  2026-12-23: Read a name in a message's first row in every game
 //                            - Created
 //
@@ -37,11 +38,6 @@ internal readonly record struct NoticeAnswer(bool Toast, string? Why);
 /// </summary>
 internal static partial class MessageNotices
 {
-    /// <summary>
-    /// The event command of a Conditional Branch.
-    /// </summary>
-    private const int Branch = 111;
-
     /// <summary>
     /// The first parameter of a Conditional Branch that tests a script.
     /// </summary>
@@ -102,7 +98,7 @@ internal static partial class MessageNotices
     /// The event commands that start another way through a branch or a choice, which does not run
     /// once one ran.
     /// </summary>
-    private static readonly HashSet<int> OtherWays = [402, 403, 411, 601, 602, 603];
+    private static readonly HashSet<int> OtherWays = [EventCodes.ChoiceBranch, EventCodes.CancelBranch, EventCodes.Else, 601, 602, 603];
 
     /// <summary>
     /// The event commands that show the player nothing to follow, such as switches, variables, gains,
@@ -112,8 +108,8 @@ internal static partial class MessageNotices
     /// </summary>
     private static readonly HashSet<int> Quiet =
     [
-        .. ItemGains, ChangeGold, ChangeSkills, RecoverAll, PlaySound, Branch,
-        108, 118, 121, 122, 123, 132, 212, 213, 221, 222, 223, 224, 225, 230, 241, 242, 245, 246, 249, 999,
+        .. ItemGains, ChangeGold, ChangeSkills, RecoverAll, PlaySound, EventCodes.Branch,
+        108, EventCodes.Label, 121, EventCodes.ControlVariables, 123, 132, 212, 213, 221, 222, 223, 224, 225, 230, 241, 242, 245, 246, 249, 999,
     ];
 
     /// <summary>
@@ -163,7 +159,7 @@ internal static partial class MessageNotices
     /// <returns>The sign, null for none.</returns>
     private static string? Sign(IReadOnlyList<PageCommand> commands, int at)
     {
-        if (Holder(commands, at) is { Code: Branch } branch && branch.Number(0) == ScriptTest && branch.Text(1).Contains(LockTest, StringComparison.Ordinal))
+        if (Holder(commands, at) is { Code: EventCodes.Branch } branch && branch.Number(0) == ScriptTest && branch.Text(1).Contains(LockTest, StringComparison.Ordinal))
         {
             return "a locked chest";
         }

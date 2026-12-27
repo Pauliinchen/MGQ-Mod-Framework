@@ -2,6 +2,7 @@
 //  Escapes.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Dropped the game's \* code
 //      Paulinchen  2026-12-23: Told the first icon of a text
 //                            - Left a space where a text without its codes had an icon
 //      Paulinchen  2026-12-22: Told a text without its codes
@@ -80,10 +81,11 @@ public static class Escapes
     private const int NewLinePoint = '\n';
 
     /// <summary>
-    /// The codes of one sign, as the game's <c>obtain_escape_code</c> reads them; any other code is
-    /// a run of letters.
+    /// The codes of one sign: those the game's <c>obtain_escape_code</c> reads, and <c>\*</c>, which
+    /// the English game's scripts take out of a message before it shows. Any other code is a run of
+    /// letters.
     /// </summary>
-    private const string SignCodes = "$.|^!><{}\\";
+    private const string SignCodes = "$.|^!><{}\\*";
 
     /// <summary>
     /// Lays a text out in lines.

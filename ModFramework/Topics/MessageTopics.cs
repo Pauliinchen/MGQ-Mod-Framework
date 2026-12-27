@@ -2,6 +2,7 @@
 //  MessageTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Left reading a command of the scripts to the command itself, as the quests read them too
 //      Paulinchen  2026-12-24: Restored the message log from the rows a save kept, in place of the topic that emptied it
 //      Paulinchen  2026-12-23: Left out whether the game writes names as first rows, told of each message now, and the hero's name, the first actor's
 //                            - Took how many Show Texts there are where a line is written
@@ -241,7 +242,7 @@ internal static class MessageTopics
             {
                 RubyArray figure = each.AsArray();
                 string sheet = TextAt(figure, 2);
-                IEnumerable<PageMessage>? sent = figure[1].IsNil ? null : SpeakerSheets.Messages(figure[1].AsArray().Select(command => Command(command.AsArray())));
+                IEnumerable<PageMessage>? sent = figure[1].IsNil ? null : SpeakerSheets.Messages(figure[1].AsArray().Select(command => PageCommand.Of(command.AsArray())));
                 events.Add(new MapFigure(figure[0].AsInt(), sources.Names(map, figure[0].AsInt(), sent), sheet, figure[3].AsInt(),
                     Speakers.ShowsFigure(sheet, figure[4].AsInt(), figure[5] is RubyBool { Flag: true }), new MapTile(figure[6].AsInt(), figure[7].AsInt())));
             }
@@ -257,13 +258,6 @@ internal static class MessageTopics
 
         return new RubyHash { { "name", Speakers.PlainName(name) }, { "member", match.Member }, { "event", match.Event }, { "by", match.By } };
     }
-
-    /// <summary>
-    /// Reads a command of a page as the scripts send it.
-    /// </summary>
-    /// <param name="command">The command, [code, parameters].</param>
-    /// <returns>The command.</returns>
-    private static PageCommand Command(RubyArray command) => new(command[0].AsInt(), command[1].AsArray());
 
     /// <summary>
     /// Answers <see cref="NoticeTopic"/>.
