@@ -163,7 +163,7 @@ Written `page_view items, ...` with a `do ... end` block of markup.
 
 **Pad:** the d-pad picks; A folds or goes into the pane, where the d-pad scrolls a pane that holds no part that takes the keys; B comes back; the shoulders step the tabs in view, else the window's on_page, else scroll the pane a page
 
-**Mouse:** a click picks an entry or folds a group, a click on the picked entry goes into the pane; the wheel scrolls the list or the pane under the pointer
+**Mouse:** a click picks an entry and goes into the pane, or folds a group; the wheel scrolls the list or the pane under the pointer
 
 **Places:** `page_head` (the head over the list and the pane), `page_pane` (what the pane shows)
 <!-- /generated -->

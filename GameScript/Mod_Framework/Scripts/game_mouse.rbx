@@ -7,6 +7,7 @@
 #                            - Took the window of a list of windows clicked at once, no longer a step of its cursor a frame
 #                            - Scrolled a list whose columns scroll by a page a notch
 #                            - Pressed a click's button in the frame after a root beside the window gave the buttons back
+#                            - Picked a row once for a double click
 #      Paulinchen  2026-12-24: Left the windows that hold no input alone before a call reaches the mouse
 #      Paulinchen  2026-12-11: Stepped a row's value of a game list by the list's own step for a click on its value arrows
 #      Paulinchen  2026-12-08: Left the tab of a row of tabs to a click and the keys, so pointing at a tab no longer switches to it
@@ -149,7 +150,7 @@ module Mod_Framework
           rules.each do |rule|
             next unless rule.window.equal?(window) && rule.mouse != false
 
-            buttons << rule.click if rule.click && Mouse.clicked? && take(:left)
+            buttons << rule.click if rule.click && Mouse.clicked? && take(:left, window)
             buttons << rule.right_click if rule.right_click && Mouse.right_clicked? && take(:right)
           end
           buttons.empty? ? NO_BUTTONS : buttons.uniq
@@ -630,7 +631,7 @@ module Mod_Framework
           press = part.node.params[:press]
           return [[], 0] unless active?(pressed_window(part))
           return [[], 0] unless part.engine.shown? && part.engine.rect && GamePanes.on_part?(part.engine, position)
-          return [Array(press[:click]), 1] if press[:click] && Mouse.clicked? && take(:left)
+          return [Array(press[:click]), 1] if press[:click] && Mouse.clicked? && take(:left, part)
           return [Array(press[:right_click]), 1] if press[:right_click] && Mouse.right_clicked? && take(:right)
           return [[], 0] if Mouse.wheel == 0 || press[:wheel].nil? || !take(:wheel)
 
@@ -753,7 +754,7 @@ module Mod_Framework
             return :C if window.cursor_all && take(:left)
 
             stepped = GamePanes.step_at(window, position[0], position[1])
-            return step(window, *stepped) if stepped && take(:left)
+            return step(window, *stepped) if stepped && take(:left, window)
 
             index = index_at(window, position[0], position[1])
             if index && take(:left)
@@ -838,12 +839,14 @@ module Mod_Framework
           position[0] >= left && position[1] >= top && position[0] < left + window.width && position[1] < top + window.height
         end
 
-        # Takes a click for one window, once per frame.
+        # Takes a click or a notch for one window, once per frame.
         #
-        # @param click [Symbol] :left or :right.
+        # @param click [Symbol] :left, :right or :wheel.
+        # @param taker [Object, nil] What takes a left click again and again, nil for a pick, see
+        #   Mouse.click_for?.
         # @return [Boolean] Whether it was still free in this frame.
-        def self.take(click)
-          return false if @taken[click] == Key.frame
+        def self.take(click, taker = nil)
+          return false if @taken[click] == Key.frame || (click == :left && !Mouse.click_for?(taker))
 
           @taken[click] = Key.frame
           true

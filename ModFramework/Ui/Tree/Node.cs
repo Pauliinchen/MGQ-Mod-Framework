@@ -4,6 +4,7 @@
 //  Changelog:
 //      Paulinchen  2026-12-27: Read how many rows a box scrolls, the row it goes to and the number of a row it holds
 //                            - Removed whether a list's cursor follows the pointer
+//                            - Removed the boxes of a list's rows and whether a click picks any row, as every click does
 //      Paulinchen  2026-12-26: Read where on the screen a column's spot counts from
 //      Paulinchen  2026-12-24: Let a root of the UI layer take the focus as it opens only while it holds the game's buttons
 //                            - Added a root's place among its depth before it rose
@@ -881,12 +882,6 @@ internal sealed class Node
     public Dictionary<int, int> ToggleRows { get; private set; } = [];
 
     /// <summary>
-    /// Gets where the box of each row of a list ends, in pixels from the left of its cell, by the
-    /// row; rows without a box are not named.
-    /// </summary>
-    public Dictionary<int, int> BoxEnds { get; private set; } = [];
-
-    /// <summary>
     /// Gets or sets the toggle of the cursor's row the cursor stands on, -1 for the row's text.
     /// </summary>
     public int ToggleCursor { get; set; } = -1;
@@ -896,11 +891,6 @@ internal sealed class Node
     /// on its last the first; null while the scripts leave it to the root's rules.
     /// </summary>
     public bool? Round { get; private set; }
-
-    /// <summary>
-    /// Gets whether a click on any row of a list picks it at once, not only on the cursor's row.
-    /// </summary>
-    public bool ClickPicks { get; private set; }
 
     /// <summary>
     /// Gets whether a text field is told that a cancel key left it, before the focus moves on.
@@ -1581,9 +1571,7 @@ internal sealed class Node
             case "mouse_parts": MouseParts = value.AsBool(); break;
             case "most_lines": MostLines = value.AsInt(); break;
             case "toggle_rows": ToggleRows = ByRow(value); break;
-            case "box_ends": BoxEnds = ByRow(value); break;
             case "round": Round = value.IsNil ? null : value.AsBool(); break;
-            case "click_picks": ClickPicks = value.AsBool(); break;
             case "tells_cancelled": TellsCancelled = value.AsBool(); break;
             case "clickable": Clickable = value.AsBool(); break;
             case "drag": Drag = value.AsBool(); break;

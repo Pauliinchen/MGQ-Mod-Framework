@@ -137,8 +137,9 @@ public sealed class TreePointerTests
     /// Asserts that a press on the lower of two windows raises it, the report naming the new order,
     /// so the pointer then hits it where the two overlap; that a click outside a root that closes on
     /// one closes it with the cancel sound and goes no further, while a click on it or on a root above
-    /// it does not and a root that guards its cancel is asked instead; and that a button of a root
-    /// under another that holds the game's buttons buzzes instead of clicking until it no longer is.
+    /// it does not and a root that guards its cancel is asked instead, though not by the second click
+    /// of the double click that closed the first; and that a button of a root under another that holds
+    /// the game's buttons buzzes instead of clicking until it no longer is.
     /// </summary>
     [Fact]
     public void Click_RaisesAWindowClosesARootOutsideAndBuzzesUnderAnother()
@@ -175,6 +176,7 @@ public sealed class TreePointerTests
         Assert.Contains("cancel", Cues(closed));
         outside.Frame(Adds(Node(6, null, "box", ("at", Pair(400, 0)), ("size", Pair(100, 100)), ("close_outside", true), ("cancel_guard", true))));
         outside.Frame();
+        Assert.DoesNotContain("6 cancel outside", Events(outside.Click()));
         Assert.Contains("6 cancel outside", Events(outside.Click()));
 
         var under = new TreeHarness();

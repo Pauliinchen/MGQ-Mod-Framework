@@ -26,7 +26,7 @@
 # row play them: a state of mods as ModsTopics.StateOf writes it, kept in $mods and changed as C#
 # keeps the player's changes or refuses them while $refuse says why, or writes Mods.ini and refuses
 # what $written_refusals holds, the updates of the mods marked so, the needs in $required by the
-# mod's name, every request noted in $requests, and helpers that answer the question box and pick rows of the screen's list.
+# mod's name, every request noted in $requests, and helpers that read and pick rows of the screen's list.
 
 require_relative "game_lists_support"
 
@@ -185,18 +185,6 @@ end
 def last_request(topic)
   found = $requests.reverse.find { |request| request[0] == topic }
   found && found[1]
-end
-
-# Answers the question box open as a click on one of its choices does.
-#
-# @param yes [Boolean] Whether the first choice is taken.
-def answer(yes)
-  choice = Mod_Framework::UI::Engine::Placement.find(yes ? "#confirm_box_yes" : "#confirm_box_no")
-  choice.receive("click") if choice
-  2.times do
-    frame
-    Graphics.update
-  end
 end
 
 # Tells what the list shows: each heading, and each mod's name, box and note.

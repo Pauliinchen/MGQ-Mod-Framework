@@ -217,8 +217,8 @@ game's at *Large*.
   such as Job Change's "Intermediate Jobs". That drawing narrows each letter to about a quarter of
   the font size at the most and cuts the text past that; there the text draws in the largest
   smaller font that fits whole, such as Status's "Attribute Accessory Info".
-- Pointing at a row of the window that has the cursor moves the cursor there, a click picks it, a
-  right click goes back and the wheel scrolls, as on the game's own windows.
+- Pointing at a row of the window that has the cursor frames it, a click picks it, a right click
+  goes back and the wheel scrolls, as on the game's own windows.
 - A window that sizes itself as it draws, such as the box of Scene Recollection, as wide as half the
   game's screen, keeps the width and the height the part asks for.
 

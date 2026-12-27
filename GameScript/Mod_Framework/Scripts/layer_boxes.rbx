@@ -722,7 +722,7 @@ module Mod_Framework
         # @return [Hash] The params.
         def self.list_params(id, place)
           params = { :id => :"#{id}_list", :most_rows => most_rows(place) }
-          params.update(place[:mouse_only] ? { :hover_lit => true } : { :autofocus => true, :click_picks => true })
+          params.update(place[:mouse_only] ? { :hover_lit => true } : { :autofocus => true })
         end
 
         # Tells the part a menu opened from, which it closes and moves with: the part UI.menu opened

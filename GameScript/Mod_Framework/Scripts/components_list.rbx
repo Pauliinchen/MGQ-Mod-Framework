@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-27: Started a row without a label where the row starts instead of after the labels' column
 #                            - Framed the row under the pointer in every list and removed the option :follow_pointer
 #                            - Took Enter in a field that steers it as confirm on the list itself
+#                            - Picked any row by one click and removed the option :click_picks
 #      Paulinchen  2026-12-23: Pointed a pin avatar in a cell toward its point:
 #      Paulinchen  2026-12-14: Kept a row's text a pixel past the frame of the cursor's plate, so its outline keeps off it
 #      Paulinchen  2026-12-11: Drew a stepping value of :game_rows between its arrows, and a value with :arrows false without them
@@ -135,9 +136,9 @@ module Mod_Framework
       # its width or its state (the cursor, the pointer's frame) changes, so a move of the cursor
       # draws only the two cells it leaves and enters. In a container the keys enter (:enter), the
       # cursor's plate shows only while the focus is inside that container, so the container's own
-      # frame is the only cursor while it is picked as a whole. With :click_picks a click on any row
-      # moves the cursor there and picks it at once. With :pages_beside Page Up and Page Down scroll the
-      # box that scrolls beside it instead of paging it, such as a reading pane beside its entries.
+      # frame is the only cursor while it is picked as a whole. With :pages_beside Page Up and Page Down
+      # scroll the box that scrolls beside it instead of paging it, such as a reading pane beside its
+      # entries.
       # :highlight draws the places of the rows' texts, cells and card names that hold that text,
       # ignoring case, on the theme's primary color, the letters in their own color and outline.
       # :lit shows the cursor whatever the focus, as a game window it follows shows it: true lit,
@@ -151,7 +152,7 @@ module Mod_Framework
       # a row keep their look.
       #
       # Events: change (row, index: the row the cursor moved to, nil for none), submit (row, index:
-      # a click on the cursor's row, a double click or Enter), moved (row, from, to: a row carried was
+      # a click or Enter, once for a double click), moved (row, from, to: a row carried was
       # dropped, or put back, then at the place it came from, or move_row moved it), side (row, index,
       # step: -1 or 1), toggle (row, index, toggle index), refuse (row, index: a pick of a row that
       # takes none; row, index, step: a step of a dim arrow).
@@ -286,7 +287,7 @@ module Mod_Framework
                       :empty_text => nil, :note_at => nil, :submit_to => nil, :most_rows => SHOWN,
                       :columns => 1, :cell_gap => CELL_GAP, :reorder => false, :move_hotkeys => false, :leave_ends => false, :up_cancels => false,
                       :sides => false, :quiet => false, :row_height => nil, :leave_sides => false, :describe => false, :escapes => false, :round => nil, :cells => nil,
-                      :click_picks => false, :share_room => false, :pages_beside => false, :highlight => nil, :lit => nil, :top_row => nil,
+                      :share_room => false, :pages_beside => false, :highlight => nil, :lit => nil, :top_row => nil,
                       :game_rows => nil, :check_color => nil)
         end
 
@@ -299,7 +300,7 @@ module Mod_Framework
                       :label_width => ["measured"], :note_at => ["measured"], :most_rows => ["measured"], :columns => ["row_cells", "measured"], :row_height => ["row_height", "measured"],
                       :game_rows => ["row_height", "measured"], :index => ["index"], :grow => ["grow", "measured"], :shoulder_pages => ["shoulder_pages"],
                       :reorder => ["reorder", "row_groups"], :move_hotkeys => ["move_hotkeys"], :leave_ends => ["leave_ends"], :leave_sides => ["leave_sides"], :sides => ["sides"], :quiet => ["quiet"],
-                      :up_cancels => ["up_cancels"], :round => ["round"], :click_picks => ["click_picks"], :pages_beside => ["pages_beside"], :top_row => ["scroll_top"])
+                      :up_cancels => ["up_cancels"], :round => ["round"], :pages_beside => ["pages_beside"], :top_row => ["scroll_top"])
         end
 
         # Tells the pixels of the font the rows' texts draw in: the game's own size in the look of its
@@ -366,7 +367,7 @@ module Mod_Framework
 
         options :rows, :rows_shown, :label_width, :index, :shoulder_pages, :empty_text, :note_at, :submit_to,
                 :most_rows, :columns, :cell_gap, :reorder, :move_hotkeys, :leave_ends, :sides, :quiet, :row_height, :leave_sides, :describe, :escapes, :round,
-                :cells, :click_picks, :share_room, :pages_beside, :highlight, :lit, :top_row, :game_rows, :up_cancels, :check_color
+                :cells, :share_room, :pages_beside, :highlight, :lit, :top_row, :game_rows, :up_cancels, :check_color
 
         # The option :describe keeps only its setter, as its reader would hide Component#describe,
         # which names the list in the log.
@@ -598,11 +599,9 @@ module Mod_Framework
           props["whole_rows"] = fills?
           props["tooltip"] = tips?
           props["round"] = @options[:round] ? true : false unless @options[:round].nil?
-          props["click_picks"] = @options[:click_picks] ? true : false
           props["pages_beside"] = @options[:pages_beside] ? true : false
           props["scroll_top"] = @options[:top_row] if @options[:top_row]
           props["toggle_rows"] = rows.any? { |row| toggled?(row) } ? rows.map { |row| row.is_a?(Hash) ? Array(row[:toggles]).size : 0 } : NO_ROWS
-          props["box_ends"] = rows.any? { |row| boxed?(row) } ? rows.map { |row| boxed?(row) ? row_inset + row[:indent].to_i + CHECK + Style::GAP : 0 } : NO_ROWS
           props
         end
 
@@ -1018,17 +1017,22 @@ module Mod_Framework
           emit(:side, row, place, step)
         end
 
-        # Takes a click on a row that has toggles: on a toggle it tells toggle with the confirm sound,
-        # elsewhere on the cursor's row it picks the row; a row that takes no pick buzzes.
+        # Takes a click on a row that has toggles, or the second one of a double click on a row with a
+        # value: on a toggle it tells toggle with the confirm sound, the second one on a value's arrow
+        # steps it, elsewhere the click picks the row, once for a double click; a row that takes no pick
+        # buzzes.
         #
         # @param place [Integer] The row's place.
-        # @param on_cursor [Boolean] Whether the row held the cursor as the button went down.
-        def click_row(place, on_cursor)
+        # @param again [Boolean] Whether the click ends a double click.
+        def click_row(place, again)
           row = row_at(place)
           return unless row
 
           toggle = toggle_under_pointer(place)
-          return unless toggle || on_cursor
+          if again && !toggle
+            step = value_click(place)
+            return step && side(place, step)
+          end
           return Sound.play_buzzer if refuses?(row)
 
           if toggle
@@ -1328,14 +1332,6 @@ module Mod_Framework
         # @return [Boolean] Whether it has.
         def toggled?(row)
           row.is_a?(Hash) && !row[:toggles].nil? && !Array(row[:toggles]).empty?
-        end
-
-        # Tells whether a row draws a box before its icon, see :checked.
-        #
-        # @param row [Hash, String] The row.
-        # @return [Boolean] Whether it does.
-        def boxed?(row)
-          row.is_a?(Hash) && !row[:checked].nil?
         end
 
         # Tells the width a row's texts and marks take drawn whole after its icon, as draw_row lays

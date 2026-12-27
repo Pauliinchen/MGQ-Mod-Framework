@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Took nil for how many rows a box scrolls, as C# does
+#                            - Took in the answer of the question box from the mods' tests
 #      Paulinchen  2026-12-26: Planned a picture's scaling into its room as C# does
 #      Paulinchen  2026-12-21: Opened a scene through SceneManager's call and goto, which a replaced scene wraps, unless the test's game has its own
 #                            - Noted the sounds of an item's and a skill's use
@@ -355,7 +356,7 @@ def tree_dll(tree)
     $wheel = 0
     keys = $keys || {}
     arranging = keys.key?(0xA4) ? 128 : 0
-    fake.post("ui.input", "mouse" => $mouse_at, "buttons" => ($mouse_buttons || 0) | arranging, "double" => false, "wheel" => wheel, "keys" => $keys || {}, "front" => true, "pad" => $pad == true)
+    fake.post("ui.input", "mouse" => $mouse_at, "buttons" => ($mouse_buttons || 0) | arranging, "double" => $mouse_double == true, "wheel" => wheel, "keys" => $keys || {}, "front" => true, "pad" => $pad == true)
     tree.apply(request["tree"]) if request["tree"]
     report = tree.report
     fake.post("ui.tree", report) unless report.empty?
@@ -421,6 +422,18 @@ def frame(pressed = [])
   $pressed = pressed
   Graphics.update
   Input.update
+end
+
+# Answers the question box open as a click on one of its choices does.
+#
+# @param yes [Boolean] Whether the first choice is taken.
+def answer(yes)
+  choice = Mod_Framework::UI::Engine::Placement.find(yes ? "#confirm_box_yes" : "#confirm_box_no")
+  choice.receive("click") if choice
+  2.times do
+    frame
+    Graphics.update
+  end
 end
 
 # Sorts rows' names by mod as C#'s OptionGroups does: "[Mod] Name" starts or joins that mod's group,

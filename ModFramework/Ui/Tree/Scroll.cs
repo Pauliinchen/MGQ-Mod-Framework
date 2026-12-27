@@ -282,20 +282,6 @@ internal static class Scroll
     }
 
     /// <summary>
-    /// Finds where in its cell a point on a list lies, from the cell's left.
-    /// </summary>
-    /// <param name="list">The list, laid out.</param>
-    /// <param name="x">The point's left.</param>
-    /// <returns>The pixels from the left of the cell under the point.</returns>
-    public static int XInCell(Node list, int x)
-    {
-        LayoutRect inner = list.Room.Inside(list.Rect ?? default);
-        int width = inner.Width - (list.Overflows ? BarRoom : 0);
-        int local = x - inner.X;
-        return list.RowCells == 1 || width <= 0 ? local : local - Math.Min(Math.Max(local * list.RowCells / width, 0), list.RowCells - 1) * width / list.RowCells;
-    }
-
-    /// <summary>
     /// Finds the first row of a list that takes the cursor, from a row on by a step of rows: the row
     /// itself unless it is a heading.
     /// </summary>

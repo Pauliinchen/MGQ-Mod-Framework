@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Took whether the left Alt arranges the boxes from the mouse, which tells nothing while the player has it off
+#                            - Asked the player before Default of Interface Positions puts every box back
 #      Paulinchen  2026-12-21: Handed C# the neighbor gap of a box of a zone
 #                            - Told the room the edge docks left free before the game showed a CG
 #                            - Told a root's place as the same list while it stays, as the Bar asks it every frame
@@ -126,6 +127,9 @@ module Mod_Framework
 
         # The row's value that puts every box back.
         DEFAULT = "Default"
+
+        # The question before Default puts every box back.
+        RESET_QUESTION = "Put every window and box back where it starts?"
 
         # A box the player can arrange: its name for the log and the outline, how it resizes as C#
         # names it, see RESIZES, and whether it moves.
@@ -734,12 +738,19 @@ module Mod_Framework
           Graphics.height
         end
 
+        # Asks the player whether to put every box back, No lit first, and does so on Yes.
+        def self.ask_reset
+          UI.confirm(RESET_QUESTION) do |yes|
+            yes ? reset_all("picked Default in Options > Mods") : log("left every box where it lies (the player answered No)")
+          end
+        end
+
         # Offers the places as a row of Options > Mods: Moved while any box was moved, and Default,
-        # which puts every box back.
+        # which puts every box back once the player says so.
         def self.add_option
           values = lambda { any_moved? ? [MOVED, DEFAULT] : [DEFAULT] }
           read = lambda { any_moved? ? MOVED : DEFAULT }
-          write = lambda { |value| reset_all("picked Default in Options > Mods") if value == DEFAULT }
+          write = lambda { |value| ask_reset if value == DEFAULT && any_moved? }
           added = Options.keep(OPTION, Options::GROUP + OPTION_NAME, OPTION_HELP, values, read, write, :tab => Options::DISPLAY_TAB)
           log(added ? "added the interface positions to Options > Mods" : "no interface positions in Options > Mods, see the options lines")
         end

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Moved the cursor over the pictures of a scene to a cell only for a click on it
+#                            - Left the second click of a double click to the message or scene that took the first
 #      Paulinchen  2026-12-26: Left the open gift list and extended choices alone on a click outside them, as the other choices
 #      Paulinchen  2026-12-11: Asked Game.character? whether a listed value is a map character
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
@@ -272,7 +273,7 @@ module Mod_Framework
             cells.aim = nil
             return cell_press(cells, :B, "right click")
           end
-          if at && Mouse.clicked?
+          if at && Mouse.click_for?(index ? nil : cells)
             return cell_press(cells, :C, "click on cell #{at}") if index.nil? || index == at
 
             cells.aim = at
@@ -383,12 +384,22 @@ module Mod_Framework
           return unless (left || right) && GameMouse.free? && !Tree.click_closes?
 
           position = Mouse.position
-          return unless position && !game_window_at?(position)
+          return unless position && !game_window_at?(position) && (!left || Mouse.click_for?(clicked))
 
           click(left ? :left : :right, position)
         rescue => e
           log_once([:follow, e.class], "a click on the map or a message FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
         end
+
+        # Tells what a click beside every root and game window works: the message window while a message
+        # shows, else the scene.
+        #
+        # @return [Object, nil] It, nil without a scene.
+        def self.clicked
+          scene = Game.current_scene
+          (message_shows? && scene.instance_variable_get(:@message_window)) || scene
+        end
+        private_class_method :clicked
 
         # Runs the game's check of the tile ahead, and the talk of a listed character on the tile the
         # hero faces when it started nothing.

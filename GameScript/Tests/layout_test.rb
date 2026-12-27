@@ -33,7 +33,7 @@
 
 # Covers layout.rbx in a booted game against FakeBridge, which plays C#'s LayoutModel (whose rules
 # ModFramework.Tests covers): a box registered, placed where C# answers, handed over at the tick,
-# dragged while Alt is held and kept in the ini, the Interface Positions row, F12, and nothing
+# dragged while Alt is held and kept in the ini, every box put back at once, F12, and nothing
 # without the DLL; and against FakeTree a mod's hud that reads its own size as the player resizes it.
 
 require_relative "layer_support"
@@ -160,17 +160,15 @@ in_game_folder do
     Graphics.update
     check("a box put back on a double click is forgotten in the ini", [$files[INI].key?("ui_test_box"), layout.moved?(:test_box)], [false, false])
 
-    # The positions row says Moved while any box was moved, and Default puts every moved box back in
-    # the ini and in C#, forgetting the places of boxes not open.
-    positions = NWConst::Config::MOD_CONTENTS.find { |row| row[:key] == layout::OPTION }
+    # Putting every box back does so in the ini and in C#, forgetting the places of boxes not open.
     layout.register(:other_box, "Other box")
     Mod_Framework::Settings.store("ui_Closed_Mod/log", "left,8,0,200,100")
     frame(false, [["ui.layout", { "store" => { "test_box" => "5,5,300,120", "other_box" => "9,9,100,50" } }]])
     asked.clear
-    positions[:on_change].call("Default")
+    layout.reset_all("a test")
     Graphics.update
-    check("Default puts every moved box back in C#", asked.map { |entry| entry[1] }, [["test_box"], ["other_box"]])
-    check("Default forgets every place in the ini, of boxes not open too", $files[INI].keys.grep(/\Aui_/), [])
+    check("putting every box back does so in C#", asked.map { |entry| entry[1] }, [["test_box"], ["other_box"]])
+    check("putting every box back forgets every place in the ini, of boxes not open too", $files[INI].keys.grep(/\Aui_/), [])
 
     # F12 drops a drag and the offers.
     layout.offer(:test_box, 0, 0, 10, 10)

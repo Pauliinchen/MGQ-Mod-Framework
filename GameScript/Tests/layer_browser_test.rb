@@ -2,6 +2,7 @@
 #  layer_browser_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Left out whether a click picks any card, as every list's click does
 #      Paulinchen  2026-11-11: Covered a list of cards one line high by most_rows:
 #      Paulinchen  2026-11-06: Checked that a card's last line ends with the ellipsis where more does not fit
 #                            - Called the engine's classes by their names under UI::Engine
@@ -46,7 +47,7 @@ BROWSER = <<-RUBY
       def render
         window "Mods", width: 620 do
           paper enter: true, id: :mods_box, on_enter: -> { self.visits = visits + [:in] }, on_leave: -> { self.visits = visits + [:out] } do
-            list mods, look: :cards, columns: filters_open ? 2 : 3, text: :name, bind: :mod, click_picks: true,
+            list mods, look: :cards, columns: filters_open ? 2 : 3, text: :name, bind: :mod,
                        picture: ->(mod) { { file: mod.shot, blur: mod.spoiler } },
                        lines: ->(mod) { ["by \#{mod.author}", mod.summary] }
           end
@@ -121,7 +122,7 @@ in_game_folder do
     check("the cards' pictures, the spoiler blurred and marked", cards.rows.map { |row| row[:picture] }.values_at(0, 1),
           [{ :file => "Graphics/Pictures/camp", :blur => false }, { :file => "Graphics/Pictures/night", :blur => true, :label => "Spoiler" }])
     check("a card's lines on its plate", cards.rows[0].values_at(:text, :lines, :plate), ["Map Display", ["by Ana", "Shows the map's name."], true])
-    check("the cards stand three across, as high as a card with a picture, a click picking any of them", props.values_at("row_cells", "row_height", "click_picks"), [3, 192, true])
+    check("the cards stand three across, as high as a card with a picture", props.values_at("row_cells", "row_height"), [3, 192])
     check("a card's last line where more does not fit ends with the ellipsis",
           cards.send(:card_lines, "Caps the party's level until the next story chapter opens.", 120, 2), ["Caps the", "party's leve..."])
 

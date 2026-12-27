@@ -89,7 +89,7 @@ The Mods box stands left of the title's commands with *Browser* and *Mods*. **Le
 
 ![The Mod List: the framework always on, a box at the start of each mod's row](ui/images/list-boxes.png)
 
-- **On and off:** confirm on a mod, or a click on the box at the start of its row, turns it on or off. The framework's own row is always on. Turning off a mod that others need, or turning on one that does not work with a mod that is on, asks first; turning on a mod whose requirement is off offers to turn that on too.
+- **On and off:** confirm on a mod, or a click on its row, turns it on or off. The framework's own row is always on. Turning off a mod that others need, or turning on one that does not work with a mod that is on, asks first; turning on a mod whose requirement is off offers to turn that on too.
 - **Order:** **I** and **K** move the mod under the cursor up and down within its tag, as dragging its row with the mouse does. Within a tag mods load after the mods they need, then as their authors advise, then by name, unless you move them; a mod moved against its author's advice says so on its row.
 - **Details:** **Right** shows the mod's description and what it needs; **Left** or cancel goes back to the list.
 - **The restart bar:** a change to a mod that already runs counts once the game starts again. A bar at the foot says so, and *Restart now* on it starts the game again. **Ctrl** with **Down** reaches it from the list. Closing the Mod List after such a change asks *Restart now* or *Later*.
@@ -155,7 +155,7 @@ A tab row runs over the rows: the game's rows first (*General*; the newest Engli
 - **Resolution** and **UI Size:** see [Screen size](#screen-size).
 - **Theme:** opens the Theme window in place of Settings, where you pick the look, Monarch, Legacy or Game's Default (see [Interface](#interface)), and the colors of every part of it; Settings comes back as it closes. It takes the place of the game's *Window Color*.
 - **Game Screens:** *New Look* (the default) shows the game's menus as windows over the map in your theme, the title's commands in the same look as its Mods box, and lets you type a name the game asks for into a field beside the character's face; *Old Look* keeps the game's own full-screen menus, windows, title and letter grid. A change counts from the next menu opened.
-- **Interface Positions:** *Default* puts every window and box you moved back where it starts.
+- **Interface Positions:** *Default* puts every window and box you moved back where it starts, after a question.
 - **Notice Corner:** the corner the notices of every mod show in.
 - **Animations:** whether the windows and pages slide and fade, or land where they go at once.
 - **Button Explanation:** the game's own row.

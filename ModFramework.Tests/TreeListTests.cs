@@ -4,6 +4,8 @@
 //  Changelog:
 //      Paulinchen  2026-12-27: Expected every list to frame the row under the pointer and keep its cursor
 //                            - Checked that the wheel leaves the cursor and the keys come back to it
+//                            - Expected one click to pick a row in a window of the UI layer too, a row half in sight and one with
+//                              toggles as well
 //                            - Checked that RIGHT, a button and Move Down only bring back a cursor out of sight
 //      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
 //                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
@@ -222,13 +224,13 @@ public sealed class TreeListTests
     /// <summary>
     /// Asserts how the pointer works a list, a menu of one alike: it only frames the row under it
     /// unless the row is disabled, confirm takes the row of the keys' cursor, and a click takes the row
-    /// under the pointer once, not again on the second click of a double click; a list in a window of
-    /// the UI layer takes a click as moving the cursor and a second as a pick, while a list to read,
-    /// with neither an action nor a bind, frames no row and takes no click; a click on a row's box
-    /// picks the row at once and a double click on it picks it once; a list a
-    /// click picks takes a row away from the cursor in one click, its double click pressing nothing
-    /// the pick brought up; a list of tall cards hits each card; and in a window of the UI layer the
-    /// pointer lights no button, while in other roots it does.
+    /// under the pointer once, not again on the second click of a double click, in a window of the UI
+    /// layer too, while a list to read, with neither an action nor a bind, frames no row and takes no
+    /// click; a row half in sight scrolls in and is picked by the same click; a row with toggles, and
+    /// one with a value from the second click on, tells the click with whether it ends a double click;
+    /// the double click of a pick presses no button and picks no row the pick brought up, while a button
+    /// takes each click of its own; a list of tall cards hits each card; and in a window of the UI layer
+    /// the pointer lights no button, while in other roots it does.
     /// </summary>
     [Fact]
     public void Pointer_FramesTheRowUnderItAndAClickTakesIt()
@@ -245,8 +247,8 @@ public sealed class TreeListTests
         framed.Frame(new RubyHash { { "focus", 2 } });
         framed.Point(50, 30);
         Assert.Equal(["2 hover true", "2 hover_row 1"], Events(framed.Frame()));
-        Assert.Equal(["2 change 1"], Events(framed.Click()));
-        Assert.Equal(["2 submit 1"], Events(framed.Click()));
+        Assert.Equal(["2 change 1", "2 submit 1"], Events(framed.Click()));
+        Assert.Empty(Events(framed.Click()));
         framed.Point(300, 300);
         Assert.Equal(["2 hover false", "2 hover_row -1"], Events(framed.Frame()));
         framed.Frame(Set(2, "disabled_rows", new RubyArray { 1 }));
@@ -260,22 +262,29 @@ public sealed class TreeListTests
         Assert.Empty(Events(read.Click()));
         Assert.Empty(Events(read.Click()));
 
-        var boxes = new TreeHarness();
-        boxes.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "list", ("rows", 3), ("size", Pair(200, 72)), ("index", 0), ("box_ends", new RubyArray { 20, 20, 20 }))));
-        boxes.Frame(new RubyHash { { "focus", 2 } });
-        boxes.Point(8, 30);
-        boxes.Frame();
-        List<string> twice = Events(boxes.Click());
-        twice.AddRange(Events(boxes.Click()));
-        Assert.Equal(["2 change 1", "2 submit 1"], twice);
-        boxes.Point(80, 54);
-        boxes.Frame();
-        Assert.Equal(["2 change 2"], Events(boxes.Click()));
+        var half = new TreeHarness();
+        half.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 60)), ("index", 0))));
+        half.Frame(new RubyHash { { "focus", 2 } });
+        half.Point(50, 55);
+        half.Frame();
+        Assert.Equal(["2 change 2", "2 submit 2"], Events(half.Click()).Where(each => !each.Contains("hover")));
+
+        var toggles = new TreeHarness();
+        toggles.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "list", ("rows", 3), ("size", Pair(200, 72)), ("index", 0), ("toggle_rows", new RubyArray { 0, 1, 1 }))));
+        toggles.Frame(new RubyHash { { "focus", 2 } });
+        toggles.Point(8, 30);
+        toggles.Frame();
+        Assert.Equal(["2 change 1", "2 row_click 1 false"], Events(toggles.Click()));
+        Assert.Equal(["2 row_click 1 true"], Events(toggles.Click()));
+        toggles.Frame(Set(2, "toggle_rows", new RubyArray()));
+        toggles.Frame(new RubyHash { { "set", new RubyArray { new RubyArray { 2, new RubyHash { { "sides", true }, { "value_rows", new RubyArray { 1 } } } } } } });
+        Assert.Equal(["2 submit 1"], Events(toggles.Click()));
+        Assert.Equal(["2 row_click 1 true"], Events(toggles.Click()));
 
         var picks = new TreeHarness();
         picks.Frame(Adds(
             Node(1, null, "window"),
-            Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("click_picks", true)),
+            Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0)),
             Node(3, 1, "button", Measured(200, 120), ("visible", false))));
         picks.Point(50, 30);
         picks.Frame();
@@ -283,6 +292,20 @@ public sealed class TreeListTests
         picks.Frame(new RubyHash { { "set", new RubyArray { new RubyArray { 2, new RubyHash { { "visible", false } } }, new RubyArray { 3, new RubyHash { { "visible", true } } } } } });
         Assert.DoesNotContain("3 click", Events(picks.Click()));
         Assert.Contains("3 click", Events(picks.Click()));
+        Assert.Contains("3 click", Events(picks.Click()));
+
+        var opens = new TreeHarness();
+        opens.Frame(Adds(
+            Node(1, null, "window", ("layer", true)),
+            Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0)),
+            Node(3, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("visible", false))));
+        opens.Frame(new RubyHash { { "focus", 2 } });
+        opens.Point(50, 30);
+        opens.Frame();
+        Assert.Equal(["2 change 1", "2 submit 1"], Events(opens.Click()));
+        opens.Frame(new RubyHash { { "set", new RubyArray { new RubyArray { 2, new RubyHash { { "visible", false } } }, new RubyArray { 3, new RubyHash { { "visible", true } } } } } });
+        Assert.DoesNotContain(Events(opens.Click()), text => text.StartsWith("3 submit", System.StringComparison.Ordinal) || text.StartsWith("3 change", System.StringComparison.Ordinal));
+        Assert.Contains("3 submit 1", Events(opens.Click()));
 
         var cards = new TreeHarness();
         RubyHash shown = cards.Frame(Adds(

@@ -5,6 +5,7 @@
 #      Paulinchen  2026-12-27: Expected the pointer and the wheel to leave the game's cursor, which confirm takes, a click moves and
 #                              an arrow or confirm brings back into sight
 #                            - Checked that Right on a cursor out of sight only brings it back
+#                            - Checked that a double click picks a row once and advances a message twice
 #      Paulinchen  2026-12-08: Checked that pointing at a tab of a row of tabs keeps the tab and a click picks it
 #      Paulinchen  2026-11-18: Dropped the click with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
@@ -41,6 +42,19 @@ def mouse_frame(window, at, buttons = 0, pressed = [])
   frame(pressed)
   $mouse_buttons = 0
   window.update
+end
+
+# Runs the two clicks of a double click at a place, each on the window that takes the pointer then.
+#
+# @param first [Window] The window of the first click.
+# @param second [Window] The window of the second.
+# @param at [Array<Integer>] The pointer on the game's screen.
+def double_click(first, second, at)
+  mouse_frame(first, at, LEFT_CLICK)
+  $mouse_double = true
+  mouse_frame(second, at, LEFT_CLICK)
+ensure
+  $mouse_double = false
 end
 
 # Tells the middle of a title row on the screen, the title at 240,312 with its padding of 12.
@@ -111,6 +125,19 @@ in_game_folder do
     slots.set_handler(:ok, lambda { equipped << slots.index })
     mouse_frame(slots, [50, 12 + 4 * 24 + 5], LEFT_CLICK)
     check("a click on the equip slots picks the row and confirms it only with an ok handler", [*unhandled, *equipped], [3, 0, 4])
+
+    # A double click, also where the first one hands the cursor to another list under the pointer.
+    equipped.clear
+    items = Window_EquipSlot.new(0, 0, 200, 144)
+    items.set_handler(:ok, lambda { equipped << [:item, items.index] })
+    slots.set_handler(:ok, lambda { equipped << slots.index; slots.activate })
+    slots.activate
+    double_click(slots, slots, [50, 12 + 2 * 24 + 5])
+    slots.set_handler(:ok, lambda { equipped << slots.index; items.activate })
+    double_click(slots, items, [50, 12 + 1 * 24 + 5])
+    mouse_frame(items, [50, 12 + 1 * 24 + 5], LEFT_CLICK)
+    check("a double click picks a row once and nothing of the list it opens, whose next click picks", equipped, [2, 1, [:item, 1]])
+    items.dispose
     slots.dispose
     stepped = []
     long = Class.new(Window_Selectable) { def item_max; 20; end }.new(0, 0, 200, 5 * 24 + 24)
@@ -168,6 +195,9 @@ in_game_folder do
     # The message window and its choices.
     title.deactivate
     message = Window_Message.new
+    double_click(message, message, [100, 400])
+    twice = message.answers.dup
+    message.answers.clear
     mouse_frame(message, [100, 400], LEFT_CLICK)
     mouse_frame(message, [100, 400], RIGHT_CLICK)
     mouse_frame(message, [100, 100], LEFT_CLICK)
@@ -179,5 +209,6 @@ in_game_folder do
     mouse_frame(message, [100, 400], LEFT_CLICK)
     check("the message window takes a click on it as confirm and a right click as cancel, none elsewhere, and its choices do not take the click",
           [*message.answers, chosen.size], [:C, :B, :C, 0])
+    check("each click of a double click advances the message", twice, [:C, :C])
   end
 end

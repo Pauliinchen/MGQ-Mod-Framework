@@ -7,6 +7,7 @@
 //                            - Scrolled a list back to its cursor by confirm and the arrows instead of moving the cursor with
 //                              the wheel
 //                            - Took confirm on a component the scripts name
+//                            - Told with a click on a row that has toggles or a value whether it ends a double click
 //      Paulinchen  2026-12-26: Placed the columns by the screen's width
 //      Paulinchen  2026-12-24: Gave the focus back below once a root's focused part went and the root holds no buttons
 //                            - Put a root of the UI layer on top as it rises to a greater depth, and back at its place as it goes down
@@ -209,7 +210,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// each optional. The props are the layout and input properties: layout gap padding justify wrap
     /// columns span corner align grow size width height min max at column column_hold center visible enabled mouse z modal closable
     /// movable resizable focusable acts repeats closes aside autofocus scroll rows row_height text font escapes measured layout_id keys
-    /// row_cells index layer captures pages hotkey extra_buttons button_hotkeys page_hotkeys context_menu right_clicks submits shoulders disabled_rows heading_rows sides value_rows leave_ends up_cancels keep_ends leave_sides up_to caret_ends takes close_outside held_under clicks dock dock_order mouse_parts most_lines toggle_rows box_ends round clickable enter tail fit_columns arrows confirm_to_type typing digits number turns reach digit_cell wheel_told tooltip shoulder_pages quiet scroll_top scroll_end scroll_row row_total row_number inert offset
+    /// row_cells index layer captures pages hotkey extra_buttons button_hotkeys page_hotkeys context_menu right_clicks submits shoulders disabled_rows heading_rows sides value_rows leave_ends up_cancels keep_ends leave_sides up_to caret_ends takes close_outside held_under clicks dock dock_order mouse_parts most_lines toggle_rows round clickable enter tail fit_columns arrows confirm_to_type typing digits number turns reach digit_cell wheel_told tooltip shoulder_pages quiet scroll_top scroll_end scroll_row row_total row_number inert offset
     /// shrink shown slide_keys shoulder tab_page cancel_guard leave_told whole_rows cancel_to slide_back focus_key
     /// jump_only area pages_beside drag drop_zone drop_container tabs_shown.
     /// </summary>
@@ -238,7 +239,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// takes it itself), toggle_cursor (row and toggle, -1 for the row's text: the cursor moved onto a toggle or off it),
     /// refuse (row: a pick of a list's row that takes none), wheel (notches, to a component that takes the wheel itself), number (a number field's number changed, a slider's or a dial's), turned (a dial's angle, once a drag or a click ended with it changed and after each key's turn), pick (a number field's digit picked, 0 the leftmost), type (digit: a digit of the number row that starts typing a number field),
     /// cancelled (a cancel key left a text field that types and asks for it, before the focus moves on),
-    /// row_click (row and whether it held the cursor: a click on a row that has toggles), hover_row (the row under the pointer of a list whose cursor does not
+    /// row_click (row and whether the click ends a double click: a click on a row that has toggles, or the second one on a row with a value), hover_row (the row under the pointer of a list whose cursor does not
     /// follow it, -1 for none), side (row and -1 or 1, LEFT or RIGHT on a list of values; -1 or 1 alone on a box that scrolls and asks for it), rows (the number of the first row a box that knows how many rows there are needs, and how many from it), key (code), step (-1 or 1, a select's value or a row of tabs'
     /// tab), slide (-1 or 1, a slides' page), back (a slides cancel moves back a page), cancel (a
     /// root that guards its cancel; "outside" for a click outside it, "pad" for a gamepad's cancel), page (-1 or 1 and whether a gamepad pressed it, to a root:
@@ -533,9 +534,14 @@ internal sealed partial class ComponentTree : IUiModel
     private int _pressedRow = -1;
 
     /// <summary>
-    /// Whether that row held the cursor already, so letting go on it submits it.
+    /// The row under the pointer once that press moved the cursor, null for none; letting go over it
+    /// submits the row pressed.
     /// </summary>
-    private bool _pressedOnCursor;
+    /// <remarks>
+    /// A row half in sight scrolls whole into it as it takes the cursor, so another row may lie under
+    /// a pointer that rests.
+    /// </remarks>
+    private int? _pressedUnder;
 
     /// <summary>
     /// Whether the press was the second of a double click.
@@ -543,19 +549,14 @@ internal sealed partial class ComponentTree : IUiModel
     private bool _pressedTwice;
 
     /// <summary>
-    /// The list and row a click last submitted, which the second click of a double click does not
-    /// submit again.
-    /// </summary>
-    private (Node List, int Row)? _lastSubmit;
-
-    /// <summary>
-    /// Whether the last click let go submitted a list's row.
+    /// The component the last press that was no second one of a double click went down on, null for
+    /// none.
     /// </summary>
     /// <remarks>
-    /// A row a click submits may open a page whose buttons come up under the pointer, which the
-    /// second click of a double click would press.
+    /// What the first click of a double click picks may bring another component up under the pointer,
+    /// which the second one must not press.
     /// </remarks>
-    private bool _clickSubmitted;
+    private Node? _firstPress;
 
     /// <summary>
     /// The scrollbar thumb being dragged and where on it the pointer took it, null for none.
@@ -1460,7 +1461,7 @@ internal sealed partial class ComponentTree : IUiModel
         _slid = _slid == node ? null : _slid;
         _dragFrom = _dragFrom?.Item == node ? null : _dragFrom;
         _preview = _preview.Node == node ? (null, null) : _preview;
-        _lastSubmit = _lastSubmit?.List == node ? null : _lastSubmit;
+        _firstPress = _firstPress == node ? null : _firstPress;
         _hoverRow = _hoverRow?.List == node ? null : _hoverRow;
         if (_tipNode == node)
         {
@@ -1496,7 +1497,7 @@ internal sealed partial class ComponentTree : IUiModel
         _taken = [];
         _refused = [];
         _resync = null;
-        (_focus, _hover, _pressed, _thumb, _lastSubmit, _tipNode, _tip, _hoverRow) = (null, null, null, null, null, null, null, null);
+        (_focus, _hover, _pressed, _thumb, _firstPress, _tipNode, _tip, _hoverRow) = (null, null, null, null, null, null, null, null);
         (_over, _overChanged, _tipChanged, _relayout) = (null, false, false, false);
         _crowdedChanged = false;
     }
@@ -2288,8 +2289,6 @@ internal sealed partial class ComponentTree : IUiModel
         {
             Cue(UiCue.Ok);
         }
-
-        _lastSubmit = (list, row);
     }
 
     /// <summary>

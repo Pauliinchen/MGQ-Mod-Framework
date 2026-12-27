@@ -2,6 +2,7 @@
 #  mods_browser.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Left the click on a row to the lists, which pick it at once
 #      Paulinchen  2026-12-24: Asked the DLL once as the browser opens, for each refresh and as it closes
 #      Paulinchen  2026-12-20: Read whether a change of the mods was written and named the mods of a question through Mods
 #      Paulinchen  2026-12-11: Marked an update in the info color through one map of the statuses' colors, the filters picked in the secondary color and the player's upvote in the tertiary color
@@ -1065,16 +1066,16 @@ module Mod_Framework
         if view == :cards
           beside = filters_open && FILTERS_VARIANT != :temporary
           list shown, look: :cards, columns: beside ? CARD_COLUMNS_BESIDE : CARD_COLUMNS, rows_shown: CARD_LINES, height: Graphics.height - CARDS_ROOM, highlight: search,
-                      id: :mf_browser_cards, click_picks: true, row: ->(mod) { card_row(mod) }, empty: empty_text, on_submit: ->(mod) { open_page(mod["id"]) }
+                      id: :mf_browser_cards, row: ->(mod) { card_row(mod) }, empty: empty_text, on_submit: ->(mod) { open_page(mod["id"]) }
         else
-          list shown, rows_shown: LIST_LINES, height: :fill, id: :mf_browser_rows, click_picks: true, row: ->(mod) { list_row(mod) }, empty: empty_text,
+          list shown, rows_shown: LIST_LINES, height: :fill, id: :mf_browser_rows, row: ->(mod) { list_row(mod) }, empty: empty_text,
                       on_submit: ->(mod) { open_page(mod["id"]) }
         end
       end
 
       # Describes the collections as six rows of two lines.
       def collections_view
-        list collections, rows_shown: LIST_LINES, height: :fill, id: :mf_browser_collections, click_picks: true, row: ->(collection) { collection_row(collection) },
+        list collections, rows_shown: LIST_LINES, height: :fill, id: :mf_browser_collections, row: ->(collection) { collection_row(collection) },
                           empty: fetching? ? TEXTS[:fetching] : browsed["collections_kept"] ? TEXTS[:no_collections] : TEXTS[:not_fetched],
                           on_submit: ->(collection) { open_page(collection["id"]) }
       end

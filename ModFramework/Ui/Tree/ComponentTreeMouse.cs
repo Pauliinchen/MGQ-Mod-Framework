@@ -5,6 +5,8 @@
 //      Paulinchen  2026-12-27: Scrolled a dragged thumb only as the pointer moved
 //                            - Framed the row under the pointer in every list, whose cursor only the keys and a click move
 //                            - Left the cursor of a list on its row as the wheel or the scrollbar scrolls it
+//                            - Picked the row of a list in a window of the UI layer by one click too
+//                            - Kept the second press of a double click to the component of the first, where it picks no row
 //      Paulinchen  2026-12-14: Hid the tooltip while the player arranges the boxes
 //      Paulinchen  2026-12-11: Eased a text that scrolls by itself a line a notch of the wheel
 //      Paulinchen  2026-12-02: Picked the spot of a plane under the pointer by a press and a drag, told as done once the drag ended,
@@ -65,14 +67,6 @@ internal sealed partial class ComponentTree
     /// <param name="node">The component.</param>
     /// <returns>Whether it does.</returns>
     private static bool InLayerWindow(Node node) => Focus.RootOf(node) is { Layer: true, Kind: NodeKind.Window or NodeKind.Dialog };
-
-    /// <summary>
-    /// Tells whether one click on any row of a list picks it, rather than a click on the row that has
-    /// the cursor: as the scripts set it, and outside the windows of the UI layer.
-    /// </summary>
-    /// <param name="list">The list.</param>
-    /// <returns>Whether it does.</returns>
-    private static bool ClickPicks(Node list) => list.ClickPicks || !InLayerWindow(list);
 
     /// <summary>
     /// Tells whether the pointer drags a row of a list: the list carries one and the left button that
@@ -340,7 +334,7 @@ internal sealed partial class ComponentTree
         (Node List, int Row)? framed = null;
         if (target is { Node.Kind: NodeKind.List, Node.Acts: true, OnBar: false } onList && Focus.Enabled(onList.Node) && RowUnder(onList.Node, point!.Value) is int row)
         {
-            if (moved && _pressed == onList.Node && onList.Node is { Reorder: true, Moving: false } && _pressedRow >= 0 && row != _pressedRow && _input.LeftDown
+            if (moved && _pressed == onList.Node && onList.Node is { Reorder: true, Moving: false } && _pressedRow >= 0 && row != _pressedUnder && _input.LeftDown
                 && !onList.Node.DisabledRows.Contains(_pressedRow))
             {
                 Carry(onList.Node, _pressedRow);
@@ -431,7 +425,8 @@ internal sealed partial class ComponentTree
     /// buzzes, a scrollbar scrolls, a focusable one or the key stop it lies in takes the focus unless
     /// only the pointer reaches it, a list's row the cursor, a slider without cells takes the
     /// number at the pointer and starts a drag, and so does a dial within its reach with the angle there; a press outside the focused text field takes the
-    /// focus off it.
+    /// focus off it. The second press of a double click does nothing unless it is on the component the
+    /// first one went down on.
     /// </summary>
     /// <param name="hit">What lies under the pointer, blocked or not.</param>
     /// <param name="target">What lies under it and takes input, null for none.</param>
@@ -442,7 +437,15 @@ internal sealed partial class ComponentTree
         _pressedRow = -1;
         _rest = -1;
         HideTip();
-        if (ClosesOutside(hit) is { } outside)
+        Node? closed = ClosesOutside(hit);
+        _pressedTwice = _input.DoubleClicked;
+        if (_pressedTwice && (closed is not null || target?.Node != _firstPress))
+        {
+            return;
+        }
+
+        _firstPress = target?.Node;
+        if (closed is { } outside)
         {
             CloseOutside(outside);
             return;
@@ -521,12 +524,11 @@ internal sealed partial class ComponentTree
 
         PressDrag(node, point);
         _pressed = node;
-        _pressedTwice = _input.DoubleClicked;
         if (node is { Kind: NodeKind.List, Acts: true } && RowUnder(node, point) is int row)
         {
             _pressedRow = row;
-            _pressedOnCursor = row == node.Cursor || ClickPicks(node);
             MoveCursor(node, row, false);
+            _pressedUnder = RowUnder(node, point);
         }
     }
 
@@ -575,9 +577,8 @@ internal sealed partial class ComponentTree
     /// <summary>
     /// Takes the left button let go: a list that carries a row drops it wherever the pointer is;
     /// over the component it went down on, a rating fills up to the cell under the pointer, or
-    /// empties on its last filled cell, any other component is clicked, or a list submits the row
-    /// whose box is under the pointer, else the row that held the cursor when the button went down; the
-    /// second click of a double click whose first submitted a row clicks nothing else.
+    /// empties on its last filled cell, any other component is clicked, or a list takes the row the
+    /// button went down on.
     /// </summary>
     /// <param name="target">What lies under the pointer and takes input, null for none.</param>
     /// <param name="point">Where the pointer is.</param>
@@ -585,8 +586,6 @@ internal sealed partial class ComponentTree
     {
         Node? pressed = _pressed;
         _pressed = null;
-        bool afterSubmit = _pressedTwice && _clickSubmitted;
-        _clickSubmitted = false;
         if (ReleaseDrag(point))
         {
             return;
@@ -621,53 +620,34 @@ internal sealed partial class ComponentTree
 
         if (pressed.Kind != NodeKind.List)
         {
-            if (!afterSubmit)
-            {
-                Click(pressed);
-            }
-
+            Click(pressed);
             return;
         }
 
-        int row = _pressedRow;
-        if (row >= 0 && point is { } onBox && RowUnder(pressed, onBox) == row
-            && pressed.BoxEnds.TryGetValue(row, out int boxEnd) && Scroll.XInCell(pressed, LocalX(pressed, onBox.X)) < boxEnd)
+        if (_pressedRow >= 0 && point is { } spot && RowUnder(pressed, spot) == _pressedUnder)
         {
-            SubmitOnce(pressed, row);
-            return;
+            ClickRow(pressed, _pressedRow);
         }
-
-        if (row >= 0 && pressed.ToggleRows.ContainsKey(row) && point is { } clicked && RowUnder(pressed, clicked) == row)
-        {
-            Event(pressed.Id, "row_click", row);
-            _events[^1].AsArray().Add(_pressedOnCursor);
-            return;
-        }
-
-        if (row < 0 || !_pressedOnCursor || point is not { } spot || RowUnder(pressed, spot) != row)
-        {
-            return;
-        }
-
-        SubmitOnce(pressed, row);
     }
 
     /// <summary>
-    /// Submits a list's row a click let go on, unless the click ends a double click whose first
-    /// click submitted that row already.
+    /// Submits a list's row a click let go on, unless the click ends a double click, which picks a row
+    /// once; a click on a row that has toggles, and such a second one on a row with a value, is told to
+    /// the scripts, which know the toggle or the value arrow under the pointer, with whether it is one.
     /// </summary>
     /// <param name="list">The list.</param>
     /// <param name="row">The row.</param>
-    private void SubmitOnce(Node list, int row)
+    private void ClickRow(Node list, int row)
     {
-        if (_pressedTwice && _lastSubmit == (list, row))
+        if (list.ToggleRows.ContainsKey(row) || (_pressedTwice && list.Sides && list.ValueRows.Contains(row)))
         {
-            _lastSubmit = null;
-            return;
+            Event(list.Id, "row_click", row);
+            _events[^1].AsArray().Add(_pressedTwice);
         }
-
-        Submit(list, row);
-        _clickSubmitted = true;
+        else if (!_pressedTwice)
+        {
+            Submit(list, row);
+        }
     }
 
     /// <summary>

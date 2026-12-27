@@ -4,6 +4,7 @@
 #  Changelog:
 #      Paulinchen  2026-12-27: Gave a page view groups:, each with its title, its items, its none line and how it starts
 #                            - Gave its head and its pane a title and a picture, the head a note and a frame and the pane its paragraphs
+#                            - Told that one click on an entry of a page view goes into the pane
 #      Paulinchen  2026-11-20: Documented the id an expansion panel's title row takes
 #      Paulinchen  2026-11-09: Gave a page view label_width: and documented its entries' label:
 #      Paulinchen  2026-11-07: Gave a table highlight:, a text drawn on the picked color wherever it occurs
@@ -147,7 +148,7 @@ module Mod_Framework
                                      "window's on_page only; Ctrl and Up from the list reach a head with pick:; the cursor passes a none: line",
                             :pad => "the d-pad picks; A folds or goes into the pane, where the d-pad scrolls a pane that holds no part that takes the keys; B comes back; " \
                                     "the shoulders step the tabs in view, else the window's on_page, else scroll the pane a page",
-                            :mouse => "a click picks an entry or folds a group, a click on the picked entry goes into the pane; the wheel scrolls the list or the pane under the pointer",
+                            :mouse => "a click picks an entry and goes into the pane, or folds a group; the wheel scrolls the list or the pane under the pointer",
                             :places => "`page_head` (the head over the list and the pane), `page_pane` (what the pane shows)",
                             :make => lambda { |options| PageView.new(options) },
                             :options => lambda { |params| common(params).merge(:label_width => params[:label_width]) },

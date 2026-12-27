@@ -125,7 +125,7 @@ list mods, width: 302, note_at: 150, on_submit: ->(mod) { turn(mod) },
 
 A row's `check:` draws an on/off box at its start, filled while true; `nil` draws none, as for the
 framework's own row, and that row keeps the box's room so the names line up. Confirm on the row
-and a click on its box tell `on_submit`; the click also puts the cursor there. The box shows its
+and a click on it tell `on_submit`; the click also puts the cursor there. The box shows its
 new state once the item says so. `note:` is a small text after the row's text, dim unless
 `note_color:` says otherwise; `note_at:` starts every note at the same column. A row's `right:`
 takes `right_color:` the same way.
@@ -250,8 +250,7 @@ The mod browser's card: `badge:` puts a small text on a pill in its color at the
 such as `{ text: "Installed", color: :success }`; the row's `right:` stands at the end of the name line,
 here the version; a line `{ text:, right: }` puts its right part at the line's end, a text or parts
 `[{ text:, icon:, color: }]`, each its icon then its text, such as the upvotes with their thumb.
-A click on a card other than the cursor's only moves the cursor there; with `click_picks: true` it
-picks the card at once, as the mod browser opens a mod's page in one click.
+A click on a card picks it at once, as the mod browser opens a mod's page in one click.
 
 ### Rows with a picture
 
@@ -356,12 +355,11 @@ Written `list items, ...`.
 | `text:` | a lambda of one item, or its method name |  |  | an item's row text; the item itself by default |
 | `icon:` | a lambda of one item, or its method name |  |  | an item's icon before its text: an IconSet index, a name UI.icon gave one, or { file: } |
 | `right:` | a lambda of one item, or its method name |  |  | what an item's row says at its right end, such as a count; on a card, at the end of its name line, such as its version |
-| `row:` | a lambda of one item, or its method name |  |  | an item's whole row, a Hash of :text, :icon, :right (a text, or parts [{ text:, icon:, color: }]), :right_color, :color, :disabled, :tooltip, :item (a game item shown as the game's menus show it), :faint, :label (a caption in the system color in a column before its text, see label_width:), :check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), :note and :note_color (a small text after its text, from the column note_at:, dim unless told), :badge and :badge_color (a count above 0 on a pill at its end, "9+" above 9, true a dot, in the color of what it means, see badge, the primary color unless told; its room kept while it shows nothing), and :value with :less and :more (a value at its right end between arrows in the primary color, which Left and Right step, see on_side; less: false or more: false dims that arrow and buzzes a step that way, see on_refuse; arrows: false draws the value without its arrows, for a value Left and Right do not step), :cells (its texts in the list's columns, see cells:); a row { heading: "Online (2)" } heads the rows under it across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row |
+| `row:` | a lambda of one item, or its method name |  |  | an item's whole row, a Hash of :text, :icon, :right (a text, or parts [{ text:, icon:, color: }]), :right_color, :color, :disabled, :tooltip, :item (a game item shown as the game's menus show it), :faint, :label (a caption in the system color in a column before its text, see label_width:), :check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the row tell on_submit), :note and :note_color (a small text after its text, from the column note_at:, dim unless told), :badge and :badge_color (a count above 0 on a pill at its end, "9+" above 9, true a dot, in the color of what it means, see badge, the primary color unless told; its room kept while it shows nothing), and :value with :less and :more (a value at its right end between arrows in the primary color, which Left and Right step, see on_side; less: false or more: false dims that arrow and buzzes a step that way, see on_refuse; arrows: false draws the value without its arrows, for a value Left and Right do not step), :cells (its texts in the list's columns, see cells:); a row { heading: "Online (2)" } heads the rows under it across the whole row, line: true drawing a thin line in the edge color under it, and the cursor passes over it; an item that is such a Hash is its own row |
 | `cells:` | an Array |  |  | the widths of the columns the rows' cells: stand in, such as [52, 172, nil, 64], each in pixels or nil to share the room left; a cell is a text, { text:, color:, typo:, align: :start, :center or :end } or { icons: [...] }, each cut with "..." to its column; a cell's avatar: { character:, index:, face:, hue:, image:, shape:, size:, width:, height: } draws that avatar before its text, and the rows grow to the highest avatar and 2 px above and below it |
 | `describe:` | true, false | `false` |  | a row of a game item (its :item) shows the item's description as its tooltip, unless the row has a tooltip: of its own |
 | `escapes:` | true, false | `false` |  | the rows draw the game's text codes |
 | `dense:` | true, false | `false` |  | lower rows, as high as the theme's dense row |
-| `click_picks:` | true, false | `false` |  | a click on any row picks it at once, such as a card that opens its page; else a click on another row only moves the cursor there |
 | `leave_ends:` | true, false | `false` |  | Up on its first row and Down on its last move the focus to the part above or below instead of wrapping, Up to the text field that steers it when one does, as a search over a list |
 | `up_cancels:` | true, false | `false` |  | a fresh Up on its first row takes cancel, as rows under a tab row go back to it, the opposite of Down entering them; a held Up stops there |
 | `empty:` | a text |  |  | what it says without items |
@@ -403,7 +401,7 @@ Written `list items, ...`.
 
 **Pad:** the d-pad moves; A picks
 
-**Mouse:** a click moves the cursor there, and a click on the cursor's row picks it, with click_picks: a click on any row; a click on a row's box moves the cursor there and picks at once; a click on a toggle presses it; a click on the left or right half of a row's value steps it; with reorder:, a drag moves a row within its group; the wheel scrolls and leaves the cursor on its row, to which an arrow, confirm, a button of on_button: or Move Up and Move Down come back
+**Mouse:** a click moves the cursor there and picks the row, once for a double click; a click on a toggle presses it; a click on the left or right half of a row's value steps it; with reorder:, a drag moves a row within its group; the wheel scrolls and leaves the cursor on its row, to which an arrow, confirm, a button of on_button: or Move Up and Move Down come back
 <!-- /generated -->
 
 <!-- nav -->

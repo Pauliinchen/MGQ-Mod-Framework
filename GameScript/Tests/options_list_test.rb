@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Opened the online keybind by O, as the Quests window of UI Additions has L
+#                            - Checked that Default of Interface Positions asks first and puts the boxes back only on Yes
 #      Paulinchen  2026-12-24: Named a mod's group Hotkeys, which its heading and the refusal of a key show as Keybinds
 #      Paulinchen  2026-12-08: Checked that the list of a row with list: true opens under its value with every value whole in the game's font
 #      Paulinchen  2026-12-02: Checked that a row with list: true shows its value with a small down arrow
@@ -146,8 +147,8 @@ in_game_folder do
     check("Esc keeps the key", [$chat_key, list.row_at(5)[:value], ui::Engine::OptionsList.waiting?], [KEY_T, "T", false])
     window.close
 
-    # The player puts every box back with Default in Interface Positions, then moves a box with Alt
-    # while the row shows; it showed Default until another row changed.
+    # The player picks Default in Interface Positions and answers No, then Yes, then moves a box with
+    # Alt while the row shows; it showed Default until another row changed.
     layout = ui::Engine::Layout
     layout.register(:notes_box, "Notes box")
     layout.take_event("store" => { "notes_box" => "5,5,300,120" })
@@ -155,8 +156,17 @@ in_game_folder do
     row = positions.add(ui::Engine::OptionsList.new(:headings => false, :only => lambda { |each| each[:key] == layout::OPTION })).list
     positions.open
     frame
-    tree.post("events", [[row.node, "side", 0, 1]])
-    frame
+    asked = [false, true].map do |yes|
+      tree.post("events", [[row.node, "side", 0, 1]])
+      frame
+      open = ui::Engine::Confirm.open?
+      moved = layout.moved?(:notes_box)
+      answer(yes)
+      [open, moved, layout.moved?(:notes_box)]
+    end
+    check("Default of Interface Positions asks and puts the boxes back only on Yes [asks, moved while it asks, moved after]",
+          asked, [[true, true, true], [true, true, false]])
+    ui::Engine::OptionsList::VALUES_EVERY.times { frame }
     after_default = row.row_at(0)[:value]
     layout.take_event("store" => { "notes_box" => "40,40,300,120" })
     ui::Engine::OptionsList::VALUES_EVERY.times { frame }

@@ -7,6 +7,7 @@
 #                            - Told that a help line follows the focus alone and a joined window takes the keys by an arrow or a click
 #                            - Removed follow_pointer: from the lists of the framework's own menus
 #                            - Told that the wheel leaves a list's cursor on its row
+#                            - Removed click_picks: of a list, whose rows a click always picks at once
 #      Paulinchen  2026-12-26: Told that columns of a stack in game: end at the right edge as the game ends them there
 #      Paulinchen  2026-12-24: Let a window lie with the dialogs by layer: :dialogs
 #                            - Took theme: :player, the player's pick, on every built-in and on a patched game window
@@ -1969,7 +1970,7 @@ module Mod_Framework
                                          :row => { :kind => :item,
                                                    :doc => "an item's whole row, a Hash of :text, :icon, :right (a text, or parts [{ text:, icon:, color: }]), :right_color, :color, :disabled, :tooltip, :item (a game item shown as the game's menus show it), :faint, " \
                                                            ":label (a caption in the system color in a column before its text, see label_width:), " \
-                                                           ":check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the box tell on_submit), " \
+                                                           ":check (true or false draws an on/off box at its start, filled while true, nil none; confirm and a click on the row tell on_submit), " \
                                                            ":note and :note_color (a small text after its text, from the column note_at:, dim unless told), " \
                                                            ":badge and :badge_color (a count above 0 on a pill at its end, \"9+\" above 9, true a dot, in the color of what it means, see badge, the primary color unless told; its room kept while it shows nothing), " \
                                                            "and :value with :less and :more (a value at its right end between arrows in the primary color, which Left and Right step, see on_side; less: false or more: false dims that arrow " \
@@ -1983,8 +1984,6 @@ module Mod_Framework
                                                         :doc => "a row of a game item (its :item) shows the item's description as its tooltip, unless the row has a tooltip: of its own" },
                                          :escapes => { :type => :bool, :default => false, :doc => "the rows draw the game's text codes" },
                                          :dense => { :type => :bool, :default => false, :doc => "lower rows, as high as the theme's dense row" },
-                                         :click_picks => { :type => :bool, :default => false,
-                                                           :doc => "a click on any row picks it at once, such as a card that opens its page; else a click on another row only moves the cursor there" },
                                          :leave_ends => { :type => :bool, :default => false,
                                                           :doc => "Up on its first row and Down on its last move the focus to the part above or below instead of wrapping, Up to the text field that steers it when one does, as a search over a list" },
                                          :up_cancels => UP_CANCELS,
@@ -2032,7 +2031,7 @@ module Mod_Framework
                                      "on a row with a value Left and Right step it and stay in the row at its end; " \
                                      "the keys skip a list without bind:, bind_index:, on_submit:, on_change:, on_toggle:, on_side: or reorder:, which shows rows to read: no cursor, and the pointer neither lights nor picks them, while their tooltips show",
                             :pad => "the d-pad moves; A picks",
-                            :mouse => "a click moves the cursor there, and a click on the cursor's row picks it, with click_picks: a click on any row; a click on a row's box moves the cursor there and picks at once; a click on a toggle presses it; " \
+                            :mouse => "a click moves the cursor there and picks the row, once for a double click; a click on a toggle presses it; " \
                                       "a click on the left or right half of a row's value steps it; " \
                                       "with reorder:, a drag moves a row within its group; the wheel scrolls and leaves the cursor on its row, to which an arrow, confirm, a button of on_button: or Move Up and Move Down come back",
                             :make => lambda { |options| List.new(options) },
@@ -2066,11 +2065,10 @@ module Mod_Framework
                               options.merge!(:rows_shown => params[:rows_shown], :share_room => params[:rows_shown].is_a?(Integer)) if params[:rows_shown] && !cards
                               options[:escapes] = true if params[:escapes]
                               options[:describe] = true if params[:describe]
-                              options[:click_picks] = true if params[:click_picks]
                               options[:leave_ends] = true if params[:leave_ends]
                               options[:up_cancels] = true if params[:up_cancels]
                               options[:check_color] = color(params[:check_color]) if params[:check_color]
-                              options.update(:hover_lit => true, :pointer_only => true, :click_picks => true, :index => -1) if params[:hover_lit]
+                              options.update(:hover_lit => true, :pointer_only => true, :index => -1) if params[:hover_lit]
                               options[:sides] = true if rows.any? { |row| row.is_a?(Hash) && !row[:value].nil? }
                               params.key?(:game_window) ? GamePanes.pane_options(options, params) : options
                             end,

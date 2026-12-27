@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Kept whether the player has the mouse and the click walk on
+#                            - Handed the second press of a double click only to what took the first
 #      Paulinchen  2026-12-25: Had the gamepad plugin read the game's buttons without asking Windows for the keyboard while no gamepad is plugged in
 #      Paulinchen  2026-12-21: Let UI.free_rect tell the room before the game showed a CG
 #      Paulinchen  2026-12-20: Added UI.default_place, where a window opens by default
@@ -606,6 +607,10 @@ module Mod_Framework
         # Whether the left press of the last tick is a double click.
         @double = false
 
+        # What took the last left press that was no second one of a double click, nil for none and for
+        # a pick.
+        @taker = nil
+
         # The wheel's notches of the last tick.
         @wheel = 0
 
@@ -654,6 +659,7 @@ module Mod_Framework
           @position = position
           @buttons = event["buttons"].to_i
           @double = event["double"] == true
+          @taker = nil if @buttons & LEFT_PRESSED != 0 && !@double
           @wheel = event["wheel"].to_i
         end
 
@@ -717,11 +723,19 @@ module Mod_Framework
           bit?(RIGHT_PRESSED)
         end
 
-        # Tells whether the left button went down in this frame as the second press of a double click.
+        # Tells whether the left button went down in this frame for a taker: the second press of a
+        # double click only for the one that took the first, as ComponentTree.Press rules it in C#, and
+        # never for a pick, which a double click makes once.
         #
+        # @param taker [Object, nil] What a click may press again and again, such as a message; nil for
+        #   a pick, such as of a row.
         # @return [Boolean] Whether it did.
-        def self.double_clicked?
-          @double && !arranging?
+        def self.click_for?(taker = nil)
+          return false unless clicked?
+          return !taker.nil? && @taker.equal?(taker) if @double
+
+          @taker = taker
+          true
         end
 
         # Tells whether the held left button drags: it moved more than a few pixels since it went down.

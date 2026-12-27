@@ -2,6 +2,8 @@
 #  layer_mod_list_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a click beside a row's toggle picks the row once for a double click and that C# learns no
+#                              boxes, as a click anywhere on a row picks it
 #      Paulinchen  2026-11-18: Expected the key help's Close with a capital, though the window writes it lowercase
 #      Paulinchen  2026-11-08: Expected the move hotkeys in the key help while the list holds the focus
 #      Paulinchen  2026-11-06: Expected the move hotkeys before the entry of cancel in the key help
@@ -107,6 +109,13 @@ in_game_folder do
     tell(tree, [[node, "toggle", 2, 0]])
     check("the toggle turned Wide Text on and shows it", [mods.mods[1].on, list.rows[2][:toggles][0][:on]], [true, true])
 
+    # A click beside the toggle picks the row, which the second click of a double click leaves alone.
+    picks = []
+    list.on(:submit) { |row, _place| picks << row[:text] }
+    tell(tree, [[node, "row_click", 2, false]])
+    tell(tree, [[node, "row_click", 2, true]])
+    check("a double click beside the toggle picks the row once and turns nothing", [picks, mods.mods[1].on], [["Wide Text"], true])
+
     # The move hotkey moves Wide Text up within Look, the cursor going with it.
     tell(tree, [[node, "change", 2]])
     tell(tree, [[node, "reorder", 2, 1]])
@@ -130,8 +139,7 @@ in_game_folder do
     ui::Engine::Layer.tops.last.handle.close
     frame
 
-    # The Mods screen's rows: the framework's without a box, the others with theirs, and C# learns
-    # where each box ends, so a click there picks its row at once.
+    # The Mods screen's rows: the framework's without a box, the others with theirs.
     ui.open(Camp_Mods::ModBoxes)
     frame
     Graphics.update
@@ -139,9 +147,8 @@ in_game_folder do
     list = ui::Engine::Tree.component(node)
     check("each row's box: none for the framework, then on, on", list.rows.map { |row| row[:checked] }, [nil, true, true])
     check("the notes stand in their column", [list.rows[0][:note], list.note_at], ["Always on", 150])
-    check("C# learns which rows have a box", tree.nodes[node][:props]["box_ends"].map { |room| room > 0 }, [false, true, true])
 
-    # A pick on Level Cap, by confirm or a click on its box, turns it off; Map Display, which needs
+    # A pick on Level Cap, by confirm or a click on its row, turns it off; Map Display, which needs
     # it, notes that.
     tell(tree, [[node, "submit", 1]])
     check("Level Cap's box cleared", list.rows[1][:checked], false)
