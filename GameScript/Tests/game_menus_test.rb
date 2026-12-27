@@ -2,6 +2,7 @@
 #  game_menus_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Covered a character's picture whose file is missing
 #      Paulinchen  2026-12-24: Covered the empty picture the game's cache hands out
 #      Paulinchen  2026-12-11: Covered the pictures of the game's cache an animation and a copy dispose
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
@@ -16,7 +17,8 @@
 # animation played by two sprites and freed by both leaves its picture to the collector and none in
 # the game's count, a hue-changed picture freed by one sprite stays alive for another, and a copy of
 # a picture is freed as it is disposed. Everything without a picture shares one empty picture until
-# something draws on it.
+# something draws on it, and so does a character whose picture's file is missing, while another
+# missing picture still fails as the game expects.
 
 require_relative "support"
 require_relative "game_support"
@@ -291,7 +293,10 @@ module Cache
   #
   # @param path [String] The picture's file.
   # @return [Bitmap] Its picture.
+  # @raise [Errno::ENOENT] For a file named as missing, as RGSS raises it.
   def self.normal_bitmap(path)
+    raise Errno::ENOENT, path if path.end_with?("Missing")
+
     @cache[path] = Bitmap.new(960, 768) unless include?(path)
     @cache[path]
   end
@@ -413,6 +418,14 @@ in_game_folder do
   empty = Cache.empty_bitmap
   Cache.empty_bitmap.dispose
   shared = Cache.empty_bitmap.equal?(empty)
+  lost = ["Graphics/Characters/$Missing", "Graphics/Faces/Missing"].map { |path| Cache.normal_bitmap(path).equal?(empty) }
+  title = begin
+    Cache.normal_bitmap("Graphics/Titles1/Missing")
+  rescue Errno::ENOENT
+    :missing
+  end
+  check("a character's sprite sheet and face whose files are missing are the empty picture, while a missing title picture fails, " \
+        "as the game looks for one that way", [lost, title], [[true, true], :missing])
   empty.drawn = true
   check("everything without a picture shows one empty picture, which one holder cannot free, until something draws on it " \
         "[shared, disposed, shared once drawn on]", [shared, empty.disposed?, Cache.empty_bitmap.equal?(empty)], [true, false, false])

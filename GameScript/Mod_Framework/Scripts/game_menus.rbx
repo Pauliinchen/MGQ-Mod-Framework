@@ -2,6 +2,7 @@
 #  game_menus.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Handed out the empty picture for a character's picture whose file is missing
 #      Paulinchen  2026-12-26: Marked the rows of a long item list drawn as each draws, so they wait as those of other lists do
 #      Paulinchen  2026-12-24: Handed out one empty picture for every picture without a name
 #      Paulinchen  2026-12-11: Forgot a picture of the game's cache the game disposes, with or without the DLL, so another sprite may still show it
@@ -193,6 +194,13 @@ module Mod_Framework
           # The empty picture's key in its mark, which the cache itself never holds.
           EMPTY = :mf_empty
 
+          # The folders of the pictures a save names its characters by, whose files a mod turned off or
+          # removed since takes along.
+          #
+          # @remarks The game looks for some of its other pictures, such as the title's, by loading them
+          #   and takes another where that fails.
+          CHARACTER_FOLDERS = ["Graphics/Characters/", "Graphics/Faces/"]
+
           # What forgot the pictures as the game disposed them, for the log.
           DISPOSED = "the game disposed pictures of the cache"
 
@@ -208,6 +216,9 @@ module Mod_Framework
           # The empty picture handed out last; nil before the first.
           @empty = nil
 
+          # The missing files of characters' pictures told in the log, each path true.
+          @missing = {}
+
           # Gives the game's cache the ownership of the pictures it hands out, with or without the
           # DLL, since the map kept behind the menus shares them either way.
           def self.own_pictures
@@ -215,7 +226,7 @@ module Mod_Framework
 
             owner = ::Cache.singleton_class
             Hooks.around(owner, :normal_bitmap, "Mod Framework picture cache", nil, :lend => true) do |cache, args, original|
-              Mod_Framework::UI::Engine::GameMenus::PictureCache.hand_out(cache, args[0], original)
+              Mod_Framework::UI::Engine::GameMenus::PictureCache.plain(cache, args[0], original)
             end
             if owner.method_defined?(:hue_changed_bitmap)
               Hooks.around(owner, :hue_changed_bitmap, "Mod Framework picture cache", nil, :lend => true) do |cache, args, original|
@@ -245,6 +256,23 @@ module Mod_Framework
             Hooks.around(::Cache.singleton_class, :check_filesize, "Mod Framework picture cache", nil, :lend => true) do |cache, _args, original|
               GameMenus.on?(:pictures) ? Mod_Framework::UI::Engine::GameMenus::PictureCache.trim(cache) : original.call
             end
+          end
+
+          # Hands out a plain picture as the cache does, and the empty picture for a character's whose
+          # file is missing, so a save that names one lists, loads and plays.
+          #
+          # @param cache [Module] The game's Cache.
+          # @param path [String] The picture's file, without its ending.
+          # @param original [Hooks::Original] Hands out the picture.
+          # @return [Bitmap] The picture.
+          def self.plain(cache, path, original)
+            hand_out(cache, path, original)
+          rescue Errno::ENOENT
+            raise unless CHARACTER_FOLDERS.any? { |folder| path.start_with?(folder) }
+
+            log("the character picture #{path} is missing, so the character shows without it") unless @missing[path]
+            @missing[path] = true
+            cache.empty_bitmap
           end
 
           # Hands out a picture as the cache does, marked used and owned by the cache.
