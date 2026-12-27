@@ -2,6 +2,8 @@
 #  crash_guard_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that running out of memory goes back to the map, blaming no mod
+#                            - Checked that the error window shows though no frame can be drawn and errors.txt cannot be written
 #      Paulinchen  2026-12-26: Checked that the log names the common events that ran as the stack was full
 #                            - Checked that the log names the hooked methods the error of a full stack passed
 #      Paulinchen  2026-12-20: Created
@@ -292,8 +294,12 @@ def define_error_window
       def self.write(error); $errors_txt << [error.class, $@.size]; $@.each { |frame| frame.sub!(/\\A/, "( Section )") }; end
     end
     module MessageBox
-      def self.error_message_setup(error); ["Due to error " + error.class.name + "\n** backtrace:\n" + error.backtrace.join("\n"), error.backtrace.first]; end
+      MB_FATAL = 0x042010
+      def self.fatalerror(error); Graphics.safe_update; messagebox("Due to error " + error.class.name, "Game", MB_FATAL); end
+      def self.messagebox(text, _title, _type); Graphics.safe_update; $boxes << text; end
     end
+    def Graphics.safe_update; raise RGSSError, "failed to create bitmap"; end
+    module Audio; class << self; [:bgm_stop, :bgs_stop, :me_stop, :se_stop].each { |stop| define_method(stop) { $stopped << stop } }; end; end
   RUBY
 end
 
@@ -862,6 +868,22 @@ in_game_folder do
               [nil, ["A script error stopped the map. The game went back to the map. No mod could be named from it. #{report_sentence}", ["OK"], 0]])
         answer_dialog(tree, 0)
 
+        # Out of memory: the pictures the game keeps go first, then the map, and no mod is blamed for
+        # the memory all of them fill, though a mod's code asked for the picture.
+        pass_time(60)
+        full = RGSSError.new("failed to create bitmap (237 pictures in memory)")
+        full.set_backtrace(["Patch/Camp_Notes.rb:5:in `burn'"])
+        freed = 0
+        guard.define_singleton_method(:free_memory) { freed += 1 }
+        through = guard_through(SceneManager.scene, full)
+        check("out of memory frees memory and goes back to the map, the dialog saying so and blaming no mod", [through, freed, wait_dialog(tree)],
+              [nil, 1, ["The game ran out of memory, which stopped the map. The game went back to the map. Start the game again soon, which frees the memory. #{report_sentence}", ["OK"], 0]])
+        answer_dialog(tree, 0)
+        pass_time(60)
+        through = guard_through(SceneManager.scene, NoMemoryError.new("failed to allocate memory"))
+        check("Ruby's own out of memory goes back to the map too", [through, wait_dialog(tree)[0][/\A[^.]*\./]], [nil, "The game ran out of memory, which stopped the map."])
+        answer_dialog(tree, 0)
+
         # F12 on the way back to the map: the title forgets the way back, so the next game's first
         # error is rescued rather than taken for a second one.
         pass_time(60)
@@ -954,12 +976,21 @@ in_game_folder do
         [guard_lines.grep(/\Athe stack was full/), $unknown_list],
         [["the stack was full as these events ran: map 7, event 12, common event #{outer} at depth 1, common event #{second} at depth 2, common event #{third} at depth 3, " \
           "... 3 more ..., common event #{inner} at depth 7, common event #{looping} 40 times at depths 8 to 47"], "map 7, no map event, an event list of 2 commands at depth 0"])
-  message, place = MessageBox.error_message_setup(closed_by)
-  check("the error window says what happened in plain words, naming the crash report",
-        [message, place],
-        ["The game has to close because of a script error.\n\nIt came right after the game went back to the map from an earlier error.\n\n" \
+  # Each frame fails, as with no room left in the memory, and errors.txt cannot be written.
+  $boxes = []
+  $stopped = []
+  ErrorLogWriter.define_singleton_method(:write) { |_error| raise Errno::EACCES, "errors.txt" }
+  begin; raise closed_by; rescue SystemStackError; MessageBox.fatalerror(closed_by); end
+  check("the error window shows though no frame can be drawn and errors.txt cannot be written, in plain words, naming the crash report, the sound stopped",
+        [$boxes, $stopped.size],
+        [["The game has to close because of a script error.\n\nIt came right after the game went back to the map from an earlier error.\n\n" \
          "It likely came from the mod Camp Notes. Turning it off in the Mod List may help.\n\n" \
-         "The full report is in #{last_report_file.tr('/', '\\')}, and errors.txt in the game folder holds the game's own.", ""])
+         "The full report is in #{last_report_file.tr('/', '\\')}, and errors.txt in the game folder holds the game's own."], 4])
+  $boxes = []
+  short = Mod_Framework::CrashGuard.window_text(NoMemoryError.new("failed to allocate memory")).lines.first
+  check("out of memory has words of its own", short, "The game has to close because it ran out of memory.\n")
+  rescued = Dir["Logs/Crashes/*.txt"].map { |file| File.binread(file)[/^Guard:.*$/].to_s.strip }.grep(/closed right after/)
+  check("the report of the rescue right before says that the game closed and names the closing report", [rescued.size, rescued.last.to_s.include?(last_report_file.tr("/", "\\"))], [1, true])
   check("the closing report names the mod as likely, as for every stack overflow, and folds the repeating frames",
         [report_line("Guard")[/\A[^:]*/], report_line("Blame"), last_report.grep(%r{\A  Patch/Camp_Notes\.rb:\d+:in .burn'}).size,
          last_report.grep(/\A  the 1 frame\(s\) above repeat \d+ times in a row\z/).size],

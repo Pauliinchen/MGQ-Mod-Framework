@@ -289,6 +289,10 @@ A script error that would close the game takes it back to the map instead:
 - **In a scene the Library replays**, the replay ends and the Library comes back, with your game as
   you left it.
 
+When the game runs out of memory, it goes back to the map the same way, after letting go of the
+pictures it keeps for later. The dialog then says so, names no mod and asks you to start the game
+again soon, since only a new start frees all of the memory.
+
 A dialog then tells what stopped and where the crash report is. When the error came from a mod, it
 names the mod and offers *Turn off \<mod>* for the next start, beside *Keep it*. It says "likely" when
 the mod did not raise the error itself, such as when its code called the code that failed. When the
@@ -302,7 +306,8 @@ you, so save soon after.
 
 A second error within 10 seconds of the way back, or an error on the title, the save screen, the
 game over screen or a screen opened from the title, still closes the game. Its error window then
-tells in plain words what happened, which mod it came from and where the report is.
+tells in plain words what happened, which mod it came from and where the report is; after running
+out of memory it says that instead of naming a mod.
 
 ### The crash report
 
@@ -335,6 +340,8 @@ The framework writes what it does into the `Logs` folder of the game folder, one
 | "Mod Framework: your settings cannot be saved. Restart the game." | The settings file could not be read, such as while another program held it. Start the game again. |
 | "The game closes now. Start it again to use your changed mods." | The game cannot start itself again here, such as on JoiPlay. Start it again yourself. |
 | "A script error in \<mod> stopped …" | A mod's script failed and the game went back to the map, see [Script errors](#script-errors). Turn the mod off if it happens again, and send its author the crash report the dialog names. |
+| "The game ran out of memory, which stopped …" | The game went back to the map, but little memory is left. Save and start the game again. See [4 GB for the game](#4-gb-for-the-game). |
+| "The game has to close because it ran out of memory." | Start the game again. If it happens often, see [4 GB for the game](#4-gb-for-the-game), and turn off mods that add many pictures. |
 | "The game has to close because of a script error." | A second error came right after the way back to the map, or the error came where there is no way back. Start the game again; the window names the mod it came from, if any. |
 | "UI error in \<mod>. See the log." | A mod's window went wrong. Send that mod's author the log of the day. Turn the message off with *Show UI Errors*. |
 | Windows blocks `Game.exe`, or an antivirus removes it | Allow it in the antivirus, or put back the program from before, as [4 GB for the game](#4-gb-for-the-game) tells. |

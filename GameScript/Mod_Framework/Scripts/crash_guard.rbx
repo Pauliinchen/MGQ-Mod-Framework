@@ -2,6 +2,10 @@
 #  crash_guard.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Caught every error but the game's own quit and F12 reset, running out of memory too
+#                            - Said that the game ran out of memory, blamed no mod for it and freed memory before the way back
+#                            - Told in the report of a rescue when the game closed right after it
+#                            - Moved the error window to crash_window.rbx
 #      Paulinchen  2026-12-26: Marked an event in its fiber's own block, which leaves the event's stack to the game
 #                            - Named in the log the events that ran as the stack was full
 #                            - Named in the log the hooked methods the error of a full stack passed
@@ -40,9 +44,23 @@ module Mod_Framework
     # The tag of the guard's hooks.
     TAG = "Mod Framework crash guard"
 
-    # The errors the guard catches: every script error, never the game's quit (SystemExit), the
-    # F12 reset (RGSSReset) or running out of memory.
-    GUARDED = [StandardError, ScriptError, SystemStackError]
+    # Matches the errors the guard catches: every one but the game's quit, its F12 reset and the
+    # stop of the game's own check of its debug flags.
+    module AnyError
+      # Tells whether a rescue takes an error.
+      #
+      # @param error [Exception] The error.
+      # @return [Boolean] Whether it does.
+      def self.===(error)
+        !CrashGuard.game_exit?(error) && !(defined?(::SecurityHazard) && error.is_a?(::SecurityHazard))
+      end
+    end
+
+    # The errors the guard catches, for a rescue.
+    GUARDED = [AnyError]
+
+    # What the engine's error says when no room is left for a picture.
+    NO_PICTURE = /failed to create bitmap/
 
     # The game's classes and modules the guard follows.
     FOLLOWED = %w[Scene_Base Scene_Map Scene_Battle Game_Interpreter Game_Map BattleManager SceneManager]
@@ -124,7 +142,11 @@ module Mod_Framework
       :reload => "Reload map",
       :end_event => "End event",
       :framework => "the Mod Framework",
+      :no_memory => "The game ran out of memory, which stopped %s.",
+      :restart_soon => "Start the game again soon, which frees the memory.",
+      :closed_after => "%s The game closed right after, see %s.",
       :closes => "The game has to close because of a script error.",
+      :closes_memory => "The game has to close because it ran out of memory.",
       :second => "It came right after the game went back to the map from an earlier error.",
       :from_mod => "It came from the mod %s.",
       :likely_from => "It likely came from the mod %s.",
@@ -149,7 +171,8 @@ module Mod_Framework
       #   framework's code that did), :called (a mod's code called the code that raised it), :screen
       #   (it came in a screen of the mod), :hooked (the mods' hooks ran before or around a method
       #   of the trace, or of the screen's frame for a stack overflow), :framework (the framework's
-      #   code raised it, no mod having called it) or :none.
+      #   code raised it, no mod having called it), :memory (the game ran out of memory, which every
+      #   mod and the game itself fill) or :none.
       attr_reader :evidence
 
       # Keeps whom an error is put down to.
@@ -173,6 +196,11 @@ module Mod_Framework
         @evidence == :framework
       end
 
+      # @return [Boolean] Whether the game ran out of memory.
+      def memory?
+        @evidence == :memory
+      end
+
       # @return [Boolean] Whether only the mods' hooks name them, so they may be involved.
       def hooked?
         @evidence == :hooked
@@ -186,6 +214,7 @@ module Mod_Framework
         when :screen then "the mod #{@mods[0]}, whose screen it came in"
         when :hooked then "#{@mods.size == 1 ? 'the mod' : 'the mods'} #{@mods.join(', ')}, whose hooks run before or around #{@method}"
         when :framework then "the Mod Framework, whose code raised it"
+        when :memory then "no mod: the game ran out of memory"
         else "no mod: no frame of the trace, screen or hook belongs to one"
         end
       end
@@ -342,6 +371,9 @@ module Mod_Framework
     # Whom the error the guard works on is put down to, [error, Blame]; nil before the first.
     @blamed = nil
 
+    # The crash report of the last rescue, relative to the game folder; nil before the first.
+    @rescue_report = nil
+
     # Whether the map screen that starts next sets the map up anew, as Reload map asked.
     @reloading = false
 
@@ -418,25 +450,6 @@ module Mod_Framework
 
       Hooks.around(::Window_Base.singleton_class, :new, TAG, nil, :lend => true) { |_class, _args, original| Mod_Framework::CrashGuard.make_window(original) }
       Hooks.after(::Window_Base, :initialize, TAG) { |*_args| Mod_Framework::CrashGuard.window_based(self) }
-    end
-
-    # Follows the game's error window as the framework loads, so an error of the framework's boot
-    # shows plain words too.
-    def self.follow_error_window
-      return unless defined?(::MessageBox) && ::MessageBox.respond_to?(:error_message_setup)
-
-      Hooks.around(::MessageBox.singleton_class, :error_message_setup, TAG) { |_box, args, original| Mod_Framework::CrashGuard.window_text(args[0], original) }
-      return unless defined?(::ErrorLogWriter) && ::ErrorLogWriter.respond_to?(:write)
-
-      # A rescue that failed wrote the error already, as it began.
-      Hooks.around(::ErrorLogWriter.singleton_class, :write, TAG) { |_writer, args, original| args[0].equal?(Mod_Framework::CrashGuard.written) ? nil : original.call }
-    end
-
-    # Tells the error errors.txt holds from a rescue that has not ended well.
-    #
-    # @return [Exception, nil] The error, nil for none.
-    def self.written
-      @written
     end
 
     # Runs a scene, rescuing a script error that would end the game.
@@ -697,6 +710,7 @@ module Mod_Framework
         return refuse(why) if why
 
         rescued = start_rescue(scene, error)
+        free_memory if rescued.blame.memory?
         finish(rescued.ending, rescued) if rescued.ending
         @rescues.each { |tag, block, _logger| run_block(tag, block, rescued) }
         leave(scene, rescued)
@@ -738,6 +752,14 @@ module Mod_Framework
         hush(battle)
       end
       rescued
+    end
+
+    # Lets go of kept pictures and collects, so the way back to the map finds room.
+    def self.free_memory
+      quietly("freeing memory") do
+        reading = Mod_Framework.memory
+        UI::Engine::MemoryGuard.trim(reading) if reading
+      end
     end
 
     # Tells the end the guard finishes before the blocks run: the one the game had begun in the
@@ -799,7 +821,7 @@ module Mod_Framework
       did = "#{rescued.to_map ? 'back to the map' : "on to #{::SceneManager.scene.class.name}"}: #{stopped_what(rescued)}" \
             "#{rescued.ended.empty? ? '' : ", #{rescued.ended.size} event(s) ended"}"
       log(did)
-      rescued.report_file = write_report(rescued.error, "Rescued, #{did}.", stopped_sentence(rescued), rescued.notes)
+      rescued.report_file = @rescue_report = write_report(rescued.error, "Rescued, #{did}.", stopped_sentence(rescued), rescued.notes)
       tell_player(rescued)
       Log.flush
       # A stack overflow raises the same error object each time, so the next error is judged anew.
@@ -1178,7 +1200,7 @@ module Mod_Framework
     # @param what [String] The step, for the log.
     def self.quietly(what)
       yield
-    rescue StandardError => e
+    rescue *GUARDED => e
       log("#{what} failed: #{Logging.failure(e)}")
     end
 
@@ -1429,6 +1451,7 @@ module Mod_Framework
       where = file ? format(TEXTS[:report], file.tr("/", "\\")) : TEXTS[:report_errors]
       blame = rescued.blame
       said = named_in_sentence?(blame) ? "#{stopped_sentence(rescued)}#{back}" : "#{format(TEXTS[:stopped], stopped_what(rescued))}#{back} #{afterword(blame)}"
+      said = "#{said} #{TEXTS[:restart_soon]}" if blame.memory?
       choices = choices_of(rescued)
       cancel = choices[0][1][0] == :end_event ? 0 : choices.size - 1
       @telling = ["#{said} #{where}", choices.map { |text, _does| text }, cancel, choices.map { |_text, does| does }]
@@ -1505,19 +1528,20 @@ module Mod_Framework
     def self.stopped_sentence(rescued)
       what = stopped_what(rescued)
       blame = rescued.blame
+      return format(TEXTS[:no_memory], what) if blame.memory?
       return "#{format(TEXTS[:stopped], what)} #{afterword(blame)}" unless named_in_sentence?(blame)
       return format(TEXTS[:stopped_in], TEXTS[:framework], what) if blame.framework?
 
       format(TEXTS[blame.sure? ? :stopped_in : :stopped_likely], title_of(blame.mods[0]), what)
     end
 
-    # Tells whether the sentence of what stopped names whom the error came from: the framework, or
-    # the one mod whose code or screen it came in.
+    # Tells whether the sentence of what stopped names what the error came from: the framework, the
+    # one mod whose code or screen it came in, or the memory.
     #
     # @param blame [Blame] Whom it is put down to.
     # @return [Boolean] Whether it does.
     def self.named_in_sentence?(blame)
-      blame.framework? || (!blame.mods.empty? && !blame.hooked?)
+      blame.framework? || blame.memory? || (!blame.mods.empty? && !blame.hooked?)
     end
 
     # Tells the sentence after what stopped for a blame its sentence does not name: the mods whose
@@ -1610,10 +1634,20 @@ module Mod_Framework
     # @param scene [Scene_Base, nil] The screen it came in.
     # @return [Blame] Whom.
     def self.blame_or_none(error, scene)
+      return Blame.new([], :memory) if out_of_memory?(error)
+
       blame(error.backtrace, scene, error.is_a?(SystemStackError))
     rescue StandardError => e
       log("naming the mod failed, so none is named: #{Logging.failure(e)}")
       Blame.new([], :none)
+    end
+
+    # Tells whether an error says that the game ran out of memory.
+    #
+    # @param error [Exception] The error.
+    # @return [Boolean] Whether it does.
+    def self.out_of_memory?(error)
+      error.is_a?(NoMemoryError) || (defined?(::RGSSError) && error.is_a?(::RGSSError) && error.message =~ NO_PICTURE) ? true : false
     end
 
     # Puts an error down to a mod by the best evidence there is: the nearest frame of a mod's file in
@@ -1795,10 +1829,24 @@ module Mod_Framework
       lines << blame if blame
       @closed_report = [error, nil]
       @closed_report[1] = write_report(error, "Closed the game as before: #{why || 'the error came outside a screen the guard follows'}.", lines.join(" "), [])
+      note_closed(@closed_report[1]) if kind == :second
     rescue Exception => e
       raise if game_exit?(e)
 
       log("reporting the error the game closes after failed: #{e.class}")
+    end
+
+    # Adds to the report of the last rescue that the game closed right after it.
+    #
+    # @param closing [String, nil] The report of the error that closed it; nil when it has none.
+    def self.note_closed(closing)
+      return unless @rescue_report && closing
+
+      quietly("adding the close to #{@rescue_report}") do
+        text = File.open(@rescue_report, "rb") { |file| file.read }
+        text = text.sub(/^Guard:[^\r\n]*/) { |line| format(TEXTS[:closed_after], line, closing.tr("/", "\\")) }
+        File.open(@rescue_report, "wb") { |file| file.write(text) }
+      end
     end
 
     # Writes the crash report of an error into its file, or the day's log when the file cannot be
@@ -1890,51 +1938,6 @@ module Mod_Framework
       $RGSS_SCRIPTS[$1.to_i]
     end
 
-    # Gives the game's error window plain words: what happened, the mod the trace points at and
-    # where the full report lies, without the trace. When that fails the game's own words stay.
-    #
-    # @param error [Exception] The error.
-    # @param original [Hooks::Original] Makes the game's message, which also freezes the screen.
-    # @return [Array(String, String)] The message and an empty place of the error.
-    def self.window_text(error, original)
-      game_text = original.call
-      begin
-        lines = [TEXTS[:closes]]
-        lines << TEXTS[:second] if @closing && @closing[0] == :second
-        lines << from_text(blame_of(error, current_scene))
-        lines << where_text(error)
-        [lines.join("\n\n"), ""]
-      rescue Exception => e
-        raise if game_exit?(e)
-
-        log("the error window's plain words failed, so it shows the game's: #{e.class}")
-        game_text
-      end
-    end
-
-    # Tells the error window where the full report lies.
-    #
-    # @param error [Exception] The error.
-    # @return [String] The line.
-    def self.where_text(error)
-      file = @closed_report && @closed_report[0].equal?(error) ? @closed_report[1] : nil
-      return format(TEXTS[:where], file.tr("/", "\\")) if file
-
-      log_file = Log.file
-      log_file ? format(TEXTS[:where_log], log_file.tr("/", "\\")) : format(TEXTS[:where_folder], Log::FOLDER)
-    end
-
-    # Tells the error window whom the error came from.
-    #
-    # @param blame [Blame] Whom it is put down to.
-    # @return [String] The line.
-    def self.from_text(blame)
-      return TEXTS[blame.framework? ? :from_framework : :no_mod] if blame.mods.empty?
-
-      said = blame.hooked? ? afterword(blame) : format(TEXTS[blame.sure? ? :from_mod : :likely_from], title_of(blame.mods[0]))
-      blame.mods.size == 1 ? "#{said} #{TEXTS[:help]}" : said
-    end
-
     # Names the mods an error is put down to by their titles, as a list.
     #
     # @param blame [Blame] Whom it is put down to, at least one mod.
@@ -1953,6 +1956,5 @@ module Mod_Framework
     end
 
     Run.on_start(LOG_TAG) { Mod_Framework::CrashGuard.install }
-    follow_error_window
   end
 end

@@ -2,7 +2,8 @@
 #  collector.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Moved the 4 GB of the game's program to memory_limit.rbx
+#      Paulinchen  2026-12-27: Let the crash guard free memory as it does while it runs low
+#                            - Moved the 4 GB of the game's program to memory_limit.rbx
 #      Paulinchen  2026-12-24: Drew the new map in the hold of a map change, before the collection there
 #      Paulinchen  2026-12-10: Held the collections while the work given to Collector.collect runs, so one collection follows it
 #                            - Added Collector.pause, which holds the collections across frames until the next collect
@@ -262,7 +263,6 @@ module Mod_Framework
           log(format("the game ran low on memory, %d MB of address space free with %d MB used and %d MB private: let go of %d pictures and collected in %.0f ms, %s MB free now",
                      reading["free"], reading["used"], reading["private"], gone, (Time.now.to_f - started) * 1000.0, after ? after["free"].to_s : "?"))
         end
-        private_class_method :trim
       end
     end
 
