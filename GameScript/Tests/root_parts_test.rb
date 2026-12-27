@@ -2,6 +2,7 @@
 #  root_parts_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a HUD hidden as its scene ends leaves no shadow of a box no longer drawn
 #      Paulinchen  2026-12-26: Checked that a viewport is held as long as something lies on it, and that a picture set for a freed
 #                              tilemap is skipped, logged once a place
 #      Paulinchen  2026-12-25: Checked that a root on a viewport is placed anew only once it or the viewport moves
@@ -289,6 +290,23 @@ in_game_folder do
     check("a root fading out on the viewport its scene freed ends its fade", fading.base_surface, nil)
     check("the frame draws on", $logged.grep(/drawing the components FAILED/), [])
     $scene_now = :map
+
+    # A battle that opens over the map takes the map's HUDs off its viewport, whose pictures come anew.
+    walked = PictureScene.new
+    $scene_now = walked
+    hud = ui::Engine::Box.new(:at => [8, 8], :size => [100, 40], :under_windows => true, :frame => true, :elevation => 1, :fade => true, :keep => true,
+                              :hide_while => lambda { !$scene_now.equal?(walked) }).open
+    15.times { frame }
+    drawn = lambda do
+      strips = hud.instance_variable_get(:@shadow)
+      pictures = [hud.base_surface] + (strips ? strips.instance_variable_get(:@surfaces) : [])
+      pictures.compact.map { |surface| surface.instance_variable_get(:@sprite) }.count { |shown| shown && shown.visible }
+    end
+    whole = drawn.call
+    $scene_now = :map
+    frame
+    check("a HUD hidden as its scene ends leaves no shadow of a box no longer drawn [its box and two strips before, pictures after]", [whole, drawn.call], [3, 0])
+    hud.close
 
     # What the game left on a viewport it frees moves onto a hidden one, or is freed with it where it
     # cannot move, since RGSS ends the game when the collector frees it later (RGSS301.dll at

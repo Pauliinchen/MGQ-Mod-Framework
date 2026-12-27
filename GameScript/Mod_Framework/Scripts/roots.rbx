@@ -2,6 +2,7 @@
 #  roots.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Ended the fade of a hidden root whose pictures are freed
 #      Paulinchen  2026-12-24: Hid the pictures of a hidden root once instead of on every frame, and looked through a root's parts for
 #                              pictures of their own only once its parts changed
 #                            - Went only through the parts with pictures of their own as it places them
@@ -847,9 +848,12 @@ module Mod_Framework
           false
         end
 
-        # Frees its pictures and those of every part it holds.
+        # Frees its pictures and those of every part it holds; hidden, it has nothing left to fade out.
+        #
+        # @remarks A hidden root is not painted, so pictures made anew would show its shadow round an empty box.
         def release_surfaces
           super
+          @fade = 0.0 if @hidden
           @base.dispose if @base
           @base = nil
           release_shadow
