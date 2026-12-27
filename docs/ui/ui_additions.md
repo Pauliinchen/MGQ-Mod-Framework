@@ -118,6 +118,28 @@ a press switches from it, but during an event or a message the buttons stay dimm
 player reads the Message log over it. The Bar is mouse only: no key steps between its
 buttons.
 
+### Your own window in place of an addition's
+
+A mod that brings its own version of an addition's window, such as a message log of its own, gives its
+button the id of the addition's button, alone or after its own prefix and an underscore:
+
+```ruby
+bar = Mod_Framework::Additions::Bar
+bar.button(:camp_log_mf_message_log_button, "Camp log", 4, CampLogWindow, :camp_log_open)
+```
+
+| Button of the framework | Its id |
+|---|---|
+| Message log | `:mf_message_log_button` |
+
+While your button is on the Bar, the framework's is off it and its keybind rests, also while the Bar's row
+is off, so the player sees one button and one window. It does not matter which of the two joined first,
+and only the id counts, never the name. Once your button leaves the Bar, as its window's `on_bar?` says,
+the framework's comes back with its keybind. So end a button's id like one of these only for such a
+window.
+
+### A mod that also runs without the Bar
+
 A mod that must run without the Bar checks it first:
 
 ```ruby
@@ -182,8 +204,8 @@ The Bar claims the band along its whole edge, and the game's message keeps out o
 ## Logs
 
 The Bar logs under `bar:` in the framework's log: each button a mod adds with its keybind, each
-window it opens, switches and closes with its id and why, each refused press with why, the row
-turned on or off, and each shape the player leaves it in with the room it leaves.
+window it opens, switches and closes with its id and why, each refused press with why, each
+button of the framework that rests, with why, and comes back, the row turned on or off, and each shape the player leaves it in with the room it leaves.
 
 <!-- nav -->
 ---

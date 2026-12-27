@@ -2,6 +2,7 @@
 #  bar_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Held the lookup of a row the Bar's and the Quests window's tests share
 #      Paulinchen  2026-12-21: Held the own party's character the Bar's test and the parts table share
 #                            - Gave the own party's character its map sprite, which the Leader HUD reads
 #                            - Created
@@ -73,6 +74,14 @@ def bar_dll(tree, shapes_asked = [])
     { "edges" => { "bottom" => [[520, 32, "10x1 side"]] }, "shapes" => { "10x1 side" => BAR_SHAPE }, "default" => [520, 32, "10x1 side"], "measures" => BAR_MEASURES }
   end
   fake
+end
+
+# Finds a row of Settings > Mods by its key.
+#
+# @param key [Symbol] The row's key.
+# @return [Hash] The row.
+def bar_row(key)
+  Mod_Framework::ModOptions.rows.find { |row| row[:key] == key }
 end
 
 # Opens the map, whose start shows the Bar, with the faces the party frames draw.

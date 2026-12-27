@@ -2,6 +2,7 @@
 #  bar_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a mod's button takes the place of an addition's by its id, whichever joined first, and gives it back
 #      Paulinchen  2026-12-24: Covered the Message log's button, and that a log opened during a message lets no other button or slot through
 #      Paulinchen  2026-12-21: Checked that the Bar and the Leader HUD keep the gaps C# counts their sizes with in a look whose spacing
 #                              unit is 5 px
@@ -24,6 +25,9 @@
 # mods', its keybind has no key until the player binds one, and it switches as theirs do; opened
 # during a message, as Up opens it, the log lets no other button and no slot through. In a look whose spacing unit is 5 px the
 # Bar's slots and frames and the Leader HUD keep the gaps in the pixels C# counts their sizes with.
+# A mod's button whose id ends in an addition's takes its place and its keybind rests, whichever of the
+# two joined first and with the Bar's row off too, until the mod's button goes; with the very same id
+# only one part has it.
 # How the Bar looks is the in-game suite's; its shapes are C#'s (BarShapesTests).
 
 require "objspace"
@@ -60,6 +64,28 @@ BAR_TEST_MOD = <<-RUBY
   end
 RUBY
 
+# An addition's window and a mod's in its place, each with its button and a keybind on P.
+STAND_IN = { "Patch/Mod_Framework/Scripts/additions_diary.rbx" => ["Own_Diary", :diary, "Diary"], "Patch/Better_Diary.rb" => ["Better_Diary", :better_diary, "Better Diary"] }
+
+# Loads one of STAND_IN as if from its file.
+#
+# @param path [String] The file.
+def load_diary(path)
+  name, id, title = STAND_IN[path]
+  Object.__send__(:remove_const, name) if Object.const_defined?(name)
+  eval(<<-RUBY, TOPLEVEL_BINDING, path)
+    module #{name}
+      Mod_Framework::Hotkeys.define(:#{id}, :key => "P", :name => "#{title}", :help => "Opens it.")
+      class Diary < Mod_Framework::UI::Component
+        hotkey :#{id}
+        def self.on_bar?; #{id == :diary ? 'true' : '$better_on_bar'}; end
+        def render; dialog("#{title}", id: :#{id}) { text "A page." }; end
+      end
+      Mod_Framework::Additions::Bar.button(:#{id}_button, "#{title}", 100, Diary, :#{id})
+    end
+  RUBY
+end
+
 # The spacing unit of the look the Bar is shown in last, in pixels, which no built-in look has.
 WIDE_SPACING = 5
 
@@ -83,14 +109,6 @@ def steady_objects
     count
   end
   without_collector(counting) { ObjectSpace.trace_object_allocations { yield } }
-end
-
-# Finds a row of Settings > Mods by its key.
-#
-# @param key [Symbol] The row's key.
-# @return [Hash] The row.
-def bar_row(key)
-  Mod_Framework::ModOptions.rows.find { |row| row[:key] == key }
 end
 
 # Lists the names of the frames the Bar shows, read anew.
@@ -285,5 +303,59 @@ in_game_folder do
           "its picture, rows and level bars as its step's facts say, its other gaps in units of 5 px [the Bar's, the Leader HUD's gaps]",
           [[gap.call(by_id.call("bar_slots")), gap.call(by_id.call("bar_party"))], stack_gaps.call(hud.root.engine)],
           [[BAR_MEASURES["cell_gap"]] * 2, [WIDE_SPACING, BAR_HUD_FACTS["picture_gap"], BAR_HUD_FACTS["row_gap"], 2 * WIDE_SPACING, BAR_HUD_FACTS["level_gap"]]])
+  end
+end
+
+# A mod's window in place of an addition's, by its button's id, in both orders of joining.
+[STAND_IN.keys, STAND_IN.keys.reverse].each do |order|
+  in_game_folder do
+    tree = FakeTree.new
+    fake = bar_dll(tree)
+    fake.answer("quickslots.read") { |_request| Array.new(10) }
+    fake.answer("quickslots.look") { |_request| Array.new(10) { [nil, nil, []] } }
+    fake.answer("quickslots.gate") { |_gates| nil }
+    boot_tree(fake, :game => BAR_GAME) do
+      bar = Mod_Framework::Additions::Bar
+      $game_party = Struct.new(:leader, :all_members).new(BarActor.new(1, "Alice"), [BarActor.new(1, "Alice")])
+      $game_system = Struct.new(:menu_disabled).new(false)
+      $better_on_bar = true
+      shown = lambda { bar.entries.count { |entry| bar.on_bar?(entry.window) } }
+      others = shown.call
+      order.each { |path| load_diary(path) }
+      step = open_bar_map
+      3.times { step.call }
+      press_p = lambda do
+        $keys = { 0x50 => 3 }
+        step.call
+        $keys = nil
+        step.call
+        opened = bar.open_id.to_s
+        bar.close("the test")
+        step.call
+        opened
+      end
+      seen = lambda { [shown.call - others, bar.tooltip(Own_Diary::Diary), bar.tooltip(Better_Diary::Diary)] }
+      taken = [seen.call, press_p.call]
+      parts = lambda { bar.instance_variable_get(:@buttons).count { |button| button.component.__send__(:__mount).node.params[:id] == :diary_button } }
+      turn_row = lambda { Mod_Framework::Options.step(bar_row(Mod_Framework::Additions::BAR_OPTION), 1) }
+      turn_row.call
+      step.call
+      taken << press_p.call
+      turn_row.call
+      $better_on_bar = false
+      2.times { step.call }
+      back = [seen.call, press_p.call]
+      check("#{order.map { |path| File.basename(path) }.join(' before ')}: the mod's button shows alone and P opens its window, with the Bar's row off too, and the " \
+            "addition's comes back once the mod's goes [buttons, the addition's tooltip, the mod's], P's window, P's with the row off",
+            [taken, back], [[[1, "", "Better Diary (P)"], "better_diary", "better_diary"], [[1, "Diary (P)", "Better Diary (P)"], "diary"]])
+
+      bar.button(:diary_button, "Better Diary", 100, Better_Diary::Diary, :better_diary)
+      2.times { step.call }
+      hidden = [parts.call, press_p.call]
+      $better_on_bar = true
+      2.times { step.call }
+      check("a mod's button of the addition's very id leaves one part of that id while it is hidden and while it shows [parts, P's window]",
+            [hidden, [parts.call, press_p.call]], [[1, "diary"], [1, "better_diary"]])
+    end
   end
 end

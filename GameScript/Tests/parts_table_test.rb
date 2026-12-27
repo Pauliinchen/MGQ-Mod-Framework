@@ -176,6 +176,7 @@ in_game_folder do
     party = %w[Alice Tamamo Alma Erubetie].each_with_index.map { |name, place| BarActor.new(place + 1, name) }
     $game_party = Struct.new(:leader, :all_members).new(party[0], party)
     $game_system = Object.new
+    Mod_Framework::Speech.instance_variable_set(:@installed, true)
     open_bar_map.call
     tops = Mod_Framework::UI::Engine::Layer.tops
     note_screen("Leader HUD", tops.find { |top| top.id.to_s == Mod_Framework::Additions::LeaderHud::ID.to_s })

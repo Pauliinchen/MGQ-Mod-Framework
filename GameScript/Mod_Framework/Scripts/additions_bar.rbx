@@ -2,6 +2,8 @@
 #  additions_bar.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Let a mod's button of an addition's id take that button's place, its keybind resting until the mod's button goes
+#                            - Took an addition's button off the Bar and let its keybind rest while its own window says so, as while its row is off
 #      Paulinchen  2026-12-24: Lit a window button's plate as an even square around its icon's box, over the box's shadow
 #                            - Kept the buttons held back during an event or a message while a window of the Bar is open, such as the Message log opened by Up
 #                            - Named a new button's keybind in the log by its action, so a button added while the scripts load reads no key before the DLL starts
@@ -44,7 +46,8 @@ module Mod_Framework
     # a button's keybind opens its window, closes it when it is open, and switches from the open one;
     # one window is open at a time. A window class tells when its button is on the Bar by its own
     # on_bar? and when the button carries the badge by its badge?; without them the button is always
-    # there and has no badge.
+    # there and has no badge. An addition's button rests, off the Bar with its keybind, while its
+    # own row is off and while a mod's button stands in for it (stands_in?).
     #
     # It must never interrupt the game, so every entry point rescues. What it asks every frame makes
     # no object while nothing it follows changes: it keeps what it worked out until then and walks
@@ -105,6 +108,9 @@ module Mod_Framework
       # Why a press of a button that is not shown now is refused.
       NOT_ON_BAR = "not on the Bar now"
 
+      # Why an addition's button rests while no mod's button takes its place, for the log.
+      NOT_WANTED = "its window is not there now"
+
       # The tooltip of a window without a button on the Bar, and the key's name of a keybind
       # without a key.
       NO_TOOLTIP = "".freeze
@@ -124,8 +130,11 @@ module Mod_Framework
       # @!attribute icon_index [Integer] Its icon: an IconSet index.
       # @!attribute window [Class] The component class of the window it opens, which tells it apart.
       # @!attribute keybind [Symbol, nil] The keybind's action in Hotkeys that presses it.
-      # @!attribute mod [String] The mod that put it on the Bar, for the log.
-      Entry = Struct.new(:id, :name, :icon_index, :window, :keybind, :mod)
+      # @!attribute mod [String] The mod that put it on the Bar, for the log; UI Additions for an addition.
+      # @!attribute addition [Boolean] Whether it is an addition's.
+      # @!attribute stand_ins [Array<Entry>] The mods' buttons that take its place while they show.
+      # @!attribute resting [Boolean] Whether it rested as the map last looked, see rests?.
+      Entry = Struct.new(:id, :name, :icon_index, :window, :keybind, :mod, :addition, :stand_ins, :resting)
 
       # A button on the Bar as it shows.
       #
@@ -204,7 +213,9 @@ module Mod_Framework
 
       # Puts a button on the Bar that opens a window of the calling mod, after those there; a second
       # call for the same window takes the first one's place. The window class may answer on_bar?
-      # (whether its button shows now) and badge? (whether it carries the badge dot).
+      # (whether its button shows now) and badge? (whether it carries the badge dot). A mod that
+      # brings its own window in place of an addition's gives its button the addition's id, alone or
+      # after its own prefix, see stands_in?.
       #
       # @param id [Symbol] The button's id.
       # @param name [String] Its name, the first line of its tooltip, such as "Quests".
@@ -214,17 +225,64 @@ module Mod_Framework
       #   while it is on the Bar; its window's own opener opens the window while the Bar is off.
       # @return [Boolean] Whether it was put there.
       def self.button(id, name, icon_index, window_class, keybind = nil)
-        mod = UI::Engine::Errors.mod(caller)
+        trace = caller
+        addition = trace.first.to_s =~ Logging::OWN_FILES ? true : false
+        mod = addition ? NAME : UI::Engine::Errors.mod(trace)
         unless id.is_a?(Symbol) && window_class.is_a?(Class)
           log("a button of #{mod} refused: it takes a Symbol id and a window class, not #{id.inspect} and #{window_class.inspect}")
           return false
         end
 
         @entries.reject! { |each| each.window == window_class }
-        @entries << Entry.new(id, name.to_s, icon_index.to_i, window_class, keybind, mod)
+        @entries << Entry.new(id, name.to_s, icon_index.to_i, window_class, keybind, mod, addition, [], false)
+        @entries.each { |entry| entry.stand_ins = entry.addition ? @entries.select { |other| !other.addition && stands_in?(other.id, entry.id) } : [] }
         @serial += 1
         log("button #{name} added by #{mod}, keybind #{keybind || 'none'}")
         true
+      end
+
+      # Tells whether a mod's button takes the place of an addition's while it shows: by its id alone,
+      # which is the addition's or ends with it after a prefix and "_", such as
+      # :my_mod_quests_button for :quests_button.
+      #
+      # @param id [Symbol] The id of the mod's button.
+      # @param addition [Symbol] The id of the addition's button.
+      # @return [Boolean] Whether it does.
+      def self.stands_in?(id, addition)
+        id == addition || id.to_s.end_with?("_#{addition}")
+      end
+
+      # Tells whether a window's button rests now, off the Bar with its keybind: an addition's while
+      # its window's on_bar? says no, as with its row off, or while a mod's button in its place shows.
+      #
+      # @param window [Class] The window's component class.
+      # @return [Boolean] Whether it does.
+      def self.rests?(window)
+        index = 0
+        index += 1 while index < @entries.size && @entries[index].window != window
+        return false unless index < @entries.size && @entries[index].addition
+
+        !wanted?(window) || taken?(@entries[index])
+      end
+
+      # Tells whether a mod's button in the place of an addition's shows now.
+      #
+      # @param entry [Entry] The addition's button.
+      # @return [Boolean] Whether one does.
+      def self.taken?(entry)
+        index = 0
+        index += 1 while index < entry.stand_ins.size && !wanted?(entry.stand_ins[index].window)
+        index < entry.stand_ins.size
+      end
+      private_class_method :taken?
+
+      # Tells the id a button's part takes: its own, but none for a mod's of an addition's very id
+      # while the addition's shows, so one part at a time has the id UI.patch finds it by.
+      #
+      # @param entry [Entry] The button.
+      # @return [Symbol, nil] The id.
+      def self.part_id(entry)
+        entry.addition || @entries.none? { |other| other.addition && other.id == entry.id && !rests?(other.window) } ? entry.id : nil
       end
 
       # Lists the buttons mods put on the Bar.
@@ -274,14 +332,13 @@ module Mod_Framework
         key == Options::Keys::NONE ? NO_KEY : key
       end
 
-      # Takes a button onto the Bar as it mounts, after those there, with the presses of its keybind
-      # while the Bar's row is on.
+      # Takes a button onto the Bar as it mounts, after those there, with the presses of its keybind.
       #
       # @param button [Button] The button.
       def self.join(button)
         @buttons.reject! { |each| each.window == button.window }
         @buttons << button
-        Hotkeys.claim(button.hotkey, HOLDER) if button.hotkey && Additions.bar?
+        hold_keybind(button.window, button.hotkey)
       end
 
       # Takes a button off the Bar as it unmounts and gives the presses of its keybind back.
@@ -290,23 +347,64 @@ module Mod_Framework
       def self.leave(window)
         gone = @buttons.find { |each| each.window == window }
         @buttons.delete(gone)
-        Hotkeys.release(gone.hotkey, HOLDER) if gone && gone.hotkey
+        hold_keybind(window, gone.hotkey) if gone
       end
+
+      # Holds a button's keybind while the button is on the Bar and the Bar's row is on, where the Bar
+      # reads it, and while the button rests, where nobody does; else gives it back.
+      #
+      # @param window [Class] The window of the button.
+      # @param action [Symbol, nil] The keybind's action, nil for none.
+      def self.hold_keybind(window, action)
+        return unless action
+
+        (Additions.bar? && button_of(window)) || rests?(window) ? Hotkeys.claim(action, HOLDER) : Hotkeys.release(action, HOLDER)
+      end
+      private_class_method :hold_keybind
 
       # Holds the keybinds of the buttons and the quickslots while the Bar's row is on and gives them
       # back while it is off, so each window's own opener opens it then; logs each change.
       #
       # @param holds [Boolean] Whether the Bar shows by its row.
       def self.hold_keybinds(holds)
+        note_resting
         return if holds == @holds
 
         @holds = holds
-        (@buttons.map { |button| button.hotkey }.compact + Quickslots::HOTKEYS).each do |action|
-          holds ? Hotkeys.claim(action, HOLDER) : Hotkeys.release(action, HOLDER)
-        end
+        @buttons.each { |button| hold_keybind(button.window, button.hotkey) }
+        Quickslots::HOTKEYS.each { |action| holds ? Hotkeys.claim(action, HOLDER) : Hotkeys.release(action, HOLDER) }
         log(holds ? "on by its row, keybinds held" : "off by its row, keybinds given back")
       end
       private_class_method :hold_keybinds
+
+      # Follows each addition's button going to rest and coming back, its keybind with it, also while
+      # the Bar's row is off; logs each change.
+      def self.note_resting
+        index = 0
+        while index < @entries.size
+          entry = @entries[index]
+          index += 1
+          resting = rests?(entry.window)
+          next if resting == entry.resting
+
+          entry.resting = resting
+          @serial += 1
+          hold_keybind(entry.window, entry.keybind)
+          log(resting ? "#{entry.id} and its keybind rest: #{resting_reason(entry)}" : "#{entry.id} is back")
+        end
+      end
+      private_class_method :note_resting
+
+      # Tells why an addition's button rests, for the log.
+      #
+      # @param entry [Entry] The button.
+      # @return [String] Why.
+      def self.resting_reason(entry)
+        return NOT_WANTED unless taken?(entry)
+
+        "in its place #{entry.stand_ins.select { |each| wanted?(each.window) }.map { |each| "#{each.id} of #{each.mod}" }.join(', ')}"
+      end
+      private_class_method :resting_reason
 
       # Tells the id of the window of a Bar button open now, such as for a box that hides under it.
       #
@@ -428,17 +526,26 @@ module Mod_Framework
         (open_window == window ? 1 : 0) | (dimmed ? 2 : 0) | (on_bar?(window) ? 4 : 0) | (badge?(window) ? 8 : 0)
       end
 
-      # Tells whether a window's button is on the Bar now: always, unless the window class answers
-      # otherwise through on_bar?.
+      # Tells whether a window's button is on the Bar now: unless it rests or its window class says no.
       #
       # @param window [Class] The window's component class.
       # @return [Boolean] Whether it is.
       def self.on_bar?(window)
+        wanted?(window) && !rests?(window)
+      end
+
+      # Tells whether a window class wants its button on the Bar now: always, unless its on_bar? says
+      # no.
+      #
+      # @param window [Class] The window's component class.
+      # @return [Boolean] Whether it does.
+      def self.wanted?(window)
         window.respond_to?(:on_bar?) ? (window.on_bar? ? true : false) : true
       rescue => e
         log_once([:on_bar, window], "whether #{window} is on the Bar failed: #{Logging.failure(e)}")
         false
       end
+      private_class_method :wanted?
 
       # Tells whether a window's button carries the badge now, as the window class's badge? answers,
       # never while the window is open.
@@ -626,12 +733,29 @@ module Mod_Framework
 
       # Presses the buttons whose keybinds went down, once every keybind was looked at, since a
       # press opens and closes windows.
+      #
+      # @remarks The first keybind that asks for a key takes its press, so a button that shows asks
+      #   before one that does not.
       def self.press_by_keybinds
-        pressed = nil
-        @buttons.each { |button| (pressed ||= []) << button.window if button.hotkey && Hotkeys.pressed?(button.hotkey) }
+        pressed = pressed_buttons(false, pressed_buttons(true, nil))
         pressed.each { |window| press(window, "keybind") } if pressed
       end
       private_class_method :press_by_keybinds
+
+      # Lists the buttons whose keybinds went down, but for those that rest.
+      #
+      # @param shown [Boolean] Whether to look at those on the Bar now or at the others.
+      # @param pressed [Array<Class>, nil] The windows of those found before, nil for none.
+      # @return [Array<Class>, nil] Those and the windows of these, nil for none.
+      def self.pressed_buttons(shown, pressed)
+        @buttons.each do |button|
+          next unless button.hotkey && on_bar?(button.window) == shown && !rests?(button.window) && Hotkeys.pressed?(button.hotkey)
+
+          (pressed ||= []) << button.window
+        end
+        pressed
+      end
+      private_class_method :pressed_buttons
 
       # Notes a change of the screen's size or the UI Size, which the Bar's shapes follow.
       def self.screen_changed
@@ -1158,13 +1282,16 @@ module Mod_Framework
           end
         end
 
-        # Describes the buttons' group, its rows centered: the button each mod put on the Bar.
+        # Describes the buttons' group, its rows centered: the button each mod put on the Bar, but for
+        # those that rest.
         #
         # @param group [Array<Integer>] Its width and rows.
         def buttons(group)
           stack id: BUTTONS_ID, row: true, wrap: true, spacing: 0, width: group[0], height: group[1] * Bar.measure("line"), justify: :center, align_self: :start do
             Bar.entries.each do |entry|
-              bar_button id: entry.id, key: entry.id, name: entry.name, icon_index: entry.icon_index, hotkey: entry.keybind, window_class: entry.window
+              next if Bar.rests?(entry.window)
+
+              bar_button id: Bar.part_id(entry), key: entry.window, name: entry.name, icon_index: entry.icon_index, hotkey: entry.keybind, window_class: entry.window
             end
           end
         end
@@ -1176,6 +1303,7 @@ module Mod_Framework
         @open = nil
         @closing = {}
         @holds = nil
+        @entries.each { |entry| entry.resting = false }
       end
 
       Run.on_start(LOG_TAG, :dll => true) { Mod_Framework::Additions::Bar.install }
