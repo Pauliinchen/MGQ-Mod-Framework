@@ -2,6 +2,7 @@
 #  hooks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Kept the hooks of methods whose code the framework replaces
 #      Paulinchen  2026-12-26: Ran a method's original from its wrapped code itself, which leaves one call of the hooks open around it
 #                            - Let an after block end what the block before the method began, however the call ends
 #      Paulinchen  2026-12-25: Named who changes a method: the tags that hook it and the mods that define it
@@ -987,6 +988,27 @@ module Mod_Framework
         relink_all
         report if @live
       end
+    end
+
+    # Runs a block that puts new code in the place of the game's, as the screen's drawing classes do.
+    # Every hook is out of its method meanwhile and goes over the new code afterwards, so what the new
+    # code keeps of the game's is the game's alone and each hook runs once a call.
+    #
+    # @remarks A method a script defined again between or over its hooks is left as it is, since its
+    #   code cannot be told from the game's.
+    # @yield Defines the methods.
+    # @return [Object] What the block returns.
+    def self.replacing
+      placed = @chains.reject { |(owner, name), chain| defined_again?(owner, name) || chain.any? { |wrap| wrap.over_foreign } }
+      placed.each { |(owner, name), chain| owner.send(:alias_method, name, chain[0].original) }
+      yield
+    ensure
+      (placed || {}).each do |(owner, name), chain|
+        owner.send(:alias_method, chain[0].original, name)
+        owner.send(:alias_method, name, @linked[[owner, name]])
+        @wraps[[owner, name]] = [owner.instance_method(name), @wraps[[owner, name]][1]]
+      end
+      look_at_answers
     end
 
     # Tells whether scripts load now, see loading.

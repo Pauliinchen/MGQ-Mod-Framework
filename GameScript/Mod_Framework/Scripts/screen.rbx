@@ -2,6 +2,7 @@
 #  screen.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Kept the hooks of the methods the drawing classes replace
 #      Paulinchen  2026-12-26: Dropped the contents a window still has put off as it is disposed
 #      Paulinchen  2026-12-24: Put the contents of a window still being made off until something asks for them
 #                            - Left the marking of the picture for an empty name to the bitmap itself
@@ -323,7 +324,7 @@ module Mod_Framework
     def self.install_classes
       return unless known?
 
-      Mod_Framework.load_script("screen_classes")
+      Hooks.replacing { Mod_Framework.load_script("screen_classes") }
       @classes = true
       log("changed the drawing classes for the screen's sizes and the map zoom")
     rescue Exception => e

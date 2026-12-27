@@ -2,6 +2,7 @@
 #  screen_transition_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a mod's hooks of the methods that show the screen run above 640x480
 #      Paulinchen  2026-12-26: Checked the work a wipe does ahead
 #      Paulinchen  2026-12-24: Loaded the pictures' script, which the wipe asks for addresses
 #      Paulinchen  2026-12-21: Created
@@ -105,6 +106,17 @@ check("F6 and F5 held through a transition the framework draws change nothing, a
       [canvases.uniq, $logged.grep(/refused the (ratio|fullscreen) key: the framework draws a screen transition/).size,
        $game_ini["WindowedRatio"], screen.full?, Mod_Framework::Screen::Layer.canvas],
       [[[1280, 960]], 2 * BATTLE_FADE, "1", false, [960, 720]])
+
+shown = []
+showing = Mod_Framework::Screen::DrawnWindow::SHOWING.select { |name| Graphics.respond_to?(name) }
+showing.each { |name| Mod_Framework::Hooks.before(Graphics.singleton_class, name, "A mod") { shown << name } }
+Graphics.freeze
+Graphics.transition(1)
+Graphics.fadeout(1)
+Graphics.fadein(1)
+Graphics.snap_to_bitmap
+Graphics.wait(1) if showing.include?(:wait)
+check("a mod's hooks run on each method that shows the screen", shown.uniq.sort, showing.sort)
 
 snap = Graphics.singleton_class.instance_method(:mf_native_snap_to_bitmap)
 Graphics.define_singleton_method(:mf_native_snap_to_bitmap) { raise NoMemoryError, "failed to allocate memory" }
