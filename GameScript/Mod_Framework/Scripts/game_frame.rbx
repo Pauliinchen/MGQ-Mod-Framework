@@ -261,8 +261,7 @@ module Mod_Framework
     # whether the character can pay, since a mod may make a cost slow to tell.
     #
     # @remarks The costs are wrapped as the first list draws, since the mods of a save load as the
-    #   player enters it, and what they add to a cost is kept only by a wrap outside theirs. The class
-    #   that has a cost is wrapped, since a wrap in Game_Actor would hide what a later mod changes there.
+    #   player enters it, and what they add to a cost is kept only by a wrap outside theirs.
     def self.skill_costs
       return unless defined?(::Window_SkillList)
 

@@ -2,7 +2,8 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked that a hidden frameless window keeps what the game sets its visible to and is drawn on a strip
+#      Paulinchen  2026-12-27: Checked that a pick runs each wrap once where the menu is patched before every command window
+#                            - Checked that a hidden frameless window keeps what the game sets its visible to and is drawn on a strip
 #                            - Told the Equipment Window's key help where cancel only goes back, as the DLL does
 #      Paulinchen  2026-12-26: Checked when the windows a scene makes at once get their views
 #                            - Checked that no window is kept once one is made whose class and the class it is built on are both replaced
@@ -290,6 +291,26 @@ in_game_folder do
     choices = Window_Choices.new
     choices.start
     check("a window that sets its own height keeps it when the patches leave its rows as many", [choices.height, choices.instance_variable_get(:@list)[0][:name]], [120, "First of all"])
+  end
+end
+
+# A mod changes the menu, and one loaded after it every command window: the menu, hooked before the
+# class it is built on, still runs each wrap of a pick once.
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => lambda { define_game_lists; define_menu_windows }) do
+    equip_party
+    $save_wraps = 0
+    load_mod("Patch/Menu_First.rb", "Mod_Framework::UI.patch(\"Window_MenuCommand\") { |menu| menu.on(\"#save\", :click) { |original| $save_wraps += 10; original.call } }")
+    frame
+    load_mod("Patch/Any_Commands.rb", ANY_COMMANDS)
+    frame
+    menu = Window_MenuCommand.new
+    menu.update
+    saved = []
+    menu.set_handler(:save, lambda { saved << :saved })
+    confirm_row(menu, 8)
+    check("a pick on the menu runs the wraps of its patch and of a later one on every command window once each", [$save_wraps, saved], [11, [:saved]])
   end
 end
 

@@ -4,6 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-27: Kept the hooks of methods whose code the framework replaces
 #                            - Handed the method's block to a wrap that runs it itself
+#      Paulinchen  2026-12-27: Had a hook of a method its class inherits run the method the parent has at the call, not at the hook
+#                            - Kept the hooks of methods whose code the framework replaces
 #      Paulinchen  2026-12-26: Ran a method's original from its wrapped code itself, which leaves one call of the hooks open around it
 #                            - Let an after block end what the block before the method began, however the call ends
 #      Paulinchen  2026-12-25: Named who changes a method: the tags that hook it and the mods that define it
@@ -920,9 +922,32 @@ module Mod_Framework
     #   the class does not have.
     def self.code_location(owner, name)
       chain = @chains[[owner, name]]
-      owner.instance_method(chain ? chain[0].original : name).source_location
+      location = owner.instance_method(chain ? chain[0].original : name).source_location
+      return location unless chain && location && location[0] == __FILE__
+
+      parent = parent_with(owner, name)
+      parent && code_location(parent, name)
     rescue NameError
       nil
+    end
+
+    # Finds where a class inherits a method from.
+    #
+    # @param owner [Module] The class.
+    # @param name [Symbol] The method.
+    # @return [Module, nil] The nearest class or module above that has the method itself, nil for none.
+    def self.parent_with(owner, name)
+      above = owner.ancestors - [owner] + (owner.respond_to?(:superclass) ? [owner.superclass] : [])
+      above.compact.find { |each| (each.method_defined?(name) || each.private_method_defined?(name)) && own?(each, name) }
+    end
+
+    # Tells whether a class has a method itself and does not only inherit it.
+    #
+    # @param owner [Module] The class.
+    # @param name [Symbol] The method.
+    # @return [Boolean] Whether it has.
+    def self.own?(owner, name)
+      owner.instance_method(name).owner == owner
     end
 
     # Tells whether a method was defined again after its newest wrap came.
@@ -1202,11 +1227,12 @@ module Mod_Framework
       hidden = if owner.private_method_defined?(name) then :private
                elsif owner.protected_method_defined?(name) then :protected
                end
+      signature = params ? params.each_with_index.map { |param, index| optional && index >= optional[0] ? "#{param} = #{UNSET_CODE}" : param } : ['*args']
       wrap.over_foreign = defined_again?(owner, name)
+      pass_up(owner, name, signature, params, optional, hidden) unless own?(owner, name)
       owner.send(:alias_method, original, name)
       WRAPS << wrap
       body = wrap.code("$mod_framework_wraps[#{WRAPS.size - 1}]", params)
-      signature = params ? params.each_with_index.map { |param, index| optional && index >= optional[0] ? "#{param} = #{UNSET_CODE}" : param } : ['*args']
       noted = "rescue ::SystemStackError\n#{HOOKS_CODE}.overflowed(#{named(owner, name).inspect})\nraise"
       owner.class_eval("def #{name}(#{(signature + ['&block']).join(', ')})\n#{body}\n#{noted}\nend", __FILE__, __LINE__)
       owner.send(hidden, name) if hidden
@@ -1217,6 +1243,24 @@ module Mod_Framework
       @foreign.delete([owner, name])
       note_wrap(owner, name, wrap)
       look_at_answers(name)
+    end
+
+    # Gives a class a method that runs the one it inherits, which its hooks then wrap.
+    #
+    # @remarks An alias of an inherited method keeps the parent's code as it is at that moment, so what
+    #   a script loaded later puts in the parent's method would never run in this class.
+    # @param owner [Module] The class.
+    # @param name [Symbol] The method it inherits.
+    # @param signature [Array<String>] Its arguments as the wrapped method takes them.
+    # @param params [Array<String>, nil] The names of its arguments, nil for a varying number.
+    # @param optional [Array<Integer>, nil] The required and all of them where the wrap leaves out
+    #   optional ones the call did not give.
+    # @param hidden [Symbol, nil] :private or :protected for a method that is.
+    def self.pass_up(owner, name, signature, params, optional, hidden)
+      names = params || ["*args"]
+      call = Original.nested_call(names, optional ? optional[0] : names.size) { |given| "super(#{[*given, '&block'].join(', ')})" }
+      owner.class_eval("def #{name}(#{[*signature, '&block'].join(', ')})\n#{call}\nend", __FILE__, __LINE__)
+      owner.send(hidden, name) if hidden
     end
 
     # Links a method's wraps anew from the game's code outward, leaving out each that does not run

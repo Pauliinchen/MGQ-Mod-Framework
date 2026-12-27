@@ -2,7 +2,9 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Kept what the game sets a hidden window's visible to where setting it runs a second hooked visible=
+#      Paulinchen  2026-12-27: Ran a hook once a call where a window class is hooked before the class it is built on
+#                            - Left telling the drawing that a window shows to the hook of its visible in Window_Base
+#                            - Kept what the game sets a hidden window's visible to where setting it runs a second hooked visible=
 #                            - Drew a frameless window whose opacity is that of its background sprite on a strip
 #      Paulinchen  2026-12-26: Gave the windows a scene makes at once their views as they come in sight, the others one a frame
 #                            - Let go of the windows made after one whose class and the class it is built on are both replaced
@@ -513,9 +515,9 @@ module Mod_Framework
           return if @classes[klass]
 
           @classes[klass] = true
-          hook(klass, :initialize) { Hooks.after(klass, :initialize, TAG) { |*_args| Mod_Framework::UI::Engine::GameWindows.made(self) } }
-          hook(klass, :update) { Hooks.after(klass, :update, TAG) { Mod_Framework::UI::Engine::GameWindows.updated(self) } }
-          hook(klass, :call_handler) { Hooks.around(klass, :call_handler, TAG) { |window, args, original| Mod_Framework::UI::Engine::GameWindows.call_handler(window, args[0], original) } }
+          hook(klass, :initialize) { |gate| Hooks.after(klass, :initialize, TAG, nil, :gate => gate) { |*_args| Mod_Framework::UI::Engine::GameWindows.made(self) } }
+          hook(klass, :update) { |gate| Hooks.after(klass, :update, TAG, nil, :gate => gate) { Mod_Framework::UI::Engine::GameWindows.updated(self) } }
+          hook(klass, :call_handler) { |gate| Hooks.around(klass, :call_handler, TAG, nil, :gate => gate) { |window, args, original| Mod_Framework::UI::Engine::GameWindows.call_handler(window, args[0], original) } }
           Adopt.grey_disabled(klass) if klass.method_defined?(:make_command_list)
           install_rows(klass) if klass.method_defined?(:draw_item)
           Hidden.install(klass)
@@ -529,13 +531,13 @@ module Mod_Framework
         #
         # @param klass [Class] The class.
         def self.install_rows(klass)
-          hook(klass, :draw_item) { Hooks.around(klass, :draw_item, TAG) { |window, args, original| Mod_Framework::UI::Engine::GameWindows.draw_item(window, args[0], original) } }
-          hook(klass, :draw_all_items) { Hooks.around(klass, :draw_all_items, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Rows.drawing_all(window, original) } }
+          hook(klass, :draw_item) { |gate| Hooks.around(klass, :draw_item, TAG, nil, :gate => gate) { |window, args, original| Mod_Framework::UI::Engine::GameWindows.draw_item(window, args[0], original) } }
+          hook(klass, :draw_all_items) { |gate| Hooks.around(klass, :draw_all_items, TAG, nil, :gate => gate) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Rows.drawing_all(window, original) } }
           [:change_color, :draw_text, :draw_icon, :draw_face].each do |name|
-            hook(klass, name) { Hooks.around(klass, name, TAG) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Rows.send(name, window, args, original) } }
+            hook(klass, name) { |gate| Hooks.around(klass, name, TAG, nil, :gate => gate) { |window, args, original| Mod_Framework::UI::Engine::GameWindows::Rows.send(name, window, args, original) } }
           end
           (klass.instance_methods + klass.private_instance_methods).grep(Rows::NAMING).each do |name|
-            hook(klass, name) { Hooks.around(klass, name, TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Rows.naming(window, original) } }
+            hook(klass, name) { |gate| Hooks.around(klass, name, TAG, nil, :gate => gate) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::Rows.naming(window, original) } }
           end
         end
         private_class_method :install_rows
@@ -548,27 +550,38 @@ module Mod_Framework
           entry = KeyHelp.key_entry(klass)
           return unless entry
 
-          hook(klass, entry[0]) { Hooks.around(klass, entry[0], TAG) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::KeyHelp.keys(window, original) } }
+          hook(klass, entry[0]) { |gate| Hooks.around(klass, entry[0], TAG, nil, :gate => gate) { |window, _args, original| Mod_Framework::UI::Engine::GameWindows::KeyHelp.keys(window, original) } }
         end
         private_class_method :install_keys
 
         # Hooks a method of a game window class, once along its ancestors: a class that inherits the
-        # method from a class hooked before already runs that hook, and a second one would run it
-        # twice.
+        # method from a hooked class runs that hook, and one of its own would run it twice. The hook of
+        # a class that inherits it is therefore turned off once the class above it is hooked.
         #
         # @param klass [Class] The class.
         # @param name [Symbol] The method.
-        # @yield Hooks the method on the class.
+        # @yieldparam gate [String] The gate the hook runs behind.
         def self.hook(klass, name)
           return unless klass.method_defined?(name) || klass.private_method_defined?(name)
 
           owner = klass.instance_method(name).owner
           return if owner != klass && @hooked[[owner, name]]
 
-          @hooked[[klass, name]] = true
-          yield
+          @hooked[[klass, name]] = owner
+          yield gate_of(klass, name)
+          @hooked.each { |(each, method), from| Hooks.gate(gate_of(each, method), false) if method == name && each < klass && from == owner }
         end
         private_class_method :hook
+
+        # Names the gate a class's hook of a method runs behind.
+        #
+        # @param klass [Class] The class.
+        # @param name [Symbol] The method.
+        # @return [String] The gate.
+        def self.gate_of(klass, name)
+          "#{TAG} #{klass}##{name}"
+        end
+        private_class_method :gate_of
 
         # Hooks the method that makes a class's command list, where it is written, once: a class
         # that only inherits it is hooked where it is written.
@@ -1501,8 +1514,7 @@ module Mod_Framework
           # @param original [Proc] Sets it.
           # @return [Object] What setting it returns.
           def self.set(window, value, original)
-            return set_shown(window, value, original) unless hidden?(window)
-            return original.call(value) if window.instance_variable_get(:@mf_setting_visible)
+            return original.call(value) if !hidden?(window) || window.instance_variable_get(:@mf_setting_visible)
 
             window.instance_variable_set(:@mf_game_visible, value)
             window.instance_variable_set(:@mf_setting_visible, true)
@@ -1532,21 +1544,6 @@ module Mod_Framework
             result
           end
           private_class_method :set_hidden
-
-          # Sets the visible of a window that is not kept hidden and tells GameDrawing.
-          #
-          # @remarks A class hooked before GameDrawing hooks Window_Base, such as the message's, does
-          #   not pass that hook.
-          # @param window [Window_Base] The window.
-          # @param value [Boolean] What the game sets.
-          # @param original [Proc] Sets it.
-          # @return [Object] What setting it returns.
-          def self.set_shown(window, value, original)
-            result = original.call(value)
-            GameDrawing.turned(window, value)
-            result
-          end
-          private_class_method :set_shown
 
           # Hands out the engine's own visible= of a window, bound to it once.
           #

@@ -2,6 +2,7 @@
 #  hooks_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a hook of an inherited method runs what a plugin loaded later puts in the parent's
 #      Paulinchen  2026-12-26: Counted the calls the hooks leave open around nested events
 #                            - Checked that a paired block runs however its call ends
 #      Paulinchen  2026-12-24: Checked a guard written as code and code put into a method
@@ -451,6 +452,32 @@ end
 begun, done = [["second", :before], ["first", :before]], [["first", :after], ["second", :after]]
 check("a paired block runs last for every call that began with its gate on, however it ends, and the plain ones only after a return", ends,
       [[:ran, begun + done + [[:paired, 0]]], ["no camp", begun + [[:paired, 0]]], [:ran, begun + done + [[:paired, 0]]], [:ran, begun + done]])
+
+# Mods hook methods a story scene's window only inherits; a plugin loaded after them changes the parent's.
+class Window_Talk
+  def open_and_wait; [:opened]; end
+  def show_name(name, size = 1); [name, size]; end
+  protected
+  def shown; :old; end
+end
+class Window_Story_Talk < Window_Talk; end
+hooks.before(Window_Story_Talk, :open_and_wait, "first") { $calls << :before }
+hooks.around(Window_Story_Talk, :show_name, "first", nil, :lend => true) { |_window, _args, original| [:around] + original.call }
+hooks.inline(Window_Story_Talk, :shown, "first", :before => "$calls << :inline")
+hooks.after(Window_Story_Talk, :shown, "second") { $calls << :after }
+class Window_Talk
+  alias plugin_open_and_wait open_and_wait
+  def open_and_wait; [:name_cleared] + plugin_open_and_wait; end
+  def show_name(name, size = 2); [:plugin, name, size]; end
+  def shown; :new; end
+  protected :shown
+end
+$calls.clear
+window = Window_Story_Talk.new
+check("each kind of hook of an inherited method runs what a plugin loaded later put in the parent's, with its arguments and its protection [results, blocks, protected]",
+      [[window.open_and_wait, window.show_name("Alice"), window.show_name("Alice", 3), window.send(:shown)], $calls, (window.shown rescue $!.class)],
+      [[[:name_cleared, :opened], [:around, :plugin, "Alice", 2], [:around, :plugin, "Alice", 3], :new], [:before, :inline, :after], NoMethodError])
+check("the code of such a method is found where the parent has it", hooks.code_location(Window_Story_Talk, :shown), Window_Talk.instance_method(:shown).source_location)
 
 # An endless loop fills the stack: the innermost hooked methods its error passed are named once.
 $bottom = lambda { Event_Nested.new.run(0) }
