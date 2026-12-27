@@ -2,6 +2,7 @@
 //  ComponentTree.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-28: Told the scripts whether the focused component is the only one of its root the keys reach
 //      Paulinchen  2026-12-27: Asked the scripts for the rows a box that scrolls them needs
 //                            - Told the scripts the least length of a scrollbar's thumb
 //                            - Scrolled a list back to its cursor by confirm and the arrows instead of moving the cursor with
@@ -219,7 +220,7 @@ internal sealed partial class ComponentTree : IUiModel
     /// <summary>
     /// The tree's event, with only what changed since the last: {"rects" => {id => [x, y, width,
     /// height]}, "states" => {id => bits of <see cref="Hovered"/>, <see cref="Pressed"/> and
-    /// <see cref="Focused"/>}, "scroll" => {id => [top, shown, total]}, "padding_cut" => {id => [top,
+    /// <see cref="Focused"/> with <see cref="Alone"/>}, "scroll" => {id => [top, shown, total]}, "padding_cut" => {id => [top,
     /// right, bottom, left] of its padding that gave way}, "events" => [[id, name,
     /// value]], "cues", "taken" => [key codes the tree acted on], "refused" => [[id, why, whether the
     /// component was left out of the tree]], "quiet" => [[hotkey, why it did nothing, whether that is a clash with a game
@@ -303,6 +304,12 @@ internal sealed partial class ComponentTree : IUiModel
     /// The state bit of the component holding the focus.
     /// </summary>
     public const int Focused = 4;
+
+    /// <summary>
+    /// The state bit of a component holding the focus that is the only one of its root the keys reach,
+    /// so the mark of the focus tells the player nothing; told of a box that scrolls alone.
+    /// </summary>
+    public const int Alone = 8;
 
     /// <summary>Windows' code of Tab.</summary>
     public const int TabKey = 0x09;
@@ -2496,7 +2503,7 @@ internal sealed partial class ComponentTree : IUiModel
 
     /// <summary>
     /// Builds the states that changed since the last report: hover, a press the pointer stays on,
-    /// and the focus.
+    /// the focus and whether it is alone.
     /// </summary>
     /// <returns>Each changed component's bits, 0 for one that lost its state.</returns>
     private RubyHash States()
@@ -2513,6 +2520,7 @@ internal sealed partial class ComponentTree : IUiModel
         Mark(_hover is { } hovered && !InLayerWindow(hovered) && Focus.Enabled(hovered) ? hovered : null, Hovered);
         Mark(_pressed == _hover ? _pressed : null, Pressed);
         Mark(_focus, Focused);
+        Mark(_focus is { Kind: NodeKind.Box, Scroll: true } box && Focus.Order(Focus.RootOf(box), box).Count == 1 ? box : null, Alone);
         var states = new RubyHash();
         foreach ((int id, int bits) in now)
         {

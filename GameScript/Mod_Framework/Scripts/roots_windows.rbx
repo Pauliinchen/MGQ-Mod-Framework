@@ -2,6 +2,7 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-28: Drew the frame of the focus whole around a box that scrolls, and none where only that box takes the focus
 #      Paulinchen  2026-12-27: Let a box hold only some of the rows it scrolls, told the rows in sight, and scrolled to a row
 #      Paulinchen  2026-12-24: Told the part a cover lies there for, such as an open wheel
 #                            - Took how opaque a box's background and frame draw as an option
@@ -338,6 +339,9 @@ module Mod_Framework
         # Room between what a box scrolls and its scrollbar.
         BAR_GAP = 2
 
+        # Room between a box's frame and its scrollbar.
+        FRAMED_BAR_INSET = 1
+
         # Room between the edge of a box without a frame that takes the focus and what it holds,
         # where the frame it shows while it has the focus draws.
         FOCUS_ROOM = Style::GAP
@@ -538,33 +542,33 @@ module Mod_Framework
           unless focused? && !@options[:border].nil?
             canvas.border(0, 0, canvas.width, canvas.height, border_look, border_px, :opacity => plate_opacity, :of => shade_base)
           end
-          draw_focus(canvas) if focused? && !framed?
+          draw_focus(canvas) if focus_frame?
           draw_container(canvas)
           top, right, _bottom, left = title_edges
           draw_title(canvas, left, top, canvas.width - left - right) if titled?
         end
 
-        # Draws its scrollbar at its right, on the picture of what it scrolls, and the frame whose edge
-        # is the primary color around it while a key gave it the focus to scroll it; a box without a
-        # frame draws that frame around the picture, in the room it keeps for it.
+        # Draws its scrollbar at its right, on the picture of what it scrolls, and there the part of
+        # the frame of the focus that the picture lies over; draw draws the part around the picture.
         #
         # @param canvas [Canvas] Where it draws, the box's own place.
         def draw_part(canvas)
-          draw_focus(canvas) if focused? && framed?
-          return unless @scrolling
-
-          top, shown, total = @scrolling
-          inside = padding_sides
-          canvas.scrollbar(canvas.width - bar_inset - Style::SCROLLBAR_WIDTH, inside[0], canvas.height - inside[0] - inside[2], top, shown, total)
+          if @scrolling
+            top, shown, total = @scrolling
+            inside = padding_sides
+            canvas.scrollbar(canvas.width - bar_inset - Style::SCROLLBAR_WIDTH, inside[0], canvas.height - inside[0] - inside[2], top, shown, total)
+          end
+          draw_focus(canvas) if focus_frame?
         end
 
-        # Takes its state from C#; a scrolling box that took or lost the focus draws what it scrolls anew.
+        # Takes its state from C#; a scrolling box draws what it scrolls anew as its frame of the focus
+        # comes or goes.
         #
-        # @param bits [Integer] The bits of hover, press and focus.
+        # @param bits [Integer] The bits of hover, press, focus and the only key stop.
         def state=(bits)
-          focus_changed = (bits.to_i ^ @state.to_i) & Tree::FOCUSED != 0
+          framed = focus_frame?
           super
-          redraw_content if focus_changed && scrolls_part?
+          redraw_content if scrolls_part? && framed != focus_frame?
         end
 
         # Tells where the part it scrolls shows on the screen: inside its padding, out to its frame at
@@ -637,6 +641,14 @@ module Mod_Framework
           scroll_to(target)
         end
 
+        # Tells whether it draws the frame whose edge is the primary color: it holds the focus, and
+        # another part of its root could, since the frame tells the player nothing otherwise.
+        #
+        # @return [Boolean] Whether it does.
+        def focus_frame?
+          focused? && @state & Tree::ALONE == 0 && (scrolls_part? || !framed?)
+        end
+
         # Tells whether it draws its frame.
         #
         # @return [Boolean] Whether it does.
@@ -661,12 +673,13 @@ module Mod_Framework
           [title_room, scrolls_part? ? bar_room : 0, 0, 0]
         end
 
-        # Tells the room the scrollbar of a box without a frame takes beside what it scrolls, past its
-        # padding: the scrollbar and its gap.
+        # Tells the room the scrollbar of a framed box takes beside what it scrolls, past its padding,
+        # which holds a part of it: a pixel off the frame, the scrollbar and its gap.
         #
+        # @param padding [Integer] The pixels of the padding at the right.
         # @return [Integer] The pixels.
-        def self.plain_bar_room
-          Style::SCROLLBAR_WIDTH + BAR_GAP
+        def self.framed_bar_room(padding)
+          [BAR_GAP, FRAMED_BAR_INSET + Style::SCROLLBAR_WIDTH + BAR_GAP - padding].max
         end
 
         # Tells the room its scrollbar takes beside what it scrolls: past its padding, the scrollbar
@@ -674,16 +687,14 @@ module Mod_Framework
         #
         # @return [Integer] The pixels.
         def bar_room
-          return Box.plain_bar_room unless framed?
-
-          [BAR_GAP, bar_inset - border_room[1] + Style::SCROLLBAR_WIDTH + BAR_GAP - room_sides[1]].max
+          framed? ? Box.framed_bar_room(room_sides[1]) : Style::SCROLLBAR_WIDTH + BAR_GAP
         end
 
         # Tells how far its scrollbar lies from its right edge: inside its border, a pixel off a frame.
         #
         # @return [Integer] The pixels.
         def bar_inset
-          border_room[1] + (framed? ? 1 : focus_room)
+          border_room[1] + (framed? ? FRAMED_BAR_INSET : focus_room)
         end
 
         # Tells where its title row starts from its edges: inside its border and its padding, or

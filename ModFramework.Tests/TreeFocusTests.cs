@@ -2,6 +2,7 @@
 //  TreeFocusTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-28: Checked that a box that scrolls is told whether it is the only key stop of its window
 //      Paulinchen  2026-12-24: Checked that a chat opened over a dialog gives the keys back to it, and that a chat at rest never takes them, also with its tabs shown
 //                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
 //      Paulinchen  2026-12-08: Checked that a button that closes its root is a key stop the focus starts on only when alone
@@ -505,6 +506,26 @@ public sealed class TreeFocusTests
         _tree.Frame(Adds(Node(3, null, "window"), Node(4, 3, "button", Measured(40, 20))));
         Assert.DoesNotContain("2 focus", Events(_tree.Frame(new RubyHash { { "remove", new RubyArray { 3 } } })));
         Assert.Contains("2 focus", Events(_tree.Frame(new RubyHash { { "focus_in", 1 } })));
+    }
+
+    /// <summary>
+    /// Asserts that the state of a box that scrolls and holds the focus tells whether it is the only
+    /// part of its window the keys reach, anew as another part shows or hides, whatever other windows hold.
+    /// </summary>
+    [Fact]
+    public void State_OfAFocusedBoxThatScrolls_TellsWhetherItIsAlone()
+    {
+        static int State(RubyHash report) => report["states"].AsHash()[2].AsInt();
+
+        RubyHash report = _tree.Frame(Adds(
+            Node(4, null, "window", ("at", Pair(300, 0)), ("hud", true)),
+            Node(5, 4, "button", Measured(50, 20)),
+            Node(1, null, "window", ("at", Pair(0, 0)), ("size", Pair(200, 100))),
+            Node(2, 1, "box", ("scroll", true), ("grow", 1), ("focusable", true)),
+            Node(3, 1, "button", Measured(50, 20), ("visible", false))));
+        Assert.Equal(ComponentTree.Focused | ComponentTree.Alone, State(report));
+        Assert.Equal(ComponentTree.Focused, State(_tree.Frame(Set(3, "visible", true))));
+        Assert.Equal(ComponentTree.Focused | ComponentTree.Alone, State(_tree.Frame(Set(3, "visible", false))));
     }
 
     /// <summary>

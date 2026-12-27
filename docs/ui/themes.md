@@ -119,7 +119,8 @@ A preset that sets a part but leaves out its shades gets them worked out from it
 Every border is one look: the `rim` line outside and the `edge` line inside, on windows, buttons,
 rows, bars, fields, checks and chips alike. An accent shows as a fill, a mark or a text, never as a
 border. The one exception is the focus line: a field typing or not, a box or a row that holds the
-keys draws its `edge` line in `primary`, as MudBlazor's focused field. Buttons, toggle items, chips
+keys draws its `edge` line in `primary`, as MudBlazor's focused field; a box that scrolls draws it only
+where another part of its window takes the keys too. Buttons, toggle items, chips
 and tabs draw no focus line: a filled button or a toggle item that is on darkens, as MudBlazor's
 focused filled button, and an outlined or text button and a tab stand on the picked plate, the tab's
 plate in the one border as a lit row.

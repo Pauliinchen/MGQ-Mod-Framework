@@ -2,6 +2,7 @@
 #  tree.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-28: Named the state of a component that holds the focus as the only one the keys reach
 #      Paulinchen  2026-12-27: Freed the viewports of the views of the game's windows as a scene ends and as F12 empties the tree
 #                            - Had C# take confirm on a component without the focus
 #      Paulinchen  2026-12-25: Had the viewports looked at once for each frame the roots are drawn for
@@ -172,6 +173,10 @@ module Mod_Framework
 
         # The state bit of the component holding the focus, ComponentTree.Focused.
         FOCUSED = 4
+
+        # The state bit of a box that scrolls and holds the focus as the only component of its root the
+        # keys reach, ComponentTree.Alone.
+        ALONE = 8
 
         # The fewest frames between two times every root is sent again, see resync.
         RESYNC_FRAMES = 60

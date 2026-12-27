@@ -2,6 +2,7 @@
 #  message_log.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-28: Drew the lines of the place over the rows as long as those between them
 #      Paulinchen  2026-12-27: Showed every line of the history, only the rows around those in sight made
 #                            - Went to the place before and after by Left and Right
 #                            - Kept with each save where its history had got to
@@ -320,8 +321,9 @@ module Mod_Framework
         row = pinned && MessageLogView.rows(pinned, 1)[0]
         return unless row
 
-        stack padding: [0, PAGE_PADDING + UI::Engine::Box.plain_bar_room.to_f / UI::Engine::Theme.spacing, 0, PAGE_PADDING] do
-          marker_row(row[1])
+        stack row: true, spacing: 0, padding: [0, PAGE_PADDING] do
+          stack(grow: 1) { marker_row(row[1]) }
+          stack(width: UI::Engine::Box.framed_bar_room(PAGE_PADDING * UI::Engine::Theme.spacing)) {}
         end
       end
 

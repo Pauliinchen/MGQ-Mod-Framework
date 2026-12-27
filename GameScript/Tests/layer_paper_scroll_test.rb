@@ -2,6 +2,7 @@
 #  layer_paper_scroll_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-28: Covered the frame of the focus, whole beside a list and none where only the box takes the focus
 #      Paulinchen  2026-12-22: Covered the ids of the parts scrolled up past the top that on_scroll tells
 #      Paulinchen  2026-11-06: Covered the focus coming onto the box and leaving it, and cancel on it walking back
 #      Paulinchen  2026-11-05: Created
@@ -64,6 +65,23 @@ in_game_folder do
     entered = side.reading
     tell(tree, [[box.node, "blur"]])
     check("the focus onto the box and off it [reading after focus, after blur]", [entered, side.reading], [true, false])
+
+    # The frame of the focus draws under the picture of what the box scrolls and over it, so no side
+    # of it is hidden; where C# tells that only the box takes the focus, none draws. The picture draws
+    # anew each time the frame comes or goes.
+    drawn = []
+    inside = 0
+    box.define_singleton_method(:draw_part) { |canvas| inside += 1; super(canvas) }
+    box.define_singleton_method(:draw_focus) { |canvas| drawn << canvas.instance_variable_get(:@bitmap); super(canvas) }
+    framed = [ui::Engine::Tree::FOCUSED, ui::Engine::Tree::FOCUSED | ui::Engine::Tree::ALONE, ui::Engine::Tree::FOCUSED, 0].map do |bits|
+      drawn.clear
+      inside = 0
+      tree.post("states", box.node => bits)
+      frame
+      Graphics.update
+      [drawn.uniq.size, inside]
+    end
+    check("the pictures the frame of the focus draws on and how often what the box scrolls draws [beside the list, alone, beside the list again, without the focus]", framed, [[2, 1], [0, 1], [2, 1], [0, 1]])
 
     # Scrolled down two lines: the heading and the description's first line lie above the box, its
     # next three lines show, and three more lie below it.
