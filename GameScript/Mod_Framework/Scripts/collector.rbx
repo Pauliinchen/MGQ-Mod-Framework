@@ -276,8 +276,8 @@ module Mod_Framework
   # Reads the game's memory now: from the system's memory status on Windows, by walking the address
   # space under Wine, so a mod reads it at most every few seconds or at a screen change.
   #
-  # @return [Hash{String => Integer}, nil] The megabytes of address space "used" and "free", and the
-  #   "private" bytes; nil without the DLL and on JoiPlay.
+  # @return [Hash{String => Object}, nil] The megabytes of address space "used" and "free", the
+  #   "private" bytes, and whether the memory is "short"; nil without the DLL and on JoiPlay.
   def self.memory
     bridge.has?(MEMORY_TOPIC) ? bridge.call(MEMORY_TOPIC) : nil
   end

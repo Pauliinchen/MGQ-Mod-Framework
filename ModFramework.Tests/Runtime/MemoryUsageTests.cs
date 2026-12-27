@@ -46,6 +46,7 @@ public sealed class MemoryUsageTests
         var answer = MemoryTopics.Check(below, new MemoryGuard(), 0).AsHash();
 
         Assert.Equal([1750, 299, 1100], new[] { "used", "free", "private" }.Select(key => answer[key].AsInt()));
+        Assert.Equal((true, false), (below.Short, atFloor.Short));
         Assert.True(MemoryTopics.Check(null, guard, 0).IsNil);
     }
 

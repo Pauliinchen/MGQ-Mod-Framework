@@ -2,6 +2,7 @@
 //  Log.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Told the log's last lines
 //      Paulinchen  2026-12-20: Told the log's file relative to the game's folder
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //                            - Named the log Mod Framework alone and deleted only its logs of other days
@@ -62,6 +63,11 @@ public static partial class Log
     /// Bytes of its newest lines a log keeps when it is cut, so it is cut again only after as many more were written.
     /// </summary>
     internal const int KeptBytes = 2 * 1024 * 1024;
+
+    /// <summary>
+    /// How many bytes of its end <see cref="Tail"/> reads.
+    /// </summary>
+    private const int TailBytes = 16 * 1024;
 
     /// <summary>
     /// The line a cut log starts with.
@@ -215,6 +221,25 @@ public static partial class Log
         }
         catch
         {
+        }
+    }
+
+    /// <summary>
+    /// Reads the log's last lines, once every line queued so far was written.
+    /// </summary>
+    /// <param name="count">The most lines.</param>
+    /// <returns>The lines, oldest first; none when the log cannot be read.</returns>
+    public static string[] Tail(int count)
+    {
+        try
+        {
+            Flush();
+            var lines = Encoding.UTF8.GetString(ReadEnd(FilePath, TailBytes)).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            return lines.Length > count ? lines[^count..] : lines;
+        }
+        catch
+        {
+            return [];
         }
     }
 
@@ -386,19 +411,26 @@ public static partial class Log
     /// <param name="kept">The most bytes of its end it keeps.</param>
     internal static void CutToNewest(string path, int kept)
     {
-        byte[] tail;
-
-        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        {
-            tail = new byte[(int)Math.Min(kept, file.Length)];
-            file.Seek(-tail.Length, SeekOrigin.End);
-            file.ReadExactly(tail);
-        }
-
+        var tail = ReadEnd(path, kept);
         var start = Array.IndexOf(tail, (byte)'\n') + 1;
         using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete);
         output.Write(Encoding.UTF8.GetBytes(CutLine + "\r\n"));
         output.Write(tail, start, tail.Length - start);
+    }
+
+    /// <summary>
+    /// Reads the end of a file another may still write.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="most">The most bytes.</param>
+    /// <returns>The bytes.</returns>
+    private static byte[] ReadEnd(string path, int most)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var end = new byte[(int)Math.Min(most, file.Length)];
+        file.Seek(-end.Length, SeekOrigin.End);
+        file.ReadExactly(end);
+        return end;
     }
 
     /// <summary>

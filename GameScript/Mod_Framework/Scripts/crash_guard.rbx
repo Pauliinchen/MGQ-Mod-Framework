@@ -59,6 +59,9 @@ module Mod_Framework
     # The errors the guard catches, for a rescue.
     GUARDED = [AnyError]
 
+    # The bytes kept free for the way back or the error window, which need memory where none is left.
+    ROOM_BYTES = 8 * 1024 * 1024
+
     # What the engine's error says when no room is left for a picture.
     NO_PICTURE = /failed to create bitmap/
 
@@ -147,6 +150,9 @@ module Mod_Framework
       :closed_after => "%s The game closed right after, see %s.",
       :closes => "The game has to close because of a script error.",
       :closes_memory => "The game has to close because it ran out of memory.",
+      :closes_program => "The game has to close because of an error outside its scripts.",
+      :came_in => "It came in %s.",
+      :little_memory => "Only %s MB of memory were left, which may be the cause.",
       :second => "It came right after the game went back to the map from an earlier error.",
       :from_mod => "It came from the mod %s.",
       :likely_from => "It likely came from the mod %s.",
@@ -371,6 +377,9 @@ module Mod_Framework
     # Whom the error the guard works on is put down to, [error, Blame]; nil before the first.
     @blamed = nil
 
+    # The memory kept for an error, a String; nil while it is given back.
+    @room = nil
+
     # The crash report of the last rescue, relative to the game folder; nil before the first.
     @rescue_report = nil
 
@@ -441,6 +450,7 @@ module Mod_Framework
       Hooks.after(::Scene_Base, :post_start, TAG) { Mod_Framework::CrashGuard.screen_started(self) }
       Hooks.before(::Game_Map, :setup, TAG) { |map_id| Mod_Framework::CrashGuard.map_set_up(self, map_id) }
       follow_windows
+      keep_room
     end
 
     # Follows the making of the game's windows, so a rescue disposes a window whose making failed,
@@ -463,6 +473,7 @@ module Mod_Framework
       left_for_title if defined?(::Scene_Title) && scene.is_a?(::Scene_Title)
       original.call
     rescue *GUARDED => error
+      give_room
       note_overflow if error.is_a?(SystemStackError)
       return quitting(scene, error) unless current_scene
       raise error unless rescue_from(scene, error)
@@ -752,6 +763,19 @@ module Mod_Framework
         hush(battle)
       end
       rescued
+    end
+
+    # Keeps ROOM_BYTES of memory, given back by give_room as an error comes.
+    def self.keep_room
+      quietly("keeping memory for an error") { @room = "\0" * ROOM_BYTES }
+    end
+
+    # Gives the kept memory back, which takes none itself.
+    def self.give_room
+      return unless @room
+
+      @room.clear
+      @room = nil
     end
 
     # Lets go of kept pictures and collects, so the way back to the map finds room.
@@ -1428,6 +1452,7 @@ module Mod_Framework
     #
     # @param scene [Scene_Base] The screen.
     def self.screen_started(scene)
+      keep_room unless @room
       release("another game runs on the map") if @held_map && !$game_map.equal?(@held_map)
       back_on_map if @returning && scene.is_a?(::Scene_Map)
       show_dialog(scene) if @telling
@@ -1644,10 +1669,16 @@ module Mod_Framework
 
     # Tells whether an error says that the game ran out of memory.
     #
+    # @remarks The engine's error for a picture without room also comes for a damaged picture file, so
+    #   it counts only while memory is short.
     # @param error [Exception] The error.
     # @return [Boolean] Whether it does.
     def self.out_of_memory?(error)
-      error.is_a?(NoMemoryError) || (defined?(::RGSSError) && error.is_a?(::RGSSError) && error.message =~ NO_PICTURE) ? true : false
+      return true if error.is_a?(NoMemoryError)
+      return false unless defined?(::RGSSError) && error.is_a?(::RGSSError) && error.message =~ NO_PICTURE
+
+      memory = Mod_Framework.memory
+      memory && memory["short"] ? true : false
     end
 
     # Puts an error down to a mod by the best evidence there is: the nearest frame of a mod's file in

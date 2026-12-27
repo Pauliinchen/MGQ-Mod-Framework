@@ -309,6 +309,14 @@ game over screen or a screen opened from the title, still closes the game. Its e
 tells in plain words what happened, which mod it came from and where the report is; after running
 out of memory it says that instead of naming a mod.
 
+### An error outside the scripts
+
+An error in the game's own program, such as in the engine or a graphics driver, cannot be rescued:
+the game has to close. The framework then writes a crash report, its name ending in `program.txt`,
+and a window says in which file the error came, whether almost no memory was left, and where the
+report is. This works on Windows and under Wine and Proton, where it is not checked yet. An error
+that Windows ends the game for at once, such as damaged memory, still closes it without a window.
+
 ### The crash report
 
 Every script error gets a report of its own in the `Logs\Crashes` folder of the game folder, named
@@ -342,6 +350,7 @@ The framework writes what it does into the `Logs` folder of the game folder, one
 | "A script error in \<mod> stopped …" | A mod's script failed and the game went back to the map, see [Script errors](#script-errors). Turn the mod off if it happens again, and send its author the crash report the dialog names. |
 | "The game ran out of memory, which stopped …" | The game went back to the map, but little memory is left. Save and start the game again. See [4 GB for the game](#4-gb-for-the-game). |
 | "The game has to close because it ran out of memory." | Start the game again. If it happens often, see [4 GB for the game](#4-gb-for-the-game), and turn off mods that add many pictures. |
+| "The game has to close because of an error outside its scripts." | The engine, a driver or another program inside the game failed, see [An error outside the scripts](#an-error-outside-the-scripts). Start the game again. If it happens often, update your graphics driver and send the report the window names. |
 | "The game has to close because of a script error." | A second error came right after the way back to the map, or the error came where there is no way back. Start the game again; the window names the mod it came from, if any. |
 | "UI error in \<mod>. See the log." | A mod's window went wrong. Send that mod's author the log of the day. Turn the message off with *Show UI Errors*. |
 | Windows blocks `Game.exe`, or an antivirus removes it | Allow it in the antivirus, or put back the program from before, as [4 GB for the game](#4-gb-for-the-game) tells. |

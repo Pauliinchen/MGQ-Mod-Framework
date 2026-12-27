@@ -2,7 +2,8 @@
 #  crash_guard_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked that running out of memory goes back to the map, blaming no mod
+#      Paulinchen  2026-12-27: Checked the words handed over for an error of the game's own program
+#                            - Checked that running out of memory goes back to the map, blaming no mod
 #                            - Checked that the error window shows though no frame can be drawn and errors.txt cannot be written
 #      Paulinchen  2026-12-26: Checked that the log names the common events that ran as the stack was full
 #                            - Checked that the log names the hooked methods the error of a full stack passed
@@ -523,6 +524,11 @@ in_game_folder do
   dll.answer("mods.set") { |request| $set_requests << request; { "written" => true, "refused" => [] } }
   dll.answer("log.file") { |_request| "Logs/Mod Framework 2026-12-20.log" }
   dll.answer("notices.toast") { |_toast| 3000 }
+  memory = { "used" => 1900, "free" => 90, "private" => 1500, "short" => true }
+  dll.answer("memory.read") { |_request| memory }
+  handed = {}
+  dll.answer("crash.watch") { |words| handed[:words] = words; nil }
+  dll.answer("crash.about") { |versions| handed[:versions] = versions; nil }
   closed_by = nil
   begin
     boot_tree(dll, :game => lambda { define_error_window }, :plugins => lambda { define_game }) do
@@ -534,6 +540,10 @@ in_game_folder do
       File.binwrite("Logs/Mod Framework 2026-12-20.log", (1..40).map { |line| "18:00:00  [script] line #{line}\r\n" }.join)
       guard = Mod_Framework::CrashGuard
       $flow = Fiber.new do
+        check("the DLL gets the words and the versions for an error of the game's own program",
+              [handed[:words].values_at("folder", "title", "closes"), handed[:versions].lines.first],
+              [["Logs/Crashes", "MGQ Paradox", "The game has to close because of an error outside its scripts."], "Versions\r\n"])
+
         # Normal play: map frames cost the guard nothing; an event and a battle reach it only at the
         # points that run once per event, battle and screen; battles won, fled and lost end as
         # without the guard.
@@ -880,6 +890,11 @@ in_game_folder do
               [nil, 1, ["The game ran out of memory, which stopped the map. The game went back to the map. Start the game again soon, which frees the memory. #{report_sentence}", ["OK"], 0]])
         answer_dialog(tree, 0)
         pass_time(60)
+        memory["short"] = false
+        broken = RGSSError.new("failed to create bitmap")
+        broken.set_backtrace(["Patch/Gear_Compare.rb:4:in `refresh'"])
+        check("the same error with memory left, as for a damaged picture file, still names the mod",
+              guard.blame_or_none(broken, SceneManager.scene).mods, ["Gear_Compare"])
         through = guard_through(SceneManager.scene, NoMemoryError.new("failed to allocate memory"))
         check("Ruby's own out of memory goes back to the map too", [through, wait_dialog(tree)[0][/\A[^.]*\./]], [nil, "The game ran out of memory, which stopped the map."])
         answer_dialog(tree, 0)

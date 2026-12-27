@@ -2,6 +2,7 @@
 //  MemoryUsage.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Told whether a reading is short of memory
 //      Paulinchen  2026-12-10: Told whether a stretch of the game's memory may be read or written
 //      Paulinchen  2026-11-10: Read the address space from the system's memory status on Windows instead of walking its regions
 //      Paulinchen  2026-11-09: Waited longer between trims that free little, and logged how long the first read took
@@ -326,7 +327,13 @@ public static unsafe partial class MemoryUsage
 /// <param name="UsedMb">The address space in use, reserved or committed.</param>
 /// <param name="FreeMb">The address space free, summed over every free region.</param>
 /// <param name="PrivateMb">The private bytes committed; 0 when the system cannot tell.</param>
-public readonly record struct MemoryReading(long UsedMb, long FreeMb, long PrivateMb);
+public readonly record struct MemoryReading(long UsedMb, long FreeMb, long PrivateMb)
+{
+    /// <summary>
+    /// Gets whether the free address space is below <see cref="MemoryGuard.FloorMb"/>.
+    /// </summary>
+    public bool Short => FreeMb < MemoryGuard.FloorMb;
+}
 
 /// <summary>
 /// Tells when the game runs low on memory: its free address space below <see cref="FloorMb"/>,
@@ -396,7 +403,7 @@ public sealed class MemoryGuard
             SetGap(freed < LittleFreedMb ? Math.Min(_gapMs * 2, LongestGapMs) : ActGapMs, $"the last trim freed {freed} MB of address space");
         }
 
-        if (reading.FreeMb >= FloorMb)
+        if (!reading.Short)
         {
             SetGap(ActGapMs, $"{reading.FreeMb} MB of address space are free again");
             return false;

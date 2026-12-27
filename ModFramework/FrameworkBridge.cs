@@ -2,6 +2,7 @@
 //  FrameworkBridge.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Registered the topics of the watch for errors of the game's own program
 //      Paulinchen  2026-12-24: Handed the text box the clipboard's text for a Ctrl+V that opened it
 //      Paulinchen  2026-12-22: Registered the topics of the story's messages
 //                            - Registered the topic that fills shapes with soft edges
@@ -125,6 +126,7 @@ internal static class FrameworkBridge
         MemoryTopics.Register(context);
         FrameTimes.Register(context);
         GameExeTopics.Register(context);
+        CrashTopics.Register(context);
         CharacterTopics.Register(context);
         WalkTopics.Register(context);
         UnitFrameTopics.Register(context);

@@ -281,7 +281,8 @@ module Mod_Framework
   end
 
   # Starts the DLL and opens the bridge to it, once per game session, and hands the log's early
-  # lines and the presets and color names given before over.
+  # lines and the presets and color names given before over and the words for an error of the game's
+  # own program.
   def self.start
     return if @started
 
@@ -289,6 +290,7 @@ module Mod_Framework
     @available = open_dll
     Log.settle(@available)
     UI::Engine::Looks.settle if @available && defined?(UI::Engine::Looks)
+    CrashGuard.watch_program if @available && defined?(CrashGuard)
   rescue Exception => e
     Log.write("start failed: #{e.class}: #{e.message}")
     Log.settle(false)

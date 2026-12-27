@@ -2,6 +2,7 @@
 //  MemoryTopics.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Told whether the memory is short
 //      Paulinchen  2026-11-09: Created
 //
 //----------------------------------------------------------------
@@ -19,8 +20,8 @@ namespace MGQParadox.ModFramework.Topics;
 internal static class MemoryTopics
 {
     /// <summary>
-    /// The topic that reads the game's memory now: {"used", "free", "private"} in megabytes, see
-    /// <see cref="MemoryReading"/>; nil on JoiPlay or when the system cannot tell.
+    /// The topic that reads the game's memory now: {"used", "free", "private"} in megabytes and
+    /// whether it is "short", see <see cref="MemoryReading"/>; nil on JoiPlay or when the system cannot tell.
     /// </summary>
     public const string ReadTopic = "memory.read";
 
@@ -64,11 +65,12 @@ internal static class MemoryTopics
     /// Writes a reading for the scripts.
     /// </summary>
     /// <param name="reading">The reading.</param>
-    /// <returns>{"used", "free", "private"} in megabytes.</returns>
+    /// <returns>{"used", "free", "private"} in megabytes and "short".</returns>
     private static RubyHash Answer(MemoryReading reading) => new()
     {
         { "used", reading.UsedMb },
         { "free", reading.FreeMb },
         { "private", reading.PrivateMb },
+        { "short", reading.Short },
     };
 }

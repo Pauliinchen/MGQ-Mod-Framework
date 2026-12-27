@@ -2,6 +2,7 @@
 //  ScriptLog.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Let other topics read a String of any encoding as text
 //      Paulinchen  2026-12-20: Told the scripts the file of the log
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
@@ -81,5 +82,5 @@ public static class ScriptLog
     /// </summary>
     /// <param name="value">The String.</param>
     /// <returns>Its bytes as UTF-8.</returns>
-    private static string TextOf(RubyValue value) => Encoding.UTF8.GetString(value.AsBytes().Span);
+    internal static string TextOf(RubyValue value) => Encoding.UTF8.GetString(value.AsBytes().Span);
 }

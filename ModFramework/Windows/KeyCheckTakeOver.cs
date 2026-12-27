@@ -2,6 +2,7 @@
 //  KeyCheckTakeOver.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Replaced any function in the engine's import table for other callers
 //      Paulinchen  2026-11-18: Shared the functions that change code in memory with the patch of the screen size
 //      Paulinchen  2026-11-15: Took over a function that starts with a jump through an address by repeating that jump in its stub
 //      Paulinchen  2026-11-14: Created
@@ -33,7 +34,12 @@ internal static unsafe partial class KeyCheckTakeOver
     /// <summary>
     /// The engine's DLL, found by name when the game window's procedure lies in no RGSS DLL.
     /// </summary>
-    private const string EngineFile = "RGSS301.dll";
+    internal const string EngineFile = "RGSS301.dll";
+
+    /// <summary>
+    /// The DLL of the key checks.
+    /// </summary>
+    private const string KeyLibrary = "user32.dll";
 
     /// <summary>
     /// Where in a stub the instruction that goes on to the function lies, see <see cref="Stub"/>.
@@ -169,7 +175,7 @@ internal static unsafe partial class KeyCheckTakeOver
             return;
         }
 
-        nint user32 = GetModuleHandleW("user32.dll");
+        nint user32 = GetModuleHandleW(KeyLibrary);
         nint function = user32 == 0 ? 0 : GetProcAddress(user32, name);
         (nint engine, uint engineSize) = Engine();
         if (function == 0 || engine == 0)
@@ -179,17 +185,10 @@ internal static unsafe partial class KeyCheckTakeOver
         }
 
         string engineName = Path.GetFileName(NativeMethods.FileOfModuleContaining(engine) ?? EngineFile);
-        uint user32Size = ImageSize(user32);
-        List<nint> slots = ImportSlots(engine, engineSize, (uint)function, (uint)user32, (uint)user32 + user32Size);
-        if (slots.Count > 0)
+        int slots = ReplaceImport(KeyLibrary, name, replacement, setReal);
+        if (slots > 0)
         {
-            setReal(function);
-            foreach (nint slot in slots)
-            {
-                WriteSlot(slot, (uint)replacement);
-            }
-
-            Log.Write($"engine keys: {name} taken over in {engineName}'s import table ({slots.Count} slot{(slots.Count == 1 ? "" : "s")})");
+            Log.Write($"engine keys: {name} taken over in {engineName}'s import table ({slots} slot{(slots == 1 ? "" : "s")})");
             return;
         }
 
@@ -204,6 +203,38 @@ internal static unsafe partial class KeyCheckTakeOver
         PatchStart(function, verdict, replacement, (uint)engine, (uint)engine + engineSize, setReal);
         string how = verdict == StartVerdict.IndirectJump ? ", whose jump through an address its stub repeats," : "";
         Log.Write($"engine keys: {name} taken over at the start of user32.dll's {name}{how} for the calls of {engineName}");
+    }
+
+    /// <summary>
+    /// Puts the framework's answer into the slots of the engine's import table that hold a function's address.
+    /// </summary>
+    /// <param name="library">The function's DLL, such as "kernel32.dll".</param>
+    /// <param name="name">The function.</param>
+    /// <param name="replacement">The answer, of the function's signature.</param>
+    /// <param name="setReal">Takes the function as it was before any call can reach the answer.</param>
+    /// <returns>How many slots there were, 0 when the engine, the function or a slot is not found.</returns>
+    internal static int ReplaceImport(string library, string name, nint replacement, Action<nint>? setReal = null)
+    {
+        nint module = sizeof(nint) == 4 ? GetModuleHandleW(library) : 0;
+        nint function = module == 0 ? 0 : GetProcAddress(module, name);
+        (nint engine, uint engineSize) = Engine();
+        if (function == 0 || engine == 0)
+        {
+            return 0;
+        }
+
+        List<nint> slots = ImportSlots(engine, engineSize, (uint)function, (uint)module, (uint)module + ImageSize(module));
+        if (slots.Count > 0)
+        {
+            setReal?.Invoke(function);
+        }
+
+        foreach (nint slot in slots)
+        {
+            WriteSlot(slot, (uint)replacement);
+        }
+
+        return slots.Count;
     }
 
     /// <summary>
@@ -394,7 +425,7 @@ internal static unsafe partial class KeyCheckTakeOver
     /// <param name="engine">The engine's DLL.</param>
     /// <param name="size">Its image's size.</param>
     /// <param name="target">The function's address.</param>
-    /// <param name="dllStart">The first address of user32.dll.</param>
+    /// <param name="dllStart">The first address of the function's DLL.</param>
     /// <param name="dllEnd">The address past its last.</param>
     /// <returns>The slots' addresses.</returns>
     private static List<nint> ImportSlots(nint engine, uint size, uint target, uint dllStart, uint dllEnd)

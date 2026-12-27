@@ -2,30 +2,15 @@
 #  crash_report.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Listed the versions on their own, for the report of an error of the game's own program
 #      Paulinchen  2026-12-20: Created
 #
 #----------------------------------------------------------------
 
 module Mod_Framework
   module CrashGuard
-    # The crash report of a script error, one file a player can paste into a bug report: a summary
-    # of what failed, where and whom the trace points at, the game's state as the error left it,
-    # the platform and the versions of the game, the framework and every mod, the whole trace and
-    # the log's last lines before it. As crash reports of other games do, it names the suspected mod
-    # with the file and line, and lists every loaded mod with its version.
-    #
-    # Each part is read as the error came, before the guard changes the game, and each in its own
-    # guard: a part that cannot be read says so and the rest of the report stays whole.
-    class Report
-      # The first line of the report.
-      TITLE = "MGQ Paradox crash report"
-
-      # How the time the error came shows.
-      TIME = "%Y-%m-%d %H:%M:%S"
-
-      # How many of the log's last lines the report holds.
-      LOG_LINES = 30
-
+    # How a report writes its parts, each read on its own.
+    module Parts
       # What a part that could not be read shows.
       UNREADABLE = "(could not be read: %s)"
 
@@ -35,14 +20,105 @@ module Mod_Framework
       # The indent of a part's lines under its heading.
       INDENT = "  "
 
+      private
+
+      # Reads a part, or tells why it could not be.
+      #
+      # @yieldreturn [Object] The part.
+      # @return [Object] The part, or the line that tells it could not be read.
+      def read
+        yield
+      rescue *GUARDED => e
+        format(UNREADABLE, e.class)
+      end
+
+      # Adds a line of the summary, none for a part that does not apply.
+      #
+      # @param out [Array<String>] The lines.
+      # @param label [String] The line's name.
+      # @param value [String, nil] The line.
+      def summary(out, label, value)
+        out << "#{label}: ".ljust(LABEL_WIDTH + 2) + value.to_s if value
+      end
+
+      # Adds a part of several lines under its heading.
+      #
+      # @param out [Array<String>] The lines.
+      # @param heading [String] The part's name.
+      # @param value [Array<String>, String, nil] The lines, or why they could not be read.
+      def listed(out, heading, value)
+        return summary(out, heading, value) unless value.is_a?(Array)
+
+        out << heading
+        value.each { |line| out << "#{heading[/\A */]}#{INDENT}#{line}" }
+      end
+    end
+
+    # The versions of the game, the framework and every mod, as a report lists them.
+    class Versions
+      include Parts
+
       # What a mod's line shows for a mod no source knows the version of.
       NO_VERSION = "no version"
 
-      # The code of the event command that calls a common event.
-      CALL_COMMON_EVENT = 117
-
       # How the report names each platform the framework tells apart.
       PLATFORMS = { Mod_Framework::WINDOWS => "Windows", Mod_Framework::WINE => "Wine or Proton", Mod_Framework::JOIPLAY => "JoiPlay" }
+
+      # Lists them.
+      #
+      # @param loaded [Boolean] Whether to list only the mods this start loaded, which checks no file.
+      # @return [Array<String>] The lines, under their heading.
+      def lines(loaded = false)
+        out = ["Versions"]
+        summary(out, "#{INDENT}Game", read { $patch_ver ? $patch_ver.to_s : nil })
+        summary(out, "#{INDENT}Platform", read { PLATFORMS[Mod_Framework.platform] || Mod_Framework.platform.to_s })
+        summary(out, "#{INDENT}Mod Framework", read { Mod_Framework::VERSION.to_s })
+        listed(out, "#{INDENT}Mods", read { loaded ? mods_loaded : mods })
+        out
+      end
+
+      private
+
+      # Lists every installed mod with its version as the Mod List shows it and whether it is on.
+      #
+      # @return [Array<String>] Such as "Level_Cap 1.2.0, on" or "Camp_Notes no version, off".
+      def mods
+        listed = Mods.listed
+        return mods_loaded if listed.empty?
+
+        listed.map { |mod| "#{mod['name']} #{Mods.version_text(mod) || NO_VERSION}, #{mod['on'] ? 'on' : 'off'}" }
+      end
+
+      # Lists the mods this start loaded with their versions.
+      #
+      # @return [Array<String>] Such as "Level_Cap 1.2.0, on".
+      def mods_loaded
+        Array((Mods.last_plan || {})["load"]).map { |name, _tag, _place, version| "#{name} #{version || NO_VERSION}, on" }
+      end
+    end
+
+    # The crash report of a script error, one file a player can paste into a bug report: a summary
+    # of what failed, where and whom the trace points at, the game's state as the error left it,
+    # the platform and the versions of the game, the framework and every mod, the whole trace and
+    # the log's last lines before it. As crash reports of other games do, it names the suspected mod
+    # with the file and line, and lists every loaded mod with its version.
+    #
+    # Each part is read as the error came, before the guard changes the game, and each in its own
+    # guard: a part that cannot be read says so and the rest of the report stays whole.
+    class Report
+      include Parts
+
+      # The first line of the report.
+      TITLE = "MGQ Paradox crash report"
+
+      # How the time the error came shows.
+      TIME = "%Y-%m-%d %H:%M:%S"
+
+      # How many of the log's last lines the report holds.
+      LOG_LINES = 30
+
+      # The code of the event command that calls a common event.
+      CALL_COMMON_EVENT = 117
 
       # @return [Exception] The error.
       attr_reader :error
@@ -63,10 +139,7 @@ module Mod_Framework
         @map = read { map }
         @event = read { event(interpreter || running_event) }
         @battle = read { battle(scene) }
-        @game_version = read { $patch_ver ? $patch_ver.to_s : nil }
-        @platform = read { PLATFORMS[Mod_Framework.platform] || Mod_Framework.platform.to_s }
-        @framework_version = read { Mod_Framework::VERSION.to_s }
-        @mods = read { mods }
+        @versions = Versions.new.lines
         @trace = read { CrashGuard.frames(trace) }
         @log = read { Log.tail(LOG_LINES) }
       end
@@ -92,11 +165,7 @@ module Mod_Framework
         summary(out, "#{INDENT}Battle", @battle)
         notes.each { |name, line| summary(out, "#{INDENT}#{name}", line) }
         out << ""
-        out << "Versions"
-        summary(out, "#{INDENT}Game", @game_version)
-        summary(out, "#{INDENT}Platform", @platform)
-        summary(out, "#{INDENT}Mod Framework", @framework_version)
-        listed(out, "#{INDENT}Mods", @mods)
+        out.concat(@versions)
         out << ""
         listed(out, "Trace", @trace)
         out << ""
@@ -105,25 +174,6 @@ module Mod_Framework
       end
 
       private
-
-      # Reads a part, or tells why it could not be.
-      #
-      # @yieldreturn [Object] The part.
-      # @return [Object] The part, or the line that tells it could not be read.
-      def read
-        yield
-      rescue *GUARDED => e
-        format(UNREADABLE, e.class)
-      end
-
-      # Adds a line of the summary, none for a part that does not apply.
-      #
-      # @param out [Array<String>] The lines.
-      # @param label [String] The line's name.
-      # @param value [String, nil] The line.
-      def summary(out, label, value)
-        out << "#{label}: ".ljust(LABEL_WIDTH + 2) + value.to_s if value
-      end
 
       # Adds a place in the code and its source line under it.
       #
@@ -136,18 +186,6 @@ module Mod_Framework
 
         summary(out, label, value[0])
         out << " " * (LABEL_WIDTH + 2) + value[1].to_s.strip if value[1]
-      end
-
-      # Adds a part of several lines under its heading.
-      #
-      # @param out [Array<String>] The lines.
-      # @param heading [String] The part's name.
-      # @param value [Array<String>, String, nil] The lines, or why they could not be read.
-      def listed(out, heading, value)
-        return summary(out, heading, value) unless value.is_a?(Array)
-
-        out << heading
-        value.each { |line| out << "#{heading[/\A */]}#{INDENT}#{line}" }
       end
 
       # Tells a frame's place and the line of code there.
@@ -283,16 +321,6 @@ module Mod_Framework
         action = subject.respond_to?(:current_action) ? subject.current_action : nil
         item = action && action.item
         "#{text}, #{subject.name} acts#{item ? " with #{item.is_a?(RPG::Skill) ? 'skill' : 'item'} #{item.id}" : ''}"
-      end
-
-      # Lists every installed mod with its version as the Mod List shows it and whether it is on.
-      #
-      # @return [Array<String>] Such as "Level_Cap 1.2.0, on" or "Camp_Notes no version, off".
-      def mods
-        listed = Mods.listed
-        return listed.map { |mod| "#{mod['name']} #{Mods.version_text(mod) || NO_VERSION}, #{mod['on'] ? 'on' : 'off'}" } unless listed.empty?
-
-        Array((Mods.last_plan || {})["load"]).map { |name, _tag, _place, version| "#{name} #{version || NO_VERSION}, on" }
       end
     end
   end

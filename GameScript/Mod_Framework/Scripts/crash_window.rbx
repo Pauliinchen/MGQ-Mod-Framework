@@ -20,6 +20,12 @@ module Mod_Framework
     # The sounds the game's window stops.
     SOUNDS = [:bgm_stop, :bgs_stop, :me_stop, :se_stop]
 
+    # The topic that starts the DLL's watch for errors of the game's own program, see CrashTopics.cs.
+    WATCH_TOPIC = "crash.watch"
+
+    # The topic that hands over the versions its report lists.
+    ABOUT_TOPIC = "crash.about"
+
     # Whether an error closes the game, after which nothing draws a frame.
     @ends = false
 
@@ -34,6 +40,18 @@ module Mod_Framework
 
       # A rescue that failed wrote the error already, as it began.
       Hooks.around(::ErrorLogWriter.singleton_class, :write, TAG) { |_writer, args, original| args[0].equal?(Mod_Framework::CrashGuard.written) ? nil : original.call }
+    end
+
+    # Has the DLL watch for errors of the game's own program, such as in the engine or a graphics
+    # driver, which no script can catch: it writes a crash report and shows a window before the game
+    # closes, in the words handed over here.
+    def self.watch_program
+      quietly("starting the watch of the game's own program") do
+        Mod_Framework.bridge.call(WATCH_TOPIC, "folder" => "#{Log::FOLDER}/#{Log::CRASHES}", "report_title" => Report::TITLE, "title" => WINDOW_TITLE,
+                                               "closes" => TEXTS[:closes_program], "came_in" => TEXTS[:came_in],
+                                               "little_memory" => TEXTS[:little_memory], "report" => TEXTS[:report])
+        Run.on_start(LOG_TAG) { Mod_Framework.bridge.call(ABOUT_TOPIC, "#{Versions.new.lines(true).join("\r\n")}\r\n") }
+      end
     end
 
     # Tells the error errors.txt holds from a rescue that has not ended well.
@@ -57,6 +75,7 @@ module Mod_Framework
     # @param original [Hooks::Original] Shows the game's own window.
     def self.show_window(error, original)
       @ends = true
+      give_room
       quietly("writing errors.txt") { ::ErrorLogWriter.write(error) } if defined?(::ErrorLogWriter)
       SOUNDS.each { |stop| quietly("stopping the sound") { ::Audio.send(stop) } }
       quietly("showing the mouse") { ::Input.mouse_show if ::Input.respond_to?(:mouse_show) }
@@ -76,10 +95,11 @@ module Mod_Framework
     # @param error [Exception] The error.
     # @return [String] The text, at least what happened.
     def self.window_text(error)
-      lines = [TEXTS[out_of_memory?(error) ? :closes_memory : :closes]]
+      lines = [TEXTS[error.is_a?(NoMemoryError) ? :closes_memory : :closes]]
       quietly("wording the error window") do
-        lines << TEXTS[:second] if @closing && @closing[0] == :second
         blame = blame_of(error, current_scene)
+        lines[0] = TEXTS[:closes_memory] if blame.memory?
+        lines << TEXTS[:second] if @closing && @closing[0] == :second
         lines << from_text(blame) unless blame.memory?
         lines << where_text(error)
       end
