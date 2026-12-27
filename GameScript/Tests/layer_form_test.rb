@@ -2,6 +2,7 @@
 #  layer_form_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Took Enter in the search as confirm on the list
 #      Paulinchen  2026-11-09: Checked a chip of two icons side by side
 #      Paulinchen  2026-11-07: Filtered the kinds by a toggle group that a click and the digits turn on, and showed the
 #                              tags as chips that take no input
@@ -141,8 +142,10 @@ in_game_folder do
     check("Enter puts the lit completion into the field, which the bound search keeps before on_complete hears it, and no completion is left",
           [search.search, field.text, list.rows, field.completions, search.completed], ["Herb", "Herb", ["Herb"], [], [["Herb", "Herb"]]])
     $dll.post("ui.edit", "id" => opened.size, "text" => "Herb", "cursor" => 4, "shown" => true, "outcomes" => ["enter"], "keys" => 1, "chars" => 0)
-    frame
-    check("Enter again picks the row of the list it steers", search.submitted, ["Herb"])
+    2.times { frame }
+    asked = tree.changes.map { |change| change["confirm"] }.compact
+    tell(tree, [[asked.last, "submit", 0]])
+    check("Enter again is confirm on the list it steers, which picks its row", [asked, search.submitted], [[list.node], ["Herb"]])
 
     # A click on the Armor toggle turns it on, and once the search stops typing the digit 1 turns
     # Weapons on beside it.

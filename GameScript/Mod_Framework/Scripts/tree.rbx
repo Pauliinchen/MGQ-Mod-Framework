@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Freed the viewports of the views of the game's windows as a scene ends and as F12 empties the tree
+#                            - Had C# take confirm on a component without the focus
 #      Paulinchen  2026-12-25: Had the viewports looked at once for each frame the roots are drawn for
 #      Paulinchen  2026-12-24: Counted changes of the components the DLL does not hear of
 #                            - Told the topmost root that holds the game's buttons
@@ -210,8 +211,8 @@ module Mod_Framework
         @holders = nil
 
         # The changes queued for C#: the nodes to add, the nodes to move among their siblings, the
-        # properties to set by node, the nodes to remove, the node to focus or to blur, and whether a
-        # right click takes one step of cancel.
+        # properties to set by node, the nodes to remove, the node to focus or to blur, whether a
+        # right click takes one step of cancel, and the node to confirm.
         @adds = []
         @moves = []
         @sets = {}
@@ -219,6 +220,7 @@ module Mod_Framework
         @focus = nil
         @blur = nil
         @right_cancel = false
+        @confirm = nil
 
         # The blocks that run before a frame is drawn, each with its tag for the log.
         @before_draw = []
@@ -745,11 +747,19 @@ module Mod_Framework
           @right_cancel = true
         end
 
+        # Has the next layout take confirm on a component, whichever has the focus, as Enter in a text
+        # field picks a row of the list it steers.
+        #
+        # @param component [Component] The component.
+        def self.confirm(component)
+          @confirm = component.node
+        end
+
         # Tells whether changes wait for C#.
         #
         # @return [Boolean] Whether some do.
         def self.queued?
-          !(@adds.empty? && @moves.empty? && @sets.empty? && @later.empty? && @removes.empty? && @focus.nil? && @blur.nil? && @focus_in.nil? && !@right_cancel)
+          !(@adds.empty? && @moves.empty? && @sets.empty? && @later.empty? && @removes.empty? && @focus.nil? && @blur.nil? && @focus_in.nil? && !@right_cancel && @confirm.nil?)
         end
 
         # Takes the changes waiting for C#, as the tree's input names them, with whether another mod
@@ -781,6 +791,7 @@ module Mod_Framework
           changes["blur"] = @blur if @blur
           changes["focus_in"] = @focus_in if @focus_in
           changes["right_cancel"] = true if @right_cancel
+          changes["confirm"] = @confirm if @confirm
           @focus_sent, @focus_in_sent = @focus, nil if @focus
           @focus_sent, @focus_in_sent = nil, @focus_in if @focus_in
           @asked_sent = true if @asked && @focus && @asked.node == @focus
@@ -792,6 +803,7 @@ module Mod_Framework
           end
           @focus = @blur = @focus_in = nil
           @right_cancel = false
+          @confirm = nil
           changes
         end
 
@@ -839,6 +851,7 @@ module Mod_Framework
           @removes = []
           @focus = @blur = @focus_in = nil
           @right_cancel = false
+          @confirm = nil
           @unlinked = []
           @held.each { |root| forget(root) }
           @held = []
@@ -1020,6 +1033,7 @@ module Mod_Framework
           @removes = []
           @focus = @blur = nil
           @right_cancel = false
+          @confirm = nil
           @over = nil
           @focused = nil
           @asked = nil

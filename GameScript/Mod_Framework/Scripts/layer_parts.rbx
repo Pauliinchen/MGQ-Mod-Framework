@@ -791,7 +791,7 @@ module Mod_Framework
         private_class_method :find_part
 
         # Takes a list's pick: its own on_submit hears the item, else the nearest part around it with
-        # one, as C#'s tree sends a pick up; a text field that steers the list picks this way.
+        # one, as C#'s tree sends a pick up.
         #
         # @param part [Part] The list's part.
         # @param index [Integer] The row picked.

@@ -145,8 +145,9 @@ public sealed class TreeListTests
 
     /// <summary>
     /// Asserts that the wheel leaves the cursor of a list in a window on its row, also while its rows
-    /// come from the scripts again; that confirm then only brings the cursor back into sight; and that
-    /// an arrow comes back to it and moves on from there.
+    /// come from the scripts again; that confirm then only brings the cursor back into sight, also one
+    /// the scripts ask for as a field steers the list; and that an arrow comes back to it and moves on
+    /// from there.
     /// </summary>
     [Fact]
     public void Wheel_LeavesTheCursorAndTheKeysComeBackToIt()
@@ -171,6 +172,10 @@ public sealed class TreeListTests
         Assert.Equal(new RubyArray { 0, 5, 21 }, confirmed["scroll"].AsHash()[2]);
         Assert.DoesNotContain("2 submit 0", Events(confirmed));
         Assert.Contains("2 submit 0", Events(_tree.Press(UiButton.Confirm)));
+        Turn();
+        var steered = new RubyHash { { "confirm", 2 } };
+        Assert.DoesNotContain("2 submit 0", Events(_tree.Frame(steered)));
+        Assert.Contains("2 submit 0", Events(_tree.Frame(steered)));
         Turn();
         RubyHash moved = _tree.Press(UiButton.Down);
         Assert.Equal(new RubyArray { 0, 5, 21 }, moved["scroll"].AsHash()[2]);

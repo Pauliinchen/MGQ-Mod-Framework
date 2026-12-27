@@ -6,6 +6,7 @@
 //                            - Told the scripts the least length of a scrollbar's thumb
 //                            - Scrolled a list back to its cursor by confirm and the arrows instead of moving the cursor with
 //                              the wheel
+//                            - Took confirm on a component the scripts name
 //      Paulinchen  2026-12-26: Placed the columns by the screen's width
 //      Paulinchen  2026-12-24: Gave the focus back below once a root's focused part went and the root holds no buttons
 //                            - Put a root of the UI layer on top as it rises to a greater depth, and back at its place as it goes down
@@ -203,7 +204,8 @@ internal sealed partial class ComponentTree : IUiModel
     /// "focus" => id, "focus_in" => id (the part inside it that held the focus last, else its first,
     /// takes the focus; a list without a row is passed over, and a part that holds no others takes
     /// it itself), "blur" => id, "right_cancel" => true (a right click on a part whose context menu
-    /// has no choices takes one step of cancel), "hotkeys" => {name => [key code, why it is off its scenes or nil]}},
+    /// has no choices takes one step of cancel), "confirm" => id (confirm on it, whichever has the
+    /// focus), "hotkeys" => {name => [key code, why it is off its scenes or nil]}},
     /// each optional. The props are the layout and input properties: layout gap padding justify wrap
     /// columns span corner align grow size width height min max at column column_hold center visible enabled mouse z modal closable
     /// movable resizable focusable acts repeats closes aside autofocus scroll rows row_height text font escapes measured layout_id keys
@@ -1050,6 +1052,7 @@ internal sealed partial class ComponentTree : IUiModel
         int? blur = changes["blur"].IsNil ? null : changes["blur"].AsInt();
         int? focusIn = changes["focus_in"].IsNil ? null : changes["focus_in"].AsInt();
         bool rightCancel = !changes["right_cancel"].IsNil && changes["right_cancel"].AsBool();
+        int? confirm = changes["confirm"].IsNil ? null : changes["confirm"].AsInt();
         TakeHotkeys(changes["hotkeys"]);
 
         _screen = screen ?? _screen;
@@ -1134,6 +1137,11 @@ internal sealed partial class ComponentTree : IUiModel
         if (rightCancel)
         {
             RightCancel();
+        }
+
+        if (confirm is int confirmed && _nodes.TryGetValue(confirmed, out Node? taker))
+        {
+            Confirm(taker);
         }
     }
 
@@ -1950,8 +1958,8 @@ internal sealed partial class ComponentTree : IUiModel
     }
 
     /// <summary>
-    /// Scrolls a list back to its cursor once the player scrolled it out of sight, so a key never acts
-    /// on a row the player does not see.
+    /// Scrolls a list back to its cursor once the player scrolled it out of sight, so confirm, an arrow
+    /// or a context menu by a key never acts on a row the player does not see.
     /// </summary>
     /// <param name="node">The component a key is for.</param>
     /// <returns>Whether it is a list whose cursor was out of sight.</returns>
@@ -2183,10 +2191,11 @@ internal sealed partial class ComponentTree : IUiModel
     }
 
     /// <summary>
-    /// Takes confirm on the focused component: a list submits its cursor row, any other is clicked,
-    /// a disabled one buzzes; a list scrolled away from its cursor only comes back to it.
+    /// Takes confirm on the focused component, or on one the scripts name: a list submits its cursor
+    /// row, any other is clicked, a disabled one buzzes; a list scrolled away from its cursor only
+    /// comes back to it.
     /// </summary>
-    /// <param name="focus">The focused component.</param>
+    /// <param name="focus">The component.</param>
     private void Confirm(Node focus)
     {
         if (ConfirmDrag(focus) || BroughtBack(focus))

@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Started a row without a label where the row starts instead of after the labels' column
+#                            - Took Enter in a field that steers it as confirm on the list itself
 #      Paulinchen  2026-12-23: Pointed a pin avatar in a cell toward its point:
 #      Paulinchen  2026-12-14: Kept a row's text a pixel past the frame of the cursor's plate, so its outline keeps off it
 #      Paulinchen  2026-12-11: Drew a stepping value of :game_rows between its arrows, and a value with :arrows false without them
@@ -465,16 +466,10 @@ module Mod_Framework
           emit(:change, row_at(to), to)
         end
 
-        # Picks the cursor's row, as Enter in a text field that steers it does; a row that takes no
-        # pick, no row or a list that takes no input plays the buzzer.
+        # Takes Enter in a text field that steers it as confirm on the list itself; no row plays the
+        # buzzer.
         def submit_cursor
-          place = @options[:index].to_i
-          row = row_at(place)
-          return Sound.play_buzzer if row.nil? || (row.is_a?(Hash) && row[:disabled] == true) || !enabled_here?
-
-          Sound.play_ok unless @options[:quiet]
-          emit(:submit, row, place)
-          pass_focus
+          row_at(@options[:index].to_i).nil? ? Sound.play_buzzer : Tree.confirm(self)
         end
 
         # Starts Move mode: it carries a row, which UP and DOWN, Page Up and Down and the pointer move
