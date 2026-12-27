@@ -71,6 +71,8 @@ end
 `page_head` and `page_pane` write the usual layout themselves: `title:` with the picture of `avatar:` left
 of it, in the head a dim `note:` at the right end, and in the pane the paragraphs of `texts:` with room
 between them. Their block stands under it, for anything else, such as fields, a grid or a progress bar.
+`framed: true` draws a frame around the head's title, a line under it and its block, beside the picture and at
+least as high.
 
 ### A head the keys pick
 

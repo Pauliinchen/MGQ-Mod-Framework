@@ -3,7 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Gave a page view groups:, each with its title, its items, its none line and how it starts
-#                            - Gave its head and its pane a title and a picture, the head a note and the pane its paragraphs
+#                            - Gave its head and its pane a title and a picture, the head a note and a frame and the pane its paragraphs
 #      Paulinchen  2026-11-20: Documented the id an expansion panel's title row takes
 #      Paulinchen  2026-11-09: Gave a page view label_width: and documented its entries' label:
 #      Paulinchen  2026-11-07: Gave a table highlight:, a text drawn on the picked color wherever it occurs
@@ -158,6 +158,13 @@ module Mod_Framework
         # The side of the picture of a page's head.
         PAGE_HEAD_PICTURE = 64
 
+        # The room inside the frame of a page's head, above and below and at its sides, in units of 4 px.
+        PAGE_HEAD_FRAME = [0, 2]
+
+        # The height of the title's line in the frame of a page's head, which leaves two lines of the block
+        # beside the picture.
+        PAGE_HEAD_LINE = 18
+
         # The room between two paragraphs of a page's pane, beside the spacing of its parts.
         PARAGRAPH_ROOM = 8
 
@@ -174,15 +181,34 @@ module Mod_Framework
             elsif params[:icon]
               markup.icon(params[:icon])
             end
-            markup.stack(:grow => 1) do
-              if params[:title] || params[:note]
-                markup.stack(:row => true) do
-                  markup.text(params[:title].to_s, :typo => :subtitle1, :most_lines => 1, :grow => 1)
-                  markup.text(params[:note].to_s, :color => :dim) if params[:note]
+            if params[:framed]
+              markup.paper(:grow => 1, :align_self => :stretch, :padding => PAGE_HEAD_FRAME) do
+                markup.stack(:spacing => 0.5) do
+                  head_title(markup, params, :line_height => PAGE_HEAD_LINE)
+                  markup.divider if content && (params[:title] || params[:note])
+                  content.call if content
                 end
               end
-              content.call if content
+            else
+              markup.stack(:grow => 1) do
+                head_title(markup, params)
+                content.call if content
+              end
             end
+          end
+        end
+
+        # Writes the title of a page's head with its note at the right end; nothing without both.
+        #
+        # @param markup [Object] What writes the markup.
+        # @param params [Hash] The head's params.
+        # @param line [Hash] What both texts take besides, such as their :line_height.
+        def self.head_title(markup, params, line = {})
+          return unless params[:title] || params[:note]
+
+          markup.stack(:row => true) do
+            markup.text(params[:title].to_s, { :typo => :subtitle1, :most_lines => 1, :grow => 1 }.merge(line))
+            markup.text(params[:note].to_s, { :color => :dim }.merge(line)) if params[:note]
           end
         end
 
@@ -214,11 +240,13 @@ module Mod_Framework
                                          :note => { :type => :text, :doc => "a dim note at the right end of its title" },
                                          :avatar => { :doc => "who it is about, left of its title and its block: the params of an avatar, such as { character: 1, image: :sprite }, in a square of 64 px unless they say otherwise" },
                                          :icon => { :type => :icon, :doc => "an icon in place of avatar:" },
+                                         :framed => { :type => :bool, :default => false,
+                                                      :doc => "its title, a line under it and what its block holds stand in a frame beside its picture, at least as high as the picture" },
                                          :spacing => { :values => (0..6).to_a, :default => 1, :doc => "room between its parts, 4 px a unit" } },
                             :make => lambda { |options| Stack.new(options) },
                             :options => lambda { |params| common(params).merge(:layout => :column, :gap => spacing(params[:spacing] || 1), :grow => 1) },
                             :around => lambda do |params, content|
-                              [:title, :avatar, :icon].any? { |name| params[name] } ? lambda { Builtins.page_head(self, params, content) } : nil
+                              [:title, :avatar, :icon, :framed].any? { |name| params[name] } ? lambda { Builtins.page_head(self, params, content) } : nil
                             end)
 
         Declarations.define(:page_pane,

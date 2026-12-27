@@ -107,7 +107,7 @@ JOURNAL = <<-RUBY
                     groups: [{ title: "Open", items: ["Bring herbs"] }, { title: "Failed", items: [], none: "None right now." },
                              { title: "Done", items: ["The lost ring"], folded: true }],
                     on_fold: ->(group, open) { self.folds = folds + [[group, open]] } do
-            page_head title: "Journal", note: "Day 3" do
+            page_head title: "Journal", note: "Day 3", framed: true do
               text "Read on below."
             end
             page_pane title: picked.to_s, texts: ["First page.", "Second page."] do
