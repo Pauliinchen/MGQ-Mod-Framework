@@ -36,11 +36,11 @@ keybinds in one place, and play every mod built on the framework in the look you
 
 - **Monster Girl Quest! Paradox RPG 3.06**, untranslated or with the English or Russian translation.
 - **The community's mod loader:** the `Patch.rb` from [*Patch.rb (enable Type 1 mods)*](https://mgq.miraheze.org/wiki/Paradox_mods#Patch.rb_(enable_Type_1_mods)) on the MGQ wiki, in your `Patch` folder. The Russian translation brings its own `Patch.rb`, which loads the framework too: keep it and skip the wiki one.
-- **Windows**, **Linux** with Wine or Proton, or **JoiPlay** on Android with the Android package. WASD, HD Text, the screen sizes, fullscreen and the map zoom are not available on JoiPlay.
+- **Windows**, **Linux** with Wine or Proton, or **JoiPlay** on Android with version 0.2.2, the last one with an Android package. WASD, HD Text, the screen sizes, fullscreen and the map zoom are not available on JoiPlay.
 
 ## Install
 
-1. Download the Mod Framework from the [website](https://mgqonline.org/mods), or `MGQ-Mod-Framework-<version>.zip` from the [latest release](https://github.com/Pauliinchen/MGQ-Mod-Framework/releases/latest). On JoiPlay take the Android package, the zip ending in `-android`.
+1. Download the Mod Framework from the [website](https://mgqonline.org/mods), or `MGQ-Mod-Framework-<version>.zip` from the [latest release](https://github.com/Pauliinchen/MGQ-Mod-Framework/releases/latest). On JoiPlay take the zip ending in `-android` from version [0.2.2](https://github.com/Pauliinchen/MGQ-Mod-Framework/releases/tag/v0.2.2).
 2. Close the game and extract the zip into the folder that contains `Game.exe`.
 
 You then have `!Mod_Framework.rb` and a `Mod_Framework` folder in your `Patch` folder. The `!` puts the framework first, so it loads before every mod and then loads your mods itself. Your mods stay in the `Patch` folder as before. Your settings go into `Patch\Mod_Framework`, the logs into the `Logs` folder of the game folder.
