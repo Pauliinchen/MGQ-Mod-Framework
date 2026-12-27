@@ -94,7 +94,7 @@ The Mods box stands left of the title's commands with *Browser* and *Mods*. **Le
 - **The restart bar:** a change to a mod that already runs counts once the game starts again. A bar at the foot says so, and *Restart now* on it starts the game again. **Ctrl** with **Down** reaches it from the list. Closing the Mod List after such a change asks *Restart now* or *Later*.
 - Cancel on the list closes the Mod List.
 
-A mod's tag says when it loads, and only its author sets it, in the mod itself, so it loads the same without an internet connection: *Framework* mods load as the game starts, *Title* mods add to the title screen, *Default* mods load as you start a new game or load a save, and *Data* mods, which change the game's data, load right after them. A mod that names no tag is Default.
+A mod's tag says when it loads, and only its author sets it, in the mod itself: *Framework* mods load as the game starts, *Title* mods add to the title screen, *Default* mods load as you start a new game or load a save, and *Data* mods, which change the game's data, load right after them. A mod that names no tag is Default.
 
 The Equipment Window is part of the framework, so it has no row here: see [UI Additions](#ui-additions).
 

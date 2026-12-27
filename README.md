@@ -15,7 +15,7 @@ keybinds in one place, and play every mod built on the framework in the look you
 </p>
 
 - **Mods from the title screen:** the Mods box left of the title's commands opens the *Browser*, which installs, updates and removes the mods of the [website](https://mgqonline.org/mods), and *Mods*, the Mod List, which turns your mods on and off and sets their order, before a game starts.
-- **One loader for every mod:** each mod loads when the tag in its own code says, after the mods it needs and in the order you set, and only while it is on, also without an internet connection. A save remembers its mods and offers to turn on or install the ones missing.
+- **One loader for every mod:** each mod loads when the tag in its own code says, after the mods it needs and in the order you set, and only while it is on. A save remembers its mods and offers to turn on or install the ones missing.
 - **Updates without trouble:** an update of the framework or of a mod that runs waits until the game starts again, and *Restart now* starts it for you.
 - **Settings:** the game's own Config remade as the place of every setting, at the title and in a game: the game's own rows, *Display*, every keybind of the game and of the mods on *Keybinds*, and the options of every mod on *Mods*, in place of Mod Config Remake; mods made for the Remake keep working.
 - **Your interface:** three looks for every mod built on the framework and for the game's own windows, Monarch, Legacy and the game's own window color. While you hold the left **Alt** you can move every box, the game's message on the map too, and resize many of them.

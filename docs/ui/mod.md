@@ -54,9 +54,7 @@ end
 - It reads them in your script at the top of `Patch`; a folder mod without one, in the first of its
   folder's scripts that states them, sorted by path. A value it cannot read is written into the log
   once and counts as none: the mod loads as Default and needs nothing.
-- The framework itself states `MOD_TAG = :framework`. The website shows a mod's tag but never sets
-  it, so a mod loads at the same stage without an internet connection or the DLL. Players never
-  change a tag, and there is no Mod.ini.
+- The framework itself states `MOD_TAG = :framework`. Players never change a tag.
 
 | Tag | Loads |
 |---|---|
