@@ -2,6 +2,7 @@
 #  list_rows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Covered a list drawn before it has its data
 #      Paulinchen  2026-12-26: Created
 #
 #----------------------------------------------------------------
@@ -38,6 +39,22 @@ end
 def look_at_rows
   $rows_asked = 0
   Mod_Framework::UI.patch("Window_MenuActor") { |list| list.rows { |rows| $rows_asked += 1; rows } }
+end
+
+# Makes a list as the battle's Window_States_Select is: drawn out of sight before it has a fighter,
+# then given 0 for one.
+#
+# @return [Class] The list's class.
+def states_list
+  Class.new(Window_Selectable) do
+    define_method(:initialize) do
+      super(0, 0, 640, 48)
+      self.visible = false
+      refresh
+      @fighter = 0
+    end
+    define_method(:item_max) { @fighter.nil? ? 0 : @fighter.states.size }
+  end
 end
 
 in_game_folder do
@@ -108,5 +125,10 @@ in_game_folder do
     scene.show_sub_window(actors)
     2.times { frame }
     check("a mod's look of the rows is asked for once for all the rows of a list that waited [rows drawn, times asked]", [rows[Window_MenuActor], $rows_asked], [2, 1])
+
+    states = states_list.new
+    drawn = Mod_Framework::UI::Engine::GameDrawing.ops(states)
+    frame
+    check("a hidden list drawn before it has its data is not asked for its rows again [drawings, failures]", [drawn, $logged.grep(/that waited on a .* FAILED/)], [[], []])
   end
 end

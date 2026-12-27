@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Shrank a text no further than the smallest font size the engine takes
+#      Paulinchen  2026-12-27: Had no list without rows wait
+#                            - Shrank a text no further than the smallest font size the engine takes
 #      Paulinchen  2026-12-26: Read no drawings of a window whose contents are still put off
 #                            - Had the rows of a list wait while its scene is still being made or nobody sees it
 #                            - Measured the rows of a game list on one spare picture that nothing is painted on
@@ -614,9 +615,11 @@ module Mod_Framework
           DRAWN_ONLY.any? { |name| owner.name == name.to_s } && (Hooks.changers(owner, :refresh) - [TAG, ReplacedWindows::TAG]).empty?
         end
 
-        # Tells whether the rows a list draws wait: nobody sees the list, as it is out of sight or its
-        # scene is still being made.
+        # Tells whether the rows a list draws wait: it has some, and nobody sees the list, as it is out
+        # of sight or its scene is still being made.
         #
+        # @remarks A list without rows may still be missing its data, which later need not be fit to
+        #   count, such as the battle's Window_States_Select, whose nil becomes 0.
         # @param window [Window_Selectable] The list.
         # @return [Boolean] Whether they do; false while what waited runs.
         def self.rows_wait?(window)
@@ -625,7 +628,7 @@ module Mod_Framework
           bitmap = window.contents
           return false if bitmap.nil? || bitmap.disposed? || bitmap.instance_variable_get(:@mf_refresh) == :runs
 
-          window.instance_variable_get(:@mf_unmade) || out_of_sight?(window) ? true : false
+          (window.instance_variable_get(:@mf_unmade) || out_of_sight?(window)) && window.item_max > 0
         end
 
         # Notes a refresh of a window, or the drawing of a list's rows, for later on the picture it draws
