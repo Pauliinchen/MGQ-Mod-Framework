@@ -265,7 +265,8 @@ title tells why, once for each reason. This is checked on Windows; under Wine an
 work too but is not checked yet.
 
 While Windows 11's Smart App Control is on, or still in its evaluation mode, the framework leaves
-`Game.exe` as it is, since Windows would block the changed program. The game then keeps using up to
+`Game.exe` as it is: Smart App Control blocks a changed program, and in its evaluation mode it may turn
+itself on later. The game then keeps using up to
 2 GB, and the title tells so once. Once Smart App Control is off, the framework sets the mark at the
 next start.
 

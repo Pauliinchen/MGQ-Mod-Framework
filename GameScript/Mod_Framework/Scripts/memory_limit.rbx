@@ -32,7 +32,7 @@ module Mod_Framework
     # Why the limit stays at 2 GB, by the DLL's outcome; %s is what failed.
     REFUSED_TEXTS = {
       "smart_app_control" => "The game can only use 2 GB of memory and may close when it needs more. Raising this to 4 GB changes Game.exe, " \
-                             "and Windows' Smart App Control would block the changed Game.exe.",
+                             "and Windows' Smart App Control, which is on or may turn itself on later, blocks a changed Game.exe.",
       "unknown_program" => "The game can only use 2 GB of memory and may close when it needs more. Raising this to 4 GB only works " \
                            "when the game is started with its own Game.exe in the game folder.",
       "failed" => "The game can only use 2 GB of memory and may close when it needs more. Raising this to 4 GB failed, since Game.exe " \
