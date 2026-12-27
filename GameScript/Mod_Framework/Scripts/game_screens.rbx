@@ -2,6 +2,7 @@
 #  game_screens.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Left the wheel on the lists of Scene Recollection and the Jukebox to the game's mouse rules
 #      Paulinchen  2026-12-26: Opened the Custom box of Difficulty over the middle of its window again
 #                            - Declared the Gem screens as high as they show
 #      Paulinchen  2026-12-12: Declared Warp as wide as its window takes with the tabs of four worlds
@@ -100,10 +101,6 @@ module Mod_Framework
     # up or down, a quarter line a frame as the game scrolls it.
     PAGE_PRESS = { :click => :RIGHT, :wheel => [:Y, :Z], :wheel_frames => 4, :active => :main_command_window }
 
-    # The buttons a notch of the wheel over the lists of Scene Recollection and the Jukebox presses:
-    # Q for the page before, away from the player, W for the next.
-    SIDEWAYS_PRESS = { :wheel => [:L, :R] }
-
     # The game's scenes that show only pictures and read the keys themselves, the CG viewers and game
     # over, on which a click presses confirm and a right click cancel.
     CLICK_SCENES = %w[Scene_CGViewer Scene_ActorCGViewer LibraryH::Scene_CGViewer Scene_Gameover]
@@ -125,12 +122,10 @@ module Mod_Framework
                   Window_CasinoPrizeCommand]
 
     # The framework's rows of the game's windows in a frame: Config's rows by the id the docs name,
-    # the newest translation's tab window of Config drawn as tabs (the user's "Framework tabs"), the
-    # Library's page turned and scrolled by the pointer, and the pages of Scene Recollection and the
-    # Jukebox turned by the wheel.
+    # the newest translation's tab window of Config drawn as tabs (the user's "Framework tabs"), and
+    # the Library's page turned and scrolled by the pointer.
     WINDOWS = [["Window_Config", { :id => :mf_config_rows }], ["Window_BetterConfigTabs", { :tabs => lambda { |window| SettingsScreen.tab_names(window) } }],
-               ["Window_Library_RightMain", { :press => PAGE_PRESS }],
-               ["LibraryH::Window_MainCommand", { :press => SIDEWAYS_PRESS }], ["LibraryMusic::Window_MainCommand", { :press => SIDEWAYS_PRESS }]]
+               ["Window_Library_RightMain", { :press => PAGE_PRESS }]]
 
     # The title of the Gem screens: the menu's command, else the game's word.
     GEM_TITLE = lambda { GameScreens.title(:stone, GameScreens.game_text("Vocab::ENCHANT_STONE", "Gem")) }

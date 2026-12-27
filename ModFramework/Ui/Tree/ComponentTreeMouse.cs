@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-27: Scrolled a dragged thumb only as the pointer moved
+//                            - Framed the row under the pointer in every list, whose cursor only the keys and a click move
 //                            - Left the cursor of a list on its row as the wheel or the scrollbar scrolls it
 //      Paulinchen  2026-12-14: Hid the tooltip while the player arranges the boxes
 //      Paulinchen  2026-12-11: Eased a text that scrolls by itself a line a notch of the wheel
@@ -39,8 +40,8 @@ namespace MGQParadox.ModFramework.Ui.Tree;
 
 /// <summary>
 /// The pointer handling of the tree: the pointer, presses, releases, the scrollbar's thumb, a
-/// slider's knob, a dial's needle and the wheel, and the pointer rules of the UI layer's roots: inside a window only a list's row
-/// lights up under the pointer, while menus and dropdowns follow it; a part that takes a right click
+/// slider's knob, a dial's needle and the wheel. The pointer only frames a list's row under it, whose cursor the keys and a
+/// click move, and in a window of the UI layer it lights nothing else; a part that takes a right click
 /// itself is told of it, a part's context menu opens by a right click, the Menu key or a gamepad's
 /// confirm held, and a right click elsewhere is cancel.
 /// </summary>
@@ -66,12 +67,20 @@ internal sealed partial class ComponentTree
     private static bool InLayerWindow(Node node) => Focus.RootOf(node) is { Layer: true, Kind: NodeKind.Window or NodeKind.Dialog };
 
     /// <summary>
-    /// Tells whether a list's cursor follows the pointer over its rows: as the scripts set it, else
-    /// everywhere but in a window of the UI layer, where the row under the pointer is framed.
+    /// Tells whether one click on any row of a list picks it, rather than a click on the row that has
+    /// the cursor: as the scripts set it, and outside the windows of the UI layer.
     /// </summary>
     /// <param name="list">The list.</param>
     /// <returns>Whether it does.</returns>
-    private static bool FollowsPointer(Node list) => list.FollowPointer ?? !InLayerWindow(list);
+    private static bool ClickPicks(Node list) => list.ClickPicks || !InLayerWindow(list);
+
+    /// <summary>
+    /// Tells whether the pointer drags a row of a list: the list carries one and the left button that
+    /// went down on it is still held.
+    /// </summary>
+    /// <param name="list">The list.</param>
+    /// <returns>Whether it does.</returns>
+    private bool Drags(Node list) => list.Moving && _pressed == list && _input.LeftDown;
 
     /// <summary>
     /// Finds the part whose context menu a component opens: the nearest from it upward that has one,
@@ -298,10 +307,10 @@ internal sealed partial class ComponentTree
     }
 
     /// <summary>
-    /// Follows the pointer and the mouse: the root and the component under it, a list's row under a
-    /// pointer that moved, which takes the cursor or, in a list whose cursor does not follow the
-    /// pointer, a frame, and nothing in a list to read, presses and clicks, a row the pointer drags out of its place in a list that
-    /// lets it, the wheel, which leaves the cursor but in a list where it follows the pointer, the scrollbar's thumb, a slider's knob, the cell under the pointer on a rating and the tooltip.
+    /// Follows the pointer and the mouse: the root and the component under it, a list's row under it,
+    /// which takes a frame and never the cursor, presses and clicks, a row the pointer drags out of its
+    /// place in a list that lets it, the wheel, which leaves the cursor too, the scrollbar's thumb, a
+    /// slider's knob, the cell under the pointer on a rating and the tooltip.
     /// While the left Alt is held the player arranges the boxes, so presses go to the layout and no
     /// tooltip shows.
     /// </summary>
@@ -337,7 +346,7 @@ internal sealed partial class ComponentTree
                 Carry(onList.Node, _pressedRow);
             }
 
-            if (!FollowsPointer(onList.Node) && !onList.Node.Moving)
+            if (!Drags(onList.Node))
             {
                 framed = onList.Node.DisabledRows.Contains(row) ? null : (onList.Node, row);
             }
@@ -378,7 +387,7 @@ internal sealed partial class ComponentTree
         if (_input.Notches != 0 && target is { } wheeled)
         {
             Wheel(wheeled.Node, _input.Notches);
-            if (wheeled.Node is { Kind: NodeKind.List, Acts: true } turned && (turned.Moving || FollowsPointer(turned)) && RowUnder(turned, point!.Value) is int under)
+            if (wheeled.Node is { Kind: NodeKind.List, Acts: true } turned && Drags(turned) && RowUnder(turned, point!.Value) is int under)
             {
                 MoveCursor(turned, under, false);
             }
@@ -516,7 +525,7 @@ internal sealed partial class ComponentTree
         if (node is { Kind: NodeKind.List, Acts: true } && RowUnder(node, point) is int row)
         {
             _pressedRow = row;
-            _pressedOnCursor = row == node.Cursor || node.ClickPicks;
+            _pressedOnCursor = row == node.Cursor || ClickPicks(node);
             MoveCursor(node, row, false);
         }
     }

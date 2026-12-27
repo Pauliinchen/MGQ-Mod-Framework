@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Started a row without a label where the row starts instead of after the labels' column
+#                            - Framed the row under the pointer in every list and removed the option :follow_pointer
 #                            - Took Enter in a field that steers it as confirm on the list itself
 #      Paulinchen  2026-12-23: Pointed a pin avatar in a cell toward its point:
 #      Paulinchen  2026-12-14: Kept a row's text a pixel past the frame of the cursor's plate, so its outline keeps off it
@@ -55,9 +56,8 @@ module Mod_Framework
       # true, as the entries of a menu that turns them on and off; the other rows keep its room; a
       # click on the box picks its row at once, also while the cursor stands on another row) and
       # :data, or :item, which shows an item as the game's menus do, see Label, and :bag. Its cursor
-      # moves by the keys and follows the pointer; with :follow_pointer => false a click moves it
-      # instead and the row under the pointer is framed, so the pointer can cross the list to what
-      # lies past it; left unset, C# frames the row that way in a window of the new UI layer. It scrolls by the wheel, its scrollbar, the arrows, Page Up and Down and, unless
+      # moves by the keys and a click, and the row under the pointer is framed. It scrolls by the
+      # wheel, its scrollbar, the arrows, Page Up and Down and, unless
       # :shoulder_pages is false, L and R. Its rows draw on a picture of their own, so a cursor move
       # redraws them alone. Without :rows_shown it is as high as its rows, up to :most_rows (SHOWN),
       # and scrolls the rest. With :rows_shown => :fill it takes the room its column leaves, as one
@@ -282,7 +282,7 @@ module Mod_Framework
         #
         # @return [Hash] The defaults.
         def self.defaults
-          super.merge(:rows => [], :rows_shown => nil, :label_width => nil, :index => 0, :follow_pointer => nil, :shoulder_pages => true,
+          super.merge(:rows => [], :rows_shown => nil, :label_width => nil, :index => 0, :shoulder_pages => true,
                       :empty_text => nil, :note_at => nil, :submit_to => nil, :most_rows => SHOWN,
                       :columns => 1, :cell_gap => CELL_GAP, :reorder => false, :move_hotkeys => false, :leave_ends => false, :up_cancels => false,
                       :sides => false, :quiet => false, :row_height => nil, :leave_sides => false, :describe => false, :escapes => false, :round => nil, :cells => nil,
@@ -297,7 +297,7 @@ module Mod_Framework
           shown = ["rows", "disabled_rows", "heading_rows", "value_rows", "toggle_rows", "row_groups", "measured", "index"]
           super.merge(:rows => shown, :empty_text => shown, :rows_shown => ["measured", "whole_rows", "shrink"],
                       :label_width => ["measured"], :note_at => ["measured"], :most_rows => ["measured"], :columns => ["row_cells", "measured"], :row_height => ["row_height", "measured"],
-                      :game_rows => ["row_height", "measured"], :index => ["index"], :grow => ["grow", "measured"], :follow_pointer => ["follow_pointer"], :shoulder_pages => ["shoulder_pages"],
+                      :game_rows => ["row_height", "measured"], :index => ["index"], :grow => ["grow", "measured"], :shoulder_pages => ["shoulder_pages"],
                       :reorder => ["reorder", "row_groups"], :move_hotkeys => ["move_hotkeys"], :leave_ends => ["leave_ends"], :leave_sides => ["leave_sides"], :sides => ["sides"], :quiet => ["quiet"],
                       :up_cancels => ["up_cancels"], :round => ["round"], :click_picks => ["click_picks"], :pages_beside => ["pages_beside"], :top_row => ["scroll_top"])
         end
@@ -364,7 +364,7 @@ module Mod_Framework
           x < (spot[0] + spot[1]) / 2 ? -1 : 1
         end
 
-        options :rows, :rows_shown, :label_width, :index, :follow_pointer, :shoulder_pages, :empty_text, :note_at, :submit_to,
+        options :rows, :rows_shown, :label_width, :index, :shoulder_pages, :empty_text, :note_at, :submit_to,
                 :most_rows, :columns, :cell_gap, :reorder, :move_hotkeys, :leave_ends, :sides, :quiet, :row_height, :leave_sides, :describe, :escapes, :round,
                 :cells, :click_picks, :share_room, :pages_beside, :highlight, :lit, :top_row, :game_rows, :up_cancels, :check_color
 
@@ -582,7 +582,6 @@ module Mod_Framework
           props["index"] = shown_rows.empty? ? nil : @options[:index].to_i
           props["disabled_rows"] = (0...rows.size).select { |place| rows[place].is_a?(Hash) && rows[place][:disabled] == true }
           props["heading_rows"] = (0...rows.size).select { |place| heading?(rows[place]) }
-          props["follow_pointer"] = @options[:follow_pointer] ? true : false unless @options[:follow_pointer].nil?
           props["shoulder_pages"] = @options[:shoulder_pages] ? true : false
           props["reorder"] = @options[:reorder] ? true : false
           props["move_hotkeys"] = @options[:move_hotkeys] ? true : false
@@ -605,6 +604,23 @@ module Mod_Framework
           props["toggle_rows"] = rows.any? { |row| toggled?(row) } ? rows.map { |row| row.is_a?(Hash) ? Array(row[:toggles]).size : 0 } : NO_ROWS
           props["box_ends"] = rows.any? { |row| boxed?(row) } ? rows.map { |row| boxed?(row) ? row_inset + row[:indent].to_i + CHECK + Style::GAP : 0 } : NO_ROWS
           props
+        end
+
+        # Frames the row under the pointer of the game window it follows, whose pointer C# never tells
+        # it of, as it takes none itself.
+        #
+        # @param _window [Window_Base, nil] The window.
+        # @param index [Integer, nil] The row, nil for no frame.
+        def light(_window, index = nil)
+          receive("hover_row", index || -1)
+        end
+
+        # Tells the first line it shows, which moves its rows under a resting pointer.
+        #
+        # @param _window [Window_Selectable, nil] The game window it follows.
+        # @return [Integer] The line.
+        def light_scroll(_window = nil)
+          @scrolling ? @scrolling[0] : 0
         end
 
         # Tells the row under a point of the screen, among the rows in sight.
@@ -905,7 +921,7 @@ module Mod_Framework
         def cell_state(place)
           cursor = cursor_here?(place)
           lit = cursor && cursor_lit?
-          [cursor ? (lit ? 2 : 1) : 0, cursor && focused?, place == @hover_row && !@options[:follow_pointer], @moving && place == @options[:index] ? true : false,
+          [cursor ? (lit ? 2 : 1) : 0, cursor && focused?, place == @hover_row, @moving && place == @options[:index] ? true : false,
            lit ? @toggle_cursor : nil]
         end
 
@@ -958,12 +974,12 @@ module Mod_Framework
           @options[:hover_lit] && place == @hover_row ? true : false
         end
 
-        # Tells whether the pointer frames a row, in a list whose cursor does not follow it.
+        # Tells whether the pointer frames a row, in a list the keys move a cursor in.
         #
         # @param place [Integer] The row's place.
         # @return [Boolean] Whether it does.
         def hover_framed?(place)
-          place == @hover_row && !@options[:follow_pointer] && !@options[:hover_lit]
+          place == @hover_row && !@options[:hover_lit]
         end
 
         # Tells whether the cursor shows: while it is lit, in no inert root, and in a container the
@@ -1089,7 +1105,7 @@ module Mod_Framework
           x, y, width, height = box
           if cursor_here?(place)
             canvas.box(x, y, width, height, :fill => :picked)
-          elsif (place == @hover_row && !@options[:follow_pointer]) || (@moving && place == @options[:index])
+          elsif hover_framed?(place) || (@moving && place == @options[:index])
             canvas.frame(x, y, width, height)
           end
           canvas.focus_line(x, y, width, height) if keys_on_row?(place, row)

@@ -2,6 +2,7 @@
 #  layer_builtins_wheel.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Told that the pick of a wheel goes to whichever moved last, the pointer or an arrow
 #      Paulinchen  2026-11-15: Called hotkeys keybinds in the wheel's docs and its log
 #      Paulinchen  2026-11-14: Named the right click among what closes a wheel
 #      Paulinchen  2026-11-06: Removed a wheel's box_width:, which no mod gave
@@ -121,7 +122,7 @@ module Mod_Framework
                                      "a choice with disabled: true buzzes and stays open; the game's cancel key and Numpad 0 close it; the keybind its class declares closes it; " \
                                      "a press held from before it opened counts only once let go",
                             :pad => "the d-pad and the stick point; A takes; B closes",
-                            :mouse => "pointing at a choice picks it, a click takes it, a right click or a click outside closes it",
+                            :mouse => "moving onto a choice picks it, until an arrow picks another; a click takes the choice under the pointer; a right click or a click outside closes it",
                             :make => lambda { |options| make_wheel(options) },
                             :options => lambda { |params| wheel(params) },
                             :wire => lambda { |part| wire_wheel(part) })

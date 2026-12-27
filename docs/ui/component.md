@@ -405,7 +405,10 @@ end
   of a `paper enter: true`, back from a page of tabs or slides, then `on_cancel`, then it closes.
   Cancel on the part the window opened on closes it at once, whichever way the player came back.
 - A window ignores a press that began before it opened, so a held message skip never answers it.
-- Inside a window the pointer lights only the row of a list under it. The wheel and the
+- The pointer never moves the cursor of the keys: it only frames what lies under it, a list's row or a
+  menu's item, and in a window nothing else. Confirm takes the row of the cursor
+  wherever the pointer is; a click takes what lies under the pointer, which then has the cursor. Only in a
+  [Wheel](wheel.md) the pointer moves the pick too, and whichever moved last has it. The mouse wheel and the
   scrollbar scroll a list and leave its cursor on its row; Up or Down comes back to the cursor
   and moves on from there, while Left, Right, confirm, a button of `on_button:` and Move Up or Move
   Down only come back to it. `context_menu:` on any part

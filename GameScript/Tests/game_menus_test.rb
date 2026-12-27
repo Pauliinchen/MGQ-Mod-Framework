@@ -2,7 +2,8 @@
 #  game_menus_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Covered a character's picture whose file is missing
+#      Paulinchen  2026-12-27: Stood in for the parts that draw a game list, which the mouse asks for its rows
+#                            - Covered a character's picture whose file is missing
 #      Paulinchen  2026-12-24: Covered the empty picture the game's cache hands out
 #      Paulinchen  2026-12-11: Covered the pictures of the game's cache an animation and a copy dispose
 #      Paulinchen  2026-12-09: Loaded the frame times, which the hooks call
@@ -358,8 +359,20 @@ class Sprite_Base < Sprite
   end
 end
 
-load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "game_menus", "game_mouse"
+load_scripts "logging", "hooks", "frame_times", "run", "bridge", "settings", "style", "game_menus", "game_mouse"
 Mod_Framework::Log.define_singleton_method(:write) { |_line| nil }
+
+# Stands in for the parts of the framework that draw a game list, none of which draws one here.
+module Mod_Framework::UI::Engine::GamePanes
+  # Tells how many lines of rows a list shows.
+  #
+  # @param window [Window_Selectable] The list.
+  # @return [Integer] The lines of the game's window.
+  def self.rows_shown(window)
+    window.page_row_max
+  end
+end
+
 menus = Mod_Framework::UI::Engine::GameMenus
 menus::LongLists.install
 menus::PartyFaces.install

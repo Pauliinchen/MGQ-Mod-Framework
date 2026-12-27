@@ -167,7 +167,7 @@ module Mod_Framework
     private_class_method :counted?
 
     # Tells the digits of the message's number as its rows and columns while the framework draws it,
-    # so the pointer on a digit moves the game's cursor there and a click on one takes the number.
+    # so a click on a digit moves the game's cursor there and takes the number.
     #
     # @param window [Window_NumberInput] The number.
     # @param original [Hooks::Original] Answers the game's.

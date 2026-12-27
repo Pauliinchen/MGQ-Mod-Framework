@@ -12,7 +12,7 @@ module Mod_Framework
   # Game Screens says New Look. Poker and Slot run as on the game's 640x480 screen, as the battle
   # does, so the cards and the slot machine keep the resolution's size and every window its place
   # by the game's numbers; each window's view lies where the game places it on the art, the help
-  # and the coins joined in one band at the screen's foot, by the rows below. The pointer picks,
+  # and the coins joined in one band at the screen's foot, by the rows below. A click picks,
   # turns and draws the cards and stops the reels. The game's windows run on and keep every rule,
   # key, sound, text and timing. Old Look gives every window back to the game.
   module GameCasino

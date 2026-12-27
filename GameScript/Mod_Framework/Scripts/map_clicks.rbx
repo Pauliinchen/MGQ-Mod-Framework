@@ -2,6 +2,7 @@
 #  map_clicks.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Moved the cursor over the pictures of a scene to a cell only for a click on it
 #      Paulinchen  2026-12-26: Left the open gift list and extended choices alone on a click outside them, as the other choices
 #      Paulinchen  2026-12-11: Asked Game.character? whether a listed value is a map character
 #      Paulinchen  2026-12-02: Read the side of a map tile from the framework's tilemap
@@ -67,9 +68,9 @@ module Mod_Framework
       end
 
       # Lets the pointer work a cursor the game moves over pictures of its scene, such as the
-      # poker's cards: pointing at a cell presses the game's step buttons until the scene's cursor
-      # is on it, a click there presses confirm, and a right click anywhere presses cancel, while
-      # the cells take the pointer; for pictures without a cursor, such as a slot machine, a click
+      # poker's cards: a click on a cell presses the game's step buttons until the scene's cursor
+      # is on it and then confirm, and a right click anywhere presses cancel, while the cells take
+      # the pointer; for pictures without a cursor, such as a slot machine, a click
       # on a cell presses confirm at once. Registering an id again replaces it.
       #
       # @param id [Symbol] Names the cells in the log, such as :poker_cards.
@@ -141,10 +142,9 @@ module Mod_Framework
         @click_scenes = []
 
         # A registration of art cells (UI::Game.art_cells): its id, its lambdas of the cells and the
-        # cursor's cell, its step buttons, the cell the pointer aims the cursor at and whether a
-        # click there confirms once the cursor is on it, and the buttons it presses as the scene
-        # reads the keys, nil without a reader.
-        Cells = Struct.new(:id, :cells, :index, :steps, :aim, :confirm, :pending)
+        # cursor's cell, its step buttons, the cell clicked, which the cursor is on its way to, and
+        # the buttons it presses as the scene reads the keys, nil without a reader.
+        Cells = Struct.new(:id, :cells, :index, :steps, :aim, :pending)
 
         # The step buttons of art cells that name none: back and on.
         CELL_STEPS = [:LEFT, :RIGHT]
@@ -212,9 +212,9 @@ module Mod_Framework
           end
 
           klass, name = options[:reader]
-          @art[id] = Cells.new(id, options[:cells], options[:index], options[:steps] || CELL_STEPS, nil, false, klass ? [] : nil)
+          @art[id] = Cells.new(id, options[:cells], options[:index], options[:steps] || CELL_STEPS, nil, klass ? [] : nil)
           Hooks.before(klass, name, "#{TAG} #{id}") { |*_args| Mod_Framework::UI::Engine::MapClicks.cells_read(id) } if klass
-          log("art cells #{id} #{options[:index] ? 'move the cursor to the cell pointed at' : 'take a click as confirm'}#{klass ? ", pressed as #{klass}##{name} reads the keys" : ''}")
+          log("art cells #{id} #{options[:index] ? 'move the cursor to the cell clicked' : 'take a click as confirm'}#{klass ? ", pressed as #{klass}##{name} reads the keys" : ''}")
           true
         end
 
@@ -240,9 +240,8 @@ module Mod_Framework
         end
         private_class_method :cell_button
 
-        # Has the pointer work the art cells that take it now, once a frame: aims the cursor at the
-        # cell pointed at and steps it there, presses confirm for a click on a cell once the cursor
-        # is on it and cancel for a right click anywhere.
+        # Has the pointer work the art cells that take it now, once a frame: steps the cursor to the
+        # cell clicked and presses confirm once it is there, and cancel for a right click anywhere.
         #
         # @param position [Array<Integer>] The pointer, in the game's pixels.
         # @return [Boolean] Whether they took the frame's click.
@@ -277,21 +276,15 @@ module Mod_Framework
             return cell_press(cells, :C, "click on cell #{at}") if index.nil? || index == at
 
             cells.aim = at
-            cells.confirm = true
             step_cells(cells, index)
             return true
-          end
-          if at && index && at != index && Mouse.moved?
-            cells.aim = at
-            cells.confirm = false
           end
           step_cells(cells, index) if cells.aim && index
           false
         end
         private_class_method :work_cells
 
-        # Presses a step button toward the cell the pointer aims at, or confirm for a click once the
-        # cursor is on it.
+        # Presses a step button toward the cell clicked, or confirm once the cursor is on it.
         #
         # @param cells [Cells] The registration.
         # @param index [Integer, nil] The cursor's cell.
@@ -299,11 +292,11 @@ module Mod_Framework
           return cells.aim = nil if index.nil?
 
           if index == cells.aim
-            cell_press(cells, :C, "click on cell #{index}") if cells.confirm
+            cell_press(cells, :C, "click on cell #{index}")
             cells.aim = nil
           else
             cell_button(cells, cells.steps[cells.aim > index ? 1 : 0])
-            log_once([:cells_step, cells.id], "the pointer steps the cursor of #{cells.id} to the cell it points at")
+            log_once([:cells_step, cells.id], "a click steps the cursor of #{cells.id} to its cell")
           end
         end
         private_class_method :step_cells

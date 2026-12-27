@@ -2,6 +2,7 @@
 #  layer_scene_views_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Expected the pointer on the item pane to leave the game's cursor on its row
 #      Paulinchen  2026-12-11: Checked that a name over the player shows on a map drawn behind the window, under it, and hides without one
 #      Paulinchen  2026-12-02: Checked that a scene built on the redrawn one opens in the screen frame, not the mod's window
 #      Paulinchen  2026-11-18: Checked that the window hides with its parts while the game hides its windows and shows again in its place
@@ -129,7 +130,7 @@ in_game_folder do
           [list.index, list.send(:cursor_lit?), window.find(:item_view_keys).line, $key_line],
           [2, true, "S:Save favorite  D:Display only favorites", ""])
 
-    # The pointer on the item pane moves the game's cursor; a click uses the item under it.
+    # The pointer on the item pane leaves the game's cursor on its row; a click uses the item under it.
     tree.rects[list.node] = [100, 200, 400, 48]
     tree.post("over", window.node)
     frame
@@ -137,8 +138,8 @@ in_game_folder do
     mouse_frame(items, row_one)
     pointed = items.index
     mouse_frame(items, [100 + 10, 200 + 5], LEFT_CLICK)
-    check("the pointer on the item pane moves the game's cursor to the row under it, and a click picks and uses that row's item through the game's handler",
-          [pointed, items.index, $used], [1, 0, ["Herb"]])
+    check("the pointer on the item pane leaves the game's cursor on its row, and a click picks and uses the item under it through the game's handler",
+          [pointed, items.index, $used], [2, 0, ["Herb"]])
 
     # The game opens its target list for an item used on the whole party.
     actors = scene.instance_variable_get(:@actor_window)

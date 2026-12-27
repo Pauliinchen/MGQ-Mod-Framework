@@ -88,11 +88,7 @@ down, such as D for four frames, which scrolls the Library's details a line, a q
 It presses only while the game window `active:` names has the cursor, the window the part follows by
 default, so the keys go where the game's own keys go, and a box the game opens over the part takes
 the pointer instead. The wheel over the part presses its buttons in place of scrolling the window's
-rows, such as Q and W over the names of Scene Recollection, which turn their pages:
-
-```ruby
-contents game_window: scene_window(:main_command_window), width: 616, height: 400, press: { wheel: [:L, :R] }
-```
+rows, such as Up and Down over the poker's bet, which step it:
 
 ```ruby
 contents game_window: game_window.window, press: { click: :C, right_click: :B, wheel: [:UP, :DOWN] }
@@ -107,8 +103,8 @@ poker's rules, which a right click closes.
 
 A window the game's mouse rules leave alone takes the pointer by those rules too while a part with
 `press:` draws it, such as the message's number, whose digits the framework counts as its rows:
-pointing at a digit moves the cursor there, a click takes the number, and
-`press: { wheel: [:UP, :DOWN] }` turns the digit under the pointer.
+a click on a digit moves the cursor there and takes the number, and
+`press: { wheel: [:UP, :DOWN] }` turns the digit the cursor is on.
 
 ### A window of Replace window
 
@@ -160,10 +156,9 @@ sets it, and grows and shrinks as the game shows more or fewer of them, such as 
 the list of gems takes the place of the other two, or three where the gear has three sockets and
 the game keeps a fourth window empty. `width:` and `height:` size each window, those in sight only, so a list of 99 save
 files draws three of them anew, not all; a window whose middle lies below the game's list, the edge
-of the next that the game shows under its last whole one, does not draw. The scene moves its cursor
-itself, so the pointer on a window the cursor can reach presses Up or Down until the game's cursor
-is there, a click confirms there, a right click cancels and a notch of the wheel presses Up or
-Down once, short of the first and the last window, where the game's keys wrap around.
+of the next that the game shows under its last whole one, does not draw. A click on a window the
+cursor can reach takes the scene's cursor there and confirms, and a right click cancels. The pointer
+frames the window under it, and the wheel scrolls the list and leaves the cursor on its window.
 
 ```ruby
 contents game_windows: scene_window(:savefile_windows), width: 616, height: 120, rows_shown: 1
@@ -252,13 +247,13 @@ Written `contents ...`.
 | `scroll:` | a whole number | `0` |  | with pages:, how many pixels the pages are scrolled up, such as as far as the game scrolls its backlog |
 | `roll:` | a whole number |  |  | the part's height for a window that rolls its contents up through itself, such as the game's rolling text: they roll from under the part's foot until they leave its top, in the time the game rolls them through its window, such as over the framework's whole screen |
 | `steps:` | true, false | `false` |  | each row of the game list whose help names Left and Right in a line of keys, such as the ←/→ Select of the game's Config rows, shows a list's value arrows around its value at all times, and a click on them steps it by the list's own step, back on the left half and on on the right, as Left and Right do; text steps: leaves that line out of the help; the help of each row is read by running the list's update_help with the cursor on that row, so its update_help must set nothing but its help |
-| `game_windows:` | any value |  |  | in place of game_window:, windows the scene arranges itself one under another and scrolls, such as scene_window(:savefile_windows): those it shows that draw something or show the cursor draw one under another with a line between, the cursor where the game sets it; width: and height: size each window; the pointer on one the game's cursor can reach presses Up or Down until the cursor is there, a click confirms, a right click cancels and a notch of the wheel presses Up or Down once, short of the first and the last window |
+| `game_windows:` | any value |  |  | in place of game_window:, windows the scene arranges itself one under another and scrolls, such as scene_window(:savefile_windows): those it shows that draw something or show the cursor draw one under another with a line between, the cursor where the game sets it; width: and height: size each window; the pointer frames one the game's cursor can reach, a click takes the cursor there and confirms, a right click cancels and the wheel scrolls them without the cursor |
 | `game_window:` | any value |  |  | a window of the running game scene, such as scene_window(:item_window), which it follows: what it shows, its cursor and scroll, and whether it shows; the window draws nothing while the part is there, and the pointer on the part works the window by the game's rules; nil, for a window the scene lacks, hides the part and leaves the game's drawing |
 | `press:` | any value |  |  | { click:, right_click:, wheel:, wheel_frames:, active: } with game_window:, for a window the game turns or pages by keys alone: a click on the part presses the game's button click: once, a right click the button right_click: once, a notch of the wheel over it the buttons of wheel: [away from the player, toward], each a button or an Array pressed together, held for wheel_frames: frames, 1 by default; only while the game window active: names has the cursor, the one it follows by default, or always with active: true |
 
 **Keys:** the window's own keys
 
-**Mouse:** the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls; with steps: a click on a value's arrows steps it
+**Mouse:** the pointer works the window by the game's rules: pointing at a row frames it, a click picks it, the wheel scrolls and leaves the cursor on its row; with steps: a click on a value's arrows steps it
 <!-- /generated -->
 
 <!-- nav -->

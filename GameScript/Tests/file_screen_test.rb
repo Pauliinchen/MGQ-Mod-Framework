@@ -2,6 +2,8 @@
 #  file_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Expected the wheel to scroll the files without the scene's cursor
+#                            - Checked that a click on a file far from the cursor takes it in the same frame
 #      Paulinchen  2026-12-02: Checked that Gem Equip keeps the room of the sockets of no gear left of the gems
 #                            - Covered the Gem screens' sockets as one list, an empty socket window left out
 #      Paulinchen  2026-11-20: Covered Save and Autosave Load in the screen frame, the files at the game's size
@@ -12,9 +14,8 @@
 # Covers Save, Autosave Load and the Gem screens in the screen frame (layer_scene_views.rbx) with
 # the framework's rows (game_screens.rbx) in a booted game against FakeTree: contents game_windows:
 # over the game's 99 save files, of which only the three in sight draw, at the game's size, the edge
-# of the fourth that the game shows under them left out; the wheel over the files pressing Down or Up
-# once a notch, which moves the scene's cursor and stops at the first file where the scene's keys
-# wrap; rows:, which draws the autosave alone over the two empty files the game puts under it; and
+# of the fourth that the game shows under them left out; the pointer framing a file, the wheel scrolling the
+# files without the scene's cursor, which confirm only brings back and a click moves; rows:, which draws the autosave alone over the two empty files the game puts under it; and
 # the Gem screens' sockets in sight as one list, though the scene keeps each in a variable of its
 # own too, an empty socket window under the gear's last left out.
 
@@ -55,12 +56,17 @@ def define_file_scenes
       def visible_max; 3; end
       def savefile_height; @savefile_viewport.rect.height / visible_max; end
       def index; @index; end
+      def top_index; @savefile_viewport.oy / savefile_height; end
+      def top_index=(index); @savefile_viewport.oy = [[index, item_max - visible_max].min, 0].max * savefile_height; end
+      def bottom_index; top_index + visible_max - 1; end
+      def ensure_cursor_visible; self.top_index = [[@index - visible_max + 1, top_index].max, @index].min; end
       def update
         @savefile_windows.each(&:update)
+        return $taken << @index if Input.trigger?(:C)
         last = @index
         @index = (@index + 1) % item_max if Input.repeat?(:DOWN)
         @index = (@index - 1) % item_max if Input.repeat?(:UP)
-        @savefile_viewport.oy = [[@index - visible_max + 1, @savefile_viewport.oy / savefile_height].max, @index].min * savefile_height
+        ensure_cursor_visible if @index != last
         @savefile_windows[last].selected = false
         @savefile_windows[@index].selected = true
       end
@@ -162,20 +168,45 @@ in_game_folder do
           [view.id, window.title, (1..4).map { |file| texts.include?("File #{file}") }, files.measure],
           ["mf_file_screen", "Save", [true, true, true, false], [616, 3 * 119 + 2 * 4]])
 
-    # The wheel over the files presses Down once a notch, then Up: the scene's cursor follows and
-    # stays on the first file, where the scene's Up wraps to the last.
+    # The pointer frames the file under it and the wheel scrolls the files, the scene's cursor
+    # staying on the first; confirm then only brings that one back, and a click takes the file
+    # under the pointer.
     tree.post("over", window.node)
     frame
     on_files = [100, 72 + 30]
     wheel_frame(scene, on_files)
-    wheel_frame(scene, on_files, -1)
-    down = scene.index
+    wheel_frame(scene, on_files, -2)
+    3.times { wheel_frame(scene, on_files) }
+    lit = files.instance_variable_get(:@lit)
+    check("the wheel scrolls the files without the scene's cursor and the pointer frames the file under it [first file, cursor, framed]",
+          [scene.top_index, scene.index, lit && lit[0].file], [2, 0, 2])
+    $taken = []
+    $mouse_at = on_files
+    2.times do
+      frame([:C])
+      scene.update
+      frame
+      scene.update
+    end
+    back = [scene.top_index, $taken.dup]
+    $mouse_at = [100, 72 + 119 + 4 + 30]
+    $mouse_buttons = 1 | 4
+    frame
+    $mouse_buttons = 0
+    scene.update
+    3.times { wheel_frame(scene, $mouse_at) }
+    check("confirm brings the cursor's file back before it takes it and a click takes the file under the pointer [first file, taken, taken by the click]",
+          [*back, $taken], [0, [0], [0, 1]])
+
+    # A file far down the list is taken in the frame of the click, its page drawn, the cursor on it.
+    wheel_frame(scene, on_files, -86)
+    $taken = []
+    $mouse_buttons = 1 | 4
     wheel_frame(scene, on_files)
-    wheel_frame(scene, on_files, 1)
-    up = scene.index
-    wheel_frame(scene, on_files)
-    wheel_frame(scene, on_files, 1)
-    check("a notch of the wheel toward the player moves the scene's cursor down one file, one away from the player back up, "           "another one leaves it on the first file", [down, up, scene.index], [1, 0, 0])
+    $mouse_buttons = 0
+    picked = scene.instance_variable_get(:@savefile_windows).select { |file| file.cursor_rect.width > 0 }.map { |file| file.file }
+    check("a click on a file far from the cursor takes it at once [taken, the scene's cursor, the files with the cursor]",
+          [$taken, scene.index, picked], [[86], 86, [86]])
     scene.terminate
 
     # Autosave Load: the autosave alone, not the two empty files the game shows under it.

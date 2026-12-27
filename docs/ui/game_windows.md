@@ -97,8 +97,9 @@ The framework sets these itself, so mods can patch the views by their ids:
 - **Map:** `#mf_message` (`#mf_message_window`, `_name`, `_gold`, `_choices`, `_ex_choices` (more
   than four choices), `_number`, `_items`, `_gifts`), `#mf_location` (as wide as the map's name
   needs), `#mf_medal`, `#mf_skill_name`, `#mf_hero_hp`, `#mf_rolling_text` (rolled over the whole
-  screen). The item and gift choice opens right next to the message; the pointer on the number
-  moves the cursor to a digit, the wheel turns it and a click takes the number. The places
+  screen). The item and gift choice opens right next to the message; a click on a
+  digit of the number moves the cursor there and takes the number, and the wheel turns the cursor's
+  digit. The places
   Location, Medal, Skill Name and Hero HP move with Alt.
 - **Battle:** `#mf_battle_party_commands`, `#mf_battle_actor_commands`, `#mf_battle_auto`,
   `#mf_battle_status`, `#mf_battle_bench`, `#mf_battle_actor_targets`, `#mf_battle_enemy_targets`,
@@ -113,8 +114,8 @@ The framework sets these itself, so mods can patch the views by their ids:
   `#mf_slot_help`, `#mf_slot_coins`; the gambling skills' `#mf_battle_poker_help`,
   `#mf_battle_poker_hands` and `#mf_battle_slot_prizes` on the art. The wheel over the bet steps it,
   a click bets and a right click leaves; a click or a right click on the result goes on; a right
-  click closes the rules; the wheel over the slot's coins adds or takes a line. Pointing at a card
-  picks it, a click turns it and a right click draws, see
+  click closes the rules; the wheel over the slot's coins adds or takes a line. A click on a card
+  turns it and a right click draws, see
   [Art cells](map_characters.md#pictures-the-game-moves-a-cursor-over); a click on the slot stops
   its reels, in battle too.
 - **Novel:** `#mf_novel_message` with the boxes of the map's message, and `#mf_novel_backlog`, a

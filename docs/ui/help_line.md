@@ -9,8 +9,7 @@ order:
 
 1. what its `say` said last, until the focus moves;
 2. while a text field of its window types, the field's `typing_help:`;
-3. the `help:` of the part under the pointer;
-4. the `help:` of the focused part, or of the nearest part holding it.
+3. the `help:` of the focused part, or of the nearest part holding it.
 
 Every part takes `help:`, so the line needs no code beyond that. A text too long for its `lines:`
 ends in "..." and shows whole as its tooltip.
@@ -53,7 +52,7 @@ help_line
 Every part also takes [the params every part takes](README.md#params-every-part-takes).
 
 <!-- generated: help_line -->
-A small dim line that tells what the part the player is on does: what say said last, else the typing_help: of a text field of its window while it types, else the help: of the part under the pointer, else the help: of the focused part or the nearest part holding it.
+A small dim line that tells what the part the player is on does: what say said last, else the typing_help: of a text field of its window while it types, else the help: of the focused part or the nearest part holding it.
 
 Written `help_line ...`.
 

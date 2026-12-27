@@ -5,8 +5,9 @@
 # Menu
 
 `menu` is a button that opens a menu of items beside it, as MudBlazor's `MudMenu`, such as the
-actions on a party member. Up and Down pick an item and go round, confirm or a click takes it,
-and cancel or a click outside closes the menu. An item may hold items of its own: taking it opens
+actions on a party member. Up and Down pick an item and go round and confirm takes it; the pointer
+frames the item under it and a click takes that one. Cancel or a click
+outside closes the menu. An item may hold items of its own: taking it opens
 them in a menu beside its row, and cancel there steps back. A menu lies above every window and
 dialog, also one opened after it; it moves with the window it was opened from as the player
 Alt-drags it and closes with it, and one menu opens at a time.
@@ -131,7 +132,7 @@ Written `menu label, ...`.
 
 **Pad:** A opens it and takes; B closes it or steps back
 
-**Mouse:** a click on its button opens it; pointing picks an item and a click takes it; a click outside closes it
+**Mouse:** a click on its button opens it; pointing frames an item and a click takes it; a click outside closes it
 <!-- /generated -->
 
 <!-- nav -->

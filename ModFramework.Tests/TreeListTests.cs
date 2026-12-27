@@ -2,7 +2,8 @@
 //  TreeListTests.cs
 //
 //  Changelog:
-//      Paulinchen  2026-12-27: Checked that the wheel leaves the cursor and the keys come back to it
+//      Paulinchen  2026-12-27: Expected every list to frame the row under the pointer and keep its cursor
+//                            - Checked that the wheel leaves the cursor and the keys come back to it
 //                            - Checked that RIGHT, a button and Move Down only bring back a cursor out of sight
 //      Paulinchen  2026-12-24: Expected the digit a numeric field wakes with in place of whether Shift is held
 //                            - Told a window of the UI layer that it holds the buttons where a test builds one that takes the focus
@@ -83,9 +84,8 @@ public sealed class TreeListTests
     private readonly TreeHarness _tree = new();
 
     /// <summary>
-    /// Asserts that a list whose cursor follows the pointer scrolls by the wheel with the cursor under
-    /// the pointer, by Page Down with it and by its dragged thumb without it; that the cursor stays in
-    /// sight as the columns change; that the scripts scroll a box back to its top and a box emptied of its last child
+    /// Asserts that a list scrolls by the wheel and by its dragged thumb without its cursor and by Page
+    /// Down with it; that the cursor stays in sight as the columns change; that the scripts scroll a box back to its top and a box emptied of its last child
     /// scrolls nothing any more; that DOWN scrolls a focused box by a line, while one that keeps its
     /// ends keeps the focus at its top; and that a part that takes the wheel itself is told its
     /// notches, unless it is disabled.
@@ -99,16 +99,16 @@ public sealed class TreeListTests
         _tree.Input.Notches = -2;
         report = _tree.Frame();
         Assert.Equal(new RubyArray { 2, 5, 20 }, report["scroll"].AsHash()[2]);
-        Assert.Equal(["2 change 2"], Events(report));
+        Assert.Equal(["2 hover_row 2"], Events(_tree.Frame()));
         report = _tree.Repeat(UiButton.R);
-        Assert.Equal(new RubyArray { 7, 5, 20 }, report["scroll"].AsHash()[2]);
-        Assert.Equal(["2 change 7"], Events(report));
+        Assert.Contains("2 change 5", Events(report));
+        Assert.Equal(new RubyArray { 5, 5, 20 }, report["scroll"].AsHash()[2]);
         _tree.Point(195, 50);
         _tree.Input.Down.Add(LeftButton);
         _tree.Frame();
         _tree.Point(195, 98);
         report = _tree.Frame();
-        Assert.Equal(new RubyArray { 15, 5, 20 }, report["scroll"].AsHash()[2]);
+        Assert.Equal(new RubyArray { 13, 5, 20 }, report["scroll"].AsHash()[2]);
         Assert.Empty(Events(report));
 
         var cards = new TreeHarness();
@@ -220,27 +220,29 @@ public sealed class TreeListTests
     }
 
     /// <summary>
-    /// Asserts how the pointer picks a row: a list that follows it moves its cursor under it and
-    /// submits a clicked row once, not again on the second click of a double click; a list that does
-    /// not follow it frames the row under it unless the row is disabled, a click moving the cursor
-    /// and a second submitting, while a list to read, with neither an action nor a bind, frames no row
-    /// and takes no click; a click on a row's box picks the row at once and a double click on it picks
-    /// it once; a list a
+    /// Asserts how the pointer works a list, a menu of one alike: it only frames the row under it
+    /// unless the row is disabled, confirm takes the row of the keys' cursor, and a click takes the row
+    /// under the pointer once, not again on the second click of a double click; a list in a window of
+    /// the UI layer takes a click as moving the cursor and a second as a pick, while a list to read,
+    /// with neither an action nor a bind, frames no row and takes no click; a click on a row's box
+    /// picks the row at once and a double click on it picks it once; a list a
     /// click picks takes a row away from the cursor in one click, its double click pressing nothing
-    /// the pick brought up; a list of tall cards hits each card; and in the new UI layer the pointer
-    /// only frames the row under it and lights no button, while today's windows follow it.
+    /// the pick brought up; a list of tall cards hits each card; and in a window of the UI layer the
+    /// pointer lights no button, while in other roots it does.
     /// </summary>
     [Fact]
-    public void Pointer_PicksTheRowUnderIt()
+    public void Pointer_FramesTheRowUnderItAndAClickTakesIt()
     {
-        _tree.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0))));
+        _tree.Frame(Adds(Node(1, null, "window", ("captures", true)), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0))));
         _tree.Point(50, 30);
-        Assert.Equal(["2 hover true", "2 change 1"], Events(_tree.Frame()));
-        Assert.Equal(["2 submit 1"], Events(_tree.Click()));
+        Assert.Equal(["2 hover true", "2 hover_row 1"], Events(_tree.Frame()));
+        Assert.Contains("2 submit 0", Events(_tree.Press(UiButton.Confirm)));
+        Assert.Equal(["2 change 1", "2 submit 1"], Events(_tree.Click()));
         Assert.Empty(Events(_tree.Click()));
 
         var framed = new TreeHarness();
-        framed.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("follow_pointer", false))));
+        framed.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0))));
+        framed.Frame(new RubyHash { { "focus", 2 } });
         framed.Point(50, 30);
         Assert.Equal(["2 hover true", "2 hover_row 1"], Events(framed.Frame()));
         Assert.Equal(["2 change 1"], Events(framed.Click()));
@@ -252,14 +254,14 @@ public sealed class TreeListTests
         Assert.Equal(["2 hover true"], Events(framed.Frame()));
 
         var read = new TreeHarness();
-        read.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("follow_pointer", false), ("acts", false))));
+        read.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("acts", false))));
         read.Point(50, 30);
         Assert.Equal(["2 hover true"], Events(read.Frame()));
         Assert.Empty(Events(read.Click()));
         Assert.Empty(Events(read.Click()));
 
         var boxes = new TreeHarness();
-        boxes.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 3), ("size", Pair(200, 72)), ("index", 0), ("follow_pointer", false), ("box_ends", new RubyArray { 20, 20, 20 }))));
+        boxes.Frame(Adds(Node(1, null, "window", ("layer", true)), Node(2, 1, "list", ("rows", 3), ("size", Pair(200, 72)), ("index", 0), ("box_ends", new RubyArray { 20, 20, 20 }))));
         boxes.Frame(new RubyHash { { "focus", 2 } });
         boxes.Point(8, 30);
         boxes.Frame();
@@ -273,7 +275,7 @@ public sealed class TreeListTests
         var picks = new TreeHarness();
         picks.Frame(Adds(
             Node(1, null, "window"),
-            Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("follow_pointer", false), ("click_picks", true)),
+            Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("click_picks", true)),
             Node(3, 1, "button", Measured(200, 120), ("visible", false))));
         picks.Point(50, 30);
         picks.Frame();
@@ -285,7 +287,7 @@ public sealed class TreeListTests
         var cards = new TreeHarness();
         RubyHash shown = cards.Frame(Adds(
             Node(1, null, "window", ("size", Pair(302, 370))),
-            Node(2, 1, "list", ("rows", 9), ("index", 0), ("row_cells", 2), ("row_height", 116), ("whole_rows", true), ("grow", 1), ("follow_pointer", false), Measured(120, 116))));
+            Node(2, 1, "list", ("rows", 9), ("index", 0), ("row_cells", 2), ("row_height", 116), ("whole_rows", true), ("grow", 1), Measured(120, 116))));
         cards.Frame(new RubyHash { { "focus", 2 } });
         Assert.Equal([0, 0, 302, 348], Rect(shown, 2));
         cards.Point(220, 130);
@@ -306,7 +308,7 @@ public sealed class TreeListTests
             tree.Point(button[0] + 5, button[1] + 5);
             RubyHash overButton = tree.Frame();
             bool lit = !overButton["states"].IsNil && overButton["states"].AsHash().TryGetValue(3, out RubyValue? bits) && (bits.AsInt() & ComponentTree.Hovered) != 0;
-            Assert.Equal((layer, !layer, !layer), (overList.Contains("2 hover_row 1"), overList.Contains("2 change 1"), lit));
+            Assert.Equal((true, !layer), (overList.Contains("2 hover_row 1"), lit));
         }
     }
 
@@ -316,7 +318,8 @@ public sealed class TreeListTests
     /// the pointer takes the focus away; that a row of a group moves only among the rows of its group,
     /// with the buzzer at the group's edge, by the arrows and a page alike; and that a list whose rows
     /// the pointer drags carries the row pressed once the pointer leaves it, dropping it where the
-    /// button comes up, while a plain click still submits and a disabled row stays in its place.
+    /// button comes up, while a plain click still submits and a disabled row stays in its place; and
+    /// that a row the keys carry stays where they put it under the pointer until a click drops it there.
     /// </summary>
     [Fact]
     public void Carry_MovesARowByTheKeysAndThePointer()
@@ -351,14 +354,20 @@ public sealed class TreeListTests
         var dragged = new TreeHarness();
         dragged.Frame(Adds(Node(1, null, "window"), Node(2, 1, "list", ("rows", 5), ("size", Pair(200, 120)), ("index", 0), ("reorder", true))));
         dragged.Point(50, 30);
-        Assert.Equal(["2 hover true", "2 change 1"], Events(dragged.Frame()));
-        dragged.Input.Down.Add(LeftButton);
         dragged.Frame();
+        dragged.Input.Down.Add(LeftButton);
+        Assert.Equal(["2 change 1"], Events(dragged.Frame()));
         dragged.Point(50, 80);
-        Assert.Equal(["2 carry 1", "2 change 3"], Events(dragged.Frame()));
+        Assert.Equal(["2 carry 1", "2 change 3", "2 hover_row -1"], Events(dragged.Frame()));
         dragged.Input.Down.Remove(LeftButton);
-        Assert.Equal(["2 drop 3"], Events(dragged.Frame()));
-        Assert.Equal(["2 submit 3"], Events(dragged.Click()));
+        Assert.Contains("2 drop 3", Events(dragged.Frame()));
+        Assert.Contains("2 submit 3", Events(dragged.Click()));
+        dragged.Frame(Set(2, "moving", true));
+        dragged.Point(50, 10);
+        Assert.DoesNotContain("2 change 0", Events(dragged.Frame()));
+        Assert.Equal(["2 change 0", "2 drop 0"], Events(dragged.Click()));
+        dragged.Point(50, 80);
+        dragged.Click();
         dragged.Frame(Set(2, "disabled_rows", new RubyArray { 3 }));
         dragged.Input.Down.Add(LeftButton);
         dragged.Frame();
@@ -489,7 +498,7 @@ public sealed class TreeListTests
     /// <summary>
     /// Asserts how a list moves at its ends and along its cells: one that goes round picks its other
     /// end; a list of two rows a line moves along its cells, on to the next line at the end of one, by
-    /// DOWN to the line below or a short last line's last row, with the pointer picking the row under
+    /// DOWN to the line below or a short last line's last row, with the pointer framing the row under
     /// it on both sides; in the new UI layer a held arrow stops at a list's end while a grid of cards
     /// wraps on a fresh press, UP and DOWN to the other end in the same column and RIGHT on its last
     /// card to its first, and a grid of card boxes wraps the same way while a held arrow stops at its edge; a list of today's screens keeps its ends unless the engine sets one to hand
@@ -514,9 +523,9 @@ public sealed class TreeListTests
         Assert.Equal(["2 change 4"], Events(cells.Repeat(UiButton.Down)));
         Assert.Empty(Events(cells.Repeat(UiButton.Down)));
         cells.Point(150, 30);
-        Assert.Equal(["2 hover true", "2 change 3"], Events(cells.Frame()));
+        Assert.Equal(["2 hover true", "2 hover_row 3"], Events(cells.Frame()));
         cells.Point(50, 6);
-        Assert.Equal(["2 change 0"], Events(cells.Frame()));
+        Assert.Equal(["2 hover_row 0"], Events(cells.Frame()));
 
         var layer = new TreeHarness();
         layer.Frame(Adds(

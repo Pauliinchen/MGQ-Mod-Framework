@@ -2,6 +2,7 @@
 //  WheelTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Checked that the pick goes to whichever moved last and that a pointer lying still never takes it back
 //      Paulinchen  2026-11-14: Checked that a right click closes a wheel as cancel does
 //      Paulinchen  2026-11-07: Wrote the cases of pointing and placing in the tests instead of reading a fixture
 //                            - Used the bridge and the runtime under the framework's namespace
@@ -166,32 +167,39 @@ public sealed class WheelTests
 
     /// <summary>
     /// Asserts that on a ring the pointer reaches, the pointer moving over a choice's direction
-    /// points at it and over the middle at the middle, a pointer at rest leaves the arrows' pick, a
-    /// click takes the pick, a click outside the ring closes the wheel and a right click closes it as
-    /// cancel does; and that on a wheel of
+    /// points at it and over the middle at the middle, also while an arrow is held still; that a
+    /// pointer at rest leaves the arrows' pick, also when the wheel opens under it or its choices
+    /// change; that confirm takes the pick and a click the choice under the pointer, a click outside
+    /// the ring closes the wheel and a right click closes it as cancel does; and that on a wheel of
     /// boxes the pointer points at the box it lies in, the middle of a wheel without one leaving the
-    /// pick, and a click outside the boxes closes it.
+    /// pick, where a click takes nothing, and a click outside the boxes closes it.
     /// </summary>
     [Fact]
     public void Pointer_PointsAndAClickTakes()
     {
         RubyArray ring = [320, 240, 20, 100];
-        Point(320, 240);
-        Tick("wheel", key: true, count: 4, ring: ring);
+        Point(320, 180);
+        Tick("wheel", key: true, count: 2, ring: ring);
+        RubyHash? openedUnder = Event(Tick("wheel", count: 2, ring: ring));
+        RubyHash more = Event(Tick("wheel", count: 4, ring: ring))!;
         Point(380, 240);
         RubyHash right = Event(Tick("wheel", count: 4, ring: ring))!;
         RubyHash byArrow = Event(Tick("wheel", arrows: WheelArrows.Up, count: 4, ring: ring))!;
-        RubyHash? resting = Event(Tick("wheel", count: 4, ring: ring));
+        RubyHash? resting = Event(Tick("wheel", arrows: WheelArrows.Up, count: 4, ring: ring));
+        Point(260, 240);
+        RubyHash held = Event(Tick("wheel", arrows: WheelArrows.Up, count: 4, ring: ring))!;
+        RubyHash confirmed = Event(Tick("wheel", arrows: WheelArrows.Up, confirm: true, count: 4, ring: ring))!;
         Point(322, 238);
         RubyHash middle = Event(Tick("wheel", count: 4, ring: ring))!;
         Point(320, 300);
-        RubyHash taken = Click("wheel", 4, ring)!;
+        RubyHash taken = Click("wheel", 4, ring, arrows: WheelArrows.Left)!;
         Point(600, 40);
         RubyHash outside = Click("wheel", 4, ring)!;
 
-        Assert.Equal([2, 0, WheelModel.Center, 4], new[] { right, byArrow, middle, taken }.Select(each => each["selected"].AsInt()));
+        Assert.Equal([WheelModel.Center, 2, 0, 6, WheelModel.Center, 4], new[] { more, right, byArrow, held, middle, taken }.Select(each => each["selected"].AsInt()));
+        Assert.Null(openedUnder);
         Assert.Null(resting);
-        Assert.Equal(4, taken["take"].AsInt());
+        Assert.Equal((6, 4), (confirmed["take"].AsInt(), taken["take"].AsInt()));
         Assert.Equal(("a click outside it", false), (outside["reason"].AsText(), outside["open"].AsBool()));
         Tick("wheel", key: true, count: 4, ring: ring);
         Point(330, 250);
@@ -207,7 +215,7 @@ public sealed class WheelTests
         Point(100, 230);
         RubyHash left = Event(Tick("emotes", count: 4, ring: hub, boxes: boxes))!;
         Point(320, 240);
-        RubyHash? centre = Event(Tick("emotes", count: 4, ring: hub, boxes: boxes));
+        RubyHash? centre = Click("emotes", 4, hub, boxes);
         Point(600, 40);
         RubyHash outsideBoxes = Click("emotes", 4, hub, boxes)!;
 
@@ -261,11 +269,12 @@ public sealed class WheelTests
     /// <param name="ring">Where it shows for the pointer.</param>
     /// <param name="boxes">The boxes of a wheel of boxes, null for a ring.</param>
     /// <param name="button">Windows' code of the button, the left one unless given.</param>
+    /// <param name="arrows">The arrows held.</param>
     /// <returns>The wheel's event of the frame the button went down in, null for none.</returns>
-    private RubyHash? Click(string wheel, int count, RubyArray ring, RubyArray? boxes = null, int button = LeftButton)
+    private RubyHash? Click(string wheel, int count, RubyArray ring, RubyArray? boxes = null, int button = LeftButton, WheelArrows arrows = WheelArrows.None)
     {
         _input.Down.Add(button);
-        RubyHash? told = Event(Tick(wheel, count: count, ring: ring, boxes: boxes));
+        RubyHash? told = Event(Tick(wheel, arrows: arrows, count: count, ring: ring, boxes: boxes));
         _input.Down.Clear();
         Tick(wheel, count: count, ring: ring, boxes: boxes);
         return told;

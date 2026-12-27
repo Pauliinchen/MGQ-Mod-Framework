@@ -2,6 +2,7 @@
 #  layer_boxes.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Left the cursor of a menu to the keys and a click
 #      Paulinchen  2026-12-24: Opened a menu beside a row of a game window where the part that draws the window shows the row
 #      Paulinchen  2026-12-20: Asked the question of UI.choose in the question box, its choices taking no keybind and cancel
 #                              taking the choice given, and told its block why it closed
@@ -197,7 +198,7 @@ module Mod_Framework
     end
 
     # A menu of UI.menu, of menu and of a part's context menu, a dialog of the UI layer with the id
-    # mf_menu: an optional title line, the choices as rows, the cursor following the pointer, and a
+    # mf_menu: an optional title line, the choices as rows, a click taking the one under the pointer, and a
     # line naming what closes it where it lies in the middle of the screen; its back whole, since it
     # always opens over something whose text must not read through it. A choice with items: opens
     # them in a menu beside its row, with the id mf_menu_2, then mf_menu_3. Its parts take ids from
@@ -712,16 +713,16 @@ module Mod_Framework
         end
         private_class_method :left_for?
 
-        # Tells the params of a menu's list: the keys move its cursor, which follows the pointer;
-        # in a menu for the mouse alone the keys never reach it, no row is lit until the pointer
-        # rests on one, and a click takes the row at once.
+        # Tells the params of a menu's list: the keys move its cursor, and a click takes a row at
+        # once; in a menu for the mouse alone the keys never reach it, no row is lit until the pointer
+        # rests on one.
         #
         # @param id [Symbol] The menu's id.
         # @param place [Hash] See MenuBox's place.
         # @return [Hash] The params.
         def self.list_params(id, place)
           params = { :id => :"#{id}_list", :most_rows => most_rows(place) }
-          params.update(place[:mouse_only] ? { :hover_lit => true } : { :autofocus => true, :follow_pointer => true })
+          params.update(place[:mouse_only] ? { :hover_lit => true } : { :autofocus => true, :click_picks => true })
         end
 
         # Tells the part a menu opened from, which it closes and moves with: the part UI.menu opened

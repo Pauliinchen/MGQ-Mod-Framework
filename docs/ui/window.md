@@ -139,9 +139,9 @@ end
 ![A window joined to the menu's commands](images/window-join.gif)
 
 With `join: true` the window and the game window share one cursor. The game window keeps the keys
-as the window opens; the arrow toward the window, or the pointer moving onto it, hands it the keys,
-and the game window waits without its cursor, keeping its place; the arrow back, or the pointer
-moving onto the game window, hands them back. Cancel does what it does in the game window, such as closing the menu, and on the
+as the window opens; the arrow toward the window, or a click in it, hands it the keys, and the game
+window waits without its cursor, keeping its place; the arrow back, or a click on the game window,
+hands them back. Cancel does what it does in the game window, such as closing the menu, and on the
 title, where it does nothing, the window stays open. L, R, Page Up and Page Down do nothing in it,
 as on the title's commands. A window or a dialog its handler opens, such as
 a screen the title's Mods box opens, hides both until it closes; then the window takes the keys
@@ -150,8 +150,8 @@ back on the row that opened it.
 Where the framework draws the game window in a window of its own, as it draws the title's commands
 under New Look (`#mf_title_screen`, see [Redraw scene](redraw_scene.md)), name that window by its
 `#id` instead: `beside: "#mf_title_screen", side: :left, join: true` sits beside the framework's
-window and shares one cursor with the game window its part follows (`game_window:`). The pointer
-moving onto that part hands the keys back, the part shows no cursor while your window has the keys,
+window and shares one cursor with the game window its part follows (`game_window:`). A click
+on that part hands the keys back, the part shows no cursor while your window has the keys,
 and both hide while the game hides its window. The title's Mods box joins the title's commands this
 way.
 
@@ -276,7 +276,7 @@ Opened by `UI.open`.
 | `frame:` | true, false | `true` |  | false draws neither its frame nor its background and keeps no room for them, so only the papers it holds show, such as the mod browser over the whole screen; it may change while the window shows, such as a chat framed only while it types |
 | `layer:` | `:windows`, `:dialogs`, `:over`, `:hud` | `:windows` |  | :windows lies with the framework's windows above the game's; :dialogs with the dialogs above every window; :over above the game's windows but under the framework's windows and dialogs; :hud with the HUD parts under the game's windows, such as the message box, and without its frame; it may change while the window shows, such as a chat that rests under the message box while closed and rises above the windows and dialogs open while it types |
 | `mouse:` | `:all`, `:parts`, `:none` | `:all` |  | :all takes the pointer on all of it, :parts only on its parts that take clicks or a right click, show a tooltip or scroll by the wheel and lets it through elsewhere, :none nowhere, such as a chat's log of recent lines while it is closed; it may change while the window shows |
-| `join:` | true, false | `false` |  | with beside: a game window such as "Window_TitleCommand", or a window by #id one of whose parts follows a game window with game_window:, such as the title commands the framework draws, the two share one cursor with that game window: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, the arrow back or the pointer moving onto the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it |
+| `join:` | true, false | `false` |  | with beside: a game window such as "Window_TitleCommand", or a window by #id one of whose parts follows a game window with game_window:, such as the title commands the framework draws, the two share one cursor with that game window: the arrow toward it or a click in it hands it the keys, which it never takes as it opens, the arrow back or a click on the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it |
 | `cover:` | true, false, a game window, its class name such as "Window_Config", or a part's #id such as "#mf_config_rows" | `false` |  | true: it lies over the window that opened it at that window's place, such as a dialog as large as the window it stands in for; a game window or its class name, such as "Window_Config": it lies exactly over that game window, its place and size, such as the Mods tab of Settings over the game's options list; either window hides until it closes |
 | `on_button:` | { z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes |  |  | what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting |
 | `button_help:` | { z: "Filter" }: what each button of on_button: does, for the key help |  |  | what each button of on_button: does, which the key help names, such as { z: "Filter" }; nil leaves a button out, such as on a row it does nothing on |

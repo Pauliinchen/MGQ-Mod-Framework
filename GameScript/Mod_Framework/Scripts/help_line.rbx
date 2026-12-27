@@ -2,6 +2,7 @@
 #  help_line.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Told the help of the focused part alone, whatever the pointer is on
 #      Paulinchen  2026-11-07: Removed add_help of the old API
 #      Paulinchen  2026-11-06: Kept the room of every line of a help line whatever its text, so the parts around it stay in place
 #                            - Called the engine's classes by their names under UI::Engine
@@ -15,8 +16,8 @@ module Mod_Framework
   module UI
     module Engine
       # A line that tells what a part does: what say said last, until the focus
-      # moves (a say right after part.focus waits for the focus there and keeps until it leaves); else the :help of the part under the pointer; else the :help of the focused part or the
-      # nearest part holding it. While a text field of its root types, the field's :typing_help shows.
+      # moves (a say right after part.focus waits for the focus there and keeps until it leaves);
+      # else the :help of the focused part or the nearest part holding it. While a text field of its root types, the field's :typing_help shows.
       # A :help is a text or a block asked each frame. It wraps to at most :lines lines and keeps the
       # room of all of them whatever it tells.
       class HelpLine < Label
@@ -38,8 +39,8 @@ module Mod_Framework
 
         # Tells the properties C#'s tree lays it out by: never lower than all its lines.
         #
-        # A line as high as its text moved the parts under it as the pointer crossed parts with
-        # shorter help, so a button there slid away between press and release and never clicked.
+        # A line as high as its text would move the parts under it as the focus moves to a part with
+        # shorter help, so a button there would slide away between press and release and never click.
         #
         # @return [Hash{String => Object}] The properties.
         def node_props
@@ -90,9 +91,6 @@ module Mod_Framework
           typing = TextField.typing
           return help_of(typing, :typing_help).to_s if typing && typing.root.equal?(root) && !help_of(typing, :typing_help).nil?
 
-          pointed = nearest_help(hovered_in(root))
-          return pointed if pointed
-
           focused = Tree.focused
           focused && focused.root.equal?(root) ? nearest_help(focused).to_s : ""
         end
@@ -102,20 +100,6 @@ module Mod_Framework
         # @param text [String] The text.
         def show(text)
           self.text = text unless text == @options[:text]
-        end
-
-        # Finds the part under the pointer in a component.
-        #
-        # @param component [Component] The component.
-        # @return [Component, nil] The part, nil for none.
-        def hovered_in(component)
-          return component if component.hovered?
-
-          component.children.each do |child|
-            found = hovered_in(child)
-            return found if found
-          end
-          nil
         end
 
         # Tells the :help of a part or of the nearest part holding it.

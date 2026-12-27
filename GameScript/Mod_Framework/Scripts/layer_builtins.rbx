@@ -4,6 +4,8 @@
 #  Changelog:
 #      Paulinchen  2026-12-27: Let a paper scroll any number of rows with row_count: and rows_from:, go to one with scroll_to_row and take Left and Right by on_side
 #                            - Gave a paper spacing:
+#                            - Told that a help line follows the focus alone and a joined window takes the keys by an arrow or a click
+#                            - Removed follow_pointer: from the lists of the framework's own menus
 #                            - Told that the wheel leaves a list's cursor on its row
 #      Paulinchen  2026-12-26: Told that columns of a stack in game: end at the right edge as the game ends them there
 #      Paulinchen  2026-12-24: Let a window lie with the dialogs by layer: :dialogs
@@ -385,8 +387,8 @@ module Mod_Framework
         JOIN = {
           :join => { :type => :bool, :default => false,
                      :doc => "with beside: a game window such as \"Window_TitleCommand\", or a window by #id one of whose parts follows a game window with game_window:, such as the title commands the framework draws, " \
-                             "the two share one cursor with that game window: the arrow toward it or the pointer moving onto it hands it the keys, which it never takes as it opens, " \
-                             "the arrow back or the pointer moving onto the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; " \
+                             "the two share one cursor with that game window: the arrow toward it or a click in it hands it the keys, which it never takes as it opens, " \
+                             "the arrow back or a click on the game window hands them back, cancel does what it does in the game window, and L, R, Page Up and Page Down do nothing; " \
                              "a window or a dialog its handler opens hides both until it closes, and it then takes the keys back on the row that opened it" }
         }
 
@@ -2005,8 +2007,6 @@ module Mod_Framework
                                                        :doc => "an item's toggles, small on/off buttons at its row's end: an Array of { text:, on:, tooltip:, color: }, filled while on; a row Hash takes toggles: too" },
                                          :reorder => { :values => [false, :within_group], :default => false,
                                                        :doc => ":within_group lets the player move a row within its group by a drag" },
-                                         :follow_pointer => { :type => :bool, :default => false, :hidden => true,
-                                                              :doc => "the cursor follows the pointer, as the rows of a menu do; only the framework's own menus take it" },
                                          :hover_lit => { :type => :bool, :default => false, :hidden => true,
                                                          :doc => "the pointer alone lights its rows, as the theme's picked row, the keys never reach it and a click takes a row at once; only the framework's menus for the mouse alone take it" },
                                          :move_hotkeys => { :type => :bool, :default => false, :hidden => true,
@@ -2069,7 +2069,6 @@ module Mod_Framework
                               options[:click_picks] = true if params[:click_picks]
                               options[:leave_ends] = true if params[:leave_ends]
                               options[:up_cancels] = true if params[:up_cancels]
-                              options[:follow_pointer] = true if params[:follow_pointer]
                               options[:check_color] = color(params[:check_color]) if params[:check_color]
                               options.update(:hover_lit => true, :pointer_only => true, :click_picks => true, :index => -1) if params[:hover_lit]
                               options[:sides] = true if rows.any? { |row| row.is_a?(Hash) && !row[:value].nil? }
@@ -2165,7 +2164,7 @@ module Mod_Framework
 
         Declarations.define(:help_line,
                             :summary => "A small dim line that tells what the part the player is on does: what say said last, else the typing_help: " \
-                                        "of a text field of its window while it types, else the help: of the part under the pointer, else the help: " \
+                                        "of a text field of its window while it types, else the help: " \
                                         "of the focused part or the nearest part holding it.",
                             :params => { :lines => { :type => :int, :default => 2, :doc => "the most lines it wraps to; the last ends in ... and the whole text becomes its tooltip" } },
                             :actions => { :say => SAY },

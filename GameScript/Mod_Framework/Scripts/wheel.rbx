@@ -40,9 +40,10 @@ module Mod_Framework
     module Engine
       # A wheel of up to eight choices around a middle, generated from the choices: its choices
       # spread evenly over the eight directions the arrows point to, clockwise from the top, the
-      # arrows held point at one like a joystick, the pointer moving over it points too, and confirm
-      # or a click takes the choice, which closes the wheel. Cancel, the numpad's 0 and a click outside
-      # it close it without a choice. C# keeps its rules (WheelModel); here it draws and hands the
+      # arrows held point at one like a joystick, the pointer moving onto one points too, whichever
+      # moved last having the pick, and confirm takes it or a click the choice under the pointer, which
+      # closes the wheel. Cancel, the numpad's 0 and a click outside it close it without a choice. C#
+      # keeps its rules (WheelModel); here it draws and hands the
       # choice over. While it is open it holds the game's buttons and covers every root below it, and
       # while a Dialog or the confirm lies above it, it waits.
       #

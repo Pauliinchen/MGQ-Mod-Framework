@@ -2,6 +2,8 @@
 #  adopt.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Handed the keys to a root beside a game window and back by an arrow or a click, no longer by the
+#                              pointer moving onto it
 #      Paulinchen  2026-12-22: Told whether a view of the framework draws the game window an adoption lies on
 #                            - Filled a badge's pill on a game window's contents through the canvas' pill, soft at the real pixels
 #      Paulinchen  2026-12-21: Let a block place an adopted window where the player arranged it, and an adoption leave the classes built on its class
@@ -239,10 +241,10 @@ module Mod_Framework
 
         # Puts a root of yours beside the game window on its way of the keys, such as a box of
         # buttons in a corner of the title: the arrow toward the root on a command that has nothing
-        # that way, or the pointer moving onto the root, gives a part of the root the focus, and the
-        # root holds the game's buttons while it has the focus, the window taking none; the arrow
-        # back that finds nothing in the root, cancel, or the pointer moving onto the window gives
-        # the window the input again. The root shows only while the window shows whole.
+        # that way, or a click in the root, gives a part of the root the focus, and the root holds the
+        # game's buttons while it has the focus, the window taking none; the arrow back that finds
+        # nothing in the root, cancel, or a click on the window gives the window the input again. The
+        # root shows only while the window shows whole.
         #
         # @param side [Symbol] Where the root lies: :right or :left, the arrows a list of one column
         #   leaves alone.
@@ -259,8 +261,8 @@ module Mod_Framework
 
         # Follows the roots beside the game window before its update: each shows while the window
         # shows whole and keeps clear of it; one that has the focus takes the input from the window,
-        # which gets it back once the focus left the root or the pointer moves onto the window; the
-        # arrow toward a root, or the pointer moving onto it, gives its part the focus.
+        # which gets it back once the focus left the root or the window is clicked; the arrow toward a
+        # root gives its part the focus.
         #
         # @param window [Window_Base] The game window.
         def follow_sides(window)
@@ -341,27 +343,25 @@ module Mod_Framework
             hold_side(side, window)
           elsif side[:holding] && !holds
             release_side(side, window, shown && Tree.focused.nil?)
-          elsif side[:holding] && pointer_onto?(window)
+          elsif side[:holding] && clicked?(window)
             let_go(side, window)
+            GameMouse.keep_click(window)
           elsif side[:entering] && !holds && Key.frame - side[:entering] > 1
             side[:entering] = nil
             window.activate
           elsif shown && window.active && !side[:holding] && ::Input.repeat?(SIDES[side[:side]][0])
-            enter_side(side, window, true)
-          elsif shown && window.active && !side[:holding] && pointer_over?(side[:part].root)
-            enter_side(side, window, false)
+            enter_side(side, window)
           end
         end
 
         # Gives the part of a root beside the window the focus, as the arrow toward it went down,
-        # with the cursor sound, or quietly as the pointer moved onto the root.
+        # with the cursor sound.
         #
         # @param side [Hash] The root's part and side.
         # @param window [Window_Base] The game window.
-        # @param sound [Boolean] Whether the cursor sound plays.
-        def enter_side(side, window, sound)
+        def enter_side(side, window)
           window.deactivate
-          Sound.play_cursor if sound
+          Sound.play_cursor
           side[:entering] = Key.frame
           side[:part].focus
         end
@@ -424,30 +424,14 @@ module Mod_Framework
           focused && focused.root.equal?(root) ? true : false
         end
 
-        # Tells whether the pointer moved onto the game window or clicked it in this frame.
+        # Tells whether a game window was clicked in this frame: the part that follows the window where
+        # one does, since the window then draws nothing.
         #
         # @param window [Window_Base] The game window.
-        # @return [Boolean] Whether it did.
-        def pointer_onto?(window)
-          Adopted.pointer_onto?(window)
-        end
-
-        # Tells whether the pointer moved over a root beside the window in this frame.
-        #
-        # @param root [Component] The root.
-        # @return [Boolean] Whether it did.
-        def pointer_over?(root)
-          Mouse.moved? && Tree.over.equal?(root) ? true : false
-        end
-
-        # Tells whether the pointer moved onto a game window or clicked it in this frame: onto the
-        # part that follows the window where one does, since the window then draws nothing.
-        #
-        # @param window [Window_Base] The game window.
-        # @return [Boolean] Whether it did.
-        def self.pointer_onto?(window)
-          position = Mouse.position
-          return false unless position && (Mouse.moved? || Mouse.clicked?)
+        # @return [Boolean] Whether it was.
+        def clicked?(window)
+          position = Mouse.clicked? ? Mouse.position : nil
+          return false unless position
 
           pane = GamePanes.inside?(window, position)
           return pane unless pane.nil?

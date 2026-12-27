@@ -2,6 +2,8 @@
 #  library_screens_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Expected the wheel to turn the pages of the names without the game's cursor
+#                            - Checked that the pointer on the Library's page leaves its names where the wheel scrolled them
 #      Paulinchen  2026-11-20: Covered the Library and Scene Recollection in the screen frame, the game's class names patched by the framework's rows
 #      Paulinchen  2026-11-19: Covered the page line counting the pages right after opening and a notch letting go once the list loses the cursor
 #                            - Created
@@ -15,8 +17,8 @@
 # and a notch of the wheel over it scrolls the details a line, while its list has the cursor, and
 # nothing while it has not, the rest of a notch let go once the list loses the cursor or the scene
 # ends; Scene Recollection's page line is as wide as what it draws and counts the pages of the rows
-# the names show right after opening, a notch of the wheel over the names turns a page each way,
-# none while the box of a name has the cursor; a click on a CG viewer presses confirm, a right click
+# the names show right after opening, a notch of the wheel over the names scrolls a page of them
+# each way without the cursor, none while the box of a name has the cursor; a click on a CG viewer presses confirm, a right click
 # cancel.
 
 require_relative "scene_views_support"
@@ -52,11 +54,14 @@ def define_library_scenes
     class Window_Library_MainCommand < Window_Command
       def initialize; super(0, 72); end
       def window_width; 250; end
-      def make_command_list; add_command("Slime Girl", :select); add_command("Mimizu Girl", :select); end
+      def window_height; 360; end
+      def make_command_list; add_command("Slime Girl", :select); 29.times { |number| add_command("Mimizu Girl \#{number + 1}", :select) }; end
+      # As the game's active=, which scrolls to the cursor each time.
+      def activate; super; ensure_cursor_visible; self; end
       def process_handling
         return unless open? && active
-        return call_handler(:input_right) if Input.trigger?(:RIGHT)
-        return call_handler(:scrolldown) if Input.press?(:Z)
+        return deactivate.call_handler(:input_right) if Input.trigger?(:RIGHT)
+        return deactivate.call_handler(:scrolldown) if Input.press?(:Z)
         super
       end
     end
@@ -67,22 +72,26 @@ def define_library_scenes
         @footer_help_window = Window_LibraryLine.new(432, 640, "↑/↓:Select　←/→:Page　Q/W:Jump")
         @main_contents_window = Window_Library_RightMain.new
         @main_command_window = Window_Library_MainCommand.new
-        @main_command_window.set_handler(:input_right, lambda { @main_contents_window.next_page })
-        @main_command_window.set_handler(:scrolldown, lambda { @main_contents_window.scroll_down })
+        @main_command_window.set_handler(:input_right, lambda { @main_contents_window.next_page; @main_command_window.activate })
+        @main_command_window.set_handler(:scrolldown, lambda { @main_contents_window.scroll_down; @main_command_window.activate })
       end
     end
     class LibraryH::Window_MainCommand < Window_Vertical_Command
-      attr_reader :page
-      def initialize; @page = 0; super(0, 0); end
+      def initialize; super(0, 0); end
+      def row_max; page_row_max; end
+      def page_col_max; 2; end
+      def col_max; [(item_max + row_max - 1) / row_max, 1].max; end
+      def item_width; width / 2; end
+      def col; index / row_max; end
+      def top_col; ox / item_width; end
+      def top_col=(col); self.ox = [[col, col_max - 1].min, 0].max * item_width; end
+      def bottom_col; top_col + page_col_max - 1; end
+      def item_rect(index); Rect.new(index / row_max * item_width, index % row_max * item_height, item_width, item_height); end
       def window_width; 640; end
       def window_height; 472; end
-      def make_command_list; 34.times { |number| add_command("Name \#{number + 1}", :ok) }; end
-      def update_help; @help_window.page_index = index / page_row_max + 1; @help_window.page_max = item_max / page_row_max + 1; end
-      def process_cursor_move
-        return unless active
-        @page += 1 if Input.trigger?(:R)
-        @page -= 1 if Input.trigger?(:L) && @page > 0
-      end
+      def make_command_list; 40.times { |number| add_command("Name \#{number + 1}", :ok) }; end
+      def update_help; @help_window.page_index = index / page_item_max + 1; @help_window.page_max = item_max / page_item_max + 1; end
+      def page_item_max; page_row_max * page_col_max; end
     end
     class Window_PageLine < Window_Base
       attr_reader :page_index, :page_max
@@ -151,13 +160,20 @@ in_game_folder do
     # scrolls the details a line, while the list has the cursor.
     entries = scene.instance_variable_get(:@main_command_window)
     page = scene.instance_variable_get(:@main_contents_window)
+    tree.rects[window.find(:mf_window_library_main_command).node] = [12, 40, 226, 336]
     tree.post("over", window.node)
     frame
+    $wheel = -5
+    mouse_frame(entries, [60, 200])
+    names = [entries.top_row]
     mouse_frame(entries, [440, 200], LEFT_CLICK)
     turned = page.page
+    names << entries.top_row
     $wheel = -1
     mouse_frame(entries, [440, 200])
     3.times { mouse_frame(entries, [440, 200]) }
+    names << entries.top_row
+    check("a click and the wheel on the page leave the names where the wheel scrolled them [first name after the wheel, a click, a notch on the page]", names, [5, 5, 5])
     $wheel = 1
     mouse_frame(entries, [60, 200])
     check("a click on the page turns to the next page and a notch of the wheel toward the player over it scrolls the details a line, none beside it, logged once each " \
@@ -185,8 +201,8 @@ in_game_folder do
     3.times { frame }
 
     # Scene Recollection: the page line as wide as what it draws, counting the pages of the rows the
-    # names show from the start; a notch of the wheel over the names
-    # turns a page each way, none while the box has the cursor; the box keeps the game's width.
+    # names show from the start; a notch of the wheel over the names scrolls a page each way without
+    # the cursor, none while the box has it; the box keeps the game's width.
     SceneManager.snapshot_for_background
     scene = start_scene(Scene_Library_H)
     3.times { frame }
@@ -199,21 +215,20 @@ in_game_folder do
     tree.rects[window.find(:mf_library_h_window_main_command).node] = [12, 40, 616, 400]
     tree.post("over", window.node)
     frame
-    $wheel = -1
-    mouse_frame(names, [300, 200])
-    $wheel = -1
-    mouse_frame(names, [300, 200])
-    $wheel = 1
-    mouse_frame(names, [300, 200])
-    paged = names.page
+    paged = [-1, 1, -1].map do |notch|
+      $wheel = notch
+      mouse_frame(names, [300, 200])
+      [names.top_col, names.index]
+    end
     box = scene.instance_variable_get(:@sub_command_window)
     names.deactivate
     box.show.activate
     3.times { frame }
-    $wheel = -1
+    $wheel = 1
     mouse_frame(names, [300, 200])
-    check("a notch of the wheel over the names turns a page, toward the player the next, away the one before; none while the box has the cursor [page, page with the box]",
-          [paged, names.page], [1, 1])
+    check("a notch of the wheel over the names scrolls them a page, toward the player on, away back, the cursor staying; none while the box has it " \
+          "[[first column, cursor] a notch, first column with the box]",
+          [paged, names.top_col], [[[2, 0], [0, 0], [2, 0]], 2])
     tree.post("over", nil)
     scene.terminate
     3.times { frame }

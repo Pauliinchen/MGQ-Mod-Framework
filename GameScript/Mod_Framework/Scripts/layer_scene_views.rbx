@@ -2,7 +2,8 @@
 #  layer_scene_views.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Laid a window over the others in the screen frame by its z first, so a list made after a question no longer covers it
+#      Paulinchen  2026-12-27: Kept the scroll the wheel gave a game list and told the rows it shows and greys
+#                            - Laid a window over the others in the screen frame by its z first, so a list made after a question no longer covers it
 #      Paulinchen  2026-12-26: Settled a scene drawn through no component too, so the windows of the scene gone back to are drawn by their parts alone
 #                            - Made no contents still put off just to tell whether they changed
 #                            - Asked whether a window draws anything without drawing the rows that wait
@@ -1067,8 +1068,29 @@ module Mod_Framework
           options.merge(:index => index, :lit => window.cursor_all ? :all : (window.active ? true : false), :top_row => top_in_sight(window, params))
         end
 
+        # Tells how many lines of rows the part that draws a game list shows: as many as its
+        # rows_shown: says, else the window's.
+        #
+        # @param window [Window_Selectable] The window.
+        # @return [Integer] The lines.
+        def self.rows_shown(window)
+          part = @panes[window]
+          shown = part && !part.gone && part.node.type == :list ? part.node.params[:rows_shown] : nil
+          shown.is_a?(Integer) && shown > 0 ? shown : window.page_row_max
+        end
+
+        # Tells whether a game list greys a row, as a list that follows the window draws it.
+        #
+        # @param window [Window_Selectable] The window.
+        # @param index [Integer] The row.
+        # @return [Boolean] Whether it does.
+        def self.greyed?(window, index)
+          row_of(window, items_of(window)[index])[:disabled] ? true : false
+        end
+
         # Tells the first row a list that follows a game window shows: the window's, moved so the
-        # cursor stays in sight where the list shows fewer rows or columns than the window has.
+        # cursor stays in sight where the list shows fewer rows or columns than the window has, unless
+        # the wheel scrolled the cursor out of sight.
         #
         # @param window [Window_Selectable] The window.
         # @param params [Hash] The list's params: :rows_shown and :columns.
@@ -1077,6 +1099,7 @@ module Mod_Framework
           top = window.top_row
           shown = params[:rows_shown]
           return top unless shown.is_a?(Integer) && shown > 0 && window.index >= 0
+          return top if GameMouse.scrolled_away?(window)
 
           row = window.index / [params[:columns].to_i, 1].max
           return row if row < top

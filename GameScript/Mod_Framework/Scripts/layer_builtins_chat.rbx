@@ -2,6 +2,7 @@
 #  layer_builtins_chat.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Told that the pointer only frames an item of a menu
 #      Paulinchen  2026-11-16: Gave menu mouse_only: and close_on_leave:, as UI.menu takes them
 #      Paulinchen  2026-11-11: Told a taken item of menu to on_submit in place of on_pick
 #                            - Stopped giving a log most_rows, which it no longer takes
@@ -118,7 +119,7 @@ module Mod_Framework
                             :events => { :submit => "the item the player took, as given", :refuse => "the item with disabled: true the player tried to take, which buzzed" },
                             :keys => "confirm on its button opens it; Up and Down move and go round; confirm takes an item or opens its items; cancel closes it, or steps back from the items of an item",
                             :pad => "A opens it and takes; B closes it or steps back",
-                            :mouse => "a click on its button opens it; pointing picks an item and a click takes it; a click outside closes it",
+                            :mouse => "a click on its button opens it; pointing frames an item and a click takes it; a click outside closes it",
                             :make => lambda { |options| Button.new(options) },
                             :options => lambda { |params| menu_button(params) },
                             :wire => lambda { |part| part.engine.on(:click) { open_menu(part) } })

@@ -251,9 +251,9 @@ Mod_Framework::UI::Game.art_cells(:poker_cards,
 keys alone, such as the poker's cards, which Left and Right pick and confirm turns. `cells:` answers
 each cell's `[x, y, width, height]` in the pixels of the scene's pictures, in the order the cursor
 steps through them, or nil while they take no pointer, such as while the poker's rules show; it is
-asked every frame. `index:` answers the cell the cursor is on. Pointing at a cell presses the
-step buttons, `steps:` (Left and Right by default), one a frame until the cursor is on it; a click
-on a cell does the same and then presses confirm; a right click anywhere presses cancel, such as
+asked every frame. `index:` answers the cell the cursor is on. A click on a cell presses
+the step buttons, `steps:` (Left and Right by default), one a frame until the cursor is on it, and
+then confirm; a right click anywhere presses cancel, such as
 the poker's draw. Without `index:` a click on a cell presses confirm at once, such as on the slot
 machine of the battle's slot skill, which stops a reel. `reader:` names the game's method right before
 which the scene reads the keys, such as the cards' update; the buttons are pressed there, so a scene

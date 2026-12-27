@@ -2,6 +2,9 @@
 #  game_mouse_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Expected the pointer and the wheel to leave the game's cursor, which confirm takes, a click moves and
+#                              an arrow or confirm brings back into sight
+#                            - Checked that Right on a cursor out of sight only brings it back
 #      Paulinchen  2026-12-08: Checked that pointing at a tab of a row of tabs keeps the tab and a click picks it
 #      Paulinchen  2026-11-18: Dropped the click with the mouse turned off, which the player can no longer turn off
 #      Paulinchen  2026-11-06: Called the engine's classes by their names under UI::Engine
@@ -12,8 +15,9 @@
 #----------------------------------------------------------------
 
 # Covers game_mouse.rbx and the message window's adoption in defaults.rbx in a booted game: the
-# player points at and clicks the title commands, points at a row of tabs, which keeps its tab until
-# a click, clicks the equip slots, scrolls a long list and clicks windows that are left alone; no
+# player points at the title commands, whose cursor stays with the keys, and clicks them, points at a
+# row of tabs, which keeps its tab until a click, clicks the equip slots, scrolls a long list, whose
+# cursor the next arrow or confirm brings back, and clicks windows that are left alone; no
 # click passes a root or Alt; and
 # the message window takes a click without its choices taking it too.
 
@@ -70,12 +74,14 @@ in_game_folder do
     picked = []
     title.set_handler(:continue, lambda { picked << :continue; title.activate })
     title.set_handler(:cancel, lambda { picked << :cancel; title.activate })
+    title.set_handler(:new_game, lambda { picked << :new_game; title.activate })
     $sounds = []
     mouse_frame(title, title_row(2))
     pointed = [title.index, $sounds.size]
-    frame([:DOWN])
-    title.update
-    check("a pointer that moved picks a row quietly and a resting one leaves the keys their cursor", [*pointed, title.index], [2, 0, 3])
+    mouse_frame(title, title_row(3), 0, [:C])
+    check("the pointer leaves the cursor on its row and confirm takes that row [cursor, sounds, picked]", [*pointed, *picked], [0, 0, :new_game])
+    picked.clear
+    $sounds = []
     mouse_frame(title, title_row(1), LEFT_CLICK)
     check("a click confirms the row through its handler with the ok sound, not as the game's confirm",
           [title.index, *picked, $sounds.include?(:ok), Input.trigger?(:C)], [1, :continue, true, false])
@@ -106,13 +112,32 @@ in_game_folder do
     mouse_frame(slots, [50, 12 + 4 * 24 + 5], LEFT_CLICK)
     check("a click on the equip slots picks the row and confirms it only with an ok handler", [*unhandled, *equipped], [3, 0, 4])
     slots.dispose
+    stepped = []
     long = Class.new(Window_Selectable) { def item_max; 20; end }.new(0, 0, 200, 5 * 24 + 24)
+    long.define_singleton_method(:process_cursor_move) { super(); stepped << index if Input.repeat?(:RIGHT) }
     long.activate
     mouse_frame(long, [50, 20])
     long.select(0)
     $wheel = -2
     mouse_frame(long, [50, 20])
-    check("the wheel scrolls a list with its cursor in sight", [long.top_row, long.index], [2, 2])
+    scrolled = [long.top_row, long.index]
+    opened = []
+    long.set_handler(:ok, lambda { opened << long.index; long.activate })
+    mouse_frame(long, [50, 20], 0, [:C])
+    back = [long.top_row, *opened]
+    mouse_frame(long, [50, 20], 0, [:C])
+    sides = [1, 2].map do |time|
+      $wheel = -9 if time == 1
+      mouse_frame(long, [50, 20]) if time == 1
+      mouse_frame(long, [50, 20], 0, [:RIGHT])
+      mouse_frame(long, [50, 20])
+      [long.top_row, stepped.dup]
+    end
+    $wheel = -9
+    mouse_frame(long, [50, 20])
+    mouse_frame(long, [50, 20], 0, [:DOWN])
+    check("the wheel scrolls a list without its cursor, confirm and Right then only bring the cursor back, and Down comes back and moves on",
+          [scrolled, back, opened, sides, [long.top_row, long.index]], [[2, 0], [0], [0], [[0, []], [0, [0]]], [0, 1]])
     long.dispose
     number = Window_NumberInput.new(0, 0, 200, 48)
     number.activate

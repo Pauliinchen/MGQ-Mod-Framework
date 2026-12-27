@@ -2,7 +2,8 @@
 #  game_drawing.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Had no list without rows wait
+#      Paulinchen  2026-12-27: Framed the row under the pointer in what a game window draws
+#                            - Had no list without rows wait
 #                            - Shrank a text no further than the smallest font size the engine takes
 #      Paulinchen  2026-12-26: Read no drawings of a window whose contents are still put off
 #                            - Had the rows of a list wait while its scene is still being made or nobody sees it
@@ -2449,10 +2450,6 @@ module Mod_Framework
         # A row of a game list whose value steps both ways, as List.draw_arrows reads a row.
         BOTH_WAYS = {}.freeze
 
-        # The window of a list the pointer last aimed at, and whether a click there confirms once
-        # the game's cursor reaches it.
-        attr_accessor :aim
-
         # The frame the pointer on a list was last followed in.
         attr_accessor :followed_frame
 
@@ -2576,6 +2573,25 @@ module Mod_Framework
           return unless GameDrawing.scrolls?(window)
 
           canvas.scrollbar(canvas.width - Style::SCROLLBAR_WIDTH, 0, canvas.height, window.top_row, window.page_row_max, window.row_max)
+        end
+
+        # Frames the row under the pointer of the window it follows, or of one that window holds, or a
+        # whole window of a list; none on the cursor's plate.
+        #
+        # @param window [Window_Base, nil] The window, nil for no frame.
+        # @param index [Integer, nil] The row, nil for the whole window.
+        def light(window, index = nil)
+          @lit = window && [window, index]
+          redraw
+        end
+
+        # Tells how far a window it draws is scrolled, which moves its rows under a resting pointer.
+        #
+        # @remarks The first row is asked, as a long item list keeps its oy while its rows move on.
+        # @param window [Window_Selectable] The window.
+        # @return [Integer] A number that changes with each scroll.
+        def light_scroll(window)
+          window.ox + window.top_row
         end
 
         # Tells the row of a window under a point of the screen, among the rows in sight: of the
@@ -2708,7 +2724,8 @@ module Mod_Framework
         end
 
         # Draws a window's cursor plates, moved by an offset, picked whether the window is active or
-        # not, as a list's selected row keeps its plate without the focus.
+        # not, as a list's selected row keeps its plate without the focus, and the frame of the row
+        # under the pointer.
         #
         # @param canvas [Canvas] Where it draws.
         # @param window [Window_Base] The window.
@@ -2719,6 +2736,12 @@ module Mod_Framework
           cursor_boxes(window).each do |rect|
             canvas.fill(rect.x + dx, rect.y + dy, rect.width, rect.height, :picked) if rect.y + dy >= 0 && rect.y + dy + rect.height <= floor
           end
+          return unless @lit && @lit[1] && @lit[0].equal?(window) && @lit[1] != window.index && !window.cursor_all
+
+          rect = window.item_rect(@lit[1])
+          return if rect.y + dy < 0 || rect.y + dy + rect.height > floor
+
+          canvas.frame(rect.x + dx, rect.y + dy, rect.width, rect.height)
         end
 
         # Draws the pause sign of a window that waits for a key, from its windowskin, at the middle
@@ -2795,7 +2818,8 @@ module Mod_Framework
           end
         end
 
-        # Draws the windows of a list the game shows, one under another with a line between.
+        # Draws the windows of a list the game shows, one under another with a line between, the one
+        # under the pointer framed unless it has the cursor.
         #
         # @param canvas [Canvas] Where it draws.
         def draw_list(canvas)
@@ -2804,6 +2828,7 @@ module Mod_Framework
             canvas.line(0, top - GAP / 2, canvas.width) if place > 0
             height = inside(window)[1]
             draw_window(canvas, window, -window.ox, top - window.oy, [top + height, canvas.height].min)
+            canvas.frame(0, top, canvas.width, height) if @lit && @lit[0].equal?(window) && !GamePanes.cursor_on?(window)
             top += height + GAP
           end
         end

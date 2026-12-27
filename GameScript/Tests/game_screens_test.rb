@@ -2,7 +2,8 @@
 #  game_screens_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Checked that Skill Erase's question lies over the list of types the game makes after it
+#      Paulinchen  2026-12-27: Expected the item pane to frame the row under the pointer and leave the game's cursor on its row
+#                            - Checked that Skill Erase's question lies over the list of types the game makes after it
 #      Paulinchen  2026-12-26: Checked that Difficulty's number box lies framed over the middle, not at the cell the game opens it at
 #      Paulinchen  2026-12-24: Checked that the game's windows behind the screen draw nothing until the game gets one back
 #                            - Checked that a list the game hides itself under Old Look draws once it shows again
@@ -43,7 +44,7 @@
 # ten rows decided for it, a HUD of the map leaving the screen at once before the snapshot of the
 # background, also one still fading out, and showing again once the screen closed; its item pane draws the game's item list as the game draws
 # it, scrolled with the game's cursor, also once the list draws on new contents as after a size change,
-# a click using the item under it; only the windows a contents part follows stay recorded for it, and
+# framing the row under the pointer, a click using the item under it; only the windows a contents part follows stay recorded for it, and
 # the game's windows behind the screen draw nothing until the game gets one back; the key
 # help shows the game's line with each key apart from its text and hides while the game empties
 # the line, the window keeping its tallest height until other windows show; Options > Mods would lie over the
@@ -298,13 +299,15 @@ in_game_folder do
     4.times { frame }
     check("the item pane goes on drawing the game's list once the list draws on new contents, as after a size change", window_texts(window).include?("Herb 26"), true)
 
-    # A click on a row of the pane picks and uses that item through the game's handler.
+    # The pointer on a row of the pane frames it and leaves the game's cursor; a click picks and uses
+    # that item through the game's handler.
     tree.post("over", window.node)
     frame
     mouse_frame(items, [100 + 320, 120 + 5])
+    pointed = [items.index, window.find(:mf_window_item_list).instance_variable_get(:@lit)]
     mouse_frame(items, [100 + 320, 120 + 5], LEFT_CLICK)
-    check("the pointer on the item pane moves the game's cursor to the row under it and a click uses that item",
-          [items.index, $used], [7, ["Herb 8"]])
+    check("the pointer on the item pane frames the row under it, the game's cursor staying on its row, and a click uses that item [cursor, framed, clicked, used]",
+          [*pointed, items.index, $used], [25, [items, 7], 7, ["Herb 8"]])
     check("Options > Mods would lie over the part that draws the game's window it covers", Mod_Framework::ModConfig.over(items), "#mf_window_item_list")
 
     # A list Paradox draws page by page as it scrolls, its widest row out of sight: trim: narrows its

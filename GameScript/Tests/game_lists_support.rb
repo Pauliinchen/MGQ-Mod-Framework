@@ -125,12 +125,15 @@ def define_game_lists
       def bottom_row; top_row + page_row_max - 1; end
       def item_rect(index); Rect.new(index % col_max * item_width, index / col_max * item_height, item_width, item_height); end
       def item_rect_for_text(index); rect = item_rect(index); Rect.new(rect.x + 4, rect.y, rect.width - 8, rect.height); end
+      def row; index / col_max; end
+      def ensure_cursor_visible
+        self.top_row = row if row < top_row
+        self.top_row = row - page_row_max + 1 if row > bottom_row
+      end
       def select(index)
         return unless index
         @index = index
-        row = index / col_max
-        self.top_row = row if row < top_row
-        self.top_row = row - page_row_max + 1 if row > bottom_row
+        ensure_cursor_visible
         update_cursor
       end
       def unselect; select(-1); end

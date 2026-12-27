@@ -2,6 +2,7 @@
 #  layer_builtins_game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Told that the pointer and the wheel leave the game's cursor on its row
 #      Paulinchen  2026-12-24: Rendered the component of a contents part again as its window draws only where a param takes the drawing into account
 #                            - Gave contents shown_height:, a part of another height than the inside its window keeps
 #      Paulinchen  2026-12-23: Gave contents shown_width:, a part narrower than the width its window keeps
@@ -147,9 +148,9 @@ module Mod_Framework
                                                              "the help of each row is read by running the list's update_help with the cursor on that row, so its update_help must set nothing but its help" },
                                          :game_windows => { :doc => "in place of game_window:, windows the scene arranges itself one under another and scrolls, such as scene_window(:savefile_windows): " \
                                                                     "those it shows that draw something or show the cursor draw one under another with a line between, the cursor where the game sets it; width: and height: size each window; " \
-                                                                    "the pointer on one the game's cursor can reach presses Up or Down until the cursor is there, a click confirms, a right click cancels and a notch of the wheel presses Up or Down once, short of the first and the last window" } }.merge(GAME_PANE),
+                                                                    "the pointer frames one the game's cursor can reach, a click takes the cursor there and confirms, a right click cancels and the wheel scrolls them without the cursor" } }.merge(GAME_PANE),
                             :keys => "the window's own keys",
-                            :mouse => "the pointer works the window by the game's rules: pointing at a row moves the cursor there, a click picks it, the wheel scrolls; with steps: a click on a value's arrows steps it",
+                            :mouse => "the pointer works the window by the game's rules: pointing at a row frames it, a click picks it, the wheel scrolls and leaves the cursor on its row; with steps: a click on a value's arrows steps it",
                             :reads => lambda { |params| GamePanes.contents_reads(params) },
                             :follow => lambda do |part|
                               GamePanes.place(part)

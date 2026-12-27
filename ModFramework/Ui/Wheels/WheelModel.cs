@@ -2,6 +2,7 @@
 //  WheelModel.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Gave the pick to whichever moved last, an arrow held or the pointer, and took only what lies under a click
 //      Paulinchen  2026-11-14: Closed on a right click, as on cancel
 //      Paulinchen  2026-11-07: Used the bridge and the runtime under the framework's namespace
 //      Paulinchen  2026-10-31: Pointed by the boxes of a wheel of boxes and fell back to the middle as the count of choices changed
@@ -23,9 +24,9 @@ namespace MGQParadox.ModFramework.Ui.Wheels;
 
 /// <summary>
 /// A wheel of choices around a middle, a mod's Mod_Framework::UI::Wheel: its key opens and closes it, the arrows held point at a choice
-/// like a joystick, which stays picked once they are let go, the pointer moving over it points too,
-/// confirm or a click takes it, and cancel or a right click closes it. Its owner reads the key and whether the scene leaves the wheel
-/// free, the wheel decides the rest and posts what changed.
+/// like a joystick, which stays picked once they are let go, the pointer moving onto one points too, and whichever moved last has the
+/// pick; confirm takes it, a click takes the choice under the pointer, and cancel or a right click closes it. Its owner reads the key
+/// and whether the scene leaves the wheel free, the wheel decides the rest and posts what changed.
 /// </summary>
 internal sealed class WheelModel : IUiModel
 {
@@ -107,6 +108,12 @@ internal sealed class WheelModel : IUiModel
     /// Where the pointer was at the last tick, so a pointer at rest leaves the arrows' pick alone.
     /// </summary>
     private (int X, int Y)? _lastPointer;
+
+    /// <summary>
+    /// The direction the arrows held pointed to at the last tick, so an arrow held still leaves the
+    /// pointer's pick alone.
+    /// </summary>
+    private WheelDirection? _held;
 
     /// <summary>
     /// Creates a wheel.
@@ -248,7 +255,7 @@ internal sealed class WheelModel : IUiModel
 
         var arrows = (WheelArrows)values[4].AsInt();
         int? pointed = pointerMoved || clicked ? ring!.Value.Pointed(pointer!.Value, _places, _hasCenter) : null;
-        Follow(arrows, pointed, values[3].AsBool() || clicked, placesChanged);
+        Follow(arrows, pointed, clicked, values[3].AsBool() || (clicked && pointed is not null), placesChanged);
     }
 
     /// <summary>
@@ -282,22 +289,27 @@ internal sealed class WheelModel : IUiModel
         _open = true;
         _selected = _hasCenter ? Center : null;
         _pointer.Reset();
+        _held = null;
         RubyHash state = State();
         state["places"] = Directions(_places);
         Post(state, UiCue.Cursor);
     }
 
     /// <summary>
-    /// Points at the choice the arrows held or the pointer point to and takes it on confirm.
+    /// Points at the choice the arrows or the pointer moved to, the arrows where both did but for a
+    /// click, and takes it on confirm.
     /// </summary>
     /// <param name="arrows">The arrows held.</param>
     /// <param name="pointerPick">What the pointer points at, null when it rests or points at nothing.</param>
-    /// <param name="confirm">Whether confirm went down or the wheel was clicked.</param>
+    /// <param name="clicked">Whether the wheel was clicked.</param>
+    /// <param name="confirm">Whether confirm went down or a choice was clicked.</param>
     /// <param name="placesChanged">Whether the choices changed this tick.</param>
-    private void Follow(WheelArrows arrows, int? pointerPick, bool confirm, bool placesChanged)
+    private void Follow(WheelArrows arrows, int? pointerPick, bool clicked, bool confirm, bool placesChanged)
     {
         int? pointed = _selected;
-        if (_pointer.Steady(arrows) is { } held)
+        WheelDirection? before = _held;
+        _held = _pointer.Steady(arrows);
+        if (_held is { } held && (held != before || placesChanged) && !clicked)
         {
             bool hasChoice = Array.IndexOf(_places, held) >= 0;
             pointed = hasChoice ? (int)held : _hasCenter ? Center : _selected;

@@ -336,8 +336,8 @@ while the game picks them all, and its scroll. A command window gives its comman
 the game disables them, with the names, colors and icons a [patch](patch.md) gives them; an item or
 skill window gives its items, greyed where the window takes none, an item list with how many the
 bag holds. `row:` gets each command, item or skill and draws it your way, such as a skill with its
-cost. The keys stay the game's; the pointer on the list moves the game's cursor, a click picks the
-row under it, a right click goes back and the wheel scrolls, as on the game's own windows.
+cost. The keys stay the game's; the pointer frames the row under it, a click picks that
+row, a right click goes back, and the wheel scrolls the list and leaves the cursor on its row.
 
 ## Params, events and keys
 

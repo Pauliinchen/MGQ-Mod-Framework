@@ -2,6 +2,7 @@
 #  title_screen_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Expected a click on the commands' part to hand the keys back and pick the command
 #      Paulinchen  2026-12-03: Turned the game's windows to their own skin by Game Screens Old Look
 #      Paulinchen  2026-11-20: Found the title's commands by the id the screen frame gives their part
 #      Paulinchen  2026-11-18: Created
@@ -13,7 +14,7 @@
 # on the game's own, which draws nothing, and a window on layer: :over stays, since the title shows no
 # map behind it; a box with join: beside "#mf_title_screen" sits beside that window, casts its
 # shadow while the game's windows wear the look, and shares one cursor with the game's commands: Left hands it the keys and the commands' part shows no cursor,
-# the pointer moving onto that part hands the keys back, and a screen the box opens hides both
+# a click on that part hands the keys back and picks the command under it, and a screen the box opens hides both
 # until it closes.
 
 require_relative "scene_views_support"
@@ -114,15 +115,24 @@ in_game_folder do
     check("Left hands the box the keys: the game's commands wait, their part shows no cursor and keeps its place",
           [box.captures, commands.active, list.index, commands.index], [true, false, -1, 1])
 
-    # The pointer moves onto the commands' part: the keys go back, its cursor shows on Continue again.
+    # The pointer on the commands' part leaves the keys where they are; one click on it hands them
+    # back and picks the command under it.
     # The part lies away from where the game keeps its window, as once the player moved it with Alt.
     tree.rects[list.node] = [40, 40, 190, 120]
+    continued = []
+    commands.set_handler(:continue, lambda { continued << commands.index; commands.activate })
     $mouse_at = [60, 50]
     step.call([])
     $mouse_at = [60, 76]
     step.call([])
+    pointed = [box.captures, commands.active]
+    $mouse_buttons = 1 | 4
     step.call([])
-    check("the pointer moving onto the commands' part hands the keys back, the cursor on the row under it", [box.captures, commands.active, list.index], [false, true, 1])
+    $mouse_buttons = 0
+    step.call([])
+    step.call([])
+    check("the pointer on the commands' part leaves the box the keys; a click there hands them back and picks the command under it",
+          [pointed, box.captures, commands.active, list.index, continued], [[true, false], false, true, 1, [1]])
 
     # A screen the box opens hides the box and the title's commands until it closes.
     step.call([:LEFT])

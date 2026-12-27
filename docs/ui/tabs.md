@@ -143,8 +143,8 @@ tabs game_window: scene_window(:category_window), pages: false
 
 In a component of [Redraw scene](redraw_scene.md), `game_window:` makes a tab of each command of a
 game command window, such as the Item screen's categories, greyed where the game disables it, and
-picks the tab of the game's cursor. The keys stay the game's; the pointer on a tab moves the game's
-cursor there and a click picks it, as on the game's own windows.
+picks the tab of the game's cursor. The keys stay the game's; a click on a tab moves the
+game's cursor there and picks it.
 
 ## Params, events and keys
 

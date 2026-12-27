@@ -3,6 +3,7 @@
 //
 //  Changelog:
 //      Paulinchen  2026-12-27: Read how many rows a box scrolls, the row it goes to and the number of a row it holds
+//                            - Removed whether a list's cursor follows the pointer
 //      Paulinchen  2026-12-26: Read where on the screen a column's spot counts from
 //      Paulinchen  2026-12-24: Let a root of the UI layer take the focus as it opens only while it holds the game's buttons
 //                            - Added a root's place among its depth before it rose
@@ -1153,12 +1154,6 @@ internal sealed class Node
     /// <summary>Gets whether it shows a tooltip when the pointer rests on it.</summary>
     public bool Tooltip { get; private set; }
 
-    /// <summary>
-    /// Gets whether a list's cursor follows the pointer over its rows, null while the scripts leave it
-    /// to the root's rules.
-    /// </summary>
-    public bool? FollowPointer { get; private set; }
-
     /// <summary>Gets whether a list hands the focus on by UP on its first line and DOWN on its last.</summary>
     public bool LeaveEnds { get; private set; }
 
@@ -1509,7 +1504,6 @@ internal sealed class Node
             case "sides": Sides = value.AsBool(); break;
             case "value_rows": ValueRows = new HashSet<int>(Numbers(value)); break;
             case "tooltip": Tooltip = value.AsBool(); break;
-            case "follow_pointer": FollowPointer = value.IsNil ? null : value.AsBool(); break;
             case "reorder": Reorder = value.AsBool(); break;
             case "move_hotkeys": MoveHotkeys = value.AsBool(); break;
             case "row_groups": RowGroups = Numbers(value); break;
