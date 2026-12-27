@@ -195,6 +195,7 @@ Another scene class, an empty list or a second screen while one runs is refused 
 | `common_event_size(id)` | how many commands common event `id` holds, as the size of its list tells; nil for an id without a common event. It unpacks none and leaves the ones the framework packs later to be packed, so use it in place of reading the lists |
 | `common_event_due` | the id of the common event that starts by itself now, the first one with the Autorun trigger whose switch is on; nil while none is due. It looks through the Autorun ones alone, so use it in place of a search through `$data_common_events` every frame |
 | `map_id`, `map_name` | the map the player is on |
+| `place_name(map)`, `own_map_name(map)` | what a map is called: its title, else its own name in the game's data; and that own name alone. Without `map` it is the map the player is on |
 | `open_scene(scene_class, actors:, index:, party:, look_only:) { \|shown\| }` | opens a game screen on any characters, see [A game screen to look at](#a-game-screen-to-look-at); false when refused |
 | `look_only?` | whether a game screen to look at runs |
 | `map_free?`, `map_free_reason` | whether the player stands free on the map, and why not |

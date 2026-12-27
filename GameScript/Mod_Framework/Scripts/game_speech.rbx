@@ -2,6 +2,8 @@
 #  game_speech.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Noted a map without a title in the Message log by its own name
+#                            - Noted the map in the Message log as a new game or a loaded save opens it
 #      Paulinchen  2026-12-26: Noted the caller of a common event before and after the call, not around it
 #                            - Made a page that asks with the item choice or the gift list as wide as its rows, the list in the page's font
 #                            - Counted the gift list in the height of a box that asks with it
@@ -228,7 +230,8 @@ module Mod_Framework
       hook_common_events
       hook_interactions
       @installed = true
-      [:Scene_Title, :Scene_Map].each { |name| Hooks.after(Object.const_get(name), :start, TAG) { Mod_Framework::Speech.hand_over } if Object.const_defined?(name) }
+      Hooks.after(::Scene_Title, :start, TAG) { Mod_Framework::Speech.hand_over } if defined?(::Scene_Title)
+      Hooks.after(::Scene_Map, :start, TAG) { Mod_Framework::Speech.map_opened } if defined?(::Scene_Map)
       Options.keep(OPTION, Additions::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] }, lambda { picked? ? ON : OFF },
                    lambda { |value| pick(value == ON) })
     end
@@ -359,9 +362,8 @@ module Mod_Framework
         @mf_interaction = Mod_Framework::Speech.interaction ? true : nil
       end
       Hooks.after(::Game_Message, :clear, TAG) { @mf_story = @mf_interaction = nil; Mod_Framework::Speech.message_ended }
-      Hooks.after(::Game_Map, :setup, TAG) { |*_args| Mod_Framework::Speech.place(display_name) }
-      Hooks.after(::Scene_Map, :start, TAG) { Mod_Framework::Speech.place($game_map.display_name) } if defined?(::Scene_Map)
-      Hooks.after(::Scene_Battle, :start, TAG) { Mod_Framework::Speech.place($game_map.display_name) } if defined?(::Scene_Battle)
+      Hooks.after(::Game_Map, :setup, TAG) { |*_args| Mod_Framework::Speech.place(Mod_Framework::UI::Game.place_name(self)) }
+      Hooks.after(::Scene_Battle, :start, TAG) { Mod_Framework::Speech.place(Mod_Framework::UI::Game.place_name) } if defined?(::Scene_Battle)
       return unless defined?(::DataManager)
 
       saves = ::DataManager.singleton_class
@@ -834,6 +836,13 @@ module Mod_Framework
       page.by = INTERACTION
     end
     private_class_method :beside_leader
+
+    # Does what the map screen's start asks for: hands C# what the bubbles need and notes the map in
+    # the Message log, which a new game or a loaded save has just started anew.
+    def self.map_opened
+      hand_over
+      place(UI::Game.place_name)
+    end
 
     # Hands C# the database's actors and the game's map files while the bubbles are on, as the title
     # or the map shows, which follows a change of the UI Additions row, or the row turns On, so the

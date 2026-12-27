@@ -2,6 +2,7 @@
 #  speech_speaker_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Covered the place the Message log notes for a map without a title
 #      Paulinchen  2026-12-26: Covered how much of an event's stack following its common events takes
 #      Paulinchen  2026-12-24: Covered the lines of an object the player checks, beside the party leader until a speaker says one
 #                            - Covered the Message log a save brings back
@@ -57,7 +58,7 @@ SPEAKER_MAP = lambda do
       def setup(map_id); @map_id, @events = map_id, @maps[map_id]; end
       def start(id); @starting = @events[id]; end
       def setup_starting_event; @interpreter.setup(@starting.instance_variable_get(:@page).list, @starting.id); true; end
-      def display_name; "Iliasville"; end
+      def display_name; { 7 => "", 8 => " " }.fetch(@map_id, "Iliasville"); end
     end
     class Game_Interpreter; def command_117; @call.call; end; end
   RUBY
@@ -185,6 +186,20 @@ in_game_folder do
     check("checked again it speaks beside the leader, the text its last script adds too, which the Message log leaves out, but in the box once the map changed, " \
           "and where the event started by itself [checked, script, script's log lines, added before the map changed, moved, by itself]",
           [again, scripted, scripted_lines, leaving, moved, by_itself], [beside_leader, beside_leader, 0, in_box, in_box, in_box])
+
+    # The Message log notes a map by its title, else by its own name in the game's data; a map with
+    # neither leaves the place before as it is.
+    noted = []
+    fake.answer(speech::PLACE_TOPIC) { |name| noted << name; nil }
+    $data_mapinfos = { 7 => Struct.new(:name).new("Iliasville Indoors"), 12 => Struct.new(:name).new("Village") }
+    [12, 7, 8, 12].each { |map| $game_map.setup(map) }
+    check("a map without a title is noted by its own name", noted, ["Iliasville", "Iliasville Indoors", "Iliasville"])
+    noted.clear
+    DataManager.setup_new_game
+    $scene_now.start
+    check("the map screen notes the map once a new game has emptied the log", noted, ["Iliasville"])
+    $data_mapinfos = nil
+    $game_map.setup(7)
 
     # The Message log goes into a save as plain rows, read once until a line is logged, and comes
     # back as the save loads; a new game and a save without it start it empty; C# refusing to

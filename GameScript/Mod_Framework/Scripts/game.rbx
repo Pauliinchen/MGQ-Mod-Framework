@@ -2,7 +2,8 @@
 #  game.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Found the viewport of the map's tiles and characters for a mark on the map
+#      Paulinchen  2026-12-27: Told a map's own name and what a place is called
+#                            - Found the viewport of the map's tiles and characters for a mark on the map
 #      Paulinchen  2026-12-24: Asked for the scene that runs without looking its module up by name
 #      Paulinchen  2026-12-23: Told the box a character's figure draws in over all its walk frames and directions to the parts that point at it
 #                            - Told whether a map character's figure shows on the screen, which an erased event's does not
@@ -1041,6 +1042,25 @@ module Mod_Framework
         across * down >= COVER_SHARE * Graphics.width * Graphics.height
       end
       private_class_method :cg_covering?
+
+      # Tells the name a map has in the game's data, which the game shows nowhere.
+      #
+      # @param map [Game_Map] The map.
+      # @return [String] The name, such as "Intro"; empty while the data is not loaded or names none.
+      def self.own_map_name(map = $game_map)
+        info = defined?($data_mapinfos) && $data_mapinfos ? $data_mapinfos[map.map_id] : nil
+        info ? info.name.to_s : ""
+      end
+
+      # Tells what the place of a map is called: the title the game shows as the player enters, else
+      # the map's own name.
+      #
+      # @param map [Game_Map] The map.
+      # @return [String] The name, empty for a map with neither.
+      def self.place_name(map = $game_map)
+        title = map.display_name.to_s
+        title.strip.empty? ? own_map_name(map) : title
+      end
 
       # Tells whether the player stands free on the map, as a wheel or a screen of the map asks
       # before it opens.

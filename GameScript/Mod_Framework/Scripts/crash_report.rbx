@@ -2,7 +2,8 @@
 #  crash_report.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Left reading a file of code to the guard
+#      Paulinchen  2026-12-27: Read the map's name through UI::Game
+#                            - Left reading a file of code to the guard
 #                            - Listed the versions on their own, for the report of an error of the game's own program
 #      Paulinchen  2026-12-20: Created
 #
@@ -231,8 +232,8 @@ module Mod_Framework
       def map
         return nil unless $game_map && $game_map.map_id.to_i > 0
 
-        info = defined?($data_mapinfos) && $data_mapinfos ? $data_mapinfos[$game_map.map_id] : nil
-        info && !info.name.to_s.empty? ? "#{$game_map.map_id} (#{info.name})" : $game_map.map_id.to_s
+        name = UI::Game.own_map_name
+        name.empty? ? $game_map.map_id.to_s : "#{$game_map.map_id} (#{name})"
       end
 
       # Finds the event that runs on the map, when no event's run raised the error.
