@@ -2,6 +2,7 @@
 #  map_walk.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Marked the goal of a walk on a left click until it ends
 #      Paulinchen  2026-12-02: Walked the leader on a left click on the free map, up to an event to act on it
 #                            - Followed the hero's move_by_input through a wrap that makes no object per call
 #      Paulinchen  2026-11-18: Planned walks across the edge of a looping map
@@ -116,6 +117,9 @@ module Mod_Framework
         # The ids of the mods that hold the click walk off.
         @click_off = []
 
+        # The mark on the goal of the last click walk, nil once it no longer shows.
+        @mark = nil
+
         # Starts a walk, see UI::Game.walk_to.
         #
         # @param target [Array<Integer>, Game_Character] The tile or the character.
@@ -144,6 +148,7 @@ module Mod_Framework
           walk.path = path || []
           walk.started = Key.frame
           @walk = walk
+          mark(target) if mod == CLICKER && !walk.path.empty?
           log("#{walk.mod} #{walk.name}, #{count(walk.path.size, 'step')}#{walk.act ? ", act #{walk.act}" : ''}")
           arrive(walk, $game_player) if walk.path.empty?
           true
@@ -233,27 +238,72 @@ module Mod_Framework
         end
 
         # Ends the running walk once the map is no longer free, also in another scene where the hero
-        # takes no steps. Called before every frame is drawn.
+        # takes no steps, and moves its mark on. Called before every frame is drawn.
         def self.frame
           watch(@walk) if @walk
+          follow_mark if @mark
         rescue => e
           log_once([:frame, e.class], "following a walk FAILED: #{Logging.failure(e)} at #{Array(e.backtrace).first}")
-          @walk = nil
+          finish(:interruption, "following it failed")
+        end
+
+        # Frees the mark as the scene ends, before the game takes the menus' picture of the map.
+        def self.scene_ends
+          drop_mark
         end
 
         # Ends the running walk as F12 starts the game anew.
         def self.reset
           finish(:interruption, "F12")
+          drop_mark
           @slow_on = nil
         end
 
-        # Hooks the hero's move_by_input, once the game runs with the DLL.
+        # Hooks the hero's move_by_input and the scene's end, once the game runs with the DLL.
         def self.install
           return unless defined?(::Game_Player) && ::Game_Player.method_defined?(:move_by_input)
 
           Hooks.around(::Game_Player, :move_by_input, TAG, nil, :lend => true) { |player, _args, original| Mod_Framework::UI::Engine::MapWalk.player_moves(player, original) }
+          Hooks.before(::Scene_Base, :terminate, TAG) { Mod_Framework::UI::Engine::MapWalk.scene_ends } if defined?(::Scene_Base)
           @hooked = true
         end
+
+        # Marks the goal of a click walk, in place of the mark that shows.
+        #
+        # @param target [Array<Integer>, Game_Character] The tile or the character.
+        def self.mark(target)
+          drop_mark
+          @mark = GoalMark.new(target)
+          @mark.show
+        rescue => e
+          mark_failed(e)
+        end
+        private_class_method :mark
+
+        # Moves the mark on by a frame and forgets it once it no longer shows.
+        def self.follow_mark
+          @mark = nil unless @mark.frame
+        rescue => e
+          mark_failed(e)
+        end
+        private_class_method :follow_mark
+
+        # Logs a mark that failed, once per error, and frees it; the walk goes on.
+        #
+        # @param error [StandardError] The error.
+        def self.mark_failed(error)
+          log_once([:mark, error.class], "marking a goal FAILED: #{Logging.failure(error)} at #{Array(error.backtrace).first}")
+          drop_mark
+        end
+        private_class_method :mark_failed
+
+        # Frees the mark at once.
+        def self.drop_mark
+          mark = @mark
+          @mark = nil
+          mark.free if mark
+        end
+        private_class_method :drop_mark
 
         # Tells why a walk cannot start.
         #
@@ -517,7 +567,7 @@ module Mod_Framework
         end
         private_class_method :arrive
 
-        # Ends the running walk, logged, and tells its block how.
+        # Ends the running walk, logged, lets its mark go and tells its block how.
         #
         # @param how [Symbol] How it ended.
         # @param why [String, nil] What ended it, for the log.
@@ -528,6 +578,7 @@ module Mod_Framework
           return false unless walk
 
           @walk = nil
+          @mark.leave if @mark
           log("#{walk.name} ended: #{how}#{why ? " (#{why})" : ''} after #{count(walk.steps, 'step')}, #{count(walk.plans, 'new plan')}#{pressed ? ', pressed C' : ''}")
           tell(walk, how)
           true

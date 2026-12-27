@@ -2,6 +2,7 @@
 #  map_walk_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Covered the mark on the goal of a click walk
 #      Paulinchen  2026-12-02: Covered the walk on a left click on the ground, a chest, a door and an event that does nothing
 #      Paulinchen  2026-11-18: Answered the window topic of a plan
 #      Paulinchen  2026-11-16: Created
@@ -16,7 +17,10 @@
 # onto it and it starts, one on an event that does nothing walks up to it, and a mod that holds the
 # click walk off leaves a click without a walk; an NPC stepping into the path makes a new plan around
 # it; the target leaving the map ends the walk with :lost_target and an event starting with
-# :interruption; a walled-in tile answers false and runs nothing. Each start and end is logged.
+# :interruption; a walled-in tile answers false and runs nothing. Each start and end is logged. The
+# goal of a click walk is marked: round the tile or the NPC clicked, which the mark follows, until the
+# walk arrives or stops and the mark faded out, or until the map changes or its viewport is freed; a
+# mod's walk_to and a click that walks nowhere mark nothing.
 
 require_relative "game_lists_support"
 
@@ -34,7 +38,9 @@ WALK_GAME = lambda do
   [:Scene_Map, :Game_Message, :Game_Map, :Game_Character, :Game_Event, :Game_Player].each { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
   Object.class_eval <<-RUBY
     module Input; def self.dir4; $dir4.to_i; end; end
-    class Scene_Map; end
+    class Scene_Map
+      def initialize; @spriteset = Object.new; @spriteset.instance_variable_set(:@viewport1, Viewport.new); end
+    end
     class Game_Message
       attr_accessor :busy, :visible
       def busy?; @busy == true; end
@@ -43,10 +49,12 @@ WALK_GAME = lambda do
       Interpreter = Struct.new(:running, :event_id) do
         def running?; running; end
       end
-      attr_accessor :events, :walls
+      attr_accessor :events, :walls, :map_id, :display_x, :display_y
       attr_reader :interpreter
-      def initialize; @events, @walls, @interpreter = {}, [], Interpreter.new(false, 0); end
-      def map_id; 1; end
+      def initialize
+        @events, @walls, @interpreter = {}, [], Interpreter.new(false, 0)
+        @map_id, @display_x, @display_y = 1, 0, 0
+      end
       def width; 12; end
       def height; 8; end
       def loop_horizontal?; false; end
@@ -57,13 +65,15 @@ WALK_GAME = lambda do
       def round_x_with_direction(x, d); x + (d == 6 ? 1 : d == 4 ? -1 : 0); end
       def round_y_with_direction(y, d); y + (d == 2 ? 1 : d == 8 ? -1 : 0); end
       def counter?(x, y); false; end
-      def display_x; 0; end
-      def display_y; 0; end
+      def adjust_x(x); x - @display_x; end
+      def adjust_y(y); y - @display_y; end
       def events_xy(x, y); @events.values.select { |event| event.pos?(x, y) }; end
     end
     class Game_Character
       attr_accessor :x, :y, :character_name, :transparent, :opacity, :direction, :through
       def initialize(x, y); @x, @y, @character_name, @transparent, @opacity, @direction, @through = x, y, "$Villager", false, 255, 2, false; end
+      def real_x; @x; end
+      def real_y; @y; end
       def screen_x; @x * 32 + 16; end
       def screen_y; @y * 32 + 32; end
       def screen_z; 100; end
@@ -164,6 +174,15 @@ def click_frame(at)
   $mouse_buttons = LEFT_CLICK
   walk_frame
   $mouse_buttons = 0
+end
+
+# Tells the tiles marked in the view, each by where the middle of its mark lies.
+#
+# @return [Array<Array<Float>>] The tiles, [x, y] from the view's top left.
+def marked_tiles
+  map = $scene_now.instance_variable_get(:@spriteset).instance_variable_get(:@viewport1)
+  marks = ObjectSpace.each_object(Sprite).select { |sprite| !sprite.disposed? && sprite.viewport.equal?(map) }
+  marks.map { |mark| [(mark.x - mark.ox + mark.src_rect.width / 2) / 32.0 - 0.5, (mark.y - mark.oy + mark.src_rect.height / 2) / 32.0 - 0.5] }
 end
 
 # Tells whether the hero stands next to a character and faces it.
@@ -323,6 +342,76 @@ in_game_folder do
     check("the target leaving the map and an event starting end the walk, logged",
           [ended, $logged.grep(/ended: lost_target \(it is not on this map\)/).size, $logged.grep(/ended: interruption \(an event runs\)/).size],
           [[:lost_target, :interruption], 1, 1])
+
+    # The mark of a click walk on the ground keeps its tile as the map scrolls and fades out over the
+    # look's fade frames once the hero arrived; one on the NPC follows it until the walk stops.
+    fade = Mod_Framework::UI::Engine::Theme.frames(:fade)
+    place_hero(1, 6)
+    click_frame([10 * 32 + 16, 6 * 32 + 16])
+    frame
+    marked = [marked_tiles]
+    $game_map.display_x = 2.5
+    frame
+    marked << marked_tiles
+    $game_map.display_x = 0
+    walk_on
+    marked << marked_tiles
+    fade.times { frame }
+    marked << marked_tiles
+    check("a click on the ground marks its tile until the hero arrived and the mark faded [at the click, scrolled, at the arrival, faded]",
+          marked, [[[10.0, 6.0]], [[7.5, 6.0]], [[10.0, 6.0]], []])
+
+    place_hero(1, 6)
+    ui::Game.on_character(:test_walk, :takes => [:right_click], :characters => lambda { [npc] }) { |_event, _how| }
+    click_frame([npc.screen_x, npc.screen_y - 16])
+    frame
+    marked = [marked_tiles]
+    npc.x = 8
+    frame
+    marked << marked_tiles
+    ui::Game.stop_walk
+    fade.times { frame }
+    marked << marked_tiles
+    npc.x = 7
+    check("a click on the NPC marks its tile, follows it and goes as the walk stops", marked, [[[7.0, 2.0]], [[8.0, 2.0]], []])
+
+    # The map changes and the viewport is freed under a mark; a mod's walk and a click that walks
+    # nowhere mark nothing; without animations the mark goes with the walk.
+    click_frame([10 * 32 + 16, 6 * 32 + 16])
+    frame
+    marked = [marked_tiles.size]
+    $game_map.map_id = 2
+    frame
+    marked << marked_tiles.size
+    $game_map.map_id = 1
+    ui::Game.stop_walk
+    click_frame([10 * 32 + 16, 6 * 32 + 16])
+    frame
+    marked << marked_tiles.size
+    $scene_now.instance_variable_get(:@spriteset).instance_variable_get(:@viewport1).dispose
+    frame
+    marked << marked_tiles.size
+    $scene_now = Scene_Map.new
+    ui::Game.walk_to([10, 6])
+    frame
+    marked << marked_tiles.size
+    ui::Game.stop_walk
+    click_frame([10 * 32 + 16, 6 * 32 + 16])
+    Mod_Framework::UI::Engine::MapWalk.reset
+    marked << marked_tiles.size
+    click_frame([4 * 32 + 16, 16])
+    frame
+    marked << marked_tiles.size
+    Mod_Framework::UI::Engine::Animations.turn(false)
+    click_frame([10 * 32 + 16, 6 * 32 + 16])
+    frame
+    marked << marked_tiles.size
+    ui::Game.stop_walk
+    marked << marked_tiles.size
+    Mod_Framework::UI::Engine::Animations.turn(true)
+    check("marks [a click, another map, a click, its viewport freed, a mod's walk, F12, a wall clicked, a click without animations, its stop]",
+          marked, [1, 0, 1, 0, 0, 0, 0, 1, 0])
+    check("no mark failed", $logged.grep(/marking a goal FAILED/), [])
 
     # A tile walled in on every side cannot be walked to.
     $game_map.walls += [[9, 1], [11, 1], [10, 0], [10, 2]]

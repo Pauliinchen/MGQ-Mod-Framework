@@ -2,6 +2,7 @@
 #  game.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Found the viewport of the map's tiles and characters for a mark on the map
 #      Paulinchen  2026-12-24: Asked for the scene that runs without looking its module up by name
 #      Paulinchen  2026-12-23: Told the box a character's figure draws in over all its walk frames and directions to the parts that point at it
 #                            - Told whether a map character's figure shows on the screen, which an erased event's does not
@@ -925,11 +926,27 @@ module Mod_Framework
       #
       # @return [Viewport, nil] The viewport, nil in a scene without one.
       def self.top_viewport
+        scene_viewport(:@viewport3)
+      end
+
+      # Finds the viewport of the scene's map tiles and characters, for a mark that lies among them.
+      #
+      # @return [Viewport, nil] The viewport, nil in a scene without one.
+      def self.map_viewport
+        scene_viewport(:@viewport1)
+      end
+
+      # Finds a viewport of the scene's spriteset.
+      #
+      # @param name [Symbol] The spriteset's instance variable that holds it.
+      # @return [Viewport, nil] The viewport, nil without one or once it was freed.
+      def self.scene_viewport(name)
         scene = current_scene
         spriteset = scene && scene.instance_variable_get(:@spriteset)
-        viewport = spriteset && spriteset.instance_variable_get(:@viewport3)
+        viewport = spriteset && spriteset.instance_variable_get(name)
         viewport && !UI.freed?(viewport) ? viewport : nil
       end
+      private_class_method :scene_viewport
 
       # Finds the viewport a root that follows a character draws on: the scene's top viewport where
       # the character lies on the scene's map or battle, which neither the screen's tone nor its

@@ -2,6 +2,7 @@
 #  screen_layer.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Made pictures at the pixels of the zoomed map for a sprite that lies on it
 #      Paulinchen  2026-12-24: Told whether the code runs in an object's own space already
 #                            - Added a list of objects by their ids that keeps none of them alive
 #      Paulinchen  2026-12-23: Told whether something that changed has held still long enough to draw it at its best
@@ -145,6 +146,9 @@ module Mod_Framework
 
       # Above zero while bitmaps made by size keep scale 1, see plain.
       @plain ||= 0
+
+      # Above zero while bitmaps made by size take the world's factor, see in_world_pixels.
+      @world_pixels ||= 0
 
       # Above zero while a window's contents are made, see in_contents.
       @contents ||= 0
@@ -826,6 +830,17 @@ module Mod_Framework
         @plain -= 1
       end
 
+      # Runs a block whose bitmaps made by size hold the canvas' pixels at the map's zoom, for the
+      # picture of a sprite of the world that draws it anew once a zoom step ended.
+      #
+      # @return [Object] What the block answers.
+      def self.in_world_pixels
+        @world_pixels += 1
+        yield
+      ensure
+        @world_pixels -= 1
+      end
+
       # Runs a block that makes a window's contents, which keep the game's pixels while HD Text is
       # off, see bitmap_scale.
       #
@@ -871,12 +886,12 @@ module Mod_Framework
       # @param height [Numeric] Its height.
       # @param ui [Boolean] Whether it is made in the UI's space.
       # @param share [Numeric, nil] The UI's share, nil for the framework's.
-      # @param world [Boolean] Whether it is a picture of the world's screen, which takes the world's
-      #   factor, see world_screen_sized?.
+      # @param world [Boolean] Whether it is a picture of the world's screen or made in
+      #   in_world_pixels, which takes the world's factor, see world_screen_sized?.
       # @return [Numeric] The space's factor, less for a huge bitmap but never less than 1 or the
       #   factor below 1; 1 while the layer is off, and at most 1 for the UI's bitmaps and the
       #   windows' contents while HD Text is off.
-      def self.bitmap_scale(width, height, ui = ui?, share = scene_share, world = world_screen_sized?(width, height))
+      def self.bitmap_scale(width, height, ui = ui?, share = scene_share, world = @world_pixels > 0 || world_screen_sized?(width, height))
         factor = factor_of(ui, world, share)
         return 1 if factor == 1 || @plain > 0 || !@on
         return [factor, 1].min if !@hd && !world && (ui || @contents > 0)

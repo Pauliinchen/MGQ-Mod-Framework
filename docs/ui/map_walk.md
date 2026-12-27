@@ -43,8 +43,8 @@ The block hears exactly once how the walk ended (see below). A walk a mod starts
 such as from `:miss` to the tile of `UI::Game.pointer_tile`, takes the place of that click's
 [Click walk](#click-walk), and the click does not end it.
 
-Nothing is drawn on the way: a mod that marks the goal draws it itself, such as with the tile
-outline of [Map characters](map_characters.md#an-npc-and-the-tile-under-the-pointer-outlined).
+A walk a mod starts draws nothing on the way: a mod that marks the goal draws it itself, such as
+with the tile outline of [Map characters](map_characters.md#an-npc-and-the-tile-under-the-pointer-outlined).
 
 ## Click walk
 
@@ -65,6 +65,12 @@ The click itself never presses confirm. A mod's registration wins: a click on a 
 with `:click` goes to it, and nothing walks (see [Map characters](map_characters.md#the-clicks-on-the-map-and-on-messages)).
 A click beside the characters still reaches the registrations that take `:miss`. The walk ends as
 any walk does: a direction, confirm, cancel, another click, an event or a message.
+
+Four corner brackets in the look's `primary` color mark the goal while the hero walks: round the tile
+clicked, or round the tile of the event clicked, which they follow as it moves. They lie on the
+ground under the characters. The corners slide in from outside the tile, then breathe slowly, and
+fade out once the hero arrives or the walk stops; another click moves them to its goal at once. With
+Animations off they stand still and come and go at once. A click that walks nowhere marks nothing.
 
 A mod that wants no click walk, such as while its own game runs on the map, holds it off by an id
 of its own; the hero walks on a click again once no mod holds it off:
