@@ -2,6 +2,7 @@
 //  MessageTopicsTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Moved the message log to a file of its own
 //      Paulinchen  2026-12-24: Covered the message log a save brings back, in place of the topic that emptied it
 //      Paulinchen  2026-12-23: Checked a name in a message's first row in a translated game, and an actor's Japanese name there
 //                            - Covered a party member who is a pair, and the event that runs a line as a figure of the speaker list
@@ -28,7 +29,7 @@ namespace MGQParadox.ModFramework.Tests;
 
 /// <summary>
 /// Covers what the speech of the game's message asks C#: who speaks, whether a full-body picture
-/// shows, the half of the screen a speaker's bubble stands in, and the Message log the story's lines feed.
+/// shows, and the half of the screen a speaker's bubble stands in.
 /// </summary>
 public sealed class MessageTopicsTests
 {
@@ -511,119 +512,14 @@ public sealed class MessageTopicsTests
     }
 
     /// <summary>
-    /// Walks the Message log through a trip: a place shows above the first line said there, a battle
-    /// on the same map and the return from it show no second marker, a new place with a line shows
-    /// one, a line without text is left out, and the box over the Bar reads the two lines before
-    /// the current one.
-    /// </summary>
-    [Fact]
-    public void Log_ShowsAPlaceOnlyAboveTheLinesSaidThere()
-    {
-        var ui = Context();
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville Mountains");
-        Line(ui, "Slime Girl A", "Yay, more food\u266a");
-        Line(ui, "Luka", "Crap, guess I have to fight them!");
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville Mountains");
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville Mountains");
-        Line(ui, "Bunny Slime", "\u001bC[2]Waaah...\u001bC[0]");
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville");
-        Assert.Equal("", Line(ui, "Hans", "\u001b|").AsText());
-        Line(ui, "Hans", "Hey Luka, I can't thank you enough for saving me.");
-
-        string[] rows = ui.Value(MessageTopics.RowsTopic).AsArray().Select(Show).ToArray();
-        string[] peek = ui.Value(MessageTopics.LastTopic, new RubyArray { 2, 1 }).AsArray().Select(Show).ToArray();
-
-        Assert.Equal(["place Iliasville Mountains", "Slime Girl A", "Luka", "Bunny Slime: Waaah...", "place Iliasville", "Hans"],
-                     rows.Select(row => row.StartsWith("place") || row.StartsWith("Bunny") ? row : row.Split(':')[0]).ToArray());
-        Assert.Equal(["Luka", "Bunny Slime"], peek.Select(row => row.Split(':')[0]).ToArray());
-    }
-
-    /// <summary>
-    /// Asserts that a full log drops its oldest lines and keeps the marker of the place their
-    /// section's remaining lines were said at, a regression of the marker going with the oldest line.
-    /// </summary>
-    [Fact]
-    public void Log_KeepsTheOldestPlaceWhileALineOfItIsLeft()
-    {
-        var ui = Context();
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville");
-        for (int line = 0; line < MessageLog.MostLines + 2; line++)
-        {
-            Line(ui, "Hans", $"Line {line}");
-        }
-
-        string[] rows = ui.Value(MessageTopics.RowsTopic).AsArray().Select(Show).ToArray();
-
-        Assert.Equal("place Iliasville", rows[0]);
-        Assert.Equal("Hans: Line 2", rows[1]);
-        Assert.Equal(MessageLog.MostLines + 1, rows.Length);
-    }
-
-    /// <summary>
-    /// Walks the log through a save: a new game starts it empty, the save brings the same rows back
-    /// and the log goes on from them, and of a save another program changed only the rows of the
-    /// right shape come back, the newest where they are more than the log keeps.
-    /// </summary>
-    [Fact]
-    public void Log_ComesBackFromASave()
-    {
-        var ui = Context();
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville");
-        Line(ui, "Hans", "Thanks, Luka!");
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville Mountains");
-        Line(ui, "Luka", "Crap, guess I have to fight them!");
-        RubyArray saved = ui.Value(MessageTopics.RowsTopic).AsArray();
-
-        Assert.Equal(0, ui.Value(MessageTopics.RestoreTopic, new RubyArray()).AsInt());
-        Assert.Empty(ui.Value(MessageTopics.RowsTopic).AsArray());
-
-        Assert.Equal(2, ui.Value(MessageTopics.RestoreTopic, saved).AsInt());
-        Assert.Equal(saved, ui.Value(MessageTopics.RowsTopic).AsArray());
-        ui.Value(MessageTopics.PlaceTopic, "Iliasville Mountains");
-        Line(ui, "Luka", "They got away.");
-        Assert.Equal(saved.Count + 1, ui.Value(MessageTopics.RowsTopic).AsArray().Count);
-
-        var changed = new RubyArray { "line", new RubyArray { "line", "Hans", 5 }, new RubyArray(), new RubyArray { "place", RubyNil.Value } };
-        for (int line = 0; line < MessageLog.MostLines + 5; line++)
-        {
-            changed.Add(new RubyArray { "line", "Hans", "face", "x_fc1", 0, $"Line {line}" });
-        }
-
-        Assert.Equal(MessageLog.MostLines, ui.Value(MessageTopics.RestoreTopic, changed).AsInt());
-        Assert.Equal("Hans: Line 5", Show(ui.Value(MessageTopics.RowsTopic).AsArray()[0]));
-        Assert.Equal(0, ui.Value(MessageTopics.RestoreTopic, "nothing").AsInt());
-    }
-
-    /// <summary>
     /// Makes a context with the message topics.
     /// </summary>
     /// <returns>The context.</returns>
     private static UiContext Context()
     {
         var ui = new UiContext();
-        MessageTopics.Register(ui.Context);
+        MessageTopics.Register(ui.Context, AppContext.BaseDirectory);
         return ui;
-    }
-
-    /// <summary>
-    /// Logs a story line with a face.
-    /// </summary>
-    /// <param name="ui">The context.</param>
-    /// <param name="name">The speaker.</param>
-    /// <param name="text">The text with the game's codes.</param>
-    /// <returns>The plain text logged, empty for none.</returns>
-    private static RubyValue Line(UiContext ui, string name, string text) =>
-        ui.Value(MessageTopics.LineTopic, new RubyHash { { "name", name }, { "picture", "face" }, { "file", "x_fc1" }, { "index", 0 }, { "text", text } });
-
-    /// <summary>
-    /// Tells a row as "place Name" or "Name: text".
-    /// </summary>
-    /// <param name="row">The row.</param>
-    /// <returns>The text.</returns>
-    private static string Show(RubyValue row)
-    {
-        RubyArray parts = row.AsArray();
-        return parts[0].AsText() == "place" ? $"place {parts[1].AsText()}" : $"{parts[1].AsText()}: {parts[5].AsText()}";
     }
 
     /// <summary>

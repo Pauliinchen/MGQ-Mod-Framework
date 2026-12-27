@@ -2,6 +2,7 @@
 #  containers.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Added a row of a box that knows how many rows there are
 #      Paulinchen  2026-12-12: Added the mark of a game arrangement's help
 #      Paulinchen  2026-12-11: Framed a container clicked or entered in the frame every part has, in place of the title color
 #                            - Marked a container entered with the focus by the focus line, as a field with the focus, and one clicked by the cursor's plate, as a button
@@ -367,6 +368,41 @@ module Mod_Framework
         # @return [Array<Integer>] Top, right, bottom and left.
         def own_room
           [0, GUTTER, 0, GUTTER]
+        end
+      end
+
+      # A row of a box with :row_total, with its :number, counted from 0.
+      class NumberedRow < Stack
+        # Tells the defaults of the options: a column without gaps, the first row.
+        #
+        # @return [Hash] The defaults.
+        def self.defaults
+          super.merge(:gap => 0, :number => 0)
+        end
+
+        # Tells which properties of C#'s tree each option sets.
+        #
+        # @return [Hash{Symbol => Array<String>}] The properties by option.
+        def self.node_keys
+          super.merge(:number => ["row_number"])
+        end
+
+        options :number
+
+        # Tells the row's number.
+        #
+        # @return [Integer] The number.
+        def number
+          @options[:number]
+        end
+
+        # Tells the properties C#'s tree lays it out by: its number.
+        #
+        # @return [Hash{String => Object}] The properties.
+        def node_props
+          props = super
+          props["row_number"] = number
+          props
         end
       end
 

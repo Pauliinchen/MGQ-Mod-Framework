@@ -94,11 +94,12 @@ UNINSTALL
 ---------
 Close the game and delete !Mod_Framework.rb and the Mod_Framework folder
 in Patch. To get everything back after a later install, keep
-Mod_Framework.ini (your settings) and Mods.ini (which mods are on and
-their order) from that folder. Mods built on the framework do not work
-without it: some show a message as the game starts, others only write
-it to their log. Mods you turned off load again, since only the
-framework keeps them off.
+Mod_Framework.ini (your settings), Mods.ini (which mods are on and
+their order) and the Message_Log folder (the story lines of your saves)
+from that folder. Mods built on the framework do not work without it:
+some show a message as the game starts, others only write it to their
+log. Mods you turned off load again, since only the framework keeps
+them off.
 
 Game.exe keeps its 4 GB mark. To put the old program back, delete
 Game.exe and rename Game.exe.before-4gb to Game.exe, as "4 GB for the

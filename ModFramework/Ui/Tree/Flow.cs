@@ -2,6 +2,7 @@
 //  Flow.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Laid out the rows a box holds of the many it scrolls
 //      Paulinchen  2026-12-22: Kept a box that keeps to its end at the end of what it holds
 //      Paulinchen  2026-12-21: Fitted the columns of a grid whose gap below 0 takes a column's whole width as one column
 //      Paulinchen  2026-12-12: Laid a box over the middle of a game arrangement in the room its helps leave, in whole rows where it is cut
@@ -354,6 +355,12 @@ internal sealed class Flow
 
         List<Node> shown = Shown(node);
         LayoutRect area = inner;
+        if (node.Scroll && node.RowScroll is { } rows)
+        {
+            ArrangeRows(node, rows, shown, inner);
+            return;
+        }
+
         if (node.Scroll)
         {
             int content = shown.Count == 0 ? ScrolledLinesHeight(node, inner) : ContentHeight(node, shown, inner.Width);
@@ -1397,6 +1404,38 @@ internal sealed class Flow
         {
             node.Rect = own with { Height = own.Height - left };
         }
+    }
+
+    /// <summary>
+    /// Lays out the rows a box holds of the many it scrolls, one under another where its scrolling
+    /// has them.
+    /// </summary>
+    /// <param name="node">The box.</param>
+    /// <param name="rows">Its scrolling.</param>
+    /// <param name="shown">The rows it holds, in their order.</param>
+    /// <param name="area">Its place inside its padding.</param>
+    private void ArrangeRows(Node node, RowScroll rows, List<Node> shown, LayoutRect area)
+    {
+        if (node.ScrollsToEnd)
+        {
+            rows.GoTo(rows.Total - 1);
+        }
+
+        int[] widths = [.. shown.ConvertAll(row => CrossWidth(row, area.Width))];
+        var heights = new int[shown.Count];
+        for (int index = 0; index < shown.Count; index++)
+        {
+            heights[index] = HeightFor(shown[index], widths[index]);
+        }
+
+        int y = area.Y - rows.Fit(shown.Count > 0 ? shown[0].RowNumber : 0, heights, node.Gap, area.Height);
+        for (int index = 0; index < shown.Count; index++)
+        {
+            Arrange(shown[index], new LayoutRect(area.X, y, widths[index], heights[index]));
+            y += RowScroll.Step(heights[index], node.Gap);
+        }
+
+        (node.ScrollTop, node.ScrollShown, node.ScrollTotal) = (rows.Top, rows.Shown, rows.Total * RowScroll.PartsPerRow);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
 //  ComponentTreeKeys.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Told LEFT and RIGHT to a box that scrolls and asks for them
 //      Paulinchen  2026-12-24: Woke a resting field with the character its key types by the keyboard's layout
 //      Paulinchen  2026-12-10: Took a fresh UP on the first line of a list that up_cancels as cancel
 //                            - Kept the plain arrows' ways back, slides and tabs inside the area the focus lies in
@@ -1803,7 +1804,8 @@ internal sealed partial class ComponentTree
 
     /// <summary>
     /// Takes the arrows and the shoulders on a focused component that is no list, numeric field or
-    /// select: they move the focus, scroll a box that scrolls or page it.
+    /// select: they move the focus, scroll a box that scrolls or page it, or step what it holds
+    /// where it asks for LEFT and RIGHT.
     /// </summary>
     /// <param name="focus">The focused component.</param>
     /// <param name="buttons">The game's buttons of the tick.</param>
@@ -1814,6 +1816,10 @@ internal sealed partial class ComponentTree
     {
         if (WrapGrid(focus, buttons, vertical, horizontal))
         {
+        }
+        else if (horizontal != 0 && focus.Scroll && focus.Sides)
+        {
+            Event(focus.Id, "side", horizontal);
         }
         else if (horizontal != 0)
         {
@@ -2006,7 +2012,7 @@ internal sealed partial class ComponentTree
     /// <returns>Whether it scrolled.</returns>
     private bool ScrollBy(Node box, int pixels)
     {
-        bool moved = Scroll.To(box, box.ScrollTop + pixels);
+        bool moved = Scroll.By(box, pixels);
         Scrolled(box, moved);
         return moved;
     }

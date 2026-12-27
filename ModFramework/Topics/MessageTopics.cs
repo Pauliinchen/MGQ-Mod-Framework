@@ -2,7 +2,8 @@
 //  MessageTopics.cs
 //
 //  Changelog:
-//      Paulinchen  2026-12-27: Left reading a command of the scripts to the command itself, as the quests read them too
+//      Paulinchen  2026-12-27: Read the message log by ranges of its rows and by its places, and gave a save its history beside its newest rows
+//                            - Left reading a command of the scripts to the command itself, as the quests read them too
 //      Paulinchen  2026-12-24: Restored the message log from the rows a save kept, in place of the topic that emptied it
 //      Paulinchen  2026-12-23: Left out whether the game writes names as first rows, told of each message now, and the hero's name, the first actor's
 //                            - Took how many Show Texts there are where a line is written
@@ -119,10 +120,27 @@ internal static class MessageTopics
     public const string PlaceTopic = "ui.message_log.place";
 
     /// <summary>
-    /// The topic that lists the log's rows, oldest first: each ["line", name, picture, file, index,
-    /// text] or ["place", name].
+    /// The topic that reads rows of the log, oldest first: [first row, count] in; each ["line", name,
+    /// picture, file, index, text] or ["place", name], fewer where the log has no more, out.
     /// </summary>
     public const string RowsTopic = "ui.message_log.rows";
+
+    /// <summary>
+    /// The topic that counts the log: [its rows, the lines among them] out.
+    /// </summary>
+    public const string SizeTopic = "ui.message_log.size";
+
+    /// <summary>
+    /// The topic that finds the places around a row: the row's number in; the row numbers of [the
+    /// place it was said at, the place before that, the next place], each nil for none, out.
+    /// </summary>
+    public const string PlacesTopic = "ui.message_log.places";
+
+    /// <summary>
+    /// The topic that tells what a save keeps: [the newest rows as <see cref="RowsTopic"/> lists
+    /// them, the history's id and position as a text or nil] out.
+    /// </summary>
+    public const string SavedTopic = "ui.message_log.saved";
 
     /// <summary>
     /// The topic that lists the newest lines: [count, skipped] in, rows as <see cref="RowsTopic"/>
@@ -131,9 +149,8 @@ internal static class MessageTopics
     public const string LastTopic = "ui.message_log.last";
 
     /// <summary>
-    /// The topic that starts the log anew: the rows a save kept, as <see cref="RowsTopic"/> lists
-    /// them, or an empty list for a new game, in, a row of another shape left out; how many lines
-    /// the log holds then, out.
+    /// The topic that starts the log anew: what <see cref="SavedTopic"/> told a save, or nil for a
+    /// new game, in, a row of another shape left out; how many of the save's lines came back, out.
     /// </summary>
     public const string RestoreTopic = "ui.message_log.restore";
 
@@ -151,9 +168,12 @@ internal static class MessageTopics
     /// Registers the topics on a context, with a log of its own.
     /// </summary>
     /// <param name="context">The context the handshake opened.</param>
-    public static void Register(BridgeContext context)
+    /// <param name="gameFolder">The game's folder, which holds the log's histories.</param>
+    public static void Register(BridgeContext context, string gameFolder)
     {
-        var log = new MessageLog();
+        var history = new MessageHistory(gameFolder, context.Log);
+        var log = new MessageLog(history);
+        context.OnClose(history.Close);
         var sources = new SpeakerSources();
         bool mapsAsked = false;
         context.Register(ActorsTopic, (_, request) =>
@@ -208,11 +228,23 @@ internal static class MessageTopics
             log.AddPlace(Speakers.PlainText(request.AsText()));
             return RubyNil.Value;
         });
-        context.Register(RowsTopic, (_, _) => Rows(log.Rows()));
+        context.Register(RowsTopic, (_, request) => Rows(log.Read(request.AsArray()[0].AsInt(), request.AsArray()[1].AsInt())));
+        context.Register(SizeTopic, (_, _) =>
+        {
+            (int rows, int lines) = log.Size();
+            return new RubyArray { rows, lines };
+        });
+        context.Register(PlacesTopic, (_, request) =>
+        {
+            (int? at, int? before, int? after) = log.PlacesAround(request.AsInt());
+            return new RubyArray { RowOrNil(at), RowOrNil(before), RowOrNil(after) };
+        });
+        context.Register(SavedTopic, (_, _) => new RubyArray { Rows(log.Newest), log.History });
         context.Register(LastTopic, (_, request) => Rows(log.Last(request.AsArray()[0].AsInt(), request.AsArray()[1].AsInt())));
         context.Register(RestoreTopic, (_, request) =>
         {
-            log.Restore(SavedRows(request));
+            RubyArray saved = request as RubyArray ?? [];
+            log.Restore(SavedRows(saved.FirstOrDefault()), (saved.ElementAtOrDefault(1) as RubyString)?.Text);
             return log.Lines;
         });
     }
@@ -331,6 +363,13 @@ internal static class MessageTopics
     }
 
     /// <summary>
+    /// Turns a row's number into the scripts' number.
+    /// </summary>
+    /// <param name="row">The number, null for none.</param>
+    /// <returns>The number or nil.</returns>
+    private static RubyValue RowOrNil(int? row) => row is int number ? number : RubyNil.Value;
+
+    /// <summary>
     /// Turns the log's rows into the scripts' rows.
     /// </summary>
     /// <param name="rows">Each a <see cref="LoggedLine"/> or a place's name.</param>
@@ -354,7 +393,7 @@ internal static class MessageTopics
     /// <remarks>A save may hold anything under the log's key, and a row it broke must not cost the others.</remarks>
     /// <param name="saved">The rows as <see cref="RowsTopic"/> lists them.</param>
     /// <returns>Each row of that shape, a <see cref="LoggedLine"/> or a marker's place name.</returns>
-    private static IEnumerable<object> SavedRows(RubyValue saved)
+    private static IEnumerable<object> SavedRows(RubyValue? saved)
     {
         foreach (RubyValue row in saved as RubyArray ?? [])
         {

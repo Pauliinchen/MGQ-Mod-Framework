@@ -2,6 +2,7 @@
 #  layer_declarations.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Added the param type of a lambda that hands out rows
 #      Paulinchen  2026-12-24: Took :player as a theme, the player's pick
 #      Paulinchen  2026-12-22: Let motion_frames: take nil in its pair for the look's frames
 #      Paulinchen  2026-12-21: Added the param type of a game list window
@@ -137,8 +138,8 @@ module Mod_Framework
           # @return [Symbol] What a plain value must be: :any, :bool, :int, :count, :text, :color, :id,
           #   :symbols, :scenes, :pair, :point, :beside, :target, :size, :array, :completions, :gate,
           #   :while, :character, :map_spot, :hotkey, :buttons, :button_texts, :page_hotkeys, :game_button, :choices, :wheel_choices,
-          #   :wheel_choice, :menu_items, :option_rows, :theme, :icon, :texts, :forms, :copies, :sides, :background or
-          #   :enum.
+          #   :wheel_choice, :menu_items, :option_rows, :theme, :icon, :texts, :forms, :copies, :sides, :background,
+          #   :rows or :enum.
           attr_reader :type
 
           # @return [Array, nil] The allowed values of an :enum, or the names a :size, a :count or a :color takes.
@@ -227,6 +228,7 @@ module Mod_Framework
                 return if @type == :completions && value.arity == 1
                 return if @type == :value_text && value.arity == 1
                 return if @type == :sizes && value.arity <= 1
+                return value.arity == 2 ? nil : check_type(owner, value) if @type == :rows
 
                 fail_with(@type == :completions ? "#{@name}: takes a lambda of the word typed, such as ->(word) { ... }" :
                           (live? ? "#{@name}: takes a lambda without arguments" : "#{@name}: takes no lambda#{@own ? OWN_LAMBDA : ''}"))
@@ -267,6 +269,7 @@ module Mod_Framework
                               "or a map character, such as an event"
             when :target then "a selector, such as \"#slots\", or :pointer"
             when :array then "an Array"
+            when :rows then "a lambda of the first row's number and how many, answering those rows, such as ->(first, count) { log[first, count] }"
             when :completions then "an Array of words, or a lambda of the word typed answering them"
             when :gate then "a lambda answering true or why not, or :map_free"
             when :while then "a lambda answering true while it hides, true, false, or :top_message"
@@ -375,7 +378,7 @@ module Mod_Framework
               fail_with("#{@name}: takes an Array of words or a lambda of the word typed, not #{Declarations.show(value)}") unless value.is_a?(Array)
             when :gate
               fail_with("#{@name}: takes a lambda or :map_free, not #{Declarations.show(value)}") unless value == :map_free
-            when :option_rows
+            when :option_rows, :rows
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}")
             when :while
               fail_with("#{@name}: takes #{takes}, not #{Declarations.show(value)}") unless [true, false, :top_message].include?(value)

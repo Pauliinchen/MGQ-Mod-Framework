@@ -2,6 +2,7 @@
 #  roots_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Let a box hold only some of the rows it scrolls, told the rows in sight, and scrolled to a row
 #      Paulinchen  2026-12-24: Told the part a cover lies there for, such as an open wheel
 #                            - Took how opaque a box's background and frame draw as an option
 #                            - Fitted a tooltip's box to its text as wide as the text draws, and drew the text whole
@@ -349,7 +350,7 @@ module Mod_Framework
         # @return [Hash] The defaults.
         def self.defaults
           super.merge(:frame => true, :scroll => false, :keep_ends => false, :title => nil, :icon => nil, :icon_file => nil, :cutout => false,
-                      :plate_opacity => nil)
+                      :plate_opacity => nil, :row_total => nil, :sides => false)
         end
 
         # Tells which properties of C#'s tree each option sets, the room of its frame, title and
@@ -358,10 +359,10 @@ module Mod_Framework
         # @return [Hash{Symbol => Array<String>}] The properties by option.
         def self.node_keys
           super.merge(:frame => ["padding"], :scroll => ["scroll", "padding"], :keep_ends => ["keep_ends"], :title => ["padding", "layout_id"], :icon => ["padding"],
-                      :icon_file => ["padding"])
+                      :icon_file => ["padding"], :row_total => ["row_total"], :sides => ["sides"])
         end
 
-        options :frame, :scroll, :keep_ends, :title, :icon, :icon_file, :cutout, :plate_opacity
+        options :frame, :scroll, :keep_ends, :title, :icon, :icon_file, :cutout, :plate_opacity, :row_total, :sides
 
         # Takes the place C# gave it; a cutout tells the root it lies in, whose back leaves the place
         # out.
@@ -374,13 +375,15 @@ module Mod_Framework
         end
 
         # Tells the properties C#'s tree lays it out by: whether it scrolls and keeps the focus at its
-        # ends, and as a root its least size.
+        # ends, how many rows it scrolls, whether it takes Left and Right, and as a root its least size.
         #
         # @return [Hash{String => Object}] The properties.
         def node_props
           props = super
           props["scroll"] = scrolls_part?
           props["keep_ends"] = @options[:keep_ends] ? true : false
+          props["row_total"] = @options[:row_total]
+          props["sides"] = @options[:sides] ? true : false
           props["min"] = UI.pair(least_size)
           props
         end
@@ -423,15 +426,16 @@ module Mod_Framework
           scroll_from_code(lines.to_i * LINE_HEIGHT)
         end
 
-        # Takes its scrolling from C#, and tells the scroll blocks the lines in sight once they changed.
+        # Takes its scrolling from C#, and tells the scroll blocks the lines or the rows in sight once
+        # they changed.
         #
         # @param scroll [Array<Integer>] Where it starts, how much shows and how much there is.
         def scrolled(scroll)
           super
           return unless listens?(:scroll)
 
-          lines = lines_in_view
-          return if lines == @lines_told
+          lines = @options[:row_total] ? rows_in_view : lines_in_view
+          return if lines.nil? || lines == @lines_told
 
           @lines_told = lines
           emit(:scroll, lines)
@@ -461,6 +465,21 @@ module Mod_Framework
           { :first => first, :last => last, :total => count, :passed => passed_ids(self, top, []) }
         end
 
+        # Tells the rows in sight of a box with :row_total: the number of the one at the top, counted
+        # from 0, the first and the last wholly in sight, counted from 1, 0 for none, and how many
+        # there are.
+        #
+        # @return [Hash, nil] :row, :first, :last and :total; nil before it holds the rows it needs.
+        def rows_in_view
+          return if children.empty? && @options[:row_total] > 0
+
+          sight = inner_region
+          shown = children.select { |row| row.is_a?(NumberedRow) && row.rect && row.rect.y + row.rect.height > sight.y && row.rect.y < sight.y + sight.height }
+          whole = shown.select { |row| row.rect.y >= sight.y && row.rect.y + row.rect.height <= sight.y + sight.height }
+          { :row => shown.empty? ? 0 : shown.first.number, :first => whole.empty? ? 0 : whole.first.number + 1, :last => whole.empty? ? 0 : whole.last.number + 1,
+            :total => @options[:row_total] }
+        end
+
         # Lists the ids of the parts it holds whose top scrolled up past the top of the sight, in
         # their order, such as the headings of the sections above, the last of which a heading over
         # it shows.
@@ -486,6 +505,16 @@ module Mod_Framework
         # @return [Box] Itself.
         def scroll_to(top)
           Tree.set(self, "scroll_top" => UI.whole(top))
+          self
+        end
+
+        # Scrolls a box with :row_total to a row, which then lies at its top, or as far up as the rows
+        # after it let it.
+        #
+        # @param number [Integer] The row, counted from 0.
+        # @return [Box] Itself.
+        def scroll_to_row(number)
+          Tree.set(self, "scroll_row" => UI.whole(number))
           self
         end
 
@@ -550,6 +579,13 @@ module Mod_Framework
           @inner_region
         end
 
+        # Tells where the rows of a box with :row_total show, which holds more rows above and below.
+        #
+        # @return [Rect, nil] The part of the screen, nil for a box that holds all it scrolls.
+        def rows_sight
+          @options[:row_total] ? inner_region : nil
+        end
+
         # Tells the picture of the part it scrolls.
         #
         # @return [SpriteSurface, nil] The picture, nil when it scrolls nothing or before it showed.
@@ -586,12 +622,12 @@ module Mod_Framework
         end
 
         # Scrolls what it holds by pixels from where it is, kept within what it holds, with the cursor's
-        # sound when it moved.
+        # sound when it moved; a box with :row_total, whose scrolling counts rows, stays.
         #
         # @param pixels [Integer] The pixels, negative up.
         # @return [Box] Itself.
         def scroll_from_code(pixels)
-          return self unless @scrolling && scrolls_part?
+          return self unless @scrolling && scrolls_part? && !@options[:row_total]
 
           top, shown, total = @scrolling
           target = UI.within(top + pixels, 0, [total - shown, 0].max)

@@ -2,6 +2,7 @@
 //  BridgeContext.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Let a topic let go of what it holds as the context closes
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
 //      Paulinchen  2026-10-23: Ran what the scripts staged in a frame through the batch topic
@@ -66,6 +67,11 @@ public sealed class BridgeContext
     /// What runs at each drain before the events are taken.
     /// </summary>
     private readonly List<Action<BridgeContext>> _frameSteps = [];
+
+    /// <summary>
+    /// What runs as the context closes.
+    /// </summary>
+    private readonly List<Action> _closeSteps = [];
 
     /// <summary>
     /// The counters by topic, since they were last logged.
@@ -174,6 +180,35 @@ public sealed class BridgeContext
     {
         ArgumentNullException.ThrowIfNull(step);
         _frameSteps.Add(step);
+    }
+
+    /// <summary>
+    /// Adds a step that runs as the context closes, such as letting go of an open file, which the
+    /// context after it needs.
+    /// </summary>
+    /// <param name="step">The step.</param>
+    public void OnClose(Action step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        _closeSteps.Add(step);
+    }
+
+    /// <summary>
+    /// Runs the steps of <see cref="OnClose"/>, a failing one costing the others nothing.
+    /// </summary>
+    internal void Close()
+    {
+        foreach (Action step in _closeSteps)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception e)
+            {
+                Log.Write("Bridge close step failed:" + Environment.NewLine + e);
+            }
+        }
     }
 
     /// <summary>

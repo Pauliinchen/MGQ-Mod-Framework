@@ -2,6 +2,9 @@
 //  Scroll.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Scrolled a box by the number of its rows
+//                            - Kept the thumb long enough to take
+//                            - Moved a list or a box by a step and told how long a page is
 //      Paulinchen  2026-12-22: Let a box that kept to its end go once the player scrolls it
 //      Paulinchen  2026-11-15: Kept the heading rows after a list's last row in sight with the cursor on that row
 //      Paulinchen  2026-11-09: Found rows and tracks inside what is left of a list's or a box's padding
@@ -21,7 +24,8 @@ namespace MGQParadox.ModFramework.Ui.Tree;
 /// <summary>
 /// The scrolling of lists and of boxes that scroll what they hold: where they start, the
 /// scrollbar's thumb as the scripts draw it (Style.draw_scrollbar), and a list's cursor kept in sight.
-/// A list scrolls by lines, a box by pixels; a list of one row a line scrolls by its rows.
+/// A list scrolls by lines, a box by pixels; a list of one row a line scrolls by its rows. The
+/// scrollbar of a box that knows how many rows there are counts in those, see <see cref="RowScroll"/>.
 /// </summary>
 internal static class Scroll
 {
@@ -42,9 +46,9 @@ internal static class Scroll
     public const int BarGrab = 8;
 
     /// <summary>
-    /// The thumb's least length, Style::SCROLLBAR_THUMB in the scripts.
+    /// The thumb's least length, which the scripts read by <see cref="ComponentTree.ThumbTopic"/>.
     /// </summary>
-    public const int ThumbLeast = 8;
+    public const int ThumbLeast = 16;
 
     /// <summary>
     /// Pixels at the right of a list its rows, or of a text its lines, leave to the scrollbar while
@@ -63,7 +67,7 @@ internal static class Scroll
     /// <summary>
     /// Scrolls a component to a start.
     /// </summary>
-    /// <param name="node">The list or box.</param>
+    /// <param name="node">The list, or the box that scrolls by pixels.</param>
     /// <param name="top">Where it would start.</param>
     /// <returns>Whether it moved.</returns>
     public static bool To(Node node, int top)
@@ -78,6 +82,31 @@ internal static class Scroll
         node.ScrollTop = kept;
         return true;
     }
+
+    /// <summary>
+    /// Scrolls a component by a step.
+    /// </summary>
+    /// <param name="node">The list or box.</param>
+    /// <param name="step">The lines of a list or the pixels of a box, negative up.</param>
+    /// <returns>Whether it moved.</returns>
+    public static bool By(Node node, int step)
+    {
+        if (node.RowScroll is not { } rows)
+        {
+            return To(node, node.ScrollTop + step);
+        }
+
+        node.ScrollsToEnd = false;
+        node.MarkDirty();
+        return rows.By(step);
+    }
+
+    /// <summary>
+    /// Tells the step of a page.
+    /// </summary>
+    /// <param name="node">The list or box, laid out.</param>
+    /// <returns>The lines of a list or the pixels of a box.</returns>
+    public static int PageStep(Node node) => Math.Max(node.RowScroll is null ? node.ScrollShown : node.Room.Inside(node.Rect ?? default).Height, 1);
 
     /// <summary>
     /// Tells where a component's scrollbar runs: a list's whole height, a box's inside its padding.
@@ -111,29 +140,84 @@ internal static class Scroll
     public static (int Top, int Length) Thumb(Node node)
     {
         LayoutRect track = Track(node);
-        int over = node.ScrollTotal - node.ScrollShown;
-        int length = Math.Min(Math.Max(track.Height * node.ScrollShown / Math.Max(node.ScrollTotal, 1), ThumbLeast), track.Height);
-        int top = over > 0 ? track.Y + (track.Height - length) * Math.Min(Math.Max(node.ScrollTop, 0), over) / over : track.Y;
-        return (top, length);
+        int length = (int)ThumbLength(track.Height, node.ScrollShown, node.ScrollTotal);
+        return (track.Y + (int)ThumbTop(track.Height, length, node.ScrollTop, node.ScrollShown, node.ScrollTotal), length);
     }
 
     /// <summary>
-    /// Tells where a component starts when its thumb's top is dragged to a place.
+    /// Tells where on a component's thumb a point takes it.
     /// </summary>
     /// <param name="node">The list or box.</param>
-    /// <param name="thumbTop">Where the thumb's top is dragged to.</param>
-    /// <returns>Where it starts.</returns>
-    public static int TopForThumb(Node node, int thumbTop)
+    /// <param name="y">The point's top.</param>
+    /// <returns>The share of the thumb over the point, from 0 to 1, since the thumb of unequal rows changes its length on the way.</returns>
+    public static double Grab(Node node, int y)
     {
         LayoutRect track = Track(node);
-        int room = track.Height - Thumb(node).Length;
-        if (room <= 0)
+        double length = ThumbLength(track.Height, node.ScrollShown, node.ScrollTotal);
+        return (y - track.Y - ThumbTop(track.Height, length, node.ScrollTop, node.ScrollShown, node.ScrollTotal)) / length;
+    }
+
+    /// <summary>
+    /// Tells where on its track the taken place of a thumb lies.
+    /// </summary>
+    /// <param name="track">The track's height.</param>
+    /// <param name="grab">The share of the thumb over the place, see <see cref="Grab"/>.</param>
+    /// <param name="top">Where the scrolling starts.</param>
+    /// <param name="shown">How much is in sight.</param>
+    /// <param name="total">How much there is.</param>
+    /// <returns>The pixels from the track's top.</returns>
+    public static double Taken(int track, double grab, int top, int shown, int total)
+    {
+        double length = ThumbLength(track, shown, total);
+        return ThumbTop(track, length, top, shown, total) + grab * length;
+    }
+
+    /// <summary>
+    /// Scrolls a component to where its thumb is dragged.
+    /// </summary>
+    /// <param name="node">The list or box.</param>
+    /// <param name="y">The pointer's top.</param>
+    /// <param name="grab">Where on the thumb the pointer took it, see <see cref="Grab"/>.</param>
+    /// <returns>Whether it moved.</returns>
+    public static bool DragThumb(Node node, int y, double grab)
+    {
+        LayoutRect track = Track(node);
+        double length = ThumbLength(track.Height, node.ScrollShown, node.ScrollTotal);
+        double room = track.Height - length;
+        double share = room > 0 ? Math.Clamp((y - track.Y - grab * length) / room, 0, 1) : 0;
+        if (node.RowScroll is not { } rows)
         {
-            return 0;
+            return To(node, (int)Math.Round(share * (node.ScrollTotal - node.ScrollShown), MidpointRounding.AwayFromZero));
         }
 
-        int over = node.ScrollTotal - node.ScrollShown;
-        return Clamp(node, (int)Math.Round((double)(thumbTop - track.Y) * over / room, MidpointRounding.AwayFromZero));
+        node.ScrollsToEnd = false;
+        node.MarkDirty();
+        rows.Drag(share, y - track.Y, grab, track.Height);
+        return true;
+    }
+
+    /// <summary>
+    /// Tells the thumb's length.
+    /// </summary>
+    /// <param name="track">The track's height.</param>
+    /// <param name="shown">How much is in sight.</param>
+    /// <param name="total">How much there is.</param>
+    /// <returns>The pixels.</returns>
+    private static double ThumbLength(int track, int shown, int total) => Math.Min(Math.Max((double)track * shown / Math.Max(total, 1), ThumbLeast), track);
+
+    /// <summary>
+    /// Tells where on its track the thumb's top lies.
+    /// </summary>
+    /// <param name="track">The track's height.</param>
+    /// <param name="length">The thumb's length.</param>
+    /// <param name="top">Where the scrolling starts.</param>
+    /// <param name="shown">How much is in sight.</param>
+    /// <param name="total">How much there is.</param>
+    /// <returns>The pixels from the track's top.</returns>
+    private static double ThumbTop(int track, double length, int top, int shown, int total)
+    {
+        int over = total - shown;
+        return over > 0 ? (track - length) * Math.Clamp(top, 0, over) / over : 0;
     }
 
     /// <summary>

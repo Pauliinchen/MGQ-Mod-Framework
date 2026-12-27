@@ -3,6 +3,7 @@
 #
 #  Changelog:
 #      Paulinchen  2026-12-27: Ended the fade of a hidden root whose pictures are freed
+#                            - Left out the rows past the sight of a box that knows how many rows there are as it draws them anew
 #      Paulinchen  2026-12-24: Hid the pictures of a hidden root once instead of on every frame, and looked through a root's parts for
 #                              pictures of their own only once its parts changed
 #                            - Went only through the parts with pictures of their own as it places them
@@ -1994,9 +1995,19 @@ module Mod_Framework
             spots.each { |spot| paint_spot(surface, spot) }
           else
             surface.bitmap.clear
-            paint_area(surface, surface, nil)
+            paint_area(surface, surface, rows_sight_on(surface))
           end
           surface.dirty = false
+        end
+
+        # Tells the part of the screen a picture needs drawn as all of it draws anew: the sight of a box
+        # with :row_total, which holds rows past it, else everything.
+        #
+        # @param surface [#bitmap] The picture.
+        # @return [Rect, nil] The sight, nil for everything.
+        def rows_sight_on(surface)
+          owner = surface.respond_to?(:owner) ? surface.owner : nil
+          owner.is_a?(Box) ? owner.rows_sight : nil
         end
 
         # Draws one part of a picture anew with a pixel of margin all round at a scale: the components

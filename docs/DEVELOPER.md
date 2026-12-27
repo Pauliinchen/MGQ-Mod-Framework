@@ -112,6 +112,8 @@ mgqonline.org: the mods, collections and filters, the downloads and the upvotes
 | Which mods are on and the player's order | `Patch/Mod_Framework/Mods.ini` | the DLL, at every plan whose lines changed, so the loader follows it without the DLL |
 | The install key, whether upvotes are off, the mods downloaded with the key | `Patch/Mod_Framework/Install.ini` | the DLL only |
 | The website's lists, the key's votes, the cards' pictures | `Patch/Mod_Framework/Cache/` | the DLL; a failed fetch keeps the old copy |
+| Every line of the Message log, a file for each playthrough | `Patch/Mod_Framework/Message_Log/` | the DLL, each line at once at the file's end; nothing in it is changed or deleted |
+| A save's place in its Message log and the log's newest 300 lines | `:mod_framework_message_history` (id and position) and `:mod_framework_message_log` in the save's contents, as plain values | the scripts |
 | Updates waiting for the next start | `Patch/Mod_Framework/Waiting/` (`Waiting.txt` and numbered files) | the DLL writes, the stub moves |
 | A save's mods | `:mods` in the save's header, as plain values | the scripts |
 

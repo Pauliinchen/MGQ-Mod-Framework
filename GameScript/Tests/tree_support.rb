@@ -2,6 +2,7 @@
 #  tree_support.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Took nil for how many rows a box scrolls, as C# does
 #      Paulinchen  2026-12-26: Planned a picture's scaling into its room as C# does
 #      Paulinchen  2026-12-21: Opened a scene through SceneManager's call and goto, which a replaced scene wraps, unless the test's game has its own
 #                            - Noted the sounds of an item's and a skill's use
@@ -64,7 +65,7 @@ class FakeTree
   KNOWN = File.read(File.expand_path("../../ModFramework/Ui/Tree/Node.cs", __dir__)).scan(/case "(\w+)":/).flatten
 
   # The properties C# takes nil for.
-  NILABLE = %w[at size min max measured text font layout_id index width height focus_key cancel_to max_share move_span up_to dock anchor edge edges beside capture column]
+  NILABLE = %w[at size min max measured text font layout_id index width height focus_key cancel_to max_share move_span up_to dock anchor edge edges beside capture column row_total]
 
   # @return [Array<Array>] Each property refused, as its node and its name.
   attr_reader :refused
@@ -346,6 +347,7 @@ def tree_dll(tree)
   fake.answer("ui.layout.sizes") { |_request| nil }
   fake.answer("ui.layout.rect") { |request| request[1, 4] + [false] }
   fake.answer("ui.tree.reset") { |_request| tree.resets += 1; nil }
+  fake.answer("ui.tree.thumb") { |_request| 16 }
   fake.answer("ui.tree.layout") { |changes| tree.apply(changes); tree.report }
   fake.answer("ui.tick") do |request|
     $ticks << request

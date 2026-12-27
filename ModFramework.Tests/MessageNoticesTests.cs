@@ -6,6 +6,7 @@
 //
 //----------------------------------------------------------------
 
+using System;
 using System.Linq;
 using MGQParadox.ModFramework.Bridge.Ruby;
 using MGQParadox.ModFramework.Topics;
@@ -123,7 +124,7 @@ public sealed class MessageNoticesTests
     private static UiContext Context()
     {
         var ui = new UiContext();
-        MessageTopics.Register(ui.Context);
+        MessageTopics.Register(ui.Context, AppContext.BaseDirectory);
         return ui;
     }
 

@@ -2,6 +2,7 @@
 //  ComponentTreeMouse.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Scrolled a dragged thumb only as the pointer moved
 //      Paulinchen  2026-12-14: Hid the tooltip while the player arranges the boxes
 //      Paulinchen  2026-12-11: Eased a text that scrolls by itself a line a notch of the wheel
 //      Paulinchen  2026-12-02: Picked the spot of a plane under the pointer by a press and a drag, told as done once the drag ended,
@@ -305,7 +306,7 @@ internal sealed partial class ComponentTree
         _lastPointer = point;
         if (_thumb is { } thumb)
         {
-            FollowThumb(thumb, point);
+            FollowThumb(thumb, moved ? point : null);
             return;
         }
 
@@ -653,7 +654,7 @@ internal sealed partial class ComponentTree
         (int top, int length) = Scroll.Thumb(node);
         if (y >= top && y < top + length)
         {
-            _thumb = (node, y - top);
+            _thumb = (node, Scroll.Grab(node, y));
             return;
         }
 
@@ -664,8 +665,8 @@ internal sealed partial class ComponentTree
     /// Follows the dragged thumb until the left button is let go.
     /// </summary>
     /// <param name="thumb">The component and where on its thumb the pointer took it.</param>
-    /// <param name="point">Where the pointer is, null outside the screen.</param>
-    private void FollowThumb((Node Node, int Grab) thumb, (int X, int Y)? point)
+    /// <param name="point">Where the pointer moved to, null while it rests or is outside the screen.</param>
+    private void FollowThumb((Node Node, double Grab) thumb, (int X, int Y)? point)
     {
         if (!_input.LeftDown)
         {
@@ -675,7 +676,7 @@ internal sealed partial class ComponentTree
 
         if (point is { } spot)
         {
-            Scrolled(thumb.Node, Scroll.To(thumb.Node, Scroll.TopForThumb(thumb.Node, LocalY(thumb.Node, spot.Y) - thumb.Grab)));
+            Scrolled(thumb.Node, Scroll.DragThumb(thumb.Node, LocalY(thumb.Node, spot.Y), thumb.Grab));
         }
     }
 
@@ -900,7 +901,7 @@ internal sealed partial class ComponentTree
             if (step.Overflows)
             {
                 int rows = step.Kind == NodeKind.List ? Scroll.WheelRows : Scroll.WheelPixels;
-                Scrolled(step, Scroll.To(step, step.ScrollTop - notches * rows));
+                Scrolled(step, Scroll.By(step, -notches * rows));
                 return;
             }
         }

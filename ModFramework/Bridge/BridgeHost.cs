@@ -2,6 +2,7 @@
 //  BridgeHost.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Told a context that it closes
 //      Paulinchen  2026-11-07: Moved into the framework's project
 //      Paulinchen  2026-10-28: Moved into the Mod Framework
 //      Paulinchen  2026-10-23: Gave the export layer the host's log
@@ -186,8 +187,9 @@ public sealed class BridgeHost
     /// <param name="context">The context's id.</param>
     public void Close(int context)
     {
-        if (_contexts.Remove(context))
+        if (_contexts.Remove(context, out BridgeContext? closed))
         {
+            closed.Close();
             Log.Write(string.Create(CultureInfo.InvariantCulture, $"Bridge closed context {context}."));
         }
     }

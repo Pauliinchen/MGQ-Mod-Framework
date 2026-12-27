@@ -2,6 +2,7 @@
 //  Node.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Read how many rows a box scrolls, the row it goes to and the number of a row it holds
 //      Paulinchen  2026-12-26: Read where on the screen a column's spot counts from
 //      Paulinchen  2026-12-24: Let a root of the UI layer take the focus as it opens only while it holds the game's buttons
 //                            - Added a root's place among its depth before it rose
@@ -1143,7 +1144,7 @@ internal sealed class Node
     /// <summary>Gets a list's heading rows, which the cursor, the keys and the pointer pass over.</summary>
     public IReadOnlySet<int> HeadingRows { get; private set; } = new HashSet<int>();
 
-    /// <summary>Gets whether a list hands LEFT and RIGHT to the scripts as a step of its cursor's row, as a list of values does.</summary>
+    /// <summary>Gets whether a list hands LEFT and RIGHT to the scripts as a step of its cursor's row, as a list of values does, or a box that scrolls as a step of what it holds.</summary>
     public bool Sides { get; private set; }
 
     /// <summary>Gets a list's rows that have a value, the only rows a list with <see cref="Sides"/> hands LEFT and RIGHT to the scripts on.</summary>
@@ -1261,7 +1262,7 @@ internal sealed class Node
     /// <summary>Gets the group of each row of a list that lets its rows move, in the rows' order; empty while the rows form one group.</summary>
     public List<int> RowGroups { get; private set; } = [];
 
-    /// <summary>Gets or sets where its scrolling starts: a list's first line shown, a box's first pixel.</summary>
+    /// <summary>Gets or sets where its scrolling starts: a list's first line shown, a box's first pixel, or with <see cref="RowScroll"/> a part of a row.</summary>
     public int ScrollTop
     {
         get => _scrollTop;
@@ -1279,6 +1280,12 @@ internal sealed class Node
     /// <remarks>What it holds may grow over the layouts after it opens, such as wrapped lines measured later, so one scroll to the end would stop short.</remarks>
     public bool ScrollsToEnd { get; set; }
 
+    /// <summary>Gets the scrolling of a box that knows how many rows there are and holds only some of them, null for every other component.</summary>
+    public RowScroll? RowScroll { get; private set; }
+
+    /// <summary>Gets the number of a row such a box holds, counted from 0.</summary>
+    public int RowNumber { get; private set; }
+
     /// <summary>Gets or sets whether a root holds a component changed since its last layout.</summary>
     public bool LayoutDirty { get; set; }
 
@@ -1291,10 +1298,10 @@ internal sealed class Node
     /// <summary>Gets or sets the place a root was laid out in last, null before it.</summary>
     public LayoutRect? LaidOutAt { get; set; }
 
-    /// <summary>Gets or sets how much of it shows: a list's lines, a box's pixels.</summary>
+    /// <summary>Gets or sets how much of it shows: a list's lines, a box's pixels or parts of its rows.</summary>
     public int ScrollShown { get; set; }
 
-    /// <summary>Gets or sets how much there is: a list's lines, a box's content pixels.</summary>
+    /// <summary>Gets or sets how much there is: a list's lines, a box's content pixels or parts of its rows.</summary>
     public int ScrollTotal { get; set; }
 
     /// <summary>Gets or sets its place after the last layout, null before it or while it is hidden.</summary>
@@ -1422,6 +1429,20 @@ internal sealed class Node
     };
 
     /// <summary>
+    /// Takes how many rows a box scrolls.
+    /// </summary>
+    /// <param name="name">The property's name.</param>
+    /// <param name="value">The number, or nil for a box that holds all it scrolls.</param>
+    private void TakeRowTotal(string name, RubyValue value)
+    {
+        RowScroll = value.IsNil ? null : RowScroll ?? new RowScroll();
+        if (RowScroll is { } rows)
+        {
+            rows.Total = Whole(name, value);
+        }
+    }
+
+    /// <summary>
     /// Takes one property.
     /// </summary>
     /// <param name="name">Its name.</param>
@@ -1509,6 +1530,9 @@ internal sealed class Node
             case "caret_ends": CaretEnds = value.IsNil ? (false, false) : (value.AsArray()[0].AsBool(), value.AsArray()[1].AsBool()); break;
             case "quiet": Quiet = value.AsBool(); break;
             case "scroll_top": ScrollTop = Whole(name, value); ScrollsToEnd = false; AutoScrolling.Restart(); break;
+            case "scroll_row": RowScroll?.GoTo(Whole(name, value)); ScrollsToEnd = false; break;
+            case "row_total": TakeRowTotal(name, value); break;
+            case "row_number": RowNumber = Whole(name, value); break;
             case "scroll_end": ScrollsToEnd = value.AsBool(); MarkDirty(); break;
             case "inert": Inert = value.AsBool(); break;
             case "offset": Offset = value.IsNil ? (0, 0) : (value.AsArray()[0].AsInt(), value.AsArray()[1].AsInt()); break;

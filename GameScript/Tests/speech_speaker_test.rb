@@ -2,7 +2,8 @@
 #  speech_speaker_test.rb
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Covered the place the Message log notes for a map without a title
+#      Paulinchen  2026-12-27: Covered the history a save finds the Message log again by
+#                            - Covered the place the Message log notes for a map without a title
 #      Paulinchen  2026-12-26: Covered how much of an event's stack following its common events takes
 #      Paulinchen  2026-12-24: Covered the lines of an object the player checks, beside the party leader until a speaker says one
 #                            - Covered the Message log a save brings back
@@ -201,26 +202,28 @@ in_game_folder do
     $data_mapinfos = nil
     $game_map.setup(7)
 
-    # The Message log goes into a save as plain rows, read once until a line is logged, and comes
-    # back as the save loads; a new game and a save without it start it empty; C# refusing to
-    # list it or to take it back leaves the save and the load whole.
+    # The Message log goes into a save as its newest rows and, under a key of its own, its history's
+    # id and position, read once until a line is logged, and comes back as the save loads; a new
+    # game and a save without it start it empty; C# refusing to tell it or to take it back leaves the
+    # save and the load whole.
     log = Mod_Framework::MessageLogView
     rows = [["place", "Iliasville"], ["line", "Hans", "", "", 0, "Hello."]]
     listed = 0
     restored = []
-    fake.answer(log::ROWS_TOPIC) { |_request| listed += 1; rows }
+    fake.answer(log::SAVED_TOPIC) { |_request| listed += 1; [rows, "ab:12"] }
     fake.answer(log::RESTORE_TOPIC) { |request| restored << request; Array(request).size }
     log.logged
     saves = Array.new(2) { DataManager.make_save_contents }
     party = $game_party
     DataManager.setup_new_game
-    DataManager.extract_save_contents(Marshal.load(Marshal.dump(log::SAVE_KEY => saves[1][log::SAVE_KEY])))
+    DataManager.extract_save_contents(Marshal.load(Marshal.dump(log::SAVE_KEY => saves[1][log::SAVE_KEY], log::HISTORY_KEY => saves[1][log::HISTORY_KEY])))
     DataManager.extract_save_contents(:party => party)
     check("the log is in each save beside the game's own contents, listed once, and a new game, the save and one without a log start it anew [kept, listed, restored]",
-          [saves.map { |save| [save[log::SAVE_KEY], save[:party].equal?(party)] }, listed, restored], [[[rows, true]] * 2, 1, [nil, rows, nil]])
+          [saves.map { |save| [save[log::SAVE_KEY], save[log::HISTORY_KEY], save[:party].equal?(party)] }, listed, restored],
+          [[[rows, "ab:12", true]] * 2, 1, [nil, [rows, "ab:12"], [nil, nil]]])
     restored.clear
     DataManager.extract_save_contents(:party => party, log::SAVE_KEY => [Member.new("Luka")])
-    fake.answer(log::ROWS_TOPIC) { |_request| raise "no rows" }
+    fake.answer(log::SAVED_TOPIC) { |_request| raise "no rows" }
     log.logged
     broken = DataManager.make_save_contents
     check("a log of a class C# refuses loads empty, and a log C# cannot list is saved empty [restored, party loaded, saved]",

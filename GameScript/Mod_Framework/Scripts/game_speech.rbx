@@ -2,6 +2,7 @@
 #  game_speech.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-28: Let go of the history of the Message log at the title
 #      Paulinchen  2026-12-27: Noted a map without a title in the Message log by its own name
 #                            - Noted the map in the Message log as a new game or a loaded save opens it
 #      Paulinchen  2026-12-26: Noted the caller of a common event before and after the call, not around it
@@ -230,7 +231,7 @@ module Mod_Framework
       hook_common_events
       hook_interactions
       @installed = true
-      Hooks.after(::Scene_Title, :start, TAG) { Mod_Framework::Speech.hand_over } if defined?(::Scene_Title)
+      Hooks.after(::Scene_Title, :start, TAG) { Mod_Framework::Speech.title_opened } if defined?(::Scene_Title)
       Hooks.after(::Scene_Map, :start, TAG) { Mod_Framework::Speech.map_opened } if defined?(::Scene_Map)
       Options.keep(OPTION, Additions::GROUP + OPTION_NAME, OPTION_HELP, lambda { [ON, OFF] }, lambda { picked? ? ON : OFF },
                    lambda { |value| pick(value == ON) })
@@ -836,6 +837,13 @@ module Mod_Framework
       page.by = INTERACTION
     end
     private_class_method :beside_leader
+
+    # Readies the story's speakers and starts the Message log empty, which lets go of its history's
+    # file, so another game can go on with it while this one stands at the title.
+    def self.title_opened
+      hand_over
+      MessageLogView.restore(nil, "the title")
+    end
 
     # Does what the map screen's start asks for: hands C# what the bubbles need and notes the map in
     # the Message log, which a new game or a loaded save has just started anew.

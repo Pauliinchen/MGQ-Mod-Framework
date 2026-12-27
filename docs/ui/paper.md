@@ -96,6 +96,29 @@ and at its ends they do nothing; Left and Right leave it. `on_scroll` tells whic
 are in sight, `{ first:, last:, total: }`, counted over every line of every text it holds. Give it a
 `key:` of what it shows, here the mod, so the next mod's text starts at its top.
 
+### Any number of rows
+
+<!-- example: paper-rows -->
+```ruby
+paper scroll: :vertical, focusable: true, height: 120, spacing: 0, id: :diary,
+      row_count: diary.size, rows_from: ->(first, count) { diary[first, count] },
+      on_scroll: ->(rows) { self.in_sight = rows },
+      on_side: ->(step) { part(:diary).scroll_to_row(in_sight[:row] + 1000 * step) } do |line, number|
+  text "#{number + 1}. #{line}", typo: :body2, wrap: true
+end
+```
+![A diary of 50,000 lines, scrolled to line 1,001](images/paper-rows.png)
+
+The Message log's rows. With `row_count:` and `rows_from:` the block describes one row, and the paper
+makes only the rows in sight and a page above and below them, so it opens and scrolls as fast with
+50,000 rows as with 50. `rows_from:` hands out the rows from a number on, counted from 0, such as by
+reading them from a file. Rows may be of any height, and a row that describes nothing takes no room.
+The scrollbar counts in rows. Give the paper a `height:` or a `grow:`.
+
+`part(:diary).scroll_to_row(number)` puts a row at the top, or as far up as the rows after it let it,
+and `scroll_to_end` opens a history at its newest row. `on_side` takes Left and Right, such as to go
+to the section before or after; `on_scroll` tells the rows in sight, `{ row:, first:, last:, total: }`.
+
 ### Reading beside a list
 
 <!-- example: paper-reading -->
@@ -131,6 +154,9 @@ Written `paper ...` with a `do ... end` block of markup.
 | `clickable:` | true, false | `false` |  | one key stop that confirm or a click anywhere on it presses, telling on_click, what it holds taking neither the keys nor the pointer, such as a box of the party that opens the party's screen |
 | `scroll:` | `false`, `:vertical` | `false` |  | :vertical scrolls what it holds up and down when it is higher than the paper, by the wheel and its scrollbar; give it a key: of what it shows, such as the mod, so another text starts at its top |
 | `focusable:` | true, false | `false` |  | with scroll:, the keys stop on it and scroll it, such as a description the player reads |
+| `row_count:` | a whole number |  |  | with scroll: and rows_from:, how many rows there are, any number; give the paper a height: or a grow:, as the rows it does not hold give it none |
+| `rows_from:` | a lambda of the first row's number and how many, answering those rows, such as ->(first, count) { log[first, count] } |  |  | with scroll: and row_count:, a lambda that hands out rows, such as ->(first, count) { log[first, count] }, first counted from 0; the block then describes one row, which it takes with its number, and the paper makes only the rows around those in sight, so it opens and scrolls as fast with 50,000 rows as with 50 |
+| `spacing:` | `0`, `0.25`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`, `4`, `4.5`, `5`, `5.5`, `6` | `1` |  | room between its parts, or its rows, 4 px a unit; a row that describes nothing takes none |
 | `cutout:` | true, false | `false` |  | the back of the window it lies in leaves its place out, so its own background alone lies over what is behind the window, as see-through as the window's back, such as a preview of another look's back |
 | `plate_opacity:` | a whole number |  |  | how see-through its frame and background draw, 0 to 255, on top of the look's own; what it holds and an animated color stay whole |
 | `on_button:` | { z: -> { ... } }: a lambda or a method name, or nil, for each of the game's buttons :a, :x, :y and :z it takes |  |  | what the game's buttons :a, :x, :y and :z (Shift, A, S and D on the keyboard) do while the focus is on it or inside it, such as { z: -> { open_filter } }; where a screen mirrors the game's own, a key may be a Game Hotkey that mirrors the button, such as { game_show_only_favorites: -> { open_filter } }, so a moved use's key presses it in place of the button's keyboard key, a gamepad's button still counting |
@@ -144,13 +170,15 @@ Written `paper ...` with a `do ... end` block of markup.
 | `on_click` | nothing; with clickable: true, confirm or a click on it pressed it |
 | `on_enter` | nothing; with enter: true, the focus went inside it; with scroll: and focusable: true, the focus came onto it |
 | `on_leave` | nothing; with enter: true, the focus came out of it; with scroll: and focusable: true, the focus left it |
-| `on_scroll` | with scroll:, the lines of its texts in sight changed: { first:, last:, total:, passed: }, counted from 1 over every line of every text it holds, 0 for none, such as for "Lines 1-12 of 40"; passed: the ids of the parts whose top scrolled up past the top of the sight, in their order, such as the headings above, the last of which a heading over the paper shows |
+| `on_scroll` | with scroll:, the lines of its texts in sight changed: { first:, last:, total:, passed: }, counted from 1 over every line of every text it holds, 0 for none, such as for "Lines 1-12 of 40"; passed: the ids of the parts whose top scrolled up past the top of the sight, in their order, such as the headings above, the last of which a heading over the paper shows; with rows_from: the rows in sight changed: { row:, first:, last:, total: }, row: the number of the row at the top, counted from 0, first: and last: the rows wholly in sight, counted from 1, 0 for none |
+| `on_side` | with scroll: and focusable: true, Left or Right was pressed on it: -1 or 1, such as to go to the section before or after with scroll_to_row; without it they leave the paper |
 
 | Call on `part(:id)` | Does |
 |---|---|
 | `scroll_to_end` | with scroll:, scrolls to the end of what it holds and keeps it there as it grows, until the player scrolls it, such as a history that opens at its newest line |
+| `scroll_to_row(number)` | with rows_from:, scrolls to a row by its number, counted from 0, which then lies at the top, or as far up as the rows after it let it |
 
-**Keys:** with enter: true, the arrows stop on it whole and from it pick the box below, above or beside it whole by where it lies, confirm goes in and cancel comes back out; cancel on it whole closes the window; with clickable: true, the arrows stop on it as one part and confirm presses it; with scroll: and focusable: true, Up and Down scroll it a line and Page Up and Page Down a page, at its ends nothing, Left and Right leave it, and cancel goes back to the part the focus came from
+**Keys:** with enter: true, the arrows stop on it whole and from it pick the box below, above or beside it whole by where it lies, confirm goes in and cancel comes back out; cancel on it whole closes the window; with clickable: true, the arrows stop on it as one part and confirm presses it; with scroll: and focusable: true, Up and Down scroll it a line and Page Up and Page Down a page, at its ends nothing, Left and Right leave it or tell on_side, and cancel goes back to the part the focus came from
 
 **Pad:** as the keys
 

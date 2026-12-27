@@ -216,7 +216,7 @@ in_game_folder do
     # Where the game's lines reach the log, its button stands first and has no key until one is bound.
     log = Mod_Framework::MessageLogView
     slot_gates = nil
-    fake.answer(log::ROWS_TOPIC) { |_request| [] }
+    fake.answer(log::SAVED_TOPIC) { |_request| [[], nil] }
     fake.answer("quickslots.plan") { |request| slot_gates = request["gates"]; { "act" => "refuse" } }
     Mod_Framework::Speech.instance_variable_set(:@installed, true)
     2.times { step.call }

@@ -2,6 +2,7 @@
 #  style.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Kept a scrollbar's thumb long enough to take
 #      Paulinchen  2026-12-24: Told the pictures apart by UI::Pictures.id_of
 #                            - Told what a font's texts are measured by
 #      Paulinchen  2026-12-23: Told the box inside a box's outline lines, for a window's back
@@ -200,8 +201,8 @@ module Mod_Framework
         # Width of a scrollbar.
         SCROLLBAR_WIDTH = 4
 
-        # Least length of a scrollbar's thumb.
-        SCROLLBAR_THUMB = 8
+        # The topic that tells the least length of a scrollbar's thumb, ComponentTree.ThumbTopic in C#.
+        THUMB_TOPIC = "ui.tree.thumb"
 
         # Tells what a font's texts are as wide and as high by: its name, size, weight and slant.
         #
@@ -472,6 +473,14 @@ module Mod_Framework
           right < left || bottom < top ? nil : [left, top, right, right_width, bottom, bottom_height]
         end
 
+        # Tells the least length of a scrollbar's thumb, as C# tells it, which finds the thumb under the
+        # pointer; none without the framework's DLL.
+        #
+        # @return [Integer] The pixels.
+        def self.least_thumb
+          (@least_thumb ||= Mod_Framework.bridge.call(THUMB_TOPIC)) || 0
+        end
+
         # Draws a scrollbar: its track, and a thumb in the edge color as long as the share of the lines
         # in sight and placed by the first of them; nothing while every line fits.
         #
@@ -487,7 +496,7 @@ module Mod_Framework
           return if total <= shown || height <= 0
 
           look = colors(palette)
-          thumb = [[height * shown / total, SCROLLBAR_THUMB].max, height].min
+          thumb = [[height * shown / total, least_thumb].max, height].min
           top = y + (height - thumb) * [[first, 0].max, total - shown].min / (total - shown)
           bitmap.fill_rect(x, y, SCROLLBAR_WIDTH, height, look.track)
           bitmap.fill_rect(x, top, SCROLLBAR_WIDTH, thumb, look.edge)

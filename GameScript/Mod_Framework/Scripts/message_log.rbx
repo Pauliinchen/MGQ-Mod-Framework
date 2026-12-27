@@ -2,6 +2,9 @@
 #  message_log.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Showed every line of the history, only the rows around those in sight made
+#                            - Went to the place before and after by Left and Right
+#                            - Kept with each save where its history had got to
 #      Paulinchen  2026-12-24: Put a button on the Bar and a keybind that open the Message log at any time
 #                            - Kept the log's rows with each save
 #                            - Said so where the log has no lines yet
@@ -11,7 +14,7 @@
 #----------------------------------------------------------------
 
 module Mod_Framework
-  # The Message log: the newest lines of the story, kept with each save, as a visual novel's
+  # The Message log: every line of the story, up to where the save loaded was made, as a visual novel's
   # history, newest at the bottom, a faint marker naming the place above the lines said there, the
   # marker of the lines being read kept over the rows. Its button on the Bar and its keybind open it
   # on the map, Up while a message waits for the player, and the Log button of the box over the Bar;
@@ -29,21 +32,29 @@ module Mod_Framework
     # Who hooks the game's message.
     TAG = "Mod Framework message log"
 
-    # The topics of C#'s MessageTopics that list the log's rows and start it anew from a save's.
-    ROWS_TOPIC = "ui.message_log.rows"
+    # The topics of C#'s MessageTopics that tell what a save keeps of the log and start it anew from that.
+    SAVED_TOPIC = "ui.message_log.saved"
     RESTORE_TOPIC = "ui.message_log.restore"
 
-    # What the contents of a save keep the rows under.
+    # The topics that count the log's rows and lines, read rows and find the places around a row.
+    SIZE_TOPIC = "ui.message_log.size"
+    ROWS_TOPIC = "ui.message_log.rows"
+    PLACES_TOPIC = "ui.message_log.places"
+
+    # What the contents of a save keep the newest rows under, and the history's id and position.
     SAVE_KEY = :mod_framework_message_log
+    HISTORY_KEY = :mod_framework_message_history
 
-    # The keys its key help names: those the rows scroll by, a line and a page, and cancel.
-    KEYS = [{ :key => ["Up", "Down"], :text => "Line" }, { :key => ["Page Up", "Page Down"], :text => "Page" }, { :button => :B, :text => "Close" }]
+    # The keys its key help names: those the rows scroll by, a line and a page, those that go to the
+    # place before and after, and cancel.
+    KEYS = [{ :key => ["Up", "Down"], :text => "Line" }, { :key => "Page Up or Down", :text => "Page" }, { :key => ["Left", "Right"], :text => "Place" },
+            { :button => :B, :text => "Close" }]
 
-    # The window's title, id and width, and the height of its rows, in the UI's pixels.
+    # The window's title, id and size in the UI's pixels; the rows take what the rest leaves of it.
     TITLE = "Message log"
     ID = :mf_message_log
     WIDTH = 620
-    PAGE_HEIGHT = 400
+    HEIGHT = 522
 
     # What the window says without a line.
     EMPTY = "No lines yet"
@@ -53,9 +64,8 @@ module Mod_Framework
     BUTTON = :mf_message_log_button
     ICON = 4
 
-    # The id of the paper that scrolls the rows, and the start of the ids of the markers.
+    # The id of the paper that scrolls the rows.
     PAGE_ID = :mf_message_log_page
-    MARKER_ID = "mf_message_log_place_"
 
     # The room around the rows inside the paper, in units of spacing.
     PAGE_PADDING = 1
@@ -78,9 +88,9 @@ module Mod_Framework
     # an open log anew.
     @serial = 0
 
-    # The rows as C# listed them last and the serial they were listed at, nil before.
-    @rows = nil
-    @rows_at = nil
+    # What a save keeps as C# told it last and the serial it was told at, nil before.
+    @kept = nil
+    @kept_at = nil
 
     # Hooks Up on a message that waits for the player.
     def self.install
@@ -130,28 +140,67 @@ module Mod_Framework
       log("the Message log closed (#{why})")
     end
 
-    # Lists the log's rows, which the window shows and a save keeps: plain arrays, texts and numbers,
-    # read anew once the log changed.
+    # Tells what a save keeps of the log: the newest rows, plain arrays, texts and numbers, and the
+    # history's id and position, read anew once the log changed.
     #
     # @remarks The game makes a save's contents at the start of every battle too.
-    # @return [Array<Array>] Each ["line", name, picture, file, index, text] or ["place", name].
-    def self.rows
-      return @rows if @rows_at == @serial
+    # @return [Array] The rows, see rows, and the id and position as a text or nil.
+    def self.kept
+      return @kept if @kept_at == @serial
 
-      @rows = Array(Mod_Framework.bridge.call!(ROWS_TOPIC))
-      @rows_at = @serial
-      @rows
+      @kept = Array(Mod_Framework.bridge.call!(SAVED_TOPIC))
+      @kept_at = @serial
+      @kept
     rescue => e
-      log_once([:rows, e.class], "reading the Message log FAILED: #{Logging.failure(e)}")
-      []
+      log_once([:kept, e.class], "reading the Message log FAILED: #{Logging.failure(e)}")
+      [[], nil]
     end
 
-    # Adds the log's rows to the contents of a save.
+    # Counts the log.
+    #
+    # @return [Array<Integer>] Its rows, and the lines among them.
+    def self.size
+      ask(SIZE_TOPIC, nil, [0, 0])
+    end
+
+    # Reads rows of the log, oldest first.
+    #
+    # @param first [Integer] The first row's number, counted from 0.
+    # @param count [Integer] How many.
+    # @return [Array<Array>] Each ["line", name, picture, file, index, text] or ["place", name].
+    def self.rows(first, count)
+      ask(ROWS_TOPIC, [first, count], [])
+    end
+
+    # Finds the places around a row.
+    #
+    # @param row [Integer] The row's number.
+    # @return [Array<Integer, nil>] The rows of the place it was said at, of the place before that and of the next one.
+    def self.places(row)
+      ask(PLACES_TOPIC, row, [])
+    end
+
+    # Asks C# about the log.
+    #
+    # @param topic [String] The topic.
+    # @param request [Object] What it takes.
+    # @param none [Object] The answer while C# gives none.
+    # @return [Object] The answer.
+    def self.ask(topic, request, none)
+      Mod_Framework.bridge.call!(topic, request)
+    rescue => e
+      log_once([:ask, topic, e.class], "reading the Message log (#{topic}) FAILED: #{Logging.failure(e)}")
+      none
+    end
+    private_class_method :ask
+
+    # Adds what a save keeps of the log to its contents.
     #
     # @param contents [Hash] The contents the game made.
     # @return [Hash] The contents.
     def self.saved(contents)
-      contents[SAVE_KEY] = rows
+      contents[SAVE_KEY], history = kept
+      contents[HISTORY_KEY] = history if history
       contents
     rescue => e
       log_once([:saved, e.class], "keeping the Message log with the save FAILED: #{Logging.failure(e)}")
@@ -162,13 +211,14 @@ module Mod_Framework
     #
     # @param contents [Hash] The contents.
     def self.loaded(contents)
-      restore(contents[SAVE_KEY], contents.key?(SAVE_KEY) ? "a save" : "a save without a log")
+      history = contents[HISTORY_KEY]
+      restore([contents[SAVE_KEY], history && history.to_s], contents.key?(SAVE_KEY) ? "a save" : "a save without a log")
     end
 
-    # Starts the log anew from the rows a save kept, empty for a save without them, for a new game and
-    # for rows the bridge refuses.
+    # Starts the log anew from what a save kept, empty for a save without it, for a new game and for
+    # what the bridge refuses.
     #
-    # @param saved [Object, nil] The rows as rows listed them, nil for none.
+    # @param saved [Array, nil] What kept told, nil for none.
     # @param why [String] What starts it anew, for the log.
     def self.restore(saved, why)
       lines = Mod_Framework.bridge.call(RESTORE_TOPIC, saved) || Mod_Framework.bridge.call(RESTORE_TOPIC)
@@ -178,7 +228,7 @@ module Mod_Framework
       log_once([:restore, e.class], "starting the Message log anew FAILED: #{Logging.failure(e)}")
     end
 
-    Hotkeys.define(HOTKEY, :key => :none, :name => "#{Additions::GROUP}#{TITLE}", :help => "Opens the Message log on the map: the newest lines of the story.",
+    Hotkeys.define(HOTKEY, :key => :none, :name => "#{Additions::GROUP}#{TITLE}", :help => "Opens the Message log on the map: the lines of the story.",
                            :scenes => Object.const_defined?(:Scene_Map) ? ::Scene_Map : nil, :log => self)
 
     # The Message log's window.
@@ -194,30 +244,18 @@ module Mod_Framework
 
       watch { Mod_Framework::MessageLogView.serial }
 
-      # The place of the marker the scrolled rows passed last, nil for none.
-      state :pinned, nil
+      # The row of the place that is kept over the rows, nil for none.
+      state(:pinned) { MessageLogView.places([MessageLogView.size[0] - 1, 0].max)[0] }
 
       # Describes the window: the count of lines in its title row, a rule, the marker of the lines
       # at the top of the sight over the rows that scroll, newest at the bottom, or that there are no
       # lines yet, a rule and the key help.
       def render
-        rows = MessageLogView.rows
-        count = rows.count { |row| row[0] == "line" }
-        newest = rows.rindex { |row| row[0] == "line" }
-        window TITLE, id: ID, width: WIDTH, opaque: true, close_outside: true, title_note: count == 1 ? "1 line" : "#{count} lines" do
+        total, lines = MessageLogView.size
+        window TITLE, id: ID, width: WIDTH, height: HEIGHT, opaque: true, close_outside: true, title_note: lines == 1 ? "1 line" : "#{lines} lines" do
           divider
-          heading(rows)
-          paper scroll: :vertical, focusable: true, autofocus: true, height: PAGE_HEIGHT, id: PAGE_ID, padding: PAGE_PADDING, border: false, background: false,
-                on_scroll: ->(lines) { scrolled(lines) } do
-            no_lines if count == 0
-            stack spacing: 2 do
-              rows.each_with_index do |row, place|
-                next marker(row[1], place) if row[0] == "place" && place > 0
-
-                line(row, place, place == newest) if row[0] == "line"
-              end
-            end
-          end
+          heading
+          lines == 0 ? page { no_lines } : rows(total)
           divider
           key_help entries: KEYS, chips: true
         end
@@ -232,48 +270,58 @@ module Mod_Framework
 
       # Describes what the paper says without a line, in its middle.
       def no_lines
-        stack height: PAGE_HEIGHT - 2 * UI::Engine::Builtins.spacing(PAGE_PADDING), justify: :center do
+        stack grow: 1, justify: :center do
           text EMPTY, color: :dim, align: :center
         end
       end
 
-      # Keeps the last marker scrolled up past the top of the sight for the heading.
+      # Describes the paper that scrolls.
       #
-      # @param lines [Hash] What on_scroll tells.
-      def scrolled(lines)
-        last = Array(lines[:passed]).reverse.find { |id| marker_id?(id) }
-        self.pinned = last ? last.to_s[MARKER_ID.size..-1].to_i : nil
+      # @param more [Hash] Its params besides its look.
+      # @yield What it holds.
+      def page(more = {}, &block)
+        paper({ scroll: :vertical, focusable: true, autofocus: true, grow: 1, id: PAGE_ID, padding: PAGE_PADDING, border: false, background: false }.merge(more), &block)
       end
 
-      # Tells whether an id is a marker's.
+      # Describes the rows: the markers and the lines, without the first marker, which is over them
+      # while they are in sight.
       #
-      # @param id [Symbol, String] The id.
-      # @return [Boolean] Whether it is.
-      def marker_id?(id)
-        id.to_s.start_with?(MARKER_ID)
-      end
+      # @param total [Integer] How many there are.
+      def rows(total)
+        page(spacing: 2, row_count: total, rows_from: ->(first, count) { MessageLogView.rows(first, count) }, on_scroll: ->(sight) { scrolled(sight) },
+             on_side: ->(step) { go_to_place(step) }) do |row, number|
+          next line(row, number == total - 1) if row[0] == "line"
 
-      # Describes the heading over the rows: the marker the scrolled rows passed last, else the log's
-      # first, which the rows leave out so it never shows twice; in the rows' width, left of the
-      # paper's scrollbar, so its lines are as long as theirs.
-      #
-      # @param rows [Array<Array>] The rows.
-      def heading(rows)
-        row = rows[pinned || 0]
-        return unless row && row[0] == "place"
-
-        stack padding: [0, PAGE_PADDING + UI::Engine::Box.plain_bar_room.to_f / UI::Engine::Theme.spacing, 0, PAGE_PADDING] do
-          marker_row(row[1])
+          marker_row(row[1]) if number > 0
         end
       end
 
-      # Describes a marker between the rows, with its id, which the pinning reads.
+      # Keeps the place of the last row scrolled up past the top of the sight, wholly or in part, for
+      # the heading.
       #
-      # @param name [String] The place.
-      # @param place [Integer] Its place among the rows.
-      def marker(name, place)
-        stack id: :"#{MARKER_ID}#{place}", key: place do
-          marker_row(name)
+      # @param sight [Hash] What on_scroll tells.
+      def scrolled(sight)
+        whole = sight[:first] == sight[:row] + 1
+        self.pinned = MessageLogView.places([whole ? sight[:row] - 1 : sight[:row], 0].max)[0]
+      end
+
+      # Goes to the first line of the place before or after the one over the rows.
+      #
+      # @param step [Integer] -1 for the place before, 1 for the one after.
+      def go_to_place(step)
+        _at, before, after = MessageLogView.places(pinned || 0)
+        place = step < 0 ? before : after
+        part(PAGE_ID).scroll_to_row(place + 1) if place
+      end
+
+      # Describes the heading over the rows: the place of the lines at the top of the sight, in the
+      # rows' width, left of the paper's scrollbar, so its lines are as long as theirs.
+      def heading
+        row = pinned && MessageLogView.rows(pinned, 1)[0]
+        return unless row
+
+        stack padding: [0, PAGE_PADDING + UI::Engine::Box.plain_bar_room.to_f / UI::Engine::Theme.spacing, 0, PAGE_PADDING] do
+          marker_row(row[1])
         end
       end
 
@@ -293,10 +341,9 @@ module Mod_Framework
       # newest line, and the text.
       #
       # @param row [Array] ["line", name, picture, file, index, text].
-      # @param place [Integer] Its place among the rows.
       # @param newest [Boolean] Whether it is the newest line.
-      def line(row, place, newest)
-        stack row: true, spacing: 2, key: place do
+      def line(row, newest)
+        stack row: true, spacing: 2 do
           picture(row)
           text row[1].to_s, typo: :body2, color: :primary, width: NAME_WIDTH
           stack width: BAR_WIDTH, align_self: :stretch, background: newest ? :primary : false do; end

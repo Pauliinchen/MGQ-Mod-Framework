@@ -2,6 +2,8 @@
 #  layer_builtins.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Let a paper scroll any number of rows with row_count: and rows_from:, go to one with scroll_to_row and take Left and Right by on_side
+#                            - Gave a paper spacing:
 #      Paulinchen  2026-12-26: Told that columns of a stack in game: end at the right edge as the game ends them there
 #      Paulinchen  2026-12-24: Let a window lie with the dialogs by layer: :dialogs
 #                            - Took theme: :player, the player's pick, on every built-in and on a patched game window
@@ -1221,7 +1223,8 @@ module Mod_Framework
           options = common(params).merge(pages(params)).merge(buttons(params)).merge(:enter => params[:enter] == true, :clickable => params[:clickable] == true,
                                                                                     :cutout => params[:cutout] == true, :plate_opacity => params[:plate_opacity])
           scrolls = params[:scroll] == :vertical
-          options.merge!(:scroll => scrolls, :keep_ends => scrolls)
+          options.merge!(:scroll => scrolls, :keep_ends => scrolls, :gap => spacing(params[:spacing] || 1), :row_total => params[:rows_from] && params[:row_count].to_i,
+                         :sides => !params[:on_side].nil?)
           options.merge!(:focusable => true, :panel => true) if reading_paper?(params)
           options
         end
@@ -1247,6 +1250,12 @@ module Mod_Framework
                                                       :doc => ":vertical scrolls what it holds up and down when it is higher than the paper, by the wheel and its scrollbar; give it a key: of what it shows, such as the mod, so another text starts at its top" },
                                          :focusable => { :type => :bool, :default => false,
                                                          :doc => "with scroll:, the keys stop on it and scroll it, such as a description the player reads" },
+                                         :row_count => { :type => :count,
+                                                         :doc => "with scroll: and rows_from:, how many rows there are, any number; give the paper a height: or a grow:, as the rows it does not hold give it none" },
+                                         :rows_from => { :type => :rows,
+                                                         :doc => "with scroll: and row_count:, a lambda that hands out rows, such as ->(first, count) { log[first, count] }, first counted from 0; the block then describes one row, which it takes " \
+                                                                 "with its number, and the paper makes only the rows around those in sight, so it opens and scrolls as fast with 50,000 rows as with 50" },
+                                         :spacing => { :values => STACK_SPACINGS, :default => 1, :doc => "room between its parts, or its rows, 4 px a unit; a row that describes nothing takes none" },
                                          :cutout => { :type => :bool, :default => false,
                                                       :doc => "the back of the window it lies in leaves its place out, so its own background alone lies over what is behind the window, " \
                                                               "as see-through as the window's back, such as a preview of another look's back" } }.merge(PLATE_OPACITY).merge(BUTTONS),
@@ -1255,15 +1264,24 @@ module Mod_Framework
                                                                             :leave => "nothing; with enter: true, the focus came out of it; with scroll: and focusable: true, the focus left it",
                                                                             :scroll => "with scroll:, the lines of its texts in sight changed: { first:, last:, total:, passed: }, counted from 1 over every line " \
                                                                                        "of every text it holds, 0 for none, such as for \"Lines 1-12 of 40\"; passed: the ids of the parts whose top scrolled up past the top " \
-                                                                                       "of the sight, in their order, such as the headings above, the last of which a heading over the paper shows"),
+                                                                                       "of the sight, in their order, such as the headings above, the last of which a heading over the paper shows; " \
+                                                                                       "with rows_from: the rows in sight changed: { row:, first:, last:, total: }, row: the number of the row at the top, counted from 0, " \
+                                                                                       "first: and last: the rows wholly in sight, counted from 1, 0 for none",
+                                                                            :side => "with scroll: and focusable: true, Left or Right was pressed on it: -1 or 1, such as to go to the section before or after with scroll_to_row; without it they leave the paper"),
                             :keys => "with enter: true, the arrows stop on it whole and from it pick the box below, above or beside it whole by where it lies, confirm goes in and cancel comes back out; cancel on it whole closes the window; " \
                                      "with clickable: true, the arrows stop on it as one part and confirm presses it; " \
-                                     "with scroll: and focusable: true, Up and Down scroll it a line and Page Up and Page Down a page, at its ends nothing, Left and Right leave it, "                                      "and cancel goes back to the part the focus came from",
+                                     "with scroll: and focusable: true, Up and Down scroll it a line and Page Up and Page Down a page, at its ends nothing, Left and Right leave it or tell on_side, " \
+                                     "and cancel goes back to the part the focus came from",
                             :pad => "as the keys", :mouse => "a click on a part inside goes straight in; with clickable: true, a click anywhere on it presses it; with scroll:, the wheel over it scrolls it and its scrollbar drags",
                             :actions => { :scroll_to_end => { :doc => "with scroll:, scrolls to the end of what it holds and keeps it there as it grows, until the player scrolls it, such as a history that opens at its newest line",
-                                                              :call => lambda { |part| part.engine.scroll_to_end } } },
+                                                              :call => lambda { |part| part.engine.scroll_to_end } },
+                                          :scroll_to_row => { :args => "number", :doc => "with rows_from:, scrolls to a row by its number, counted from 0, which then lies at the top, or as far up as the rows after it let it",
+                                                              :call => lambda { |part, number| part.engine.scroll_to_row(number) } } },
                             :make => lambda { |options| Box.new(options) },
                             :options => lambda { |params| paper(params) },
+                            :around => lambda do |params, content|
+                              params[:rows_from] && content ? lambda { component PaperRows, :source => PaperRows::Source.new(params[:row_count].to_i, params[:rows_from], content) } : nil
+                            end,
                             :wire => lambda do |part|
                               wire_page(part)
                               wire_submit(part)
@@ -1273,7 +1291,15 @@ module Mod_Framework
                               part.engine.on(:focus) { Layer.dispatch(part, :on_enter, []) if reading_paper?(part.node.params) }
                               part.engine.on(:blur) { Layer.dispatch(part, :on_leave, []) if reading_paper?(part.node.params) }
                               part.engine.on(:scroll) { |lines| Layer.dispatch(part, :on_scroll, [lines]) }
+                              part.engine.on(:side) { |step| Layer.dispatch(part, :on_side, [step]) }
+                              part.engine.on(:rows) { |first, count| PaperRows.ask(part, first, count) }
                             end)
+
+        Declarations.define(:paper_row,
+                            :summary => "A row of a paper with rows_from:, which the markup makes for each row it holds.", :hidden => true, :content => true,
+                            :params => { :number => { :type => :count, :required => true, :doc => "the row's number, counted from 0" } },
+                            :make => lambda { |options| NumberedRow.new(options) },
+                            :options => lambda { |params| { :number => params[:number] } })
 
         Declarations.define(:aside,
                             :summary => "Parts beside the rest that only the mouse uses, such as a summary beside a list; the keys never enter it.",

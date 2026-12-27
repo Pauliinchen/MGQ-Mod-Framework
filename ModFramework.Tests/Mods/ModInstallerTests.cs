@@ -2,6 +2,7 @@
 //  ModInstallerTests.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Covered the message log's histories an update of the framework leaves
 //      Paulinchen  2026-11-11: Covered an older version's renamed script removed by an update
 //                            - Dropped the refusal of a write outside a mod's own script and folder
 //      Paulinchen  2026-11-07: Covered the updates of mods that run, which wait for the next start
@@ -25,6 +26,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using MGQParadox.ModFramework.Mods;
+using MGQParadox.ModFramework.Ui.Messages;
 
 namespace MGQParadox.ModFramework.Tests.Mods;
 
@@ -114,6 +116,28 @@ public sealed class ModInstallerTests
 
         new ModFetch(() => throw new SiteFeedException(SiteFeed.Unreachable)).Run(game.Path);
         Assert.Equal((true, false), (game.Has("Patch/Foo/Foo.dll"), game.Has("Patch/Foo/Foo.dll" + ModInstaller.OldDllSuffix)));
+    }
+
+    /// <summary>
+    /// Asserts that an update of the framework leaves the message log's histories in its folder while
+    /// it removes a script only the older version shipped.
+    /// </summary>
+    [Fact]
+    public void Install_FrameworkUpdate_LeavesTheMessageLog()
+    {
+        using var game = new TempFolder();
+        var gone = PatchFolder.FrameworkFolder + "/Scripts/old.rbx";
+        var history = MessageHistory.Folder + "/00000000000000000000000000000001" + MessageHistory.Extension;
+        game.Put("Patch/" + gone, Script);
+        game.Put(history, HistoryRecords.Header);
+        var current = new Dictionary<string, string> { [PatchFolder.FrameworkEntry] = ModHash.Of(PatchFolder.FrameworkEntry, Script) };
+        var older = new Dictionary<string, string> { [PatchFolder.FrameworkEntry] = "aa", [gone] = ModHash.Of("old.rbx", Script) };
+        var framework = new CatalogMod($"site:{PatchFolder.FrameworkSlug}", "Mod Framework", "2", current, [new ModVersion("2", PatchFolder.FrameworkFolder, current), new ModVersion("1", PatchFolder.FrameworkFolder, older)], string.Empty, Archive: true);
+
+        ModInstaller.Install([(framework, PatchFolder.FrameworkFolder)], _ => Zip(("Patch/" + PatchFolder.FrameworkEntry, Script)), game.Path);
+
+        Assert.Equal((true, false), (game.Has("Patch/" + PatchFolder.FrameworkEntry), game.Has("Patch/" + gone)));
+        Assert.Equal(HistoryRecords.Header, game.Read(history));
     }
 
     /// <summary>
