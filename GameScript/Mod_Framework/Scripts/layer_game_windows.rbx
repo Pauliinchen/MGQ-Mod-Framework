@@ -2,6 +2,8 @@
 #  layer_game_windows.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Kept what the game sets a hidden window's visible to where setting it runs a second hooked visible=
+#                            - Drew a frameless window whose opacity is that of its background sprite on a strip
 #      Paulinchen  2026-12-26: Gave the windows a scene makes at once their views as they come in sight, the others one a frame
 #                            - Let go of the windows made after one whose class and the class it is built on are both replaced
 #      Paulinchen  2026-12-25: Answered whether a hidden window shows in the game's own method in place of a wrap
@@ -1492,6 +1494,27 @@ module Mod_Framework
           # Sets a window's visible: a hidden window keeps what the game set for later and stays
           # hidden.
           #
+          # @remarks A class's visible= may reach a second hooked one through super, such as a
+          #   frameless window's, so only the first call holds what the game sets.
+          # @param window [Window_Base] The window.
+          # @param value [Boolean] What the game sets.
+          # @param original [Proc] Sets it.
+          # @return [Object] What setting it returns.
+          def self.set(window, value, original)
+            return set_shown(window, value, original) unless hidden?(window)
+            return original.call(value) if window.instance_variable_get(:@mf_setting_visible)
+
+            window.instance_variable_set(:@mf_game_visible, value)
+            window.instance_variable_set(:@mf_setting_visible, true)
+            begin
+              set_hidden(window, value, original)
+            ensure
+              window.instance_variable_set(:@mf_setting_visible, false)
+            end
+          end
+
+          # Sets the visible of a window that is kept hidden, which stays hidden.
+          #
           # @remarks A window hidden only because a part draws it gets the game's value and is then
           #   hidden past its own visible=, since a window that hands its visible on to the windows it
           #   holds, such as the game's question box, would else hand them false as the game's value.
@@ -1499,10 +1522,7 @@ module Mod_Framework
           # @param value [Boolean] What the game sets.
           # @param original [Proc] Sets it.
           # @return [Object] What setting it returns.
-          def self.set(window, value, original)
-            return set_shown(window, value, original) unless hidden?(window)
-
-            window.instance_variable_set(:@mf_game_visible, value)
+          def self.set_hidden(window, value, original)
             reasons = window.instance_variable_get(:@mf_hidden)
             return original.call(false) unless reasons.size == 1 && reasons[0] == :followed && native_visible(window)
 
@@ -1511,6 +1531,7 @@ module Mod_Framework
             hide_back(window)
             result
           end
+          private_class_method :set_hidden
 
           # Sets the visible of a window that is not kept hidden and tells GameDrawing.
           #
@@ -2685,11 +2706,21 @@ module Mod_Framework
         #   below.
         # @return [Hash] The params of the box.
         def self.look(window, zone = false)
-          return FRAMED if window.opacity >= Component::OPAQUE
-          return FRAMED.merge(:plate_opacity => window.opacity) if window.opacity > 0
+          opacity = frame_opacity(window)
+          return FRAMED if opacity >= Component::OPAQUE
+          return FRAMED.merge(:plate_opacity => opacity) if opacity > 0
           return DIMMED if window.instance_variable_get(:@background) == DIM
 
           strip?(window) ? strip(zone ? ZONE_STRIP_PADDING : PLAIN_PADDING) : PLAIN
+        end
+
+        # Tells how opaque a window's frame is.
+        #
+        # @remarks The game's frameless type answers opacity with that of its background sprite.
+        # @param window [Window_Base] The window.
+        # @return [Integer] 0 to 255.
+        def self.frame_opacity(window)
+          defined?(::Window::NoFrame) && window.is_a?(::Window::NoFrame) ? 0 : window.opacity
         end
 
         # Tells the look of a strip without a frame: the look's plate while the game's windows wear
@@ -2707,7 +2738,7 @@ module Mod_Framework
         # @param window [Window_Base] The window.
         # @return [Boolean] Whether it does.
         def self.strip?(window)
-          window.opacity == 0 && !window.instance_variable_get(:@background).is_a?(Integer) && window.instance_variable_get(:@back_sprite).is_a?(::Sprite)
+          frame_opacity(window) == 0 && !window.instance_variable_get(:@background).is_a?(Integer) && window.instance_variable_get(:@back_sprite).is_a?(::Sprite)
         end
 
         # Tells the width inside the frame of the game's window as the game sized it, which the part

@@ -2,6 +2,8 @@
 #  layer_game_windows_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked that a hidden frameless window keeps what the game sets its visible to and is drawn on a strip
+#                            - Told the Equipment Window's key help where cancel only goes back, as the DLL does
 #      Paulinchen  2026-12-26: Checked when the windows a scene makes at once get their views
 #                            - Checked that no window is kept once one is made whose class and the class it is built on are both replaced
 #      Paulinchen  2026-12-24: Checked that a hud with at: :game_window begins at the parts it shows, and only its place changes as they move
@@ -1043,6 +1045,43 @@ in_game_folder do
           [[0, 0, 180, 360], [0, 360, 640, 120], false, false, ["A:Status S:Sort", [640, 480]], 1])
     check("the companion list of the player's own formation draws Luka, whom the party holds, as the game draws a disabled name, not in the framework's grey",
           colors_drawn(own.wait, 2)["Luka"], [255, 255, 255, 255])
+  end
+end
+
+# The game's count of the actions left in battle, a frameless window whose visible= runs the frameless
+# type's own, which shows its background too.
+ACTIONS_LEFT = lambda do
+  Object.class_eval <<-RUBY
+    class Window
+      module NoFrame
+        attr_reader :back_sprite
+        def initialize(*box); super; @back_sprite = Sprite.new; @back_sprite.opacity = 64; end
+        def opacity; @back_sprite.opacity; end
+        def visible=(other); super(other); @back_sprite.visible = other; end
+      end
+    end
+    class Window_Actor_Actions < Window_Base; include Window::NoFrame; end
+  RUBY
+end
+
+# The battle shows and hides the count every frame, and the framework draws it in the window's place:
+# the window stays hidden and answers what the game set.
+in_game_folder do
+  tree = FakeTree.new
+  boot_tree(tree_dll(tree), :game => ACTIONS_LEFT) do
+    hidden = Mod_Framework::UI::Engine::GameWindows::Hidden
+    count = Window_Actor_Actions.new(0, 0, 240, 72)
+    hidden.install(Window_Actor_Actions)
+    [:followed, :replaced].each { |reason| hidden.follow(count, reason, true) }
+    answers = [true, false, true].map do |shown|
+      count.visible = shown
+      [count.visible, count.instance_variable_get(:@visible), count.back_sprite.visible]
+    end
+    check("a frameless window drawn by a component answers what the game set and stays hidden with its background [answered, shown, background]",
+          answers, [[true, false, false], [false, false, false], [true, false, false]])
+    view = Mod_Framework::UI::Engine::WindowView
+    check("a frameless window is drawn on a strip that ends under its last line, though it answers its background's opacity [strip, border, trimmed]",
+          [view.strip?(count), view.look(count)[:border], view.contents_params(count, false)[:trim_bottom]], [true, false, true])
   end
 end
 
