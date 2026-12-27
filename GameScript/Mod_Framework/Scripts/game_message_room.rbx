@@ -2,6 +2,7 @@
 #  game_message_room.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Placed the item choice and the gift list over the message below UI Size Large, where they stood half off the screen
 #      Paulinchen  2026-12-26: Kept the rows of the item choice and the gift list as wide as the game's, in fewer columns where the message is narrow
 #                            - Listed every box the message asks with once, so the gift list and the extended choices follow a moved message too
 #      Paulinchen  2026-12-24: Ended the choice list at the message's right edge where the screen is wider than the message's band
@@ -408,11 +409,11 @@ module Mod_Framework
         Hooks.before(::Window_NameMessage, :start, LOG_TAG) { |*args| Mod_Framework::MessageRoom.lend_screen(self, args[1]) }
         Hooks.after(::Window_NameMessage, :start, LOG_TAG) { |*_args| Mod_Framework::MessageRoom.place_name_box(self) }
       end
-      Hooks.after(::Window_ChoiceList, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_beside_message(self, :right, 0) } if defined?(::Window_ChoiceList)
-      Hooks.after(::Window_NumberInput, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_beside_message(self, :center, NUMBER_GAP) } if defined?(::Window_NumberInput)
+      Hooks.after(::Window_ChoiceList, :update_placement, LOG_TAG) { Mod_Framework::Screen::Layer.out_of_band(self) { Mod_Framework::MessageRoom.place_beside_message(self, :right, 0) } } if defined?(::Window_ChoiceList)
+      Hooks.after(::Window_NumberInput, :update_placement, LOG_TAG) { Mod_Framework::Screen::Layer.out_of_band(self) { Mod_Framework::MessageRoom.place_beside_message(self, :center, NUMBER_GAP) } } if defined?(::Window_NumberInput)
       return unless defined?(::Window_KeyItem)
 
-      Hooks.after(::Window_KeyItem, :update_placement, LOG_TAG) { Mod_Framework::MessageRoom.place_key_item(self) }
+      Hooks.after(::Window_KeyItem, :update_placement, LOG_TAG) { Mod_Framework::Screen::Layer.out_of_band(self) { Mod_Framework::MessageRoom.place_key_item(self) } }
       return unless ::Window_KeyItem.method_defined?(:col_max)
 
       Hooks.around(::Window_KeyItem, :col_max, LOG_TAG, nil, :lend => true) { |box, _args, original| Mod_Framework::MessageRoom.item_columns(box, original.call) }

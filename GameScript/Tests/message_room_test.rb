@@ -2,6 +2,7 @@
 #  message_room_test.rb
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Checked the item choice placed from inside the message band
 #      Paulinchen  2026-12-26: Checked that the gift list under a question keeps the game's rows in one column, inside the box over the Bar
 #      Paulinchen  2026-12-24: Checked that the box of a question with two choices or a number ends on the top of a box docked at the bottom
 #                            - Checked that the choice list ends at the message's right edge on a screen wider than the message's band
@@ -227,6 +228,9 @@ in_game_folder do
     Mod_Framework::MessageRoom.place_beside_message(choices, :right, 0)
     check("at UI Size Medium the choice list the game placed in the message's band ends at the message's right edge, above it " \
           "[list right, list bottom]", [choices.x + choices.width, choices.y + choices.height], [746, 488])
+    key_item.x = 0
+    layer.in_band(key_item) { key_item.update_placement }
+    check("placed from inside the band too, the item choice stands over the message [x, width]", [key_item.x, key_item.width], [106, 640])
     layer.instance_variable_set(:@ui_depth, 0)
     Window_Message.send(:define_method, :window_width, band_width)
     Graphics.define_singleton_method(:width, graphics[0])

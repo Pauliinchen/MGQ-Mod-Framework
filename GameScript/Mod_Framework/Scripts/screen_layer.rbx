@@ -2,7 +2,8 @@
 #  screen_layer.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Made pictures at the pixels of the zoomed map for a sprite that lies on it
+#      Paulinchen  2026-12-27: Let code inside the message band place a window on the UI's screen
+#                            - Made pictures at the pixels of the zoomed map for a sprite that lies on it
 #      Paulinchen  2026-12-24: Told whether the code runs in an object's own space already
 #                            - Added a list of objects by their ids that keeps none of them alive
 #      Paulinchen  2026-12-23: Told whether something that changed has held still long enough to draw it at its best
@@ -500,6 +501,27 @@ module Mod_Framework
         ensure
           @band = nil
           window.x += margin if window && !window.disposed?
+        end
+      end
+
+      # Runs a block that places a window on the UI's screen, also from code that runs in the message
+      # band, with Graphics telling that screen's width and the window's left in its pixels.
+      #
+      # @remarks A hook of a method the band runs lies in the band or around it by which registered
+      #   first, so code that reads other windows' places leaves it.
+      # @param window [Window] The window.
+      # @return [Object] What the block answers.
+      def self.out_of_band(window)
+        return yield unless @band
+
+        @band = nil
+        margin = band_margin
+        window.x += margin
+        begin
+          yield
+        ensure
+          window.x -= margin unless window.disposed?
+          @band = true
         end
       end
 
