@@ -2,7 +2,8 @@
 #  map_walk.rbx
 #
 #  Changelog:
-#      Paulinchen  2026-12-27: Marked the goal of a walk on a left click until it ends
+#      Paulinchen  2026-12-27: Took the mark away before a battle opens over the map
+#                            - Marked the goal of a walk on a left click until it ends
 #      Paulinchen  2026-12-02: Walked the leader on a left click on the free map, up to an event to act on it
 #                            - Followed the hero's move_by_input through a wrap that makes no object per call
 #      Paulinchen  2026-11-18: Planned walks across the edge of a looping map
@@ -247,7 +248,8 @@ module Mod_Framework
           finish(:interruption, "following it failed")
         end
 
-        # Frees the mark as the scene ends, before the game takes the menus' picture of the map.
+        # Frees the mark as the scene ends, before the game takes the picture of the map a menu or a battle
+        # opens over.
         def self.scene_ends
           drop_mark
         end
@@ -264,7 +266,7 @@ module Mod_Framework
           return unless defined?(::Game_Player) && ::Game_Player.method_defined?(:move_by_input)
 
           Hooks.around(::Game_Player, :move_by_input, TAG, nil, :lend => true) { |player, _args, original| Mod_Framework::UI::Engine::MapWalk.player_moves(player, original) }
-          Hooks.before(::Scene_Base, :terminate, TAG) { Mod_Framework::UI::Engine::MapWalk.scene_ends } if defined?(::Scene_Base)
+          Hooks.before(::Scene_Base, :pre_terminate, TAG) { Mod_Framework::UI::Engine::MapWalk.scene_ends } if defined?(::Scene_Base)
           @hooked = true
         end
 
