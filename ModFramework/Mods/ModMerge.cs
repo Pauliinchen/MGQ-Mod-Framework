@@ -2,6 +2,7 @@
 //  ModMerge.cs
 //
 //  Changelog:
+//      Paulinchen  2026-12-27: Told in the log that a mod left out is part of the framework now
 //      Paulinchen  2026-11-11: Gave a mod every file its package puts into Patch and named each version, and left out a
 //                              package that writes the loader or the framework or gives the loader more than one mod
 //      Paulinchen  2026-11-08: Named the framework's own script in the log of the files left out
@@ -182,6 +183,12 @@ internal static partial class ModMerge
         if (mod.Install.Files.Count == 0)
         {
             Log.Write($"mod browser leaves out {mod.Id}: it has no files");
+            return false;
+        }
+
+        if (FoldedMods.IsFolded(mod.Folder))
+        {
+            Log.Write($"mod browser leaves out {mod.Id}: \"{mod.Folder}\" is part of the Mod Framework");
             return false;
         }
 

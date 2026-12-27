@@ -2,6 +2,7 @@
 #  additions_party_frames.rbx
 #
 #  Changelog:
+#      Paulinchen  2026-12-27: Gave the holder of each frame and each line of the tooltip its key, as parts made in a loop
 #      Paulinchen  2026-12-24: Read the HP and MP of the party's characters from the kept values
 #      Paulinchen  2026-12-21: Drew a frame as one framed box as high as a slot, the HP and MP bars touching the face and each other
 #                            - Moved into the Mod Framework's UI Additions, the frontline read from the Bar's party source or the own party
@@ -223,7 +224,7 @@ module Mod_Framework
         def render
           shown = Additions::PartyFrames.frames
           stack id: Bar::PARTY_ID, row: true, wrap: true, gap: Bar.measure("cell_gap"), width: across do
-            shown.each { |frame| stack(height: Bar.measure("slot"), justify: :center) { party_frame member: frame, key: frame.key } }
+            shown.each { |frame| stack(height: Bar.measure("slot"), justify: :center, key: frame.key) { party_frame member: frame } }
           end
         end
       end
@@ -239,7 +240,7 @@ module Mod_Framework
         def render
           frame = member
           lines = Additions::PartyFrames.tooltip_lines(frame)
-          tooltip content: -> { lines.each { |line, color| text line, color: color } } do
+          tooltip content: -> { lines.each_with_index { |(line, color), index| text line, color: color, key: :"line_#{index}" } } do
             height = Bar.measure("slot")
             side = height - 2 * BORDER
             paper width: Bar.measure("frame"), height: height, padding: 0, border: :track, border_width: BORDER, background: false, disabled: frame.away,
